@@ -1,22 +1,17 @@
-//! The named choices of the `[custom_hud]` table: the preset, the map mode, the notification level and the palette.
+//! The named choices of the Custom HUD's tables: the preset, the map mode, the notification level and the palette.
 
 /// A starting point for the HUD options. A preset fills only the options the player has not set
 /// ([`HudPreset::layer`](super::HudPreset::layer)).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HudPreset {
-    /// The least on screen: no advanced telemetry or free-roam extras, important notifications only, a compact map.
-    Minimal,
-    /// The defaults.
+    /// What the original's HUD shows, when it shows it. The default.
     #[default]
-    Balanced,
-    /// Everything on: advanced telemetry, free-roam extras, every notification, the centred map.
+    Original,
+    /// Every extra on: telemetry, free-roam extras, world markers, every notification, and the fuller race and pursuit
+    /// boards.
     Advanced,
 }
-names!(
-    HudPreset,
-    "minimal, balanced or advanced",
-    [(Self::Minimal, "minimal"), (Self::Balanced, "balanced"), (Self::Advanced, "advanced")]
-);
+names!(HudPreset, "original or advanced", [(Self::Original, "original"), (Self::Advanced, "advanced")]);
 
 /// How the Custom HUD shows the road map. Its orientation is the `minimap` setting
 /// ([`MinimapMode`](crate::settings::MinimapMode)), not a choice of its own.
@@ -24,12 +19,11 @@ names!(
 pub enum MapMode {
     /// No map.
     Off,
-    /// A small, fainter map at the top centre of the screen, and a turn-cue chip under it: an arrow for the next turn of
-    /// the route and its distance.
-    Compact,
-    /// The translucent map at the top centre of the screen (centred across it), always on. The default. The name is kept
-    /// from when the map was in the middle of the view.
+    /// A minimap in the bottom left corner. The default.
     #[default]
+    Compact,
+    /// The road lines straight on the world at the top centre of the screen. The name is kept from when the map was in
+    /// the middle of the view.
     Centered,
     /// The centred map, larger (still at the top).
     Expanded,
@@ -40,15 +34,16 @@ names!(
     [(Self::Off, "off"), (Self::Compact, "compact"), (Self::Centered, "centered"), (Self::Expanded, "expanded")]
 );
 
-/// Which notifications the Custom HUD shows.
+/// Which notifications the Custom HUD shows on top of what the original tells. A traffic offence is always told, since the
+/// original tells it too.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum NotificationLevel {
-    /// Every notification. The default.
-    #[default]
+    /// Every notification.
     All,
     /// Only the important ones.
     Important,
-    /// None.
+    /// None. The default.
+    #[default]
     Off,
 }
 names!(

@@ -34,6 +34,7 @@ pub(super) struct MaterialUniform {
     /// roughness, coat, reflection intensity, SurfaceKind tag (zero disables).
     pub surface: [f32; 4],
     pub lighting: [f32; 4],
+    pub overlay: [f32; 4],
 }
 
 impl MaterialUniform {
@@ -59,6 +60,12 @@ impl MaterialUniform {
             false => m.envmap_power * brightness,
         };
         Self {
+            overlay: [
+                m.overlay.map_or(0.0, |s| s.roughness),
+                m.overlay.map_or(0.0, |s| s.coat),
+                u8::from(m.directional_flakes) as f32,
+                m.overlay.map_or(0.0, |s| s.kind as u8 as f32),
+            ],
             lighting: [
                 u8::from(m.background_actor && m.model == blackbox_gfx::GlossyModel::Custom) as f32,
                 m.ambient_floor.clamp(0.0, 2.0),
@@ -122,9 +129,9 @@ mod tests {
 
     #[test]
     fn blocks_match_the_wgsl_layout() {
-        // Both blocks contain seven vec4; every member is 16-byte aligned.
+        // Each member is a 16-byte vector.
         assert_eq!(std::mem::size_of::<RigUniform>(), 112);
-        assert_eq!(std::mem::size_of::<MaterialUniform>(), 112);
+        assert_eq!(std::mem::size_of::<MaterialUniform>(), 128);
     }
 
     #[test]

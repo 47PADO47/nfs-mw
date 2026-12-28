@@ -198,3 +198,25 @@ fn a_releasing_controller_cannot_steal_ownership_but_new_deflection_can() {
     app.update();
     assert_eq!(app.world().resource::<InputPresentation>().active_pad, Some(second), "a direction reversal is input");
 }
+
+#[test]
+fn career_shortcuts_take_prompt_ownership_on_each_device_switch() {
+    let mut app = app();
+    let pad = connect(&mut app);
+    for (code, gamepad, action) in [
+        (KeyCode::Digit1, GamepadButton::North, Action::MenuButton1),
+        (KeyCode::Digit2, GamepadButton::West, Action::MenuButton2),
+    ] {
+        key(&mut app, code);
+        app.update();
+        assert_eq!(app.world().resource::<InputPresentation>().device, InputDevice::Keyboard);
+        assert!(app.world().resource::<ActionState>().pressed(action));
+        app.update();
+        button(&mut app, pad, gamepad, 1.0);
+        app.update();
+        assert_eq!(app.world().resource::<InputPresentation>().device, InputDevice::Xbox);
+        assert!(app.world().resource::<ActionState>().pressed(action));
+        button(&mut app, pad, gamepad, 0.0);
+        app.update();
+    }
+}

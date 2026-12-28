@@ -295,6 +295,30 @@ impl Worker {
 
     /// The car folder of `lookup` (the first that loads), with its folder name.
     fn car(&self, lookup: &Lookup) -> Result<(String, CarModel), String> {
+        if let Some((name, rgb)) = super::asked::paint(&lookup.vehicle) {
+            let plain = Lookup { vehicle: name.to_owned(), lineage: lookup.lineage.clone() };
+            let (folder, mut model) = self.car(&plain)?;
+            if let Err(error) = model.set_body_color(rgb) {
+                log::warn!("traffic: {name} keeps its own colours: {error:#}");
+            }
+            return Ok((folder, model));
+        }
+        if let Some((base, group)) = super::super::racer_appearance::variant(&lookup.vehicle) {
+            let cars = nfsmw_data::car::list(&self.dir);
+            for folder in folders(&cars, base, &lookup.lineage) {
+                if !cars.contains(&folder) {
+                    continue;
+                }
+                match super::super::racer_appearance::assemble(&self.dir, &folder, group) {
+                    Ok(model) => return Ok((folder, model)),
+                    Err(error) => log::warn!("race: {folder} keeps its stock appearance: {error:#}"),
+                }
+                if let Ok(car) = load_car(&self.dir, &folder) {
+                    return Ok(car);
+                }
+            }
+            return Err(format!("no car folder for {base}"));
+        }
         if let Some((_, name)) = lookup.vehicle.split_once(':') {
             let tables = nfsmw_data::car::CarTables::load(&self.dir).map_err(|error| format!("{error:#}"))?;
             let ride = tables.preset(name).ok_or_else(|| format!("preset {name} missing"))?;
@@ -368,8 +392,19 @@ impl Worker {
 
     /// The helicopter is not a car: only its model is read (`docs/specs/ai-helicopter.md`).
     fn helicopter(&self) -> Result<Loaded, String> {
-        let (_, model) = load_car(&self.dir, "COPHELI").map_err(|e| format!("copheli: {e:#}"))?;
+        let (_, mut model) = load_car(&self.dir, "COPHELI").map_err(|e| format!("copheli: {e:#}"))?;
+        without_shared_parts(&mut model);
         Ok(Loaded::Helicopter(Box::new(model)))
+    }
+}
+
+/// Keeps only the helicopter's own solids at every detail level: the car tables also hang a shared stock wheel under it,
+/// and it stands on skids.
+fn without_shared_parts(model: &mut CarModel) {
+    let CarModel { solids, placements, driving_lods: lods, .. } = model;
+    let levels = lods.levels.iter_mut().chain(&mut lods.damage.levels).map(|level| &mut level.placements);
+    for placements in std::iter::once(placements).chain(levels) {
+        placements.retain(|part| solids.get(&part.solid).is_some_and(|solid| solid.name.starts_with("COPHELI")));
     }
 }
 
@@ -431,5 +466,24 @@ mod tests {
         let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
         let loaded = Worker { dir }.roadblock_props();
         assert!(matches!(loaded, Ok(Loaded::RoadblockProps(_))), "{:?}", loaded.err());
+    }
+
+    #[test]
+    #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+    fn the_installed_helicopter_is_only_its_own_parts() {
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let (_, mut model) = load_car(&dir, "COPHELI").unwrap();
+        let names = |model: &CarModel| {
+            let lods = model.driving_lods.levels.iter().map(|level| &level.placements);
+            let all = std::iter::once(&model.placements).chain(lods);
+            all.map(|level| level.iter().map(|p| model.solids[&p.solid].name.clone()).collect()).collect()
+        };
+        let before: Vec<Vec<String>> = names(&model);
+        without_shared_parts(&mut model);
+        let after: Vec<Vec<String>> = names(&model);
+        println!("{before:?}\n{after:?}");
+        assert_eq!(before.len(), after.len());
+        assert!(after.iter().all(|level| level.iter().any(|name| name.contains("BODY"))));
+        assert!(after.iter().flatten().all(|name| name.starts_with("COPHELI")));
     }
 }

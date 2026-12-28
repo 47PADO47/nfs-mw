@@ -10,7 +10,12 @@ fn collision_survives_colour_retirement_then_expires_without_expanding_colour() 
     packs.push(77);
     residency.set_traffic_support([-20.0, 0.0], [-20.0, 0.0], 100.0, vec![]);
     residency.update(&mut renderer, -1.0, 0.0);
+    assert!(residency.physics_parts(true).2.unwrap().includes(77));
+    assert!(residency.physics_parts(false).2.is_none());
     residency.update(&mut renderer, 1.0, 0.0);
+    let coverage = residency.physics_parts(true).2.unwrap();
+    assert!(!coverage.includes(77), "prefetch alone does not keep a rival in full physics");
+    assert!(coverage.includes(999), "a shared pack without a tile keeps ordinary collision checks");
     assert!(!residency.tiles.contains_key(&0), "traffic cannot retain a tile's GPU allocations");
     assert!(!residency.drawn.contains(&0));
     assert!(residency.collision.pack(77).is_some(), "traffic owns the collision after colour retirement");

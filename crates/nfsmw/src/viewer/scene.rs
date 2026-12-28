@@ -1,30 +1,23 @@
 //! Scene interface shared by the game and its viewers.
 
 use super::{
-    CameraReadout, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoReport, PlayerCar, RaceAnswer,
-    RaceReport, RewardsReport, VehicleScene, WorldInfo,
+    CameraReadout, Clip, Environment, Fullscreen, HandlingFeed, HandlingMakers, PhotoMoment, PhotoReport, PlayerCar,
+    RaceAnswer, RaceReport, RewardsReport, VehicleScene, WorldInfo,
 };
+use crate::{extra_options::Action as ExtraAction, garage::View, hud::MapBlip, input::ActionState};
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
-
-use crate::hud::MapBlip;
-use crate::input::ActionState;
 
 pub trait Scene {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
         None
     }
-    fn apply_extra_option(
-        &mut self,
-        _renderer: &mut dyn RenderBackend,
-        _action: crate::extra_options::Action,
-    ) -> Result<()> {
+    fn apply_extra_option(&mut self, _renderer: &mut dyn RenderBackend, _action: ExtraAction) -> Result<()> {
         anyhow::bail!("Extra options require a driving world")
     }
     fn screenshot_ui_hidden(&self) -> bool {
         false
     }
-
     /// Live population diagnostics for the graphics lab, where a world is present.
     fn traffic_status(&self) -> Option<String> {
         None
@@ -55,8 +48,11 @@ pub trait Scene {
     }
     /// A mod's request of the player's engine switch (`bb.engine`). Scenes without a driven car ignore it.
     fn engine_command(&mut self, _command: crate::engine_switch::EngineCommand) {}
-    /// Sets the GPS route to a point on the road (render space x, y), or clears it with `None`. Returns whether the
-    /// route is set. Scenes without a road network refuse. The world map, the console and the mods come through here.
+    /// Pause route drawing under the menu. True invalidates the frozen effects.
+    fn pause_navigation(&mut self, _paused: bool) -> bool {
+        false
+    }
+    /// Sets or clears the GPS route (render space x, y). Scenes without a road network refuse.
     fn set_waypoint(&mut self, _target: Option<[f32; 2]>) -> bool {
         false
     }
@@ -96,12 +92,10 @@ pub trait Scene {
     fn spawn_traffic_at(&mut self, _at: [f32; 2], _heading: f32) -> bool {
         false
     }
-
     /// The vehicle on show, for the developer tools' vehicle panel and the `vehicle` console command (`vehicle.rs`).
     fn vehicle(&mut self) -> Option<&mut dyn VehicleScene> {
         None
     }
-
     /// Installed car choices for the runtime garage; scenes without driving return None.
     fn garage(&mut self) -> Option<&mut crate::garage::Model> {
         None
@@ -121,14 +115,8 @@ pub trait Scene {
     fn begin_tuning(&mut self, renderer: &mut dyn RenderBackend) -> Result<()> {
         self.begin_garage(renderer)
     }
-
     /// Select the original garage platform and its authored camera shot.
-    fn garage_view(
-        &mut self,
-        _renderer: &mut dyn RenderBackend,
-        _stage: crate::garage::View,
-        _camera: &'static str,
-    ) -> Result<()> {
+    fn garage_view(&mut self, _renderer: &mut dyn RenderBackend, _stage: View, _camera: &'static str) -> Result<()> {
         Ok(())
     }
     /// Show an uncommitted selection. Career scenes must not debit or save here.
@@ -170,18 +158,20 @@ pub trait Scene {
     fn title(&self) -> String;
     /// Upload the initial resources.
     fn init(&mut self, renderer: &mut dyn RenderBackend) -> Result<()>;
-    /// Release scene-owned resources before replacement; free this scene's GPU resources before it is dropped. The
-    /// host calls it when the scene leaves the window, unless the scene is parked for reuse. Repeated calls must be
-    /// harmless.
+    /// Release this scene's GPU resources before it is dropped, unless it is `parked`. Repeated calls must be harmless.
     fn close(&mut self, _renderer: &mut dyn RenderBackend) {}
+    /// The scene leaves the window but is kept for reuse: it releases what it can build again.
+    fn parked(&mut self, _renderer: &mut dyn RenderBackend) {}
     /// The scene is put back in the window after another scene had it: re-apply the renderer state it relies on.
     fn reattached(&mut self, _renderer: &mut dyn RenderBackend) {}
     /// Advance by `dt` seconds: camera, streaming, uploads.
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32);
     /// The frame to draw. Instances of the same mesh should be adjacent.
     fn frame(&mut self, aspect: f32) -> (FrameParams, &[Instance]);
-    /// Refresh view-dependent offscreen captures before borrowing the main instance list.
-    fn prepare_frame(&mut self, _renderer: &mut dyn RenderBackend, _aspect: f32) {}
+    /// Refresh offscreen captures before the instances are borrowed. Any scene but the world stands indoors (`indoors.rs`).
+    fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, _aspect: f32) {
+        super::indoors::hold(renderer);
+    }
     fn set_road_reflections(
         &mut self,
         _quality: crate::settings::RoadReflections,
@@ -201,8 +191,7 @@ pub trait Scene {
     fn ready(&self) -> bool {
         true
     }
-    /// Whether a race is asked for or waits for its grid: the car is being put on the start and the scenery around it is
-    /// streaming. The front end holds the loading screen over the world until it is over (`flow_loading.rs`).
+    /// Keep a queued race covered until the grid and the first intro cue are ready.
     fn race_staging(&self) -> bool {
         false
     }
@@ -214,6 +203,10 @@ pub trait Scene {
     /// leave it off: the radio plays there only while a car is driven.
     fn radio_on_menus(&self) -> bool {
         false
+    }
+    /// The room this scene shows its menus in, for the background sound.
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        crate::audio::MenuRoom::Main
     }
     /// Mouse look: hide and hold the cursor so mouse motion always turns the camera.
     /// Esc releases the cursor and a click captures it again.
@@ -292,6 +285,10 @@ pub trait Scene {
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         None
     }
+    /// The map reads the frozen world even while the pause screen masks the HUD.
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.hud_state()
+    }
     /// The car being driven, for the engine sound; `None` is silence.
     fn car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         None
@@ -300,28 +297,25 @@ pub trait Scene {
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         None
     }
-    /// The engine controller's visual RPM, as a fraction of idle..redline, for player 0 or 1.
-    /// `None` clears feedback when the voice is stopped or unavailable.
+    /// Set normalized visual engine RPM for player 0 or 1. None clears unavailable feedback.
     fn note_car_visual_rpm(&mut self, _player: usize, _fraction: Option<f32>) {}
     /// The chase the cops run this frame, for the pursuit music and the speech; `None` without one.
     fn pursuit_feed(&self) -> Option<crate::audio::PursuitFeed> {
         None
     }
-    /// What the speech machine reads of the world while no cop chases (the free-roam 911 call's inputs); `None` with a
-    /// chase on. Taking it clears what the player did since the last call.
+    /// Take free-roam 911 inputs since the last call, or None during a chase.
     fn roam_feed(&mut self) -> Option<crate::audio::RoamFeed> {
         None
     }
     /// The speech made the 911 call: the player's 911 timer runs `secs` seconds and the cops are let in.
     fn start_911_call(&mut self, _secs: f32) {}
-    /// The speech controller's actual phase, or unavailable/muted speech.
-    fn note_police_speech(&mut self, _phase: Option<blackbox_pursuit::siren::Phase>) {}
+    /// The police controller's phase and whether a phone call holds the speech channel.
+    fn note_speech(&mut self, _phase: Option<blackbox_pursuit::siren::Phase>, _phone_call: bool) {}
     /// How the last chase ended, while none runs: the speech says the suspect's escape once per end. `None` before any.
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         blackbox_pursuit::EndReason::None
     }
-    /// The bust sequence's infractions ticket, once, when the front end should show it (`(infraction, fine)` lines);
-    /// `None` otherwise.
+    /// The bust sequence's infractions ticket, once, when the front end should show it.
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
         None
     }
@@ -333,6 +327,7 @@ pub trait Scene {
     fn take_trap_photo(&mut self) -> Option<PhotoReport> {
         None
     }
+    fn photo_moment(&mut self, _moment: PhotoMoment) {}
     /// The milestones a finished chase banked, once, when the front end should show the rewards screen.
     fn take_rewards_report(&mut self) -> Option<RewardsReport> {
         None
@@ -341,11 +336,15 @@ pub trait Scene {
     fn race_active(&self) -> bool {
         false
     }
-    /// The rap sheet's jump: the car goes to the point (render space x and y) and stands on the road nearest it. Returns
-    /// whether there was a car to move.
+    /// The finale always uses the career main menu exit, including on a replay.
+    fn final_pursuit_active(&self) -> bool {
+        false
+    }
+    /// Move to the road nearest this render-space point. Return false when there is no car.
     fn jump_player(&mut self, _point: crate::career::JumpPoint) -> bool {
         false
     }
+    fn accept_race_marker(&mut self, _zone: &str) {}
     /// Starts the career event `event` (an event id) in the running world. Returns whether the race could start.
     fn start_career_event(&mut self, _event: &str) -> bool {
         false
@@ -370,8 +369,7 @@ pub trait Scene {
     fn prepare_safe_house(&mut self) -> bool {
         false
     }
-    /// The game is on but frozen (the pause menu is up): there is no car sound, yet the game is still being
-    /// played, so the radio goes on.
+    /// While paused the car sound stops and the radio keeps playing.
     fn paused(&self) -> bool {
         false
     }
@@ -389,10 +387,12 @@ pub trait Scene {
     fn retarget_menu(&mut self, _look: crate::frontend::Look) -> bool {
         false
     }
+    /// The menu cars a switch may ask for next, nearest first.
+    fn prepare_menu(&mut self, _looks: Vec<crate::frontend::Look>) {}
     /// A menu is up over this scene (the backdrop, or the frozen world under the pause menu or the loading screen):
     /// nothing in the picture moves unless the camera or the instances do, so the game caps the frame rate there and
-    /// a frame that looks like the last one is not drawn again (`app/render/static_frame.rs`). Anything that
-    /// animates by itself, or changes the renderer's state while running, must answer `false`.
+    /// a frame that looks like the last one is not drawn again (`app/render/static_frame.rs`). A scene that animates
+    /// by itself, or changes the renderer's state while running, must answer `false`.
     fn menu_frame(&self) -> bool {
         false
     }
@@ -428,11 +428,14 @@ pub trait Scene {
         None
     }
     /// Sound the scene wants played once, handed over when asked (the audio of a movie).
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<Clip> {
         None
     }
-    /// Whether a movie whose sound [`Scene::take_clip`] hands over is playing: false once it has run out, was skipped or
-    /// was stopped (the audio then stops its sound) and for a scene with no movie (the menu mutes no cue for it).
+    /// A loading or story cover must suppress driving sounds independently of movie playback.
+    fn covers_world_audio(&self) -> bool {
+        false
+    }
+    /// The movie's soundtrack ends with the movie, even when the picture cuts to black.
     fn clip_playing(&self) -> bool {
         false
     }
@@ -448,8 +451,7 @@ pub trait Scene {
     fn siren_frame(&mut self, _dt: f32) -> Option<crate::audio::SirenFrame> {
         None
     }
-    /// The NIS player's audio request: the scene whose stream plays now, if any (see `audio::nis`). Scenes without
-    /// NIS ignore it.
+    /// The in-engine scene's current stream request, if any.
     fn nis_audio(&self) -> Option<&crate::audio::nis::NisAudioRequest> {
         None
     }

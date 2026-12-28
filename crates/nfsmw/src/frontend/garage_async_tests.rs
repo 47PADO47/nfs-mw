@@ -21,6 +21,8 @@ fn loaded() -> (GarageScene, NullBackend) {
         .with_reflection_tracking();
     scene.init(&mut renderer).unwrap();
     settle(&mut scene, &mut renderer);
+    scene.preview_garage(&mut renderer, scene.model.draft.clone()).unwrap();
+    settle(&mut scene, &mut renderer);
     assert!(scene.rendered.is_some(), "{:?}", scene.model.message);
     (scene, renderer)
 }
@@ -134,13 +136,31 @@ fn r2_same_car_edits_keep_the_car_while_only_a_car_change_empties_the_room() {
 }
 
 #[test]
+#[ignore = "requires installed My Cars assets"]
+fn add_tile_cancels_pending_car_and_stays_empty_until_a_new_selection() {
+    let (mut scene, mut renderer) = loaded();
+    let original = scene.model.draft.clone();
+    let other = scene.model.cars.iter().find(|car| car.folder != original.car).unwrap().folder.clone();
+    scene.preview_garage(&mut renderer, Selection { car: other, ..Default::default() }).unwrap();
+    assert!(scene.model.preview_loading);
+    scene.garage_view(&mut renderer, crate::garage::View::EmptyCars, "mycarsmanager").unwrap();
+    scene.update(&mut renderer, &ActionState::default(), 2.0);
+    assert!(scene.ready() && scene.previews.desired.is_none());
+    assert!(!shows_car(&mut scene));
+    assert!(renderer.shadow_casters.is_none());
+    scene.preview_garage(&mut renderer, original).unwrap();
+    assert!(shows_car(&mut scene));
+    scene.close(&mut renderer);
+}
+
+#[test]
 fn batch14_my_cars_decode_identity_preserves_latest_session_fields_and_distinguishes_slots() {
     let first = decode::Request {
         selection: Selection { car: "BMWM3GTR".into(), ..Default::default() },
         slot: None,
         read_slot: false,
         commit: false,
-        initial: false,
+        unavailable: None,
     };
     let mut next = first.clone();
     next.selection.gauges.needle = Some([12, 34, 56]);
@@ -149,6 +169,11 @@ fn batch14_my_cars_decode_identity_preserves_latest_session_fields_and_distingui
     assert!(first.matches(&next), "a completed model can serve the latest non-geometry session edit");
     next.selection.color = Some([12, 34, 56]);
     assert!(!first.matches(&next), "different geometry cannot publish as the latest selection");
+    let mut missing = first.clone();
+    missing.unavailable = Some("missing vehicle".into());
+    assert!(!first.matches(&missing));
+    assert_eq!(missing.options().preset.as_deref(), Some("M3GTRCAREERSTART"));
+    assert_eq!(first.options().preset, None);
     let mut saved = first.clone();
     saved.slot = Some("saved-a".into());
     saved.read_slot = true;

@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use anyhow::Result;
 
 use super::*;
-use crate::scenes::world::{DriveOptions, Options, WorldLoad, WorldScene};
+use crate::scenes::world::{DriveOptions, Options, StartCars, WorldLoad, WorldScene};
 use crate::viewer::Scene;
 
 /// How free roam starts: the stock car on the start of the track, and the world waits for its load so the
@@ -50,12 +50,16 @@ pub(super) struct SafeHouseStart {
     pub(super) zone: Option<String>,
     /// The next world starts there (`start_from_safe_house`).
     pub(super) pending: bool,
-    /// The car lot the next world starts at instead, once: leaving a lot (or the first drive from it) starts at the
-    /// lot, as the original's last-zone marker does, without making it the safe house later starts use.
+    /// One exit from a lot entered while driving. The last safe house stays available for later starts.
     pub(super) lot: Option<String>,
 }
 
 impl SafeHouseStart {
+    /// The prologue opens the lot directly. With no visited zone, the world uses the career start marker.
+    pub(super) fn first_drive() -> Self {
+        Self { pending: true, ..Self::default() }
+    }
+
     /// The zone the next world starts at: a car lot just left, else the last safe house.
     pub(super) fn start_zone(&mut self) -> Option<String> {
         self.lot.take().or_else(|| self.zone.clone())
@@ -66,6 +70,11 @@ impl SafeHouseStart {
 pub(super) enum Load {
     /// The world is being built on a thread.
     Building(JoinHandle<Result<WorldLoad>>),
+    /// The world is built and waits in [`Host::built_world`]. Each step from here has a frame of its own, so that the
+    /// loading screen keeps moving.
+    Built,
+    /// The world is in the window and has not run yet.
+    Installed,
     /// The world is in the window, concealed, and streaming.
     Streaming,
 }
@@ -78,15 +87,17 @@ impl Frontend {
         self.screens.clear();
         log::info!("starting free roam");
         let dir = self.dir.clone();
-        let car = self.quick_car.take().unwrap_or_else(|| DEFAULT_CAR.to_owned());
+        let car = self.quick_car.take().unwrap_or_else(crate::frontend::look::CarLook::default_drive);
         let handoff = serde_json::json!({"to": "world", "car": car, "race": self.quick_race,
             "career": self.career.is_active(), "drive_to_safe_house": self.drive_to_safe_house,
             "safe_house_start": self.safe_house_start.pending});
         crate::parity::career_trace::record("world_load", handoff);
         let world = self.second_world(env);
-        let spawned = std::thread::Builder::new()
-            .name("world-load".to_owned())
-            .spawn(move || WorldScene::load_in(&dir, free_roam_options(&car), world));
+        let race = self.quick_race.clone().filter(|_| self.race_options.as_ref().is_some_and(|options| options.career));
+        let start = StartCars { career: self.career.clone(), profiles: self.profiles.clone(), race };
+        let spawned = std::thread::Builder::new().name("world-load".to_owned()).spawn(move || {
+            WorldScene::load_in(&dir, free_roam_options(&car), world).map(|load| load.with_cars(&dir, &car, &start))
+        });
         let world = match spawned {
             Ok(world) => world,
             Err(e) => {
@@ -117,6 +128,7 @@ impl Frontend {
     /// One frame of the loading stage: the screen animates, and the start goes on a step when its state allows. Nothing
     /// pauses or skips it, so the pad is not read.
     pub(in crate::frontend) fn loading_frame(&mut self, dt: f32, host: &mut Host, env: &mut Env) {
+        let _trace = blackbox_trace::scope("Loading screen");
         let commands = self.screens.update(dt, 0, env);
         self.apply(commands, host, env);
         let Some(load) = self.load.take() else { return self.reveal() };
@@ -128,9 +140,16 @@ impl Frontend {
                 }
                 self.world_built(world, host, env);
             }
+            Load::Built => self.install_world(host, env),
+            Load::Installed => {
+                self.paused.set(false);
+                self.load = Some(Load::Streaming);
+            }
             Load::Streaming => {
                 // A race asked for is part of the start: the screen stays up until the car stands on its grid.
-                if !loading::start_over(host.scene.ready(), host.scene.race_staging()) {
+                // Asked in every frame: it hurries the shaders along while the scene still loads.
+                let drawable = host.renderer.as_mut().is_none_or(|renderer| renderer.pipelines_ready());
+                if !loading::start_over(host.scene.ready() && drawable, host.scene.race_staging()) {
                     self.load = Some(Load::Streaming);
                     return;
                 }
@@ -139,8 +158,8 @@ impl Frontend {
         }
     }
 
-    /// The world is built: it goes in the window, concealed, to stream. A world that could not be built takes the
-    /// player back to the main menu.
+    /// The world is built, and gets what the player chose. A world that could not be built takes the player back to the
+    /// main menu.
     fn world_built(&mut self, world: JoinHandle<Result<WorldLoad>>, host: &mut Host, env: &mut Env) {
         let mut world = match world.join() {
             Ok(Ok(load)) => load.build(),
@@ -171,7 +190,8 @@ impl Frontend {
         }
         if let Some(race) = self.quick_race.take() {
             // The challenge series, Quick Play and a custom race set their options; a race started by hand runs as the data has it.
-            let options = self.race_options.take().unwrap_or_default();
+            let mut options = self.race_options.take().unwrap_or_default();
+            options.from_menu = true;
             match self.split.clone() {
                 Some(setup) => world.queue_split_race(race, options, setup),
                 None => world.queue_race(race, options),
@@ -179,7 +199,7 @@ impl Frontend {
         }
         if std::mem::take(&mut self.safe_house_start.pending) {
             let zone = self.safe_house_start.start_zone();
-            world.start_at_safe_house(zone.as_deref());
+            world.start_at_safe_house(zone.as_deref(), self.safe_house_start.zone.as_deref());
         }
         if let Some(point) = self.jump_start.take() {
             world.start_at_point(point);
@@ -187,9 +207,18 @@ impl Frontend {
         if std::mem::take(&mut self.drive_to_safe_house) {
             world.start_drive_to_safe_house();
         }
-        self.paused.set(false);
+        host.built_world = Some(Box::new(world));
+        self.load = Some(Load::Built);
+    }
+
+    /// Puts the world in the window, concealed, to stream from the next frame on.
+    fn install_world(&mut self, host: &mut Host, env: &mut Env) {
+        let Some(world) = host.built_world.take() else {
+            return self.loading_failed("the built world is gone", host, env);
+        };
+        self.paused.set(true);
         self.conceal.set(true);
-        let scene = Pausable::new(Box::new(world), self.paused.clone()).with_conceal(self.conceal.clone());
+        let scene = Pausable::new(world, self.paused.clone()).with_conceal(self.conceal.clone());
         // The menu backdrop is parked, not freed: the menus that come back after the race reuse it.
         if !self.replace_scene(host, Box::new(scene), true) {
             return self.loading_failed("the world could not be put in the window", host, env);
@@ -200,13 +229,14 @@ impl Frontend {
         {
             return self.loading_failed(&format!("My Cars setup: {error:#}"), host, env);
         }
-        self.load = Some(Load::Streaming);
+        self.load = Some(Load::Installed);
     }
 
     fn loading_failed(&mut self, reason: &str, host: &mut Host, env: &mut Env) {
         log::error!("cannot start free roam: {reason}");
         crate::parity::career_trace::record("world_load_failed", serde_json::json!({"reason": reason}));
         self.load = None;
+        self.paused.set(false);
         self.quick_custom = None;
         self.show_menu(host, env);
     }

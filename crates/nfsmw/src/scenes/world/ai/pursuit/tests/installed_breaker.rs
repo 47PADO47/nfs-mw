@@ -10,11 +10,27 @@ use crate::viewer::Scene;
 use bevy_input::keyboard::KeyCode;
 use game_install::GameDir;
 
+mod amphitheatre;
+
 /// A gas station of the installed city: physics position of its roof (`docs/specs/pursuit-breakers.md`).
 const GAS_STATION: [f32; 3] = [-2147.85, 157.14, 1156.97];
 
 fn flat(v: Vec3) -> Vec2 {
     Vec2::new(v.x, v.z)
+}
+
+/// The game, with the mods of `NFSMW_TEST_MODS_DIR` when it is set.
+fn install() -> GameDir {
+    use clap::Parser;
+    let path = std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR");
+    let Some(mods) = std::env::var_os("NFSMW_TEST_MODS_DIR") else { return GameDir::open(path).unwrap() };
+    let args = ["nfsmw".into(), "view-world".into(), "--mods-dir".into(), mods];
+    let Some(crate::cli::Command::ViewWorld { view, .. }) =
+        crate::cli::Cli::parse_from::<_, std::ffi::OsString>(args).command
+    else {
+        unreachable!()
+    };
+    crate::modding::open_install(Some(path.as_ref()), &view).unwrap().0
 }
 
 /// The streamed city around the gas station, a chase running, one patrol car inside the zone and one far outside it.
@@ -29,8 +45,17 @@ struct Fixture {
 
 impl Fixture {
     fn open() -> Self {
-        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
-        let roof = Vec3::from_array(GAS_STATION);
+        Self::open_at_station("ELISE", true)
+    }
+
+    fn open_at_station(car: &str, pursuit: bool) -> Self {
+        Self::open_at_structure(GAS_STATION, car, pursuit)
+    }
+
+    /// The city streamed around a structure at `place` (physics position).
+    fn open_at_structure(place: [f32; 3], car: &str, pursuit: bool) -> Self {
+        let dir = install();
+        let roof = Vec3::from_array(place);
         let map = space::to_render(roof.to_array());
         let mut scene = WorldScene::open(
             &dir,
@@ -41,7 +66,7 @@ impl Fixture {
                 pitch: -20.0,
                 fog_distance: 1500.0,
                 wait_for_load: true,
-                drive: Some(DriveOptions { car: "ELISE".into(), script: None }),
+                drive: Some(DriveOptions { car: car.into(), script: None }),
             },
         )
         .unwrap();
@@ -61,7 +86,9 @@ impl Fixture {
             scene.update(&mut renderer, &pad, STEP);
         }
         let mut fixture = Self { scene, renderer, pad, roof, inside: 0, outside: 0 };
-        fixture.start_chase();
+        if pursuit {
+            fixture.start_chase();
+        }
         fixture
     }
 
@@ -138,6 +165,15 @@ impl Fixture {
 #[ignore = "needs the game (set NFSMW_GAME_DIR): streams the real city around a gas station"]
 fn a_streamed_gas_station_is_a_resident_breaker_with_its_zone_and_scene() {
     let fixture = Fixture::open();
+    let icons = fixture.scene.activity_icons(space::to_render(fixture.roof.to_array()));
+    let effects = crate::scenes::world::effects::entry_marks::placements(&icons);
+    assert!(
+        effects.iter().any(|(_, effect)| {
+            let marker = Vec3::from_slice(&effect.matrix[12..15]);
+            effect.group == 0x7546_c031 && marker.distance(space::to_render(fixture.roof.to_array())) <= 20.0
+        }),
+        "the gas station must emit a floating breaker icon in pursuit"
+    );
     let sites = fixture.scene.residency.props().breaker_sites(&fixture.scene.physics, flat(fixture.roof));
     let site = &sites[0];
     assert_eq!(site.engine, "gasstationroof_seq", "{sites:?}");
@@ -155,6 +191,11 @@ fn a_streamed_gas_station_is_a_resident_breaker_with_its_zone_and_scene() {
 #[ignore = "needs the game (set NFSMW_GAME_DIR): streams the real city around a gas station"]
 fn hitting_a_gas_pump_collapses_the_roof_and_wrecks_the_cops_in_its_zone_only() {
     let mut fixture = Fixture::open();
+    // The forced chase starts without a sighting. Let the cop under the roof join before the hit.
+    let world = fixture.scene.traffic.as_mut().unwrap();
+    world.cars[0].report_sight(false, true);
+    assert!(world.join_requesting_patrol(false));
+    assert!(world.cars[0].is_cop());
     fixture.hit("gaspumpexplosion_seq");
     assert!(fixture.run(10.0), "the traffic took the zone from the scenery");
     let history: Vec<_> = fixture.scene.residency.props().breaker_history().iter().cloned().collect();
@@ -202,6 +243,7 @@ fn the_players_car_driving_into_a_gas_pump_opens_the_breaker() {
     let mut throttle = ActionState::default();
     throttle.update_for_test(&Bindings::default(), &[KeyCode::ArrowUp], &[], false);
     let mut results = Vec::new();
+    let mut returned = false;
     for degrees in (0..360).step_by(30) {
         let angle = (degrees as f32).to_radians();
         let start = pump + Vec3::new(angle.cos() * 14.0, 0.0, angle.sin() * 14.0);
@@ -217,8 +259,21 @@ fn the_players_car_driving_into_a_gas_pump_opens_the_breaker() {
                 continue;
             }
         }
-        for _ in 0..180 {
+        let mut cut_frames = 0;
+        for _ in 0..480 {
             fixture.scene.update(&mut fixture.renderer, &throttle, STEP);
+            if fixture.scene.moment.hides_hud() {
+                cut_frames += 1;
+                assert_eq!(fixture.scene.audio_state().unwrap().view.camera_state, 4);
+                continue;
+            }
+            if cut_frames > 0 {
+                assert!((179..=181).contains(&cut_frames), "{cut_frames} frames");
+                assert!((0.25..0.27).contains(&fixture.scene.moment_shots.cams.sim_speed()));
+                assert_eq!(fixture.scene.audio_state().unwrap().view.camera_state, 0);
+                returned = true;
+                break;
+            }
         }
         let speed = fixture.scene.players.lead().unwrap().speed();
         results.push(format!("{degrees}: fired {} speed now {speed:.1}", fixture.fired()));
@@ -236,6 +291,7 @@ fn the_players_car_driving_into_a_gas_pump_opens_the_breaker() {
     );
     let status = fixture.scene.moment_status();
     eprintln!("{status}");
+    assert!(returned, "the camera returned from the breaker: {status}");
     assert!(status.contains("WMGasStation"), "the breaker asked for its moment: {status}");
 }
 
@@ -245,13 +301,20 @@ fn a_starting_pursuit_plays_the_cop_shot_unless_the_game_moment_camera_is_off() 
     // The forced start has no sighting yet: the shot waits for the first cop that sees the player, as after a jump.
     let mut fixture = Fixture::open();
     let mut seen = Vec::new();
+    let mut held = Vec::new();
     for _ in 0..(5.0 / STEP) as usize {
         fixture.scene.update(&mut fixture.renderer, &fixture.pad, STEP);
+        if fixture.scene.moment_shots.cams.hides_hud() {
+            held.push(fixture.scene.players.lead().unwrap().physics_pose().position);
+            assert_eq!(fixture.scene.moment_shots.cams.sim_speed(), 0.0);
+        }
         let status = fixture.scene.moment_cams_status();
         if seen.last() != Some(&status) {
             seen.push(status);
         }
     }
+    assert!((119..=121).contains(&held.len()));
+    assert!(held.iter().all(|position| *position == held[0]));
     eprintln!("{seen:#?}");
     assert!(seen.iter().any(|line| line.contains("last: pursuit start")), "the pursuit start posts the shot: {seen:?}");
     assert!(seen.iter().any(|line| line.contains("cop shot")), "a cop sees the parked player: {seen:?}");
@@ -264,4 +327,65 @@ fn a_starting_pursuit_plays_the_cop_shot_unless_the_game_moment_camera_is_off() 
         off.scene.update(&mut off.renderer, &off.pad, STEP);
     }
     assert!(off.scene.moment_cams_status().contains("last: none"), "{}", off.scene.moment_cams_status());
+}
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn installed_moving_moment_cameras() {
+    // Give the camera a real police car to hit, then an oblique takeoff in the same car as the reference run.
+    // The shot must receive the current velocity even though the driving view interpolates older poses.
+    for road in [true, false] {
+        let mut fixture = Fixture::open_at_station("BMWM3GTRE46", road);
+        let s = &mut fixture.scene;
+        s.tuning.game_moments.pursuit = false;
+        s.tuning.game_moments.breakers = false;
+        s.camera_mode = crate::settings::CameraMode::Close;
+        let velocity = match road {
+            true => {
+                let cop = &mut s.traffic.as_mut().unwrap().cars[0];
+                cop.set_roadblock();
+                let sim = s.players.lead_mut().unwrap().sim_mut().unwrap();
+                let mut m = sim.motion();
+                m.rotation = glam::Quat::IDENTITY;
+                m.position = cop.position() - Vec3::X * 7.0;
+                sim.set_motion(&m);
+                Vec3::X * 38.0
+            }
+            false => {
+                s.tuning.game_moments.jumps = false;
+                let sim = s.players.lead_mut().unwrap().sim_mut().unwrap();
+                let mut m = sim.motion();
+                m.position = Vec3::new(981.89, 2148.45, 153.15);
+                m.rotation = glam::Quat::from_rotation_z(0.924);
+                sim.set_motion(&m);
+                for _ in 0..60 {
+                    s.update(&mut fixture.renderer, &fixture.pad, STEP);
+                }
+                s.tuning.game_moments.jumps = true;
+                Vec3::new(35.0, 0.0, 16.0)
+            }
+        };
+        s.players.lead_mut().unwrap().sim_mut().unwrap().body_mut().linear_velocity =
+            Vec3::from_array(space::to_physics(velocity));
+        let mut frames = 0;
+        let mut keys = Vec::new();
+        for _ in 0..360 {
+            fixture.scene.update(&mut fixture.renderer, &fixture.pad, STEP);
+            keys.extend(fixture.scene.take_moment_cam_sounds().into_iter().filter_map(|sound| sound.moment));
+            if fixture.scene.moment_shots.cams.car_shot() {
+                frames += 1;
+                assert_eq!(fixture.scene.moment_shots.cams.sim_speed(), 0.2);
+                assert_eq!(fixture.scene.audio_state().unwrap().view.camera_state, 3);
+            }
+        }
+        let (key, range) = match road {
+            true => ("crash_cam", 59..=122),
+            false => ("jump_cam", 175..=210),
+        };
+        eprintln!("{key}: {frames} frames, {keys:?}");
+        assert!(range.contains(&frames), "{key}: {frames}");
+        assert_eq!(keys, [blackbox_attrib::vlt_hash(key)]);
+        assert_eq!(fixture.scene.moment_shots.cams.sim_speed(), 1.0);
+        assert_eq!(fixture.scene.audio_state().unwrap().view.camera_state, 0);
+    }
 }

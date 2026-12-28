@@ -36,6 +36,12 @@ pub(super) fn shown(style: &str, chase: Chase) -> bool {
     }
 }
 
+/// Camera pools fill nearest first in the road plane, including targets pinned to the rim.
+pub(super) fn sort_cameras(blips: &mut [MapBlip], player: Vec2) {
+    let distance = |blip: &MapBlip| player.distance_squared(Vec2::from(blip.position));
+    blips.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
+}
+
 /// The hiding spots' blips (render space), nearest to `player` first so the nearest take the pool's objects.
 pub(super) fn hiding_blips(spots: impl Iterator<Item = Vec3>, player: Vec3, out: &mut Vec<MapBlip>) {
     let here = Vec2::new(player.x, player.y);
@@ -53,6 +59,17 @@ pub(super) fn hiding_blips(spots: impl Iterator<Item = Vec3>, player: Vec3, out:
 mod tests {
     use super::*;
     use crate::hud::COP;
+
+    #[test]
+    fn both_camera_pools_give_the_last_slot_to_a_nearer_target() {
+        for style in [crate::hud::SPEED_CAMERA, crate::hud::RACE_CAMERA] {
+            let mut cameras: Vec<_> =
+                (0..10).map(|x| MapBlip { style, position: [x as f32, 7.0], active: true, heading: None }).collect();
+            sort_cameras(&mut cameras, Vec2::new(12.0, 1.0));
+            assert_eq!(cameras[0].position, [9.0, 7.0]);
+            assert_eq!(cameras[crate::hud::RACE_POOL - 1].position, [2.0, 7.0]);
+        }
+    }
 
     #[test]
     fn out_of_a_chase_every_interior_shows_but_the_hiding_spots() {

@@ -40,6 +40,8 @@ struct Current {
     owner: Option<Owner>,
     /// `None` for a moment heard at the listener.
     point: Option<Vec3>,
+    /// Only a car crash can move its source away from the contact.
+    body: Option<u64>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -77,7 +79,11 @@ fn ground(a: Vec3, b: Vec3) -> (f32, f32) {
 
 impl Arbiter {
     pub fn set_markers(&mut self, markers: Vec<(Vec3, u32)>) {
-        self.clear();
+        // The first driving frame can already have started a collision before loading
+        // the markers. Only a queued marker depends on an index in the old table.
+        if self.held.is_some() {
+            self.clear_queued();
+        }
         self.markers = markers;
     }
 
@@ -156,9 +162,17 @@ impl Arbiter {
 
     /// `owner` started playing `key`: it holds the stream, and the same moment waits before it may restart.
     pub fn started(&mut self, owner: Owner, key: u32, rank: Rank, point: Option<Vec3>) {
-        self.current = Some(Current { key, rank, owner: Some(owner), point });
+        self.current = Some(Current { key, rank, owner: Some(owner), point, body: None });
         self.held = None;
         self.retrigger = RETRIGGER_SECONDS;
+    }
+
+    /// Bind the newly started recording. A rejected request must leave the current binding alone.
+    pub fn bind_crash(&mut self, partner: Option<u64>) {
+        let Some(current) = &mut self.current else { return };
+        if current.key == vlt_hash("car2car") || current.key == vlt_hash("collision") {
+            current.body = partner;
+        }
     }
 
     /// `owner` stopped its voice on its own (the breaker ended, the scene changed).
@@ -221,7 +235,7 @@ impl Arbiter {
                     continue;
                 }
                 tick.stop = tick.stop.or(self.owner());
-                self.current = Some(Current { key, rank, owner: None, point: Some(at) });
+                self.current = Some(Current { key, rank, owner: None, point: Some(at), body: None });
                 self.held = Some(index);
                 tick.queued = Some(key);
             }

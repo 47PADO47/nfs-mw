@@ -43,12 +43,21 @@ position, run normal rigid-body integration, then use the updated rotation to
 convert velocities to local space. Zero local sideways/forward velocity and
 local yaw angular velocity. Keep vertical velocity and roll/pitch angular
 velocity. Restore prior world X/Z position while keeping integrated Y position.
-Do not reset wheel speed, engine speed, pedal input, or chassis orientation.
+This per-step restraint leaves wheel speed, engine speed, pedal input and chassis orientation alone.
 Staging also bypasses the chassis low-speed sleep/damping rule, so released
 throttle or a driver's brake input cannot trigger its wheel-speed reset.
 
-The library evaluates launch state once per vehicle step from the previous
-displayed RPM and current gear/shift state. Race staging and release are supplied
+Entering a configured standing start is a separate, one-time operation. Clear
+the previous launch, stop linear motion and wheel rotation, and match first
+gear, both sides of the clutch and the gauge to idle with the clutch engaged.
+Keep the settled suspension, position, orientation and angular velocity.
+Repeating the hold or releasing it must keep the revs and wheel spin built up
+on the grid. An unconfigured chassis hold remains independent of this start.
+
+The library evaluates launch state once per vehicle step, after the engine: a
+release is graded by the displayed RPM the last tick ended with, and a gear
+change holds the timer from the tick it starts in. The engine and the tires use
+the state the tick began with. Race staging and release are supplied
 by the scene. Component numeric agreement does not alone establish countdown
 producer timing, complete drag behavior or full original race trajectories.
 

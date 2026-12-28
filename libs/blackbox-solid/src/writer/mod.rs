@@ -5,9 +5,10 @@
 //! What comes out follows the stock car files: a `MeshContainerInfo` with the pack header, the keys and the offsets
 //! (both sorted by name hash), then one `SolidPack` per solid on a 0x80 boundary, each with `SolidInfo` (version
 //! 0x16), the texture and light-material hash lists, the markers, and a `MeshInfoContainer` of 104-byte shading
-//! groups, `u16` indices and one 36-byte-per-vertex buffer per run of groups with the same effect id.
+//! groups, `u16` indices and one buffer of 36-byte vertices (60 for a tangent effect) per run of groups with the same
+//! effect id.
 //!
-//! Not written: skinned, tangent or second-UV vertices (see [`GroupSource`] for the effect ids that are safe), the
+//! Not written: skinned or second-UV vertices (see [`GroupSource`] for the effect ids that are safe), the
 //! normal-smoothing chunks (`00134017` to `00134019`) and the `SolidInfo` bone count.
 
 mod error;

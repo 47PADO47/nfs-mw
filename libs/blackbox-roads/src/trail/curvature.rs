@@ -18,7 +18,7 @@ pub fn trail_curvature(
     cursor: Vec3,
     own_speed_along: f32,
 ) -> f32 {
-    road_term(cookies, from).max(apex_term(cookies.len(), car, occlusion, cursor, own_speed_along))
+    road_term(cookies, from).max(apex_term(cookies, car, occlusion, cursor, own_speed_along))
 }
 
 fn road_term(cookies: &[Cookie], from: usize) -> f32 {
@@ -39,8 +39,8 @@ fn road_term(cookies: &[Cookie], from: usize) -> f32 {
     }
 }
 
-fn apex_term(count: usize, car: Vec3, occlusion: &Occlusion, cursor: Vec3, own_speed_along: f32) -> f32 {
-    if count <= 2 || !occlusion.occluded() || occlusion.from_behind {
+fn apex_term(cookies: &[Cookie], car: Vec3, occlusion: &Occlusion, cursor: Vec3, own_speed_along: f32) -> f32 {
+    if cookies.len() <= 2 || !occlusion.occluded() || occlusion.from_behind {
         return 0.0;
     }
     let car2 = xz(car);
@@ -49,8 +49,11 @@ fn apex_term(count: usize, car: Vec3, occlusion: &Occlusion, cursor: Vec3, own_s
     if distance <= 1.0 {
         return 0.0;
     }
-    let width = occlusion.apex_width.max(distance).max(1.0);
     let apex = xz(occlusion.apex);
+    let Some(index) = super::punch::closest_cookie_ahead(cookies, apex) else {
+        return 0.0;
+    };
+    let width = cookies[index].width().abs().max(distance);
     let (a, b) = (to_target / distance, (xz(cursor) - apex).try_normalize().unwrap_or(Vec2::Y));
     let mut sina = cross(a, b).clamp(-1.0, 1.0).asin().abs();
     if a.dot(b) < 0.0 {
@@ -58,7 +61,10 @@ fn apex_term(count: usize, car: Vec3, occlusion: &Occlusion, cursor: Vec3, own_s
     }
     let mut value = (sina * sina.min(std::f32::consts::FRAC_PI_2).sin()).clamp(0.0, std::f32::consts::PI) / width;
     if occlusion.avoidable != 0 {
-        let ratio = (occlusion.closing_speed / own_speed_along.abs().max(1e-3)).clamp(0.0, 1.0);
+        if own_speed_along <= 1e-6 {
+            return 0.0;
+        }
+        let ratio = ((own_speed_along - occlusion.trail_speed) / own_speed_along).clamp(0.0, 1.0);
         value *= ratio * ratio;
     }
     value

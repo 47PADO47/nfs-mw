@@ -73,7 +73,7 @@ fn real_profiles_round_trip_and_match_the_documented_values() {
                 assert_eq!(nodes.len(), 256, "{name}: node records");
                 assert!(won_in_career("16.1.0") && won_in_career("16.2.1"), "{name}: the prologue races are won");
                 assert_eq!(settings.stage, 1);
-                assert_eq!(settings.unknown_0x10, 30_372);
+                assert_eq!(settings.adaptive_bonus, 30_372);
                 assert_eq!(settings.sms.counter, 74);
                 assert_eq!(settings.sms.slots.iter().filter(|s| s.state == 4).count(), 80);
                 assert_eq!((stable.sold.bounty, stable.sold.evaded), (43_116_691, 111));

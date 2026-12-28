@@ -134,7 +134,12 @@ impl Record {
             return None;
         }
         let wrapper = db.resolve(self.effect)?;
-        let inherit_velocity = wrapper.get_f32("InheritVelocity")?;
+        // Some PC debris groups omit motion inheritance (e.g. metal on
+        // concrete). As for the sequenced effects, absence means zero.
+        let inherit_velocity = match wrapper.get("InheritVelocity") {
+            None => 0.0,
+            Some(_) => wrapper.get_f32("InheritVelocity")?,
+        };
         let Value::Vector4(quadratic) = wrapper.get("EmitterQuadratic")? else { return None };
         if !inherit_velocity.is_finite()
             || !(0.0..=10.0).contains(&inherit_velocity)

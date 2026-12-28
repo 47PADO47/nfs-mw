@@ -40,6 +40,8 @@ manifest's file name). A solid it does not find is not drawn, and a car with nei
 | `<ID>_KIT00_FRONT_TIRE_A` to `_D` | one wheel solid: tyre, rim, brake disc and caliper, axle along y, rim face at y = 0, as the game's wheels are modelled; the car draws it at all four corners and the game turns it for the left side |
 | `<ID>_KIT00_DRIVER_A` to `_D` | optional: the driver, drawn in the cockpit while the car is driven (never in the garage or the shop), modelled in car space like the body, seated where the car's seat is (the 2012 content mod puts the game's own seated character there, [mods/nfsmw-2012-content/README.md](../../mods/nfsmw-2012-content/README.md#the-driver)); without it the car has no driver |
 | `<ID>_KIT00_DRIVER_S0_A` / `_B`, `S1`, `S2` ... and `<ID>_KIT00_DRIVER_BACK_A` / `_B` | optional: the driver posed for the steering and for the reverse gear ([The driver's poses](#the-drivers-poses)) |
+| `<ID>_KIT00_FRONT_BRAKE_A` to `_D`, `<ID>_KIT00_REAR_BRAKE_A` to `_D` | optional: what stays put beside the turning wheel, such as the caliper: modelled for the right side in the wheel solid's space, its y = 0 at the wheel solid's `FRONT_BRAKE` (`REAR_BRAKE`) marker. It steers and moves with the wheel and does not spin; the left side is its mirror. Without a rear one the front one is drawn at the rear too |
+| `<ID>_KIT00_DAMAGE0_FRONT_A` to `_D`, and `FRONTLEFT`, `FRONTRIGHT`, `REAR`, `REARLEFT`, `REARRIGHT` | optional: the scuffs of that zone, in car space a few millimetres over the paint, shown once the zone is dented (`docs/specs/vehicle-damage.md`). The game's own scratch texture is `DAMAGE0` |
 
 The letters are the levels of detail, `A` the finest; `E` is not looked for, and a level a car lacks draws nothing at that
 distance, so A and B are the finest the player sees. **A solid `<stem>_A` with no `<stem>_B` beside it serves as `<stem>_B`
@@ -48,11 +50,15 @@ whose second level is the same mesh as its first writes it once. The 2012 conten
 of geometry files for 78 cars (the `_B` copies of the bodies, wheels, drivers, driver poses and hinged parts). A `_B` the file
 does have is kept as it is. The paint placeholder texture is `<ID>_SKIN1`, on the paint surfaces.
 Solids are in car space (+x forward, +y left, +z up), centred on the wheelbase: the wheels sit at plus and minus half the
-`wheelbase_m` of `[stats]` ([car-stats.md](car-stats.md)).
+`wheelbase_m` of `[stats]` ([car-stats.md](car-stats.md)). A car that drives like an installed car (`handling`) is modelled about that car's origin.
 
-The game finds these through three parts it adds to its parts database for the car (`car/mods/parts.rs`): the body, the wheel
-and the driver, each of the car's own type, with these solids as their models (a part whose solid the car lacks draws nothing). Nothing else is added: the car has no brake part (the wheel
-solid holds the discs), no hood, spoiler, roof, damage overlay, decal or window tint part, and its paint, rims and tints are
+Glass that uses the game's placeholder textures `WINDOW_FRONT`, `WINDOW_REAR`, `WINDOW_LEFT_FRONT`, `WINDOW_LEFT_REAR`,
+`WINDOW_RIGHT_FRONT` and `WINDOW_RIGHT_REAR` shows the cracked glass when its zone is hit. Intact, all six show `WINDOW_FRONT`,
+which the car's own `TEXTURES.BIN` may hold. `LICENSEPLATE` is the game's own plate.
+
+The game finds these through the parts it adds to its parts database for the car (`car/mods/parts.rs`): the body, the wheel
+and the driver, each of the car's own type, with these solids as their models (a part whose solid the car lacks draws nothing). The optional brakes and scuffs are parts too. Nothing else is added: the car
+has no hood, spoiler, roof, decal or window tint part, and its paint, rims and tints are
 the choices of its `[customization]` table. The stored 2005 parts database allows 256 car and part-group names (the game uses
 106), which would have left every mod car after the 150th without a body part; the engine's in-memory copy has wide indices, so
 this is no longer a limit for hundreds of cars ([capacity](../specs/car-parts-capacity.md),
@@ -136,8 +142,9 @@ liveries = [{ name = "Livery 1", texture = "FASTCOUPE_LIV1" }]       # a picture
 |---|---|
 | `paints` | At least one, at most 64. `color` is sRGB (three numbers from 0 to 255). `finish` picks the shading: `gloss` is the plain paint material, `metallic` the metallic one, `chrome` the mirror one (the shared light materials `REGPAINTWHITE`, `METPAINTSILVER`, `CHROME`). |
 | `default_paint` | The paint the car has until the player changes it; it is the car's stock paint, so it is not listed among the choices (picking nothing is picking it). |
+| `stock_paint_surface` | `true`: in the enhanced car shading the paints reflect as the installed game's own paints of their finish do. Left out, they keep the plain reflection of the light material. |
 | `rim_paints` | Colours for the metal of the rims. They work on the wheels the car ships with and on `rims`. |
-| `tints` | A copy of the shared windshield material with the colour applied and the alpha set to `opacity`. |
+| `tints` | `color` and `opacity`: a copy of the shared windshield material with the colour applied and the alpha set to `opacity`. Or `material` in their place: a light material of the installed game by name, as `{ name = "Dark Black", material = "WINDSHIELD_TINT_L2_BLACK" }`, which is the stock cars' own tint. A name the game lacks leaves the glass plain, and the log says so. Both tint every surface lit as `WINDSHIELD`. |
 | `rims` | `model` is a wheel solid of the car's own `GEOMETRY.BIN`, **without the level-of-detail letter**: the game looks for `<model>_A` to `<model>_E` and uses the nearest level the pack has. The solid replaces the whole wheel (tyre and rim) and is modelled as the car's own wheel solid is: axle along y, rim face at y = 0. |
 | `spoilers`, `roof_scoops` | `model` as for rims. The solid is in car space (+x forward, +y left, +z up), already at its place on the body: it is drawn as it is, with no mount marker. |
 | `vinyls` | `bitmap` and `mask` are texture names in the car's own `VINYLS.BIN` (a texture pack; `PREVINYL.BIN` is read too). The mask's red channel is the opacity. `channels` (0 to 3) says how many of the bitmap's red, green and blue weights are colour channels the player can recolour; 0 keeps the bitmap's own colours. |

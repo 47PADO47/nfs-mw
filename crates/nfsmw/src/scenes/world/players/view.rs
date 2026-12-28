@@ -24,7 +24,7 @@ impl WorldScene {
         self.career.hud.apply(&mut state);
         self.race_start_blips(&mut state.blips);
         if self.race.is_none() {
-            self.speed_trap_blips(&mut state.blips);
+            self.speed_trap_blips(&mut state);
             state.blips.extend_from_slice(&self.map_blips);
         }
         state.blips.extend_from_slice(&self.mod_blips);

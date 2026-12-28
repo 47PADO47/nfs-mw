@@ -253,7 +253,8 @@ override index**, the number the section hooks (`0x34106`) and the groups refer 
 | 0x02 | i16 | instance index in that section's scenery instance list |
 | 0x04 | u16 | flags written into the low 16 bits of the instance's flag word; on disk equal to the instance's own |
 
-`00034109 SceneryGroups`: 754 records back to back, each `(2n + 0x17) & ~3` bytes:
+`00034109 SceneryGroups`: 754 records back to back, each `(2n + 0x17) & ~3` bytes
+(NFS: Carbon: `(2n + 0x18) & ~3`):
 
 | Offset | Type | Field |
 |---|---|---|
@@ -280,3 +281,9 @@ python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/L2RA.BUN" -s -d 2
 python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/STREAML2RA.BUN" --summary
 python tools/chunkdump.py "$NFSMW_GAME_DIR/TRACKS/STREAML2RA.BUN" -d 1 -n 30
 ```
+
+## NFS: Carbon (PC) **[verified]**
+
+The city is `L5RA`, with the same chunks and section letters. The boundary record has 12 more bytes before its box, scenery instances are
+96 bytes, the object spawner's fields lie elsewhere, and section `Z0` holds the collision packs of every tile. See
+[../specs/carbon-world.md](../specs/carbon-world.md#format-differences).

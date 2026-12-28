@@ -1,7 +1,6 @@
 # Diagnostic garage overlay
 
-Press **F6** in a driving or world scene to open the diagnostic garage. Press F6 or Escape,
-or click the window's close button, to return. The `garage` input action can be
+Press **F6** in a driving or world scene to open the Cars panel of the [developer tools](devtools.md). F6 or Escape returns. The `garage` input action can be
 rebound with the existing `bind` / `bind-save` commands. `--open-garage` starts a
 world viewer with the overlay open, including screenshot runs. The console and
 garage do not take input at the same time; `--open-console` takes precedence.
@@ -19,31 +18,25 @@ See the [garage parity matrix](garage-parity.md) for those paths and limits.
 ## Available controls
 
 The F6 garage is about **which vehicle you drive**. Everything about the setup of the vehicle you are in (parts, appearance,
-performance, tuning, saved setups, the rider's gear) is on the **vehicle panel (F11)**, which lists what the vehicle's own data offers
-and works in the car viewer too: see [devtools-vehicle.md](devtools-vehicle.md). F6 used to have those as tabs on its right; they were
-moved, and a button there, **Vehicle options: open the vehicle panel (F11)**, opens the panel.
+performance, tuning, lamps, saved setups, the rider's gear) is on the **vehicle panel (F11)**, which lists what the vehicle's own data offers
+and works in the car viewer too: see [devtools-vehicle.md](devtools-vehicle.md). The row **Change this car** opens
+it from here.
 
-- **Racing cars** and **Police** tabs contain only installed vehicles of those
+- The **Racing** and **Police** pages list only installed vehicles of those
   categories with usable physics, engine and gearbox data. Traffic, trucks,
   trailers, accessories and vehicles without a working powertrain are excluded.
   Names use the installed language table where available, with readable fallbacks.
-- Search by car name, manufacturer or folder name. A grid fills the browser's
-  available height; widening the window adds columns and enlarging it reveals
-  more cars. Click a car to drive it.
-- **Preview car** hides the browser to see the car; **Browse cars** brings it back.
-- **Exhaust** and **Backfire** (the flame styles) stay here: their shape and motion are shared across cars and saved
+  Filter by car name, manufacturer or folder name; press a car to drive it.
+- The **Exhaust** and **Backfire** pages (the flame styles) stay here: their shape and motion are shared across cars and saved
   automatically, and the previews need the world frozen, as it is while F6 is open.
-- Select any of the nine existing camera modes with F5. This changes the live camera
-  setting immediately. Original camera modes use the existing installed view
-  data and retain the existing fallback when that data is absent.
-- Car changes apply when selected. The window can be resized by
-  dragging its edges or corners. Loading validates the selection before replacing
+- The camera has its own page on the World panel (F5).
+- Car changes apply when selected. Loading validates the selection before replacing
   the current car. Changing cars places the new one at rest on a nearby road.
 
 `--open-garage` opens F6; with `--garage-tab performance|tuning|appearance|parts` it opens the vehicle panel on that page
-instead (the tabs F6 had), since that is where they are now.
+instead.
 
-Selections apply to the current session. The named setups (**Saved setups** on the vehicle panel) retain the complete car, paint,
+Selections apply to the current session. The named setups (the **Setups** page of the vehicle panel) retain the complete car, paint,
 vinyl colors, rim paint, gauges, model parts, performance packages and all three tuning profiles in `garage-presets.toml` beside the
 user config; see [devtools-vehicle.md](devtools-vehicle.md). Unavailable cars, stages and parts
 are rejected through the normal garage validation before replacing the rig.
@@ -65,11 +58,11 @@ cornering, jumps and contacts. See the vehicle and Speedbreaker specs for
 the implemented behavior and remaining comparison limits.
 Movable decals and fixed-livery recoloring are unsupported. The normal garage
 adds fixed-position decals, paired door numbers, per-car saves and action-based
-controller navigation. The legacy F6 widgets retain their pointer controls.
+controller navigation.
 The existing camera modes have their existing behavior; this contribution does
 not establish camera parity.
 
-A mod car whose manifest has a `[customization.plate]` also gets a collapsed **License plate** row on the vehicle panel's Appearance page: a text field
+A mod car whose manifest has a `[customization.plate]` also gets a **Plate text** row on the vehicle panel's Appearance page: a text field
 (applied on Enter or when it loses focus; the characters the car's glyph sheet draws, at most its slots) and, when the plate offers
 designs, a design chooser. Other cars show no row. The console has the same for the car being driven: `plate [TEXT|reset]` and
 `plate-design [ID|name|none|list [filter]|reset]` (`this car has no plate` otherwise). Both are session-only like the rest of the diagnostic tools;

@@ -58,12 +58,17 @@ impl Conductor {
 
     /// One frame. Returns whether the licensed songs may play.
     pub fn update(&mut self, stage: &mut dyn Stage, state: &MusicState, driving: bool, dt: f32) -> bool {
+        self.check_live();
+        // A failed or exhausted pursuit track already handed control to the radio.
+        // Ending that pursuit must not start a second silence over the resumed song.
+        if state.pursuit.is_none() && self.failed.is_some() && self.live.is_none() {
+            self.director = Director::default();
+        }
         let plan = self.director.update(state, driving, dt);
         self.fading.retain_mut(|f| {
             f.left -= dt;
             f.left > 0.0
         });
-        self.check_live();
         self.apply(stage, &plan);
         // When the pursuit music cannot play the songs stay: silence is worse than the wrong music.
         plan.radio || (plan.pursuit.is_some() && self.live.is_none())

@@ -318,8 +318,7 @@ The `0xC407210` value in `FUN_00552DA0` is a send, not a receive. **[verified]**
 - Zoom: exe is 4 levels (1, 2, 3.3, 5), port is x1.25 steps up to x8
   (`C:\Users\PADO\github\nfs-mw\crates\nfsmw\src\frontend\world_map\camera.rs`).
 - Pursuit (mode 3) and its types (8, 11, 12 plus roadblocks) have no filter in the port's `filter.rs`.
-- The port's Races filter is the six race styles. The exe's Races set also includes Rival (7) and the speed trap
-  cams (13, 14).
+- The Races filter covers the six race styles, Rival (7) and free-roam cameras (13). Race cameras (14) remain open.
 - The GPS prompt is a separate `InGameDialog.fng` popup; the port's prompt is in egui.
 - Detach at 20 px in a drag (exe); the port keeps the attachment.
 

@@ -210,7 +210,7 @@ A message queued while the test is false waits (there is no timeout). **[exe]**
 1. the global game state is 6 (in game, not front end) and a few disabling globals are zero;
 2. the race-status object exists and its state is 0 (free roam, not racing);
 3. the front end may open an overlay (the test also refuses when the photo-mode screen or a fade screen is up);
-4. the speech event `cellcall` (204) is not queued or playing;
+4. the speech channel has no current `cellcall` (204) request. A pending request alone does not block delivery;
 5. the player's car exists, is not wrecked or loading, and a last interface check on the car returns zero (it
    reads as "no pursuit"; the exact name of those calls is **[unconfirmed]**).
 
@@ -221,8 +221,11 @@ branch). The list a player sees at a safe house is the same screen opened from t
 
 Opening the inbox over gameplay pushes a request that pauses the game, sets the audio flag `eSNDPAUSE_SMS_MESSAGE`
 through the screen messages `SMSMesPause` / `SMSMesUnPause`, and hides the autosave overlay's "incoming" widget
-(`HIDE_INCOMING` / `SHOW_INCOMING`). There is no HUD "new message" icon in the gameplay HUD; the only indicators are
-inside the inbox (section 4.2). **[exe]** (no other reference to the icon names was found)
+(`HIDE_INCOMING` / `SHOW_INCOMING`). A delivered batch also requests the phone logo on the engage HUD. On the
+next HUD update it takes the place of the usual engage indicator for six seconds and plays common cue 19 on
+entrance. This is separate from the unread icons in the inbox (section 4.2). **[exe]**
+The logo is the group `0xda8141d4` of the HUD package, with the right button `0xa206a0b4` beside it. The six seconds
+are the world's own time, so they wait while the message is open. A zone entered meanwhile shows its own icon instead.
 
 ## 4. The inbox screens
 
@@ -245,9 +248,12 @@ for slot in items:
     if slot.state & 2: mark the entry unread (new icon)
 ```
 
-Per tab the screen remembers the first listed id as the default selection. Two widgets mark "unread in the
-other tab": one if any unread story message exists, one for unread tips. Each list row shows the sender
-(`..._FROM`) and the subject (`..._SUBJECT`) of its slot. A row shows `NEW_MESSAGE_ICON_<row>` while unread. Entries
+Per tab the screen remembers the message with the highlight, at first the first one listed; changing tabs returns to it
+**[decomp]**. Beside each tab an icon marks an unread message in it, `NEW` (the story tab's is `0x19161CCC`, the tips
+tab's `0x0D6FD6F9`): it plays `0x249DB7B7` on the selected tab, `SHOW` on the other and `HIDE` without an unread one
+**[verified]**. Each list row shows only the subject (`..._SUBJECT`) of its slot **[verified]**; the sender is on the
+message screen. The inbox runs the handle's SHOW script when the list scrolls. Its height is 6 rows' share of the list: 13.77 of 140 units for 61 messages, 64.6 for 13; with a
+list that fits, the bar is hidden and its arrows stay **[verified]**. A row shows `NEW_MESSAGE_ICON_<row>` while unread. Entries
 with sequence 0 (calls shown as text) therefore sort last. **[exe]**
 
 ### 4.2 The message screen **[exe]**
@@ -278,6 +284,14 @@ same id again (a repeat of the trigger) delivers it again.
 Both horizontal directions toggle the inbox tab and rebuild its list, including when the other tab is empty.
 Automatic delivery leaves the list panel hidden while the inbox initializes and hands input to the reader.
 Done reveals the inbox list.
+
+### 4.4 In the Custom look **[ours]**
+
+The inbox (`sms_page.rs`) is a list of subjects with the Voice and Text tabs over it; an unread message has the word New at the
+end of its row, and a card gives the subject and the sender of the selected one. The text is only on the message's own page,
+because opening it is what marks it read and plays the voice. There the subject is the title, over a sheet with the sender and
+the text, which scrolls by lines when it is longer than ten. Done closes the page at once; the voice stops with it, as when the
+package's exit script ends. A message delivered while driving shows its page from the first frame on.
 
 ## 5. Who sends what
 
@@ -338,6 +352,13 @@ Implement: the 150-slot table with `{id, state, seq}` and a counter; `add_sms` w
 list flushed each update under the can-show rules; the two-tab inbox sorted by sequence with read, replay and
 delete; state 4 for read. Voice for calls is optional: a take exists for 75 ids (the group/line table). The
 messages that the original never sends should stay unsent.
+
+The rewrite keeps the pending list in the career, so it survives the change of world at a safe house, and saves it in the
+place of the original's list, the ids back to back as the original's loader reads them; the zeros of the original's writer
+are skipped on a load. Earlier versions of the rewrite lost the list with the world. So a load also compares the inbox
+with the Blacklist: a message that a bin has sent by its entry, races won, challenges passed or open rival, whose slot has
+state 0 and sequence 0, is owed. Those of the current bin are queued; those of the bins already beaten go into the inbox
+as read, without a popup. A deleted message keeps its sequence number and is never owed. **[ours]**
 
 ## 8. Open questions
 

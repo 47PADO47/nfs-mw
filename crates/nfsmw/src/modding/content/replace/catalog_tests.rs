@@ -8,7 +8,7 @@ fn mod_with(id: &str, sets: &[(&str, &str)]) -> ModDir {
     for (name, text) in sets {
         std::fs::write(folder.join(format!("{name}.toml")), text).unwrap();
     }
-    ModDir { id: id.to_owned(), dir: root, priority: 0 }
+    ModDir { id: id.to_owned(), dir: root, priority: 0, settings: Vec::new() }
 }
 
 fn set(kind: &str, value: &str, extra: &str) -> String {

@@ -6,6 +6,7 @@ pub(crate) mod board;
 mod grid;
 mod kinds;
 pub(crate) mod maps;
+mod page;
 mod progress;
 mod texts;
 mod view;
@@ -53,9 +54,11 @@ pub use progress::record_win;
 
 use super::confirm::{Confirm, Look};
 use super::ids::{self, screen};
-use super::logic::{Args, Command, Cx, Footer, ScreenLogic, wheel_as_rows};
+use super::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic, wheel_as_rows};
 use crate::settings::Transmission;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::theme::remastered::menu::layout::window_start;
+use crate::ui::{Text, UiAssets};
 use board::{Board, Entry};
 use grid::{Grid, Step};
 pub(crate) use maps::Maps;
@@ -125,6 +128,9 @@ pub struct ChallengeSeries {
     maps: Maps,
     /// The package is leaving: nothing more is answered.
     leaving: bool,
+    /// The look in use draws the series itself, as one column of events (`page.rs`), and its window's first row.
+    listed: bool,
+    first: usize,
 }
 
 impl Default for ChallengeSeries {
@@ -144,6 +150,8 @@ impl ChallengeSeries {
             lit: [Lit::Unknown; SLOTS],
             maps: Maps::default(),
             leaving: false,
+            listed: false,
+            first: 0,
         }
     }
 
@@ -193,6 +201,7 @@ impl ChallengeSeries {
     /// lock panel, the tutorial hint and the scrollbar (`RefreshHeader`).
     fn refresh(&mut self, cx: &mut Cx) {
         let Some(board) = self.board.clone() else { return };
+        self.first = window_start(self.first, self.grid.current, board.len());
         self.refresh_slots(cx, &board);
         self.refresh_bar(cx);
         cx.text_group(NUMBER, &(self.grid.current + 1).to_string());
@@ -263,9 +272,7 @@ impl ChallengeSeries {
         if let Some(o) = cx.object(EVENT_ICON) {
             cx.rt.set_texture(o, entry.kind.icon());
         }
-        let template = Text::Game(texts::description_label(entry.tag)).resolve().unwrap_or_default();
-        let goal = texts::goal_text(entry);
-        cx.text_object(DESCRIPTION, &blackbox_text::printf::fill(&template, &[goal.as_str(), goal.as_str()]));
+        cx.text_object(DESCRIPTION, &texts::description(entry));
         let message = if entry.kind.tutorial().is_some() { TUTORIAL_HINT_ON } else { TUTORIAL_HINT_OFF };
         cx.rt.post_to_package(cx.package, message);
         self.refresh_lock(cx, entry);
@@ -277,11 +284,7 @@ impl ChallengeSeries {
             return cx.rt.post_to_package(cx.package, LOCKED_OFF);
         }
         cx.rt.post_to_package(cx.package, LOCKED_ON);
-        let line = texts::locked_line(self.grid.current);
-        let template = Text::Game(line.label).resolve().unwrap_or_default();
-        let numbers: Vec<String> = line.numbers.iter().map(usize::to_string).collect();
-        let numbers: Vec<&str> = numbers.iter().map(String::as_str).collect();
-        cx.text_object(LOCKED_TEXT, &blackbox_text::printf::fill(&template, &numbers));
+        cx.text_object(LOCKED_TEXT, &texts::locked_line(self.grid.current).text());
     }
 
     /// Swaps the map picture at once and lets the view ease to the event's crop (`SetMapLoaded`).
@@ -324,7 +327,17 @@ impl ChallengeSeries {
     }
 
     fn step(&mut self, cx: &mut Cx, step: Step) {
-        if !self.grid.step(step) {
+        let listed = self.listed;
+        self.choose(cx, |grid| match (listed, step) {
+            (true, Step::Left) => grid.along(-1),
+            (true, Step::Right) => grid.along(1),
+            _ => grid.step(step),
+        });
+    }
+
+    /// Moves the selection by `choose`, which returns whether it changed, and remembers it.
+    fn choose(&mut self, cx: &mut Cx, choose: impl FnOnce(&mut Grid) -> bool) {
+        if !choose(&mut self.grid) {
             return;
         }
         cx.memory.insert(Self::memory_key(), self.grid.current);
@@ -339,8 +352,7 @@ impl ChallengeSeries {
             return;
         }
         let question =
-            Confirm::new(Text::Game(LAUNCH_QUESTION), Command::Confirm(self.transmission_question(cx, entry)))
-                .looking(Look::Attention);
+            Confirm::new(Text::Game(LAUNCH_QUESTION), Command::Confirm(self.transmission_question(cx, entry)));
         cx.send(Command::Confirm(question));
     }
 
@@ -395,6 +407,7 @@ impl ChallengeSeries {
 impl ScreenLogic for ChallengeSeries {
     fn start(&mut self, cx: &mut Cx) {
         cx.hide(CONSOLE_FOOTER, false);
+        self.listed = cx.screen_list_look(ListScreen::Tracks);
         match self.board.clone() {
             Some(board) => self.adopt(cx, board),
             None => self.take_board(cx),
@@ -410,6 +423,7 @@ impl ScreenLogic for ChallengeSeries {
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         cx.hide(CONSOLE_FOOTER, false);
+        self.listed = cx.screen_list_look(ListScreen::Tracks);
         self.take_board(cx);
         self.maps.poll(cx.assets);
         self.zoom.tick(dt);
@@ -429,7 +443,33 @@ impl ScreenLogic for ChallengeSeries {
     }
 
     fn scroll(&mut self, cx: &mut Cx, steps: i32) {
-        wheel_as_rows(self, cx, steps);
+        match self.listed && !self.leaving {
+            true => self.choose(cx, |grid| grid.along(-steps as isize)),
+            false => wheel_as_rows(self, cx, steps),
+        }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn rotate_pad(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.page(assets))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick(cx, row, pick);
+    }
+
+    /// The package fades its own objects out before it sends Back; a page this look draws has nothing to wait for.
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if self.listed && bits & blackbox_feng::runtime::pad::BACK != 0 {
+            self.leave(cx);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {

@@ -4,7 +4,7 @@ Evidence: reconstructed `AIVehiclePursuit.cpp` constructor, `ResetInternals`,
 `Update`, and `AIPursuit.cpp` pursuit update. The PC task scheduler's fractional
 rate semantics are independently documented in `police-ai-parity-core.md`.
 
-**[decomp]** Each ground pursuit vehicle runs its AI on its own staggered
+**[decomp, PC binary]** Each pursuit vehicle, including the helicopter, runs its AI on its own
 one-in-eight fixed simulation ticks. Its visibility timer and time since seen
 advance by that task's elapsed time. When the visibility timer reaches 0.25
 seconds, subtract 0.25 and test the target once. A successful test sets the unit's
@@ -24,10 +24,14 @@ zero. The final pursuit also supplies zero. This preserves the chase's initial
 negative-five-second observation age until a fresher observation replaces it.
 Do not repeatedly reset the shared timer to -0.25 from a held boolean.
 
-Patrol detection retains its existing global check schedule. Roadblock proximity,
+In offline races with active opponents, a patrol checks the player and then
+eligible rivals on its own AI task (see rival-pursuits.md). Player-only patrol
+detection elsewhere retains its global check schedule. Roadblock proximity,
 per-unit hidden-zone latches, and the cooldown display's reacquisition gate remain
-independent rules. Helicopter and secondary-player visibility remain independent
-current observations rather than borrowing a ground unit's age.
+independent rules. The helicopter uses its own geometry, hiding latch and
+last-position grace on each due test. Its signed age contributes to pursuit
+visibility while chasing. A departing helicopter cannot refresh contact.
+Secondary-player visibility remains a separate observation.
 
 The implementation queues a sight update when the car actually executes its AI
 task, then resolves its ray in the world's existing post-contact sensing pass.

@@ -10,6 +10,14 @@ pub enum ContentError {
     /// The file name is not a valid car id.
     #[error("{0:?} is not a valid car id (letters, digits, _ and -, 1 to 32 bytes)")]
     InvalidId(String),
+    /// `handling` or `sound` is not a car name.
+    #[error("{0} {1:?} is not the name of an installed car (letters, digits, _ and -, 1 to 32 bytes)")]
+    InvalidInstalledCar(&'static str, String),
+    /// `handling` next to `[stats]`, `sound` next to the car's own recordings, or either for a bike.
+    #[error(
+        "{0} names an installed car: leave out the car's own table for it ([stats]; [engine_sound], [car_sound]); a bike has none"
+    )]
+    InstalledCarConflict(&'static str),
     /// `name` is empty or has a control character.
     #[error("name {0:?} is empty or has a control character")]
     InvalidName(String),

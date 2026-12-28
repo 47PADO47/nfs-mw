@@ -19,16 +19,22 @@ Read in this order:
 | [typography.md](typography.md) | The three font roles, the OS font search order per platform (Bahnschrift's axes, the Linux and macOS faces), why OS fonts, the Ubuntu Light fallback, tabular numerals |
 | [layout.md](layout.md) | The 16:9 content box on ultrawide windows, the safe area, the anchors and zones, the cluster bottom-right, the new slots 13 to 19, the feed |
 | [telemetry.md](telemetry.md) | The horizontal cluster: speed, speed scale and its spring, revs and gear, the shift cue, nitrous, speedbreaker, boost, the advanced row |
-| [map.md](map.md) | Map modes Off, Compact, Centered (default) and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
-| [modes.md](modes.md) | The mode resolver, free roam, the presets per mode, the vehicle condition chip |
+| [map.md](map.md) | Map modes Off, Compact (default), Centered and Expanded, orientation from `minimap`, layers, road simplification and caching, the `Polyline` component, input actions and default keys |
+| [modes.md](modes.md) | The mode resolver, free roam, what each preset shows, the vehicle condition (not shown) |
 | [race.md](race.md) | Intro, countdown, the status strip, the leaderboard, the rival gap and its sign convention, results |
+| [drag.md](drag.md) | The drag strip: shift lights, engine heat, shift calls |
+| [radar.md](radar.md) | The police detector: its arcs of light, when they are there, its place with the mirror |
+| [police-camera.md](police-camera.md) | The arrest's picture: the police camera in place of the busted overlay |
 | [pursuit.md](pursuit.md) | `PursuitPhase` and its transitions, the pursuit panel per phase, police awareness, directional threats |
 | [fair-knowledge.md](fair-knowledge.md) | What the HUD may reveal: sightings, radio reports, last-known positions, roadblocks; timings it may claim |
 | [notifications.md](notifications.md) | Event sources, a notification's fields, the five priorities, the queue (capacity 3, preemption, deferral, dedupe that refreshes), the catalogue |
 | [world-markers.md](world-markers.md) | Projection before shake, marker kinds, edge arrows, styling, the cap, occlusion |
 | [feedback.md](feedback.md) | Near-miss, speed-trap and bounty feedback, the `hud_volume` group, police dispatch as `speech_volume`, cues, `GamepadRumbleRequest` |
-| [settings.md](settings.md) | The `[custom_hud]` table: every key, type, range and default; the Minimal, Balanced and Advanced presets; the user-facing table is [hud-settings.md](../../hud-settings.md) |
+| [settings.md](settings.md) | The `[custom_hud]` and `[hud_extras]` tables: every key, type, range and default; the Original and Advanced presets; the user-facing table is [hud-settings.md](../../hud-settings.md) |
 | [menus.md](menus.md) | The Custom menus, the list-look predicate, the screens, the HUD options page |
+| [safehouse-board.md](safehouse-board.md) | The safe house's camera on the Blacklist board, and the board drawn from the career |
+| [car-select.md](car-select.md) | The car selects: career, car lot, custom race, Add Car; and Quick Play's brief |
+| [garage.md](garage.md) | The garage: parts, paint, the cart, My Cars and its questions |
 | [dev-scenarios.md](dev-scenarios.md) | `--hud-scenario` fixtures, the screenshot matrix, the runtime checks and the measurements owed |
 | [not-shown.md](not-shown.md) | Drafting, drift scoring, temperatures, cooling damage, search-area shape, split-screen styles and the rest, with the reason |
 

@@ -23,6 +23,25 @@ fn box_row(quad: &Mat4, point: Vec2) -> f32 {
 }
 
 impl WidgetMenu {
+    pub(super) fn load_rows(&mut self, cx: &Cx) {
+        use crate::frontend::logic::Category;
+        let category = self.args.category;
+        let mods = match category {
+            Category::Gameplay => mod_options::gameplay_rows(cx.mods),
+            Category::VideoAdvanced => {
+                let mut mods = mod_options::video_page_rows(cx);
+                mods.iter_mut().for_each(|row| row.section = options::sections::picture_title());
+                mods
+            }
+            _ => Vec::new(),
+        };
+        self.rows = match category {
+            Category::Mods => mod_options::rows(cx.mods),
+            _ => options::sections::page_for(category, &cx.caps, mods, cx.settings.ui_style),
+        };
+        self.flags = self.rows.iter().map(options::Row::flags).collect();
+    }
+
     /// Where the page opens: the first row the selection can stop on, so a page whose first row is a title opens on the
     /// row under it.
     pub(super) fn first_selection(&self) -> usize {
@@ -116,7 +135,7 @@ impl WidgetMenu {
         let Some((left, right)) = self.objects.get(slot).map(|r| (r.left, r.right)) else { return false };
         let arrow = cx.hit_index(&[left, right], point);
         self.select(cx, self.top + slot);
-        if self.rows[self.selected].setting == options::Setting::AdvancedGraphics {
+        if self.rows[self.selected].setting.opens() {
             self.change_from_pointer(cx, true);
             return true;
         }
@@ -134,6 +153,9 @@ impl WidgetMenu {
         }
         self.nudge = Some((self.selected, forward, self.clock));
         if row.setting == options::Setting::AdvancedGraphics {
+            return self.open_advanced(cx);
+        }
+        if row.setting.opens() {
             cx.send(Command::OpenGraphics);
             return;
         }
@@ -144,12 +166,25 @@ impl WidgetMenu {
             self.draw_visible(cx);
             return;
         }
+        if row.setting == options::Setting::SpeakerTest {
+            crate::audio::speakers::step(forward);
+            self.draw_visible(cx);
+            return;
+        }
         if row.setting == options::Setting::Autosave {
             options::autosave::change(cx);
             self.draw_visible(cx);
             return;
         }
         row.setting.advance(cx.settings, cx.changed, forward, &cx.caps);
+        if row.setting == options::Setting::UiStyle {
+            self.load_rows(cx);
+            let at = self.rows.iter().position(|r| r.setting == row.setting).unwrap_or_default();
+            self.nudge = None;
+            self.selected = at;
+            self.refresh(cx);
+            return self.go_to(cx, at);
+        }
         self.draw_visible(cx);
     }
 }

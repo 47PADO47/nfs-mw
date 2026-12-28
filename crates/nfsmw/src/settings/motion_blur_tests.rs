@@ -27,17 +27,17 @@ fn the_strength_is_clamped_to_its_range() {
 
 #[test]
 fn off_draws_no_blur_whatever_the_strength() {
-    let off = MotionBlur { enabled: false, strength: 2.0 };
+    let off = MotionBlur { enabled: false, strength: 2.0, modern: None };
     assert_eq!(off.radial_blur(1.0), 0.0);
 }
 
 #[test]
 fn strength_scales_the_curve_and_zero_draws_none() {
-    let half = MotionBlur { enabled: true, strength: 0.5 };
+    let half = MotionBlur { enabled: true, strength: 0.5, modern: None };
     assert!((half.radial_blur(0.8) - 0.4).abs() < 1e-6);
-    let none = MotionBlur { enabled: true, strength: 0.0 };
+    let none = MotionBlur { enabled: true, strength: 0.0, modern: None };
     assert_eq!(none.radial_blur(1.0), 0.0);
-    let double = MotionBlur { enabled: true, strength: 2.0 };
+    let double = MotionBlur { enabled: true, strength: 2.0, modern: None };
     assert_eq!(double.radial_blur(0.8), 1.0, "clamped to the full blur");
 }
 

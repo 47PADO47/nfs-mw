@@ -123,14 +123,14 @@ Given a point, a heading and a direction weight `w`:
 3. For each, find the closest point on the segment: first project onto the straight line between the nodes
    (clamped to the ends); if the segment is curved, refine along the curve by walking in steps of 1.0 m and
    then 0.25 m in the better direction.
-4. Plain score = distance to that point. With `w > 0` (callers use 1.0 for most; 0 for the goal of a path
-   search) the distance is measured to the **edge of the road** instead: the lateral distance minus the
-   half width to the left or right outermost zone edge (interpolated between the end profiles), so a car
-   inside the road has zero side distance; then add `w × 10 × (1 − |dot(heading, segment direction)|)`.
-   For one-way segments the dot is signed: driving against the flow scores up to 20 more.
-   **[ours]** With `w > 0` a road far above or below the point also scores `3 × max(|dy| − 3 m, 0)`, where
-   `dy` is the height difference to the closest point: the original's search is flat, so a car on a bridge
-   could snap to the road under it.
+4. Plain score = distance to that point. With positive direction weight, subtract only the lateral
+   component inside the road. Interpolate the left and right **outer edges separately** from the end
+   profiles at the intersection. Project the offset from road to car on the normalized horizontal right
+   axis of the tangent. Clamp this projection between the edges and subtract that vector from the offset.
+   Its remaining **3D length** includes any distance beyond the segment end, vertical separation and
+   lateral distance outside the road. Use the normalized node-to-node chord for the heading penalty
+   `w × 10 × (1 − |dot(normalized heading, chord)|)`. For one-way segments the dot stays signed.
+   This distinguishes adjacent aligned segments and roads at different heights. [PC binary]
 5. Take the lowest score (initial threshold 20,000). Return the segment, the closest point and `T`.
 
 ### 3.2 Initialising on a segment **[decomp]**
@@ -151,6 +151,23 @@ segments, which always run in the stored direction.
 `InitFromOtherNav` copies another cursor, optionally reversed (`node_ind` flipped, `T = 1 − T`).
 `InitAtPoint` = closest segment + `InitAtSegment`. `InitAtPath(position)` first finds the closest point on the
 current path's segments (straight-line distance) and starts there, with the direction taken from the path order.
+
+**Seating in a valid lane.** An AI car's drive cursor is reset at the car either "in the centre lane"
+(`force_centre_lane`, offset 0) or "in a valid lane": placed at the car with its signed lateral distance as the
+offset, then that offset is snapped by [§4.4](#44-lane-snapping). A racer is seated in a valid lane at the race
+start, whenever its race action (re)starts (including after getting unstuck) and when it is put back on the road
+after leaving its path. Between those resets the offset is never measured from the car again: it is only carried
+from segment to segment by §4.1 and §4.2, each time snapped again by §4.4 on the new segment. So a racer keeps the
+side of the road it was on at its last reset (in practice its grid column for the whole race) instead of driving
+a lane centre, and moves only as far as needed to stay inside a selectable lane and away from the road's edges.
+[decomp]
+
+**[ours]** Racers snap the offset at the grid, when recovering from a stuck or off-path position,
+and when the driver has strayed far from the cursor or joins the race route. The last two cases are
+specific to the rewrite. The racing cursor snaps its carried offset again on each new segment.
+The [roadblock search](ai-pursuit-roadblocks.md#21-finding-the-spot) starts at the target's actual offset
+and carries the previous endpoint into each new segment, snapping only the far end. Police drivers and
+placements that use a raw offset still carry it unchanged across segments.
 
 ### 3.3 Installed target-trace geometry checks **[ours]**
 
@@ -247,25 +264,54 @@ At the node reached, with `toward` the desired direction (the target vector):
 After choosing, the lane offset to continue with is the nearest selectable lane of the new segment to the
 current offset ([§4.4](#44-lane-snapping)).
 
-### 4.3 Choosing the next segment: traffic navs **[decomp]**
+### 4.3 Choosing the next segment: traffic navs **[decomp + exe]**
 
-The cursor tracks which traffic lane it is in, counted from the centre: `nth`. At the end node:
+The cursor tracks which traffic lane it is in, counted from the centre: `nth`, among the `n_here` traffic lanes
+of its travel direction at the end it heads to (`nth = 0` when it is in none of them). At the end node, in this
+order:
 
-- If the node has a plain successor (chain node or leaving a junction): take it and keep the lane by taking
-  its `nth` traffic lane for the new direction.
-- Dead end (node with fewer than 2 segments): stay on the same segment and direction; the advance code then
-  flags `dead_end` and the cursor stops (traffic never turns around, unlike direction navs).
-- Junction, with a non-zero target vector: among the decision segments that allow traffic and whose far node
-  has a traffic-allowed plain segment, pick the one whose outgoing direction (plain segment at the far node)
-  has the largest dot product with the target vector. If the chosen junction exit is the **rightmost entrance**
-  of the departure road (computed by a cross-product comparison among the other approaches), the car uses its
-  lane counted from the curb so right turns end up in the curb lane; otherwise it keeps its `nth` lane.
-- Junction, with a (near) zero target vector: build candidates of every decision segment whose destination
-  allows traffic, is not a one-way entered from the wrong side and has at least one traffic lane in the exit
-  direction; the lane is chosen as above (curb-relative for the rightmost entrance, `nth` otherwise);
-  a candidate that would force a lane further from the curb than the car's lane (`nth_from_curb > 0` on a
-  rightmost entrance) is "last resort". Pick one candidate uniformly at random; if it is a last resort, take
-  the next one in the list.
+1. Dead end (node with fewer than 2 segments): stay on the same segment and direction; the advance code then
+   flags `dead_end` and the cursor stops (traffic never turns around, unlike direction navs).
+2. A plain (non-decision) segment other than the current one is attached to the node: take the first such segment.
+   Neither its no-traffic flag nor its one-way flag is tested, and connectors at the same node are not looked at.
+   Lane: its `nth` traffic lane from the centre for the new direction, read at the end the cursor now heads to.
+3. Otherwise the exits are the connectors at the node. A connector counts when it allows traffic and the first
+   plain segment at its far node (the road behind it) exists and allows traffic.
+   - **Target vector with a squared length above 0.01:** for each such connector take the unit chord of the road
+     behind it, pointing away from the connector, and its dot product with the target vector (which is not
+     normalised). The best value starts at -1 and a connector wins when its product is at least the best so far:
+     of two equal ones the later wins, and when every product is below -1 none is taken (the cursor dead-ends).
+     Lane: on the rightmost entrance (below) of the road behind it, lane `n_here - nth - 1` counted from the curb
+     of the connector's far end; on any other connector the `nth` lane from the centre.
+   - **No target vector:** the candidates are those connectors whose road behind is not a one-way entered against
+     its direction and whose far end has `n_new > 0` traffic lanes in the travel direction. On the rightmost
+     entrance of its road a candidate's lane is `from_curb = n_new - nth - 1` counted from the curb, and it is a
+     *last resort* when `from_curb > 0`: the car is nearer the centre than a right turn into the curb lane allows.
+     Any other candidate takes the `nth` lane from the centre and is never a last resort. A single candidate is
+     taken without a random draw. Of several, one is drawn uniformly; if it is a last resort, the next in the
+     node's order (wrapping round) is taken in its place, whatever that one is.
+
+   The two cases count from the curb with different totals: the lanes of the road the car leaves when a target
+   is given, the lanes of the connector's far end when not.
+
+Lane numbers out of range: counted from the centre, a number past the last lane gives the lane at the curb;
+counted from the curb, a number below zero or past the last lane gives the lane next to the centre. A profile
+with no traffic lane in the travel direction gives its middle zone.
+
+**Rightmost entrance** of a road `R` at its node `N`: the segment whose traffic comes onto `R` from furthest
+right. There is none unless `N` joins more than two segments and `N`'s profile has a traffic lane leaving along
+`R`. Let `a` be the ground-plane direction in which `R` leaves `N` (its curve handle at `N`). Every other segment
+`S` at `N` is tested in the node's order. `S` counts when the profile of its far node `F` has a traffic lane
+towards `N`; that profile is read with the mirror flag of **`R`'s** end, the start flag when `F` is `S`'s first
+node and the end flag otherwise, not with `S`'s own flag. With `v = F - N` on the ground plane and
+`side(p, q) = p.x * q.z - p.z * q.x`, `S` lies to the right of `R` when `side(v, a) >= 0`. The first `S` that
+counts is the best so far. A later one replaces it when
+
+- the best so far is not to the right: the new one is to the right, or `side(v_best, v) >= 0`;
+- the best so far is to the right: both of these hold.
+
+**[install]** 541 road ends of the shipped network have a rightmost entrance. At 496 of them it is, of the
+segments traffic can arrive over by their own flags, the one whose far node lies furthest right.
 
 The new lane's offset is read from the profile of the far node.
 
@@ -281,6 +327,9 @@ The new lane's offset is read from the profile of the far node.
    `lane_offset ± lane_width / 2`, then clamp it to the drivable extent: from the outermost contiguous drivable
    zone on each side of the chosen lane, minus a safety margin of `vehicle_half_width + 1.5` m on each side.
    Other cursors use the lane centre.
+
+The lanes are read from the profile at the end the cursor heads to. The same rule gives the offset carried onto
+each new segment (§4.2) and the offset of a cursor seated in a valid lane (§3.2). [decomp]
 
 ## 5. Race filters, shortcuts, barriers
 
@@ -299,7 +348,8 @@ Race setup writes a shortcut number into each road whose centre is nearest a sho
 segment of such a road gets `Shortcut`. The **shortcut decision** for a segment with number `s`:
 the player's path type allows it only when the player is already on shortcut `s`; a racer decides **once per
 number per search** and caches the result: allowed with probability `min + skill × (max − min)` where `skill`
-is the AI vehicle's shortcut skill and `min`/`max` are the marker's chances (values above 1 are percentages and
+is the AI vehicle's shortcut skill (base skill plus the normalized catch-up output, clamped to 0..1, 1 for a boss
+rival; [ai-racers-route.md](ai-racers-route.md) section 2) and `min`/`max` are the marker's chances (values above 1 are percentages and
 are multiplied by 0.01); all other nav types allow shortcuts. Distance along a shortcut road is multiplied by
 the road's scale when path length is summed.
 
@@ -316,9 +366,12 @@ Barriers are enabled from scenery-group switches; none is enabled in the file.
 
 - **Legal road:** the nav is on a segment where traffic is allowed (for a junction connector, the plain
   segment attached at the node it heads to).
-- **Can traffic spawn:** valid, not a decision segment, traffic allowed, not (one-way and heading against),
-  at least one traffic lane in the direction; then a random traffic lane is picked and the cursor is moved to
-  it ([ai-traffic.md](ai-traffic.md) for the call site).
+- **Can traffic spawn [verified PC]:** require a valid plain segment that allows traffic and a legal direction.
+  In the travel frame of the arrival profile, count traffic zones in the **first** `zones − middle` entries.
+  Reject zero before drawing. Resolve a random ordinal below that count from the centre on the travel side
+  with the usual fallback. The count and lookup can cover different zones on asymmetric roads. This count
+  also gates random junction candidates and rightmost entrances (§4.3). Plain continuation still follows
+  the actual lanes, including where fresh spawns are rejected.
 - **Road speech id:** the `RNrd` speech id of the current segment's road (0 when none), used for the cop
   dispatch street names.
 - **Path distance remaining:** the sum, over the path segments from the current one to the goal segment, of
@@ -349,6 +402,11 @@ Barriers are enabled from scenery-group switches; none is enabled in the file.
   junction through the plain segment of another group node.
 - Spawn a traffic cursor in every traffic lane of every non-decision, traffic-allowed segment and advance it
   300 m: it should never dead-end except at the 5 dead-end nodes and one-way violations should be zero.
+- Traffic exits (section 4.3): `tests/junction.rs` drives a cursor over a four-way crossing for each lane rule
+  (curb lane into the curb lane, last resort, single exit without a draw, one lane onto two, two onto one, the
+  target vector and its tie, the plain road first) and checks the rightmost entrance with and without the mirror
+  flag. `real_install_rightmost_entrances_come_in_from_the_right` (ignored, needs the install) measures the
+  entrance rule on the shipped network.
 - Compare lane line positions against the road mesh/collision under the cursor (tyre ray hit with a road
   surface type) to confirm the right-vector and offset sign convention (not yet done).
 

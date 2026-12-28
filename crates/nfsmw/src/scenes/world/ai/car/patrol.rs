@@ -29,15 +29,30 @@ impl AiCar {
         self.sight.without_target();
         self.driver = Driver::police();
         self.patrol = false;
-        self.waiting = false;
-        self.stop_memory = None;
+        self.manners.reset();
         self.arrived = false;
         self.accident = Accident::None;
         self.goal.set(GoalDrive::default());
         true
     }
 
-    /// Live police of any ground role can report a sighting or appear on radar.
+    /// Keep a released unit on the road even if the player can still see it.
+    pub(in crate::scenes::world::ai) fn resume_patrol(
+        &mut self,
+        cruise: Cruise,
+        net: &RoadNetwork,
+        index: &SegmentIndex,
+    ) {
+        self.rival_unit = false;
+        self.search_mode(true, cruise, net, index);
+        self.role = Role::Traffic;
+        self.patrol = true;
+        self.cruise = cruise;
+        self.searching = false;
+        self.sight.without_target();
+    }
+
+    /// Live police of any ground role can appear on radar.
     pub fn is_live_police(&self) -> bool {
         self.is_police() && !self.is_wrecked()
     }
@@ -47,7 +62,7 @@ impl AiCar {
     }
 
     pub fn emergency_lights(&self) -> bool {
-        (self.is_cop() || self.roadblock) && !self.is_wrecked() && !self.arrested && !self.fleeing
+        (self.is_cop() || self.rival_unit || self.roadblock) && !self.is_wrecked() && !self.arrested && !self.fleeing
     }
 
     /// The cop was sent away from the chase.
@@ -71,7 +86,7 @@ impl AiCar {
         if self.is_wrecked() {
             return false;
         }
-        (self.is_cop() && !self.fleeing) || self.roadblock
+        (self.is_cop() && !self.fleeing) || self.rival_unit || self.roadblock
     }
 
     /// Sends the cop away (`AIVehiclePursuit::StartFlee`): its lights go off and it drives off along the traffic lanes at
@@ -202,8 +217,7 @@ impl AiCar {
         self.searching = searching;
         self.cruise = cruise;
         self.arrived = false;
-        self.waiting = false;
-        self.stop_memory = None;
+        self.manners.reset();
         self.goal.set(GoalDrive::default());
         self.target = self.nav.position;
         let speed = self.speed().abs();
@@ -222,7 +236,7 @@ impl AiCar {
             ctx.net,
             &mut self.nav,
             state,
-            traffic::others(ctx.bodies, ctx.me, ctx.player),
+            traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player),
             self.blocked,
             ctx.rng,
             &self.cruise,

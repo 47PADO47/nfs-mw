@@ -38,8 +38,6 @@ pub use telemetry::Telemetry;
 mod wheel_visuals;
 pub use wheel_visuals::{STEER_DRAW_DISTANCE, WheelVisuals, roll_between};
 
-/// Wheel spin (m/s) the tire sound ignores: the dead zone is a fifth of it.
-const SLIP_TOLERANCE: f32 = 0.5;
 /// Library wheel index of each model wheel.
 const PHYSICS_WHEEL: [usize; 4] = [0, 1, 3, 2];
 /// Suspension travel shown on a wheel is limited to this, metres: a wheel in the air does not fly off.
@@ -76,6 +74,8 @@ pub struct CarSim {
     step_delta: f32,
     /// Uninterrupted NPC regular-brake time for the original FX admission task.
     brake_lamp_age: f32,
+    /// Stands where it was parked (`set_parked`).
+    parked: bool,
     ground_reference: blackbox_collision::ground_reference::GroundReferenceCache,
     wheel_ground: std::cell::RefCell<[blackbox_collision::ground_reference::GroundFaceCache; 4]>,
     /// The candidate window of the wheels' ground rays when the car is integrated beside others (`terrain.rs`).
@@ -109,8 +109,11 @@ impl CarSim {
             physics.bounds.pivot
         );
         let mut vehicle = Vehicle::new(physics.spec);
-        if let Some(ride) = &ride {
-            ride.attach(&mut vehicle);
+        match (&ride, &physics.geometry) {
+            // A bike's body double keeps its box: it only meets the ground when the bike lies.
+            (Some(ride), _) => ride.attach(&mut vehicle),
+            (None, Some(geometry)) => vehicle.set_ground_points(geometry.body.ground_points()),
+            (None, None) => {}
         }
         vehicle.set_tire_integration(physics.tire_integration);
         vehicle.jump_config = physics.jump_config;
@@ -149,6 +152,7 @@ impl CarSim {
             before_velocity: Vec3::ZERO,
             step_delta: FIXED_STEP,
             brake_lamp_age: 0.0,
+            parked: false,
             ground_reference: Default::default(),
             wheel_ground: Default::default(),
             ground_window: Default::default(),
@@ -237,7 +241,7 @@ impl CarSim {
             blackbox_carsound::WheelInput {
                 on_ground: w.on_ground,
                 slip: w.slip,
-                tolerated_slip: SLIP_TOLERANCE,
+                tolerated_slip: self.tolerated_slip(PHYSICS_WHEEL[i]),
                 skid: sideways,
                 load: w.load,
                 compression: w.compression,
@@ -294,7 +298,7 @@ impl CarSim {
             if self.ride.is_some() && (i == 1 || i == 3) {
                 return None;
             }
-            let mut wheel = self.wheel_state(i);
+            let mut wheel = self.smoking_wheel(i);
             let (sin, cos) = wheel.steer_angle.sin_cos();
             let forward = self.vehicle.rotation() * Vec3::new(sin, 0.0, cos);
             // The rear-wheel permutation is its own inverse: physics order -> model order.
@@ -398,7 +402,7 @@ impl CarSim {
     pub fn cracked_zones_into(&self, out: &mut Vec<usize>) {
         out.clear();
         let Some(events) = self.events.as_ref() else { return };
-        out.extend((0..events.damage.zone_count()).filter(|&zone| events.damage.zone(zone).glass > 0));
+        out.extend((0..events.damage.zone_count()).filter(|&zone| events.cracked(zone)));
     }
 
     /// Apply an impact to a zone, as if the car was hit (the `damage` console command). Returns whether it changed.

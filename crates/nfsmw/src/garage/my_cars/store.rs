@@ -76,7 +76,13 @@ impl Store {
                     .get("car")
                     .and_then(toml::Value::as_str)
                     .context("Custom car slot has no vehicle identity")?;
-                Ok(Slot { id: id.clone(), label: record.label.clone(), car: car.to_owned(), vehicle_key: None })
+                Ok(Slot {
+                    id: id.clone(),
+                    label: record.label.clone(),
+                    car: car.to_owned(),
+                    vehicle_key: None,
+                    setup: Some(record.selection.clone()),
+                })
             })
             .collect()
     }
@@ -103,8 +109,6 @@ impl Store {
         let parent = path.parent().context("Missing My Cars folder")?;
         let text = toml::to_string(self).context("Serializing My Cars slots")?;
         std::fs::create_dir_all(parent).context("Creating My Cars folder")?;
-        let temporary = path.with_extension("toml.tmp");
-        std::fs::write(&temporary, text).context("Staging My Cars slots")?;
-        std::fs::rename(temporary, path).context("Replacing My Cars slots")
+        save_store::replace_file(path, text.as_bytes()).context("Replacing My Cars slots")
     }
 }

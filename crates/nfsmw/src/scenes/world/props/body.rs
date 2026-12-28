@@ -113,9 +113,15 @@ impl PropBody {
         BodyGeometryFrame { geometry: &self.geometry, previous: self.previous }
     }
 
+    /// The drawn placement, `alpha` of the way through the current step. A resting body keeps the same bits every
+    /// frame: interpolating between equal poses rounds differently for each `alpha`, and everything that is kept while
+    /// a caster stands still (lamp shadows, the ray-traced scene) would be redone for it.
     pub fn transform(&self, alpha: f32) -> Mat4 {
-        let pose =
-            (self.previous.0.lerp(self.rigid.position, alpha), self.previous.1.slerp(self.rigid.orientation, alpha));
+        let (before, now) = (self.previous, (self.rigid.position, self.rigid.orientation));
+        let pose = match before == now {
+            true => now,
+            false => (before.0.lerp(now.0, alpha), before.1.slerp(now.1, alpha)),
+        };
         pose_matrix(pose) * self.inverse_initial * self.visual
     }
 

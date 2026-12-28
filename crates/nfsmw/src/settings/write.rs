@@ -1,36 +1,40 @@
 //! Writing settings to the per-user config file.
 //!
-//! The file is shared with `game_dir` (read by `game-install`) and may hold keys this version does not know, so
-//! a write reads the file, replaces the keys the layer sets and preserves unknown keys. Retired extension keys
-//! are removed explicitly. Comments and
-//! formatting are not kept: the file is written back by the TOML serializer.
-
+//! Keep unknown settings in the shared file. TOML serialization discards comments and formatting.
 use std::path::Path;
 
+use super::{custom_fonts, fe_shadows, hd_content, partial::Partial};
 use anyhow::{Context, Result};
 use toml::{Table, Value};
-
-use super::custom_fonts;
-use super::fe_shadows;
-use super::hd_content;
-use super::partial::Partial;
 
 /// The text of the file after `changes` are applied to the table in `existing` (empty text is an empty file).
 /// A file that is not valid TOML is an error: it is better left alone than overwritten.
 pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     let mut table: Table = existing.parse().context("the config file is not valid TOML")?;
     table.remove("traffic_avoidance");
+    super::old_bloom::upgrade(&mut table);
+    super::audio_output::write(&mut table, changes.audio_output)?;
+    super::navigation::write(&mut table, changes)?;
     let traffic = changes.traffic_policy.map(|v| v.merge(table.get("traffic_tuning"))).transpose()?;
     let pursuit = changes.pursuit_options.map(|v| v.merge(table.get("pursuit_options"))).transpose()?;
     let moments = changes.game_moments.map(|v| v.merge(table.get("game_moments"))).transpose()?;
+    let player = changes.player_rows.map(|v| v.merge(table.get("player_options"))).transpose()?;
     let detail = changes.detail.map(|v| v.merge(table.get("detail"))).transpose()?;
     let appearance = changes.appearance.map(|v| v.merge(table.get("appearance"))).transpose()?;
+    if let Some(style) = changes.exhaust_style {
+        style.write(&mut table)?;
+    }
+    if let Some(weather) = changes.enhanced_weather {
+        weather.write(&mut table)?;
+    }
     let mut put = |key: &str, value: Value| {
         table.insert(key.to_owned(), value);
     };
-    if let Some(style) = changes.exhaust_style {
-        style.validate()?;
-        put("exhaust_style", Value::try_from(style)?);
+    if let Some(blur) = changes.modern_blur {
+        put(super::modern_blur::TABLE, Value::try_from(blur)?);
+    }
+    if let Some(style) = changes.spark_tuning {
+        put("spark_tuning", style.to_value()?);
     }
     if let Some(style) = changes.tail_trail_style {
         style.validate()?;
@@ -46,9 +50,8 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = pursuit {
         put("pursuit_options", v);
     }
-    if let Some(v) = moments {
-        put("game_moments", v);
-    }
+    moments.into_iter().for_each(|v| put("game_moments", v));
+    player.into_iter().for_each(|v| put("player_options", v));
     if let Some(v) = detail {
         put("detail", v);
     }
@@ -137,9 +140,9 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     if let Some(v) = changes.tire_smoke {
         put("tire_smoke", Value::Boolean(v));
     }
-    if let Some(v) = changes.radio {
-        put("radio", Value::Boolean(v));
-    }
+    changes.radio.into_iter().for_each(|v| put("radio", Value::Boolean(v)));
+    changes.interactive_music.into_iter().for_each(|v| put("interactive_music", Value::Boolean(v)));
+    changes.movie_surround.into_iter().for_each(|v| put("movie_surround", Value::Boolean(v)));
     if let Some(v) = changes.traffic {
         put("traffic", Value::Integer(i64::from(v)));
     }
@@ -169,8 +172,12 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
     }
     changes.enhanced_lamps.into_iter().for_each(|v| put("enhanced_lamps", Value::Boolean(v)));
     changes.enhanced_exhaust.into_iter().for_each(|v| put("enhanced_exhaust", Value::Boolean(v)));
+    changes.enhanced_event_rings.into_iter().for_each(|v| put("enhanced_event_rings", Value::Boolean(v)));
+    changes.scene_depth_of_field.into_iter().for_each(|v| put("scene_depth_of_field", Value::Boolean(v)));
     changes.exhaust_flames.into_iter().for_each(|v| put("exhaust_flames", Value::Boolean(v)));
     changes.turn_signals.into_iter().for_each(|v| put("turn_signals", Value::Boolean(v)));
+    changes.boot_to_menu.into_iter().for_each(|v| put("boot_to_menu", Value::Boolean(v)));
+    changes.ug2_bonus.into_iter().for_each(|v| put("ug2_bonus", Value::Boolean(v)));
     changes.rider_gear.into_iter().for_each(|v| put("rider_gear", Value::Boolean(v)));
     changes.air_control.into_iter().for_each(|v| put("air_control", Value::Boolean(v)));
     if let Some(v) = changes.rear_view_mirror {
@@ -230,7 +237,6 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
         ("bike_steering", changes.bike_steering.map(|v| v.to_string())),
         ("ui_theme", changes.ui_theme.map(|v| v.to_string())),
         ("post_tonemap", changes.post_tonemap.map(|v| v.to_string())),
-        ("post_bloom", changes.post_bloom.map(|v| v.to_string())),
     ];
     for (key, value) in named {
         if let Some(v) = value {
@@ -313,7 +319,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
         put("upscale_sharpness", Value::Integer(i64::from(v.0)));
     }
     if let Some(v) = changes.upscale_quality {
-        put("upscale_quality", Value::String(v.to_string()));
+        put("upscale_quality", Value::String(super::auto_upscale::quality_to_file(v)));
     }
     if let Some(v) = changes.ray_tracing {
         put("ray_tracing", Value::String(v.to_string()));
@@ -353,11 +359,11 @@ pub fn write(path: &Path, changes: &Partial) -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
     };
-    let text = merge(&existing, changes).with_context(|| path.display().to_string())?;
+    let text = merge(&super::look::marked(existing), changes).with_context(|| path.display().to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    save_store::replace_file(path, text.as_bytes()).with_context(|| format!("writing {}", path.display()))
 }
 
 #[cfg(test)]
@@ -453,6 +459,7 @@ mod tests {
             speech_volume: Some(Percent(50)),
             hud: Some(false),
             radio: Some(false),
+            movie_surround: Some(false),
             traffic_lights: Some(false),
             cop_health_bars: Some(true),
             transmission: Some(crate::settings::Transmission::Manual),

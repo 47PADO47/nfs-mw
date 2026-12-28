@@ -59,6 +59,45 @@ fn dispatches_cover_the_viewport_for_lights_on_and_far_off_screen() {
 
 #[test]
 #[ignore = "needs a GPU"]
+fn cascade_receivers_keep_their_bindings_and_follow_contact_mode_changes() {
+    let _gpu = test_support::serial();
+    let mut r = test_support::headless(SIZE).expect("GPU required");
+    let (frame, ground, post) = scene(&mut r);
+    let frame = FrameParams { camera_cut: true, ..frame };
+    let both = [ground, post];
+    // Keep the post in the camera depth but out of the sun map so its shadow
+    // identifies the current contact input, including when switching it off.
+    r.set_shadow_casters(Some(&[]));
+    let settings = RenderExperiments {
+        sun_shadows: true,
+        cascade_temporal: true,
+        shadow_resolution: 512,
+        contact_shadows: false,
+        ..Default::default()
+    };
+    r.set_render_experiments(settings);
+    let lit = r.capture(SIZE.0, SIZE.1, &frame, &both).unwrap();
+    let binding = r.shared.shadows.fallback.clone();
+    let resolved = r.shared.shadows.contact.clone();
+    for screen_space_shadows in [false, true, false] {
+        let on = RenderExperiments { contact_shadows: true, screen_space_shadows, ..settings };
+        r.set_render_experiments(on);
+        let shadow = r.capture(SIZE.0, SIZE.1, &frame, &both).unwrap();
+        assert!(darker(&lit, &shadow) > 0, "current contact result is visible");
+        assert_eq!(r.shared.shadows.fallback, binding);
+        assert_eq!(r.shared.shadows.contact, resolved);
+        assert_ne!(r.contact.as_ref().unwrap().visibility_mask(), &resolved);
+        r.set_render_experiments(settings);
+        assert_eq!(lit, r.capture(SIZE.0, SIZE.1, &frame, &both).unwrap());
+        assert_eq!(r.shared.shadows.fallback, binding);
+    }
+    r.set_render_experiments(RenderExperiments { contact_shadows: true, cascade_temporal: false, ..settings });
+    r.capture(SIZE.0, SIZE.1, &frame, &both).unwrap();
+    assert_eq!(&r.shared.shadows.contact, r.contact.as_ref().unwrap().visibility_mask());
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn screen_shadows_leave_open_planes_lit_and_outreach_the_contact_march() {
     let _gpu = test_support::serial();
     let Some(mut r) = test_support::headless(SIZE) else { return };

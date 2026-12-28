@@ -9,7 +9,7 @@ use blackbox_gfx::LocalLight;
 use crate::{SoftDraw, WorldBindings, world::write_mask};
 
 pub(crate) const GRID_SHADER: &str =
-    concat!(include_str!("shaders/light_fog_grid.wgsl"), "\n", include_str!("shaders/sun_shafts.wgsl"));
+    concat!(include_str!("shaders/light_fog_grid.wgsl"), "\n", include_str!("shaders/weather_fog.wgsl"));
 
 mod grid;
 mod params;
@@ -54,7 +54,7 @@ pub struct LightFog {
     lights: Vec<LocalLight>,
     source_lights: Vec<LocalLight>,
     shelters: Vec<blackbox_gfx::FogShelter>,
-    pub(crate) sun_strength: f32,
+    pub(crate) night_optics: f32,
     selection: crate::fog_lights::FogLights,
     last_upload: Option<std::time::Instant>,
     options: [f32; 2],
@@ -73,7 +73,7 @@ impl LightFog {
             lights: Vec::new(),
             source_lights: Vec::new(),
             shelters: Vec::new(),
-            sun_strength: 0.0,
+            night_optics: 0.0,
             selection: Default::default(),
             last_upload: None,
             options: [0.0; 2],
@@ -103,7 +103,7 @@ impl LightFog {
         self.shelters.clear();
         self.shelters.extend(shelters.iter().take(MAX_SHELTERS).cloned());
         self.source_lights.clear();
-        self.source_lights.extend(lights.iter().take(16).copied());
+        self.source_lights.extend(lights.iter().take(blackbox_gfx::MAX_LOCAL_SHADOWS).copied());
         self.distance = distance.clamp(80.0, 600.0);
         self.quality = quality.clamp(1, 3);
         let now = std::time::Instant::now();
@@ -115,12 +115,12 @@ impl LightFog {
         };
         self.lights = self.selection.update(lights, limit, dt);
         self.lights.truncate(MAX_LIGHTS);
-        if !enabled && self.sun_strength == 0.0 {
+        if !enabled {
             // Switched off: release every view's buffers now.
             self.views.clear();
             return;
         }
-        if self.lights.is_empty() && self.sun_strength == 0.0 {
+        if self.lights.is_empty() {
             self.views.iter_mut().for_each(ViewFog::forget_history);
         }
         // A view not drawn for a while (no lit fog, or the view went away) releases its buffers.
@@ -139,7 +139,7 @@ impl LightFog {
         view: FogView,
     ) {
         let Some(gpu) = &mut self.gpu else { return };
-        if self.sun_strength == 0.0 && (self.options[0] <= 0.0 || self.lights.is_empty()) {
+        if self.options[0] <= 0.0 || self.lights.is_empty() {
             return;
         }
         let size = draw.depth.texture().size();
@@ -165,7 +165,7 @@ impl LightFog {
             shelters: &self.shelters,
             previous: state.previous(&frame),
         });
-        params.temporal[2] = self.sun_strength;
+        params.temporal[3] = self.night_optics;
         state.encode((device, queue), gpu, encoder, draw, (&params, &frame));
     }
 
@@ -318,45 +318,48 @@ fn pipeline(
     additive: bool,
     cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("light fog"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module: shader,
-            entry_point: Some("vs_main"),
-            compilation_options: Default::default(),
-            buffers: &[],
+    crate::compile::render(
+        device,
+        &wgpu::RenderPipelineDescriptor {
+            label: Some("light fog"),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: additive.then_some(wgpu::BlendState {
+                        // Scene weather already supplies its own fog. This pass adds only the local lights scattered
+                        // by the medium, not another global extinction: the composite's alpha (the scene distance the
+                        // half-resolution image carries) never reaches the target.
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::Zero,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    }),
+                    write_mask: write_mask(format),
+                })],
+            }),
+            multiview_mask: None,
+            cache,
         },
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: shader,
-            entry_point: Some(entry),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: additive.then_some(wgpu::BlendState {
-                    // Scene weather already supplies its own fog. This pass adds only the local lights scattered
-                    // by the medium, not another global extinction: the composite's alpha (the scene distance the
-                    // half-resolution image carries) never reaches the target.
-                    color: wgpu::BlendComponent {
-                        src_factor: wgpu::BlendFactor::One,
-                        dst_factor: wgpu::BlendFactor::One,
-                        operation: wgpu::BlendOperation::Add,
-                    },
-                    alpha: wgpu::BlendComponent {
-                        src_factor: wgpu::BlendFactor::Zero,
-                        dst_factor: wgpu::BlendFactor::One,
-                        operation: wgpu::BlendOperation::Add,
-                    },
-                }),
-                write_mask: write_mask(format),
-            })],
-        }),
-        multiview_mask: None,
-        cache,
-    })
+    )
 }
 
 #[cfg(test)]

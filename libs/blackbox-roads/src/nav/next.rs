@@ -3,9 +3,12 @@
 
 use glam::Vec3;
 
-use super::traffic_lanes::{forward_traffic_lanes, nth_from_centre, pick_lane};
+use super::traffic_lanes::{forward_traffic_lanes, lane_from_curb, nth_from_centre, pick_lane, rightmost_entrance};
 use super::{NavKind, RandomSource, RoadNav};
-use crate::{RoadNetwork, RoadSegment, centre_line, right_of, travel_profile};
+use crate::{RoadNetwork, RoadSegment, flags, travel_profile};
+
+/// Below this squared length a target vector counts as none, and a junction exit is drawn at random.
+const NO_TARGET: f32 = 0.01;
 
 /// What the cursor does at the end of its segment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +32,9 @@ pub(super) fn leaving_from(seg: &RoadSegment, node: u16) -> usize {
 
 impl RoadNav {
     pub(super) fn next_segment(&self, net: &RoadNetwork, toward: Vec3, rng: &mut impl RandomSource) -> Step {
+        if let Some(step) = self.planned_step() {
+            return step;
+        }
         match self.kind {
             NavKind::Traffic => self.next_traffic(net, toward, rng),
             NavKind::Direction => self.next_direction(net, toward),
@@ -46,7 +52,7 @@ impl RoadNav {
     }
 
     /// The traffic lane position (from the centre) of the lane the cursor is in at the end of its segment.
-    fn traffic_nth(&self, net: &RoadNetwork) -> usize {
+    pub(super) fn traffic_nth(&self, net: &RoadNetwork) -> usize {
         let end = travel_profile(net, self.segment, self.node_ind, true);
         nth_from_centre(&end, self.lane).unwrap_or(0)
     }
@@ -54,88 +60,103 @@ impl RoadNav {
     fn next_traffic(&self, net: &RoadNetwork, toward: Vec3, rng: &mut impl RandomSource) -> Step {
         let current = net.segment(self.segment);
         let node = current.nodes[self.node_ind];
-        let attached = &net.node(node).segments;
-        if attached.len() < 2 {
+        if net.node(node).segments.len() < 2 {
             return Step::Stay;
         }
         let nth = self.traffic_nth(net);
-        let into_junction =
-            !current.is_decision() && attached.iter().any(|&s| s != self.segment && net.segment(s).is_decision());
-        if into_junction {
-            return self.junction_exit(net, node, nth, toward, rng);
+        // A plain road that goes on is followed whatever its flags, and before any connector at the same node.
+        if let Some(next) = net.plain_segment_at(node, self.segment) {
+            let node_ind = leaving_from(net.segment(next), node);
+            let end = travel_profile(net, next, node_ind, true);
+            return Step::To { segment: next, node_ind, lane: pick_lane(&end, nth, false) };
         }
-        let Some(next) = net.plain_segment_at(node, self.segment) else { return Step::Stay };
-        if !self.may_enter(net, next, node) {
-            return Step::Stay;
+        match toward.length_squared() > NO_TARGET {
+            true => self.exit_toward(net, node, nth, toward),
+            false => self.random_exit(net, node, nth, rng),
         }
-        self.continue_on(net, next, node, nth, false)
     }
 
-    /// The step onto `segment`, leaving from `node`, in traffic lane `nth` of its profile.
-    fn continue_on(&self, net: &RoadNetwork, segment: u16, node: u16, nth: usize, from_curb: bool) -> Step {
-        let node_ind = leaving_from(net.segment(segment), node);
-        let end = travel_profile(net, segment, node_ind, true);
-        Step::To { segment, node_ind, lane: pick_lane(&end, nth, from_curb) }
-    }
-
-    /// Picks a decision segment at the junction node and the exit road behind it.
-    fn junction_exit(
-        &self,
-        net: &RoadNetwork,
+    /// The connectors a traffic car may take at `node`, each with the node it ends at and the plain road behind it:
+    /// traffic is allowed on both.
+    pub(super) fn traffic_exits<'a>(
+        &'a self,
+        net: &'a RoadNetwork,
         node: u16,
-        nth: usize,
-        toward: Vec3,
-        rng: &mut impl RandomSource,
-    ) -> Step {
+    ) -> impl Iterator<Item = (u16, u16, u16)> + 'a {
+        let allowed = |segment: u16| !net.segment(segment).has(flags::NO_TRAFFIC);
+        net.node(node).segments.iter().filter_map(move |&connector| {
+            if connector == self.segment || !allowed(connector) {
+                return None;
+            }
+            let far = net.segment(connector).other_node(node)?;
+            let exit = net.plain_segment_at(far, connector).filter(|&exit| allowed(exit))?;
+            Some((connector, far, exit))
+        })
+    }
+
+    /// With a target: the connector whose road behind it points most nearly the target's way. The lane is counted
+    /// from the curb, by the car's own place on the road it leaves, when the connector is the rightmost way onto
+    /// that road.
+    fn exit_toward(&self, net: &RoadNetwork, node: u16, nth: usize, toward: Vec3) -> Step {
+        let mut best = None;
+        let mut best_dot = -1.0;
+        for (connector, far, exit) in self.traffic_exits(net, node) {
+            let ends = net.segment(exit).nodes;
+            let stored = (net.node(ends[1]).position - net.node(ends[0]).position).normalize_or_zero();
+            let dot = toward.dot(if far == ends[0] { stored } else { -stored });
+            if dot >= best_dot {
+                (best, best_dot) = (Some((connector, far, exit)), dot);
+            }
+        }
+        let Some((connector, far, exit)) = best else { return Step::Stay };
+        let node_ind = leaving_from(net.segment(connector), node);
+        let end = travel_profile(net, connector, node_ind, true);
+        let here = forward_traffic_lanes(&travel_profile(net, self.segment, self.node_ind, true)).len();
+        let lane = match rightmost_entrance(net, far, exit) == Some(connector) {
+            true => lane_from_curb(&end, here as isize - nth as isize - 1),
+            false => pick_lane(&end, nth, false),
+        };
+        Step::To { segment: connector, node_ind, lane }
+    }
+
+    /// Without a target: one of the connectors whose road is not one-way against the car and has a traffic lane its
+    /// way, drawn at random. On the rightmost way onto a road the lane is counted from the curb of the new road, and
+    /// a car that would not land in the curb lane takes the next connector in the list instead.
+    fn random_exit(&self, net: &RoadNetwork, node: u16, nth: usize, rng: &mut impl RandomSource) -> Step {
         struct Candidate {
-            decision: u16,
-            exit_dir: Vec3,
+            step: Step,
+            last_resort: bool,
         }
         let mut candidates = Vec::new();
-        for &d in &net.node(node).segments {
-            let seg = net.segment(d);
-            if d == self.segment || !seg.is_decision() || !self.may_enter(net, d, node) {
+        for (connector, far, exit) in self.traffic_exits(net, node) {
+            let road = net.segment(exit);
+            if road.is_one_way() && road.nodes[0] != far {
                 continue;
             }
-            let Some(far) = seg.other_node(node) else { continue };
-            let Some(exit) = net.plain_segment_at(far, d) else { continue };
-            if !self.may_enter(net, exit, far) {
+            let node_ind = leaving_from(net.segment(connector), node);
+            let end = travel_profile(net, connector, node_ind, true);
+            let lanes = end.traffic_count(true);
+            if lanes == 0 {
                 continue;
             }
-            let exit_ind = leaving_from(net.segment(exit), far);
-            let exit_start = travel_profile(net, exit, exit_ind, false);
-            if forward_traffic_lanes(&exit_start).is_empty() {
-                continue;
-            }
-            let exit_dir = centre_line(net, exit, exit_ind).tangent(0.0).try_normalize().unwrap_or(Vec3::Z);
-            candidates.push(Candidate { decision: d, exit_dir });
+            let from_curb = lanes as isize - nth as isize - 1;
+            let (lane, last_resort) = match rightmost_entrance(net, far, exit) == Some(connector) {
+                true => (lane_from_curb(&end, from_curb), from_curb > 0),
+                false => (pick_lane(&end, nth, false), false),
+            };
+            candidates.push(Candidate { step: Step::To { segment: connector, node_ind, lane }, last_resort });
         }
-        if candidates.is_empty() {
-            return Step::Stay;
-        }
-
-        // How far right each exit turns, to find the rightmost entrance (the curb lane's exit).
-        let right = right_of(self.forward);
-        let turn = |c: &Candidate| right.dot(c.exit_dir).atan2(self.forward.dot(c.exit_dir));
-        let rightmost = (0..candidates.len()).max_by(|&a, &b| turn(&candidates[a]).total_cmp(&turn(&candidates[b])));
-
-        let pick = match toward.try_normalize() {
-            Some(t) => (0..candidates.len())
-                .max_by(|&a, &b| candidates[a].exit_dir.dot(t).total_cmp(&candidates[b].exit_dir.dot(t)))
-                .unwrap_or(0),
-            None => {
-                let first = rng.index(candidates.len());
-                let lanes = forward_traffic_lanes(&travel_profile(net, self.segment, self.node_ind, true));
-                let nth_from_curb = lanes.len().saturating_sub(1).saturating_sub(nth);
-                // Turning right out of an inner lane would cut across the others: last resort.
-                let last_resort = Some(first) == rightmost && nth_from_curb > 0;
-                match last_resort {
-                    true => (first + 1) % candidates.len(),
+        let pick = match candidates.len() {
+            0 => return Step::Stay,
+            1 => 0,
+            count => {
+                let first = rng.index(count);
+                match candidates[first].last_resort {
+                    true => (first + 1) % count,
                     false => first,
                 }
             }
         };
-        let from_curb = Some(pick) == rightmost;
-        self.continue_on(net, candidates[pick].decision, node, nth, from_curb)
+        candidates[pick].step
     }
 }

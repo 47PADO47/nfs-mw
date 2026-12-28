@@ -67,3 +67,29 @@ reaching 1.0 and briefly negative. That fits the clamped normalized output and t
 built-in 0.75 early amplitude, not the race's unused 0.5 text table and not a 0..1
 factor. It does not show what the driver adds; the positive base-skill scaling below
 skill 1 remains [decomp] only. No catch-up behaviour was changed.
+
+### Tank changes
+
+The PC racing engine allows recharge when there is no player object or the
+player permits it. The engine's catch-up input scales consumption by one minus
+half that input, recharge by one plus the input. The player-free case, the two
+multipliers and the independent release timer agree with the reference
+EngineRacer nitrous behaviour. This affects the quantity remaining after a
+burst, so later decisions can differ even when torque and initial speed match.
+The race action's turn-around gate applies to pursuit goals. Destruction,
+staging and a player owner are independent reasons to suppress a burst.
+
+## Speed-trap driver scaling
+
+PC 1.3, `AIPerpVehicle::Update` at `0x004293d0`, branches after the race
+controller returns. Both sign branches test for a speed-trap event. In that case
+each scales by one half and jumps past the ordinary table lookup. The emulated
+driver skips this block. The captured executable differs from the original-style
+reference only by the large-address-aware header bit.
+
+The rank-one speed-trap run supplied 295 physical samples with a negative input
+paired to the latest controller result within 50 ms, of which 292 match the
+single half scale within 0.000002. The ordinary strong-driver table followed by
+halving matched none. The three-lap circuit retained its normal table in 571 of
+574 such samples. Sample order across a game update and transitions between
+physical and simplified simulation limit the comparison.

@@ -110,6 +110,8 @@ impl Coupling {
 }
 
 pub struct TrailerCar {
+    pub(super) running_lights: bool,
+    pub(super) adaptive: bool,
     rig: Rc<CarRig>,
     step_delta: f32,
     /// This trailer's identity, independent of other copies of its shared rig.
@@ -151,6 +153,8 @@ impl TrailerCar {
         let pose = sim.pose();
         Some(Self {
             rig: model.rig.clone(),
+            running_lights: true,
+            adaptive: false,
             step_delta: STEP,
             render_id: model.keys.next(),
             sim,
@@ -187,21 +191,19 @@ impl TrailerCar {
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
     ) {
-        let start = self.begin_step(dt, brakes, collision, props);
+        let start = self.begin_step(dt, brakes, props);
         let ground = WorldGround { collision, surfaces };
         self.sim.finish_body(&start, &ground, Some((collision, &mut *props)));
         self.resolve_articulation(tractor);
         self.complete_step(&start, tractor, collision, props, surfaces);
     }
 
+    pub(super) fn set_parked(&mut self, parked: bool) {
+        self.sim.set_parked(parked);
+    }
+
     /// Integrate the trailer beside every other moving body, before shared pairs.
-    pub(super) fn begin_step(
-        &mut self,
-        dt: f32,
-        brakes: Brakes,
-        collision: &CollisionWorld,
-        props: &mut PropWorld,
-    ) -> StepStart {
+    pub(super) fn begin_step(&mut self, dt: f32, brakes: Brakes, props: &mut PropWorld) -> StepStart {
         self.step_delta = dt;
         let was_hitched = self.coupling.is_hitched();
         self.sim.set_trailer_hitched(was_hitched);
@@ -210,7 +212,7 @@ impl TrailerCar {
             false => DriveInput::default(),
         };
         let start = self.sim.begin_step_with_delta(dt, &input, true, Some(props));
-        self.sim.begin_body(&start, Some(collision));
+        self.sim.begin_body(&start);
         start
     }
 
@@ -276,7 +278,7 @@ impl TrailerCar {
                 car: self.render_id,
                 broken_lights: self.sim.lamp_damage(),
                 lamps: [
-                    true,
+                    self.running_lights,
                     crate::scenes::world::car_lights::LampState {
                         brake: self.sim.lamp_brake(),
                         broken: self.sim.lamp_damage(),

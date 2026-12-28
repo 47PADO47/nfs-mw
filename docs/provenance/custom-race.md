@@ -63,6 +63,11 @@ options, so it is added by this rewrite.
 - `FEPlayerCarDB::Default`: which preset rides are bonus cars (`BL2`..`BL15`, `BONUS_*`, `CASTROLGT`, `E3_DEMO_BMW`), `CE_*` the
   collector's; the career-start M3 GTR is the preset list's one car.
 
+- The saved cars in the lists (read in the executable, 2026-12-26): the car select lists the profile's stable records; the shown
+  ride is made from the record's customization and falls back to stock parts only for a record without one, the bars are rated from
+  the record's installed upgrades, and the chosen record's handle is what the race takes. A preset or bonus record carries the
+  upgrade levels of its `presetride` collection.
+
 ## Dead ends
 
 - `GRaceDatabase::IsQuickRaceUnlocked` is an empty file in the decomp; in the exe it is the flag test above, and the flag is set
@@ -78,3 +83,9 @@ options, so it is added by this rewrite.
 - `TransmissionPromptOn` (the player option that skips the question) has no counterpart in this build's settings.
 - The exe's Heat Level row (see above): neither the exe's option setup nor the decomp's `UIQRTrackOptions` has one, so the row is built
   from the request's screenshot.
+
+The PC database tests mask 4 at 0x565da0 and 0x5765a0 for a quick race and mask
+8 at 0x565d90, 0x5766e0 and 0x605170 for career. The script action at 0x612140
+sets both except when NeverInQuickRace suppresses mask 4. In the installed
+Blacklist, 3.3.1.r belongs to bin 2. Checking the numeric prefix alone would
+assign the same owner to distinct forward and reverse events.

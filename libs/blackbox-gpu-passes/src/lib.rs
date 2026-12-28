@@ -7,9 +7,13 @@
 //!
 //! See the README for the call sequence of each pass.
 
+// Proving that wgpu handles are Send and Sync nests deeper than the default limit on Linux.
+#![recursion_limit = "256"]
+
 mod batch;
 mod bind_cache;
 mod colour_cube;
+pub mod compile;
 mod effects;
 #[cfg(test)]
 mod effects_tests;
@@ -23,16 +27,21 @@ mod fsr1;
 mod fsr1_tests;
 mod haze;
 mod light_fog;
+mod marker_rings;
 pub use light_fog::FogView;
 pub mod pipeline_cache;
 mod radial_blur;
 #[cfg(test)]
 mod radial_blur_tests;
+mod rainfall;
 #[cfg(test)]
 mod shader_tests;
 #[cfg(test)]
 mod soft_particle_tests;
 mod soft_particles;
+#[cfg(test)]
+mod soft_textured_tests;
+mod sun_shafts;
 mod textured_effects;
 mod ui;
 #[cfg(test)]
@@ -47,10 +56,21 @@ pub use bind_cache::BindCache;
 pub use colour_cube::{COLOUR_CUBE_WGSL, ColourCubeIo, ColourCubePass};
 
 /// The WGSL of the world effects without a shadow-reception hook (`vs_main` and the `fs_*` stages).
-pub const EFFECTS_BASE_WGSL: &str =
-    concat!(include_str!("shaders/liquid_wake.wgsl"), include_str!("shaders/effects.wgsl"));
-pub(crate) const SOFT_PARTICLES_WGSL: &str =
-    concat!(include_str!("shaders/liquid_wake.wgsl"), include_str!("shaders/soft_particles.wgsl"));
+pub const EFFECTS_BASE_WGSL: &str = concat!(
+    include_str!("shaders/liquid_wake.wgsl"),
+    include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
+    include_str!("shaders/effects.wgsl")
+);
+/// Fog on the ground: `fog_path`, `fog_glow` and `weather_fogged`, for shaders that declare the whole [`Globals`].
+pub const WEATHER_FOG_WGSL: &str = include_str!("shaders/weather_fog.wgsl");
+pub(crate) const SOFT_PARTICLES_WGSL: &str = concat!(
+    include_str!("shaders/liquid_wake.wgsl"),
+    include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
+    include_str!("shaders/soft_particles.wgsl"),
+    include_str!("shaders/soft_textured.wgsl")
+);
 
 /// The hook that leaves the streaks and glows unshadowed, and the one that makes the vertices that ask for it take the
 /// sun's shadow. The second needs the shadow receiver (`direct_visibility`, `shadow_data`) in front, with its bind
@@ -62,15 +82,19 @@ pub const EFFECTS_SHADOWED_WGSL: &str = include_str!("shaders/effects_shadowed.w
 /// effect pipelines. [`TexturedEffects`] and [`Effects::new`] use this source, with no shadows.
 pub const EFFECTS_WGSL: &str = concat!(
     include_str!("shaders/liquid_wake.wgsl"),
+    include_str!("shaders/body_rain.wgsl"),
+    include_str!("shaders/windblown.wgsl"),
     include_str!("shaders/effects.wgsl"),
     include_str!("shaders/effects_unshadowed.wgsl")
 );
 
 pub use effects::{Effects, LocalFogShadows, ShadowReceiver, SoftDraw};
-pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, filter_source};
+pub use filter::{Blend, Draw, Filter, POST_COMMON_WGSL, Params, depth_filter_source, filter_source};
 pub use fsr1::{FSR1_EASU, FSR1_RCAS, Fsr1Io, Fsr1Pass, Fsr1Stage, RcasScale, fsr1_passes};
 pub use radial_blur::{RADIAL_MAX_TAPS, RadialBlur, RadialBlurIo, RadialBlurSettings};
+pub use rainfall::{RainPass, RainView};
 pub use soft_particles::SoftParticles;
+pub use sun_shafts::SunShafts;
 pub use textured_effects::TexturedEffects;
 pub use ui::{UiPass, UiTextureError};
 pub use world::{DEPTH_FORMAT, EFFECT_VERTEX_ATTRIBUTES, Globals, HDR_FORMAT, WorldBindings, create_depth, write_mask};

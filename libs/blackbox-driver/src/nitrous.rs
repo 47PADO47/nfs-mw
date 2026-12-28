@@ -76,8 +76,12 @@ pub struct NitrousView {
     pub burning: bool,
     /// Tank level, 0..1.
     pub tank: f32,
-    /// The racer may not use nitrous now (staging, turning, steering round something in its way).
+    /// The racer may not use nitrous now (staging, stopped, turning around).
     pub barred: bool,
+    /// An occluded road prevents a new burst. It does not interrupt an existing one.
+    pub occluded: bool,
+    /// Distance to the nearest enabled speed trap in front, only in a live speed-trap race.
+    pub trap_distance: Option<f32>,
 }
 
 /// The racer's nitrous timer: seconds on (positive) or off (negative), from 0 when the race action begins.
@@ -92,13 +96,21 @@ impl NitrousTimer {
         let offer = limits.potential(view.speed, view.speed_limit, view.skill, view.burning, view.tank);
         let mut want = false;
         if !view.barred && offer > 0.0 {
-            let scale = lerp(0.25, 1.0, view.skill);
+            let trap = view.trap_distance.is_some_and(|distance| {
+                (view.burning || view.speed <= view.speed_limit - 5.0)
+                    && distance < view.speed * lerp(1.0, 3.0, view.skill)
+                    && (view.burning || distance / view.speed < offer)
+            });
+            let scale = lerp(0.25, 1.0, view.skill) + if trap { 1.0 } else { 0.0 };
             let speed_gap = scale * (view.potential_speed - view.speed);
             let accel_gap = scale * (view.potential_accel - view.acceleration);
             want = match view.burning {
                 false => {
                     let off_time = lerp(20.0, 4.0, view.skill);
-                    self.seconds < -off_time && speed_gap > 15.0 && accel_gap > 0.5 * view.potential_accel
+                    !view.occluded
+                        && self.seconds < -off_time
+                        && speed_gap > 15.0
+                        && accel_gap > 0.5 * view.potential_accel
                 }
                 true => {
                     let on_time = lerp(2.0, 4.0, view.skill);
@@ -146,6 +158,8 @@ mod tests {
             burning: false,
             tank: 1.0,
             barred: false,
+            occluded: false,
+            trap_distance: None,
         };
         let mut timer = NitrousTimer::default();
         let dt = 1.0 / 30.0;
@@ -157,6 +171,42 @@ mod tests {
         // 12 s off at skill 0.5 (lerp 20 -> 4), counted from the start.
         assert!((ticks as f32 * dt - 12.0).abs() < 0.05, "{}", ticks as f32 * dt);
         assert!(timer.seconds >= 0.0);
+    }
+
+    #[test]
+    fn traps_in_reach_raise_the_gaps_and_occlusion_only_prevents_ignition() {
+        let limits = NitrousLimits::matched(hw(5.0, 1.0), &[], 0.0, false);
+        let mut v = NitrousView {
+            speed: 50.0,
+            speed_limit: 55.0,
+            potential_speed: 60.0,
+            potential_accel: 6.0,
+            acceleration: 0.0,
+            skill: 0.5,
+            burning: false,
+            tank: 1.0,
+            barred: false,
+            occluded: false,
+            trap_distance: None,
+        };
+        let starts = |v: &NitrousView| NitrousTimer { seconds: -30.0 }.decide(&limits, v, 1.0 / 30.0);
+        assert!(!starts(&v));
+        v.trap_distance = Some(100.0);
+        assert!(!starts(&v), "the two second look-ahead is strict");
+        v.trap_distance = Some(95.0);
+        assert!(starts(&v));
+        v.tank = 0.5;
+        assert!(!starts(&v), "the offer must last to the trap");
+        v.tank = 1.0;
+        v.speed_limit = 54.99;
+        assert!(!starts(&v), "starting a burst needs a deficit of at least five");
+        v.speed_limit = 55.0;
+        v.occluded = true;
+        assert!(!starts(&v));
+        v.burning = true;
+        assert!(NitrousTimer::default().decide(&limits, &v, 1.0 / 30.0));
+        v.barred = true;
+        assert!(!NitrousTimer::default().decide(&limits, &v, 1.0 / 30.0));
     }
 
     #[test]

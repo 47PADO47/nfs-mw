@@ -1,12 +1,13 @@
-# Enhanced bloom and camera glare
+# Bloom and camera glare
 
-In the native F8 Look tab, **Physical bloom** and **Sun glare**
+In the native F8 Look tab, **Bloom** and **Sun glare**
 both start at zero. Checking a box starts that effect at 30%. Its slider adjusts the strength. Console equivalents
 are `set physical_bloom 30` and `set sun_glare 25`,
-in percent. Zero physical bloom restores the existing Bloom setting. F8 saves
-these controls with appearance settings. Original PC suppresses them.
+in percent. Zero turns bloom off: there is no other. Config files with the older bloom
+(`post_bloom`) still load. The key is dropped at the next save, and a file with the High or Ultra legacy preset
+gets a bloom of 30%. F8 saves these controls with appearance settings. Original PC suppresses them.
 
-Physical bloom decodes scene samples into linear light and selects highlights with
+Bloom decodes scene samples into linear light and selects highlights with
 a soft threshold. Thirteen samples feed the first downsample, with five
 inverse-luminance-weighted groups to suppress fireflies. A four-read tent filter
 reconstructs the pyramid. The composite redistributes up to 45% of the selected

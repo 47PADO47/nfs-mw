@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, Copy)]
 enum Spacing {
     Reinforcement,
+    Rival,
     Support,
 }
 
@@ -41,6 +42,27 @@ impl TrafficWorld {
             }
         }
         false
+    }
+
+    /// A chase cop while a race with a course runs: on the course ahead of the target, at rest, inside the spawn
+    /// window. There is no second placement: a spot the checks refuse places nothing this time.
+    pub(super) fn spawn_race_cop(
+        &mut self,
+        name: &str,
+        focus: Focus,
+        target: Vec3,
+        player: Performance,
+        collision: &CollisionWorld,
+        surfaces: &SurfaceTable,
+    ) -> bool {
+        let Some(body) = focus.body else { return false };
+        if !self.has_cop_model(name) {
+            return false;
+        }
+        let Some(nav) = self.race_spawn_cursor(&body) else { return false };
+        let band = Some((MIN_DISTANCE, MAX_DISTANCE));
+        let spot = CopSpot { at: nav.position, target, speed: REINFORCEMENT_START_SPEED, player, band };
+        self.spawn_cop_on_road(name, spot, nav, collision, surfaces)
     }
 
     /// Puts a cop car of `name` on the cop road at `spot.at`, rolling at `spot.speed` and facing `spot.target`. The spawn path
@@ -84,6 +106,25 @@ impl TrafficWorld {
         self.place_cop_on_road(name, spot, nav, collision, surfaces, Spacing::Support)
     }
 
+    pub(in crate::scenes::world::ai) fn place_rival_cop(
+        &mut self,
+        name: &str,
+        body: blackbox_roads::Body,
+        player: Performance,
+        collision: &CollisionWorld,
+        surfaces: &SurfaceTable,
+    ) -> bool {
+        let Some(nav) = self.race_spawn_cursor(&body) else { return false };
+        let spot = CopSpot {
+            at: nav.position,
+            target: body.position,
+            speed: REINFORCEMENT_START_SPEED,
+            player,
+            band: Some((MIN_DISTANCE, MAX_DISTANCE)),
+        };
+        self.place_cop_on_road(name, spot, nav, collision, surfaces, Spacing::Rival)
+    }
+
     fn place_cop_on_road(
         &mut self,
         name: &str,
@@ -111,7 +152,7 @@ impl TrafficWorld {
         let radius = model.model.physics.spec.dimension.length();
         if self.cars.iter().any(|c| {
             let clearance = match spacing {
-                Spacing::Reinforcement => MIN_GAP,
+                Spacing::Reinforcement | Spacing::Rival => MIN_GAP,
                 Spacing::Support => radius + c.bounding_radius() + 2.0,
             };
             c.physics_position().distance(nav.position) < clearance
@@ -141,8 +182,12 @@ impl TrafficWorld {
             return false;
         };
         log::info!("pursuit: {} at ({:.0}, {:.0}), {:.0} m from the camera", car.name, render.x, render.y, gap);
+        let mut car = car;
+        car.rival_unit = matches!(spacing, Spacing::Rival);
+        if !car.rival_unit {
+            self.police.ground_deployed(name);
+        }
         self.admit(car);
-        self.police.ground_deployed(name);
         true
     }
 }

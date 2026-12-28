@@ -18,6 +18,8 @@ pub(crate) struct DayClock {
     azimuth: f32,
     /// The lighting a scene outside the career took over, until it releases the car.
     before_scene: Option<story::BeforeScene>,
+    /// A scene showed the hour of the daylight orbit while the full cycle was on: the clock goes on from there.
+    scene_hour: bool,
     cfg: DayNightConfig,
     /// Simulated seconds since the world started.
     seconds: f64,
@@ -39,6 +41,7 @@ impl DayClock {
             overcast: None,
             azimuth: cfg.sun_azimuth,
             before_scene: None,
+            scene_hour: false,
             cfg,
             seconds: 0.0,
             sun_mode: Default::default(),
@@ -146,9 +149,35 @@ impl DayClock {
         self.seconds = 0.0;
     }
 
+    /// During playback, an authored sun takes precedence on every refresh, including captures.
+    /// A career intro can start several frames after the cycle last replaced its race lighting.
+    fn cycle_hour(&mut self, enabled: bool, playing: bool, intro_phase: Option<f32>) -> Option<f32> {
+        if !enabled {
+            return None;
+        }
+        if playing {
+            if !self.story_orbit
+                && let Some(phase) = intro_phase
+            {
+                self.set_story_phase(phase);
+            }
+            if self.story_orbit {
+                self.scene_hour = true;
+                return None;
+            }
+        }
+        self.follow_custom_clock();
+        Some(self.hour())
+    }
+
     /// The full day/night cycle runs on the custom clock; the other modes would hold a phase it ignores. It also
-    /// leaves the career's daylight orbit, until the next event or scene asks for it again.
+    /// leaves the career's daylight orbit, until the next event or scene asks for it again. After a scene the clock
+    /// goes on from the hour the scene showed, so the light does not jump as the player takes over.
     pub(super) fn follow_custom_clock(&mut self) {
+        if std::mem::take(&mut self.scene_hour) && self.story_orbit {
+            self.cfg.start_hour = self.hour();
+            self.seconds = 0.0;
+        }
         self.story_orbit = false;
         self.sun_mode = crate::viewer::SunMode::CustomClock;
     }
@@ -190,10 +219,17 @@ impl WorldScene {
     /// Switch the full day/night cycle on or off for this frame. Called before anything reads the sun, so shadows,
     /// lighting, sky and automatic lights all use the same evaluation.
     pub(super) fn select_cycle(&mut self, on: bool) {
-        if on {
-            self.day.follow_custom_clock();
+        let intro_phase = self
+            .race
+            .as_ref()
+            .filter(|race| race.options.career && matches!(race.stage, super::race::Stage::Intro { .. }))
+            .and_then(|race| race.origin.race.story.sun_phase);
+        let hour = self.day.cycle_hour(on, self.nis.is_playing(), intro_phase);
+        if self.day.story_orbit {
+            self.sun.set_azimuth(self.day.azimuth);
+            self.sun.set_phase(self.day.sun_phase());
         }
-        self.sun.set_cycle(on.then(|| self.day.hour()));
+        self.sun.set_cycle(hour);
     }
 }
 

@@ -94,16 +94,14 @@ fn single_sided_draws_keep_their_front_faces_through_mirrors() {
 
 #[test]
 #[ignore = "needs a GPU"]
-fn the_culling_pipelines_are_built_only_once_a_single_sided_draw_exists() {
+fn a_draw_builds_the_pipeline_it_takes_and_no_other() {
     let _gpu = test_support::serial();
     let Some(mut r) = test_support::headless((32, 32)) else { return };
     let both = quad(&mut r, true, true);
-    assert!(!r.pipelines.culled(), "two-sided meshes need no culling pipelines");
     assert!(shows(&mut r, Mat4::IDENTITY, Instance::new(both, Mat4::IDENTITY)));
     let format = r.targets.color_format();
-    let two_sided_only = r.pipelines.count(format);
+    assert_eq!(r.pipelines.count(format), 1, "one two-sided draw takes one pipeline");
     let back = quad(&mut r, false, false);
-    assert!(r.pipelines.culled());
     assert!(!shows(&mut r, Mat4::IDENTITY, Instance::new(back, Mat4::IDENTITY)));
-    assert_eq!(r.pipelines.count(format), 3 * two_sided_only, "every pipeline gains a variant per culled side");
+    assert_eq!(r.pipelines.count(format), 2, "a single-sided draw takes its own");
 }

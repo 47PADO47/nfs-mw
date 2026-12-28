@@ -2,6 +2,21 @@
 use super::Powertrain;
 
 impl Powertrain {
+    /// Drive torque handed to the chassis last step (N m at the wheels, gear ratio included).
+    pub fn drive_torque(&self) -> f32 {
+        self.drive_torque
+    }
+
+    /// Wheels explicitly changed by the last torque loop, rather than merely read for feedback.
+    pub fn wheel_writes(&self) -> [bool; 4] {
+        self.wheel_written
+    }
+
+    /// Peak engine torque (N m, with full induction boost) and its rpm.
+    pub fn peak_torque(&self) -> (f32, f32) {
+        (self.peak_torque_nm, self.peak_torque_rpm)
+    }
+
     pub fn set_positive_torque_scale(&mut self, scale: f32) {
         if !scale.is_finite() {
             self.positive_torque_scale = 1.0;

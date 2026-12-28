@@ -36,10 +36,18 @@ pub enum Start {
     Jump(f32),
     /// The player's car is about to hit a car; `roadblock` when it is a roadblock's.
     Crash { roadblock: bool },
+    /// A destroyed player car. The collision already posted its own sound.
+    Totalled,
 }
+
+/// From the return to the driving camera to the flash of a photo that follows it (s).
+const FLASH_AFTER: f32 = 0.25;
 
 /// The moment sounds (keys of the moment streams) a shot posts when it starts.
 const SOUND_PURSUIT: &str = "spot_cop_camera";
+/// The pursuit shot asks for its recording as the clock starts, and the original's stream is heard this much later (s):
+/// its impact comes three quarters of a second before the driving camera returns.
+const SOUND_PURSUIT_AFTER: f32 = 0.17;
 const SOUND_JUMP: &str = "jump_cam";
 const SOUND_CRASH: &str = "crash_cam";
 
@@ -88,38 +96,48 @@ impl Slowdown {
 /// The director's moment state.
 #[derive(Debug, Clone)]
 pub struct MomentCams {
+    /// Latch until teardown. The results state outlasts the camera cut.
+    totalled: bool,
     cop_clock: f32,
     car_clock: f32,
     /// The pursuit shot's lead-in: the gameplay camera slows down over this many seconds before the shot.
     lead_in: f32,
-    returning: bool,
     shot: Shot,
     slowdown: Slowdown,
-    /// The world speed the last shot set; the cop shot keeps the speed it found.
+    /// Effective world speed, including the stop while tracking a cop.
     speed: f32,
+    /// The driving camera's slow motion shows the Speedbreaker's vignette. A shot keeps what it was.
+    slow_look: bool,
+    /// Seconds since the driving camera came back from a shot.
+    returned: Option<f32>,
     /// The last car shot's eye: the next one stands apart from it.
     last_eye: Option<Vec3>,
-    /// The next car shot is a roadblock crash.
+    /// The current car shot is a roadblock crash.
     roadblock: bool,
     cut: bool,
     sounds: Vec<&'static str>,
+    /// Seconds until the pursuit shot's recording starts.
+    sound_wait: Option<f32>,
     last: Option<String>,
 }
 
 impl Default for MomentCams {
     fn default() -> Self {
         Self {
+            totalled: false,
             cop_clock: 0.0,
             car_clock: 0.0,
             lead_in: 0.0,
-            returning: false,
             shot: Shot::Gameplay,
             slowdown: Slowdown::default(),
             speed: 1.0,
+            slow_look: false,
+            returned: None,
             last_eye: None,
             roadblock: false,
             cut: false,
             sounds: Vec::new(),
+            sound_wait: None,
             last: None,
         }
     }
@@ -138,64 +156,72 @@ pub struct Facts<'a> {
 }
 
 impl MomentCams {
-    /// Starts a shot. A pursuit shot starts its clock unless one runs; a jump replaces nothing but the gameplay camera;
-    /// a crash only cuts away from the gameplay camera.
-    pub fn start(&mut self, start: Start, facts: &Facts<'_>) {
+    /// Optional shots may only start from driving, outside the police lead-in. The drag result has priority.
+    /// Whether this one did.
+    pub fn start(&mut self, start: Start, facts: &Facts<'_>) -> bool {
+        if self.totalled || (!matches!(start, Start::Totalled) && (self.playing() || self.lead_in > 0.0)) {
+            return false;
+        }
         match start {
-            Start::Pursuit if self.cop_clock <= 0.0 => {
+            Start::Totalled => {
+                self.stop();
+                self.totalled = true;
+                self.car_clock = rules::CRASH_SECS;
+                self.note("totalled");
+                self.start_car(facts);
+            }
+            Start::Pursuit => {
                 self.cop_clock = rules::COP_CLOCK;
                 self.lead_in = 0.5;
-                self.sounds.push(SOUND_PURSUIT);
+                self.sound_wait = Some(SOUND_PURSUIT_AFTER);
                 self.note("pursuit start");
             }
-            Start::Jump(secs) if self.car_clock <= 0.0 => {
+            Start::Jump(secs) => {
                 self.car_clock = secs;
                 self.sounds.push(SOUND_JUMP);
                 self.note(&format!("jump, {secs:.1} s"));
-                self.switch(true, facts);
+                self.start_car(facts);
             }
-            Start::Crash { roadblock } if self.shot == Shot::Gameplay => {
+            Start::Crash { roadblock } => {
                 self.car_clock = rules::CRASH_SECS;
-                self.roadblock |= roadblock;
+                self.roadblock = roadblock;
                 self.sounds.push(SOUND_CRASH);
                 self.note(match roadblock {
                     true => "roadblock crash",
                     false => "crash",
                 });
-                self.switch(true, facts);
+                self.start_car(facts);
             }
-            _ => {}
         }
+        true
     }
 
     /// One step of `dt` seconds of real time: the clocks, the choice of shot and the shot itself.
     pub fn update(&mut self, dt: f32, facts: &Facts<'_>) {
-        if self.car_clock > 0.0 {
+        if let Some(returned) = self.returned.as_mut() {
+            *returned += dt;
+        }
+        if let Some(wait) = self.sound_wait.as_mut() {
+            *wait -= dt;
+            if *wait <= 0.0 {
+                self.sound_wait = None;
+                self.sounds.push(SOUND_PURSUIT);
+            }
+        }
+        if matches!(self.shot, Shot::Car(_)) {
             self.car_clock -= dt;
+            if self.car_clock <= 0.0 {
+                self.back_to_gameplay();
+            }
         }
         if self.cop_clock > 0.0 {
             self.cop_clock -= dt;
-        }
-        let mut car = matches!(self.shot, Shot::Car(_));
-        let mut cop = matches!(self.shot, Shot::Cop(_));
-        if self.car_clock < 0.0 {
-            self.car_clock = 0.0;
-            self.returning = true;
-            car = false;
-        }
-        if self.cop_clock < 0.0 {
-            self.cop_clock = 0.0;
-            self.returning = true;
-            cop = false;
-        }
-        if self.cop_clock > 0.0 && self.cop_clock < rules::COP_SHOT_FROM {
-            cop = true;
-        }
-        match (cop, car) {
-            (true, _) if !matches!(self.shot, Shot::Cop(_)) => self.switch(false, facts),
-            (false, true) if !matches!(self.shot, Shot::Car(_)) => self.switch(true, facts),
-            (false, false) if self.shot != Shot::Gameplay => self.back_to_gameplay(),
-            _ => {}
+            if self.cop_clock <= 0.0 {
+                self.back_to_gameplay();
+            }
+            if self.lead_in > 0.0 && self.cop_clock < rules::COP_SHOT_FROM {
+                self.start_cop(facts);
+            }
         }
         match &mut self.shot {
             Shot::Gameplay => {
@@ -205,6 +231,7 @@ impl MomentCams {
                 }
                 self.slowdown.advance(dt);
                 self.speed = self.slowdown.sim_speed();
+                self.slow_look = self.slowdown.blend > 0.001;
             }
             Shot::Car(shot) => {
                 self.speed = track_car::SIM_SPEED;
@@ -212,53 +239,53 @@ impl MomentCams {
                     self.car_clock = -1.0;
                 }
             }
-            Shot::Cop(shot) => shot.advance(dt),
+            Shot::Cop(shot) => {
+                // The camera clock runs, but the cop and player stay at the positions the shot was composed for.
+                self.speed = 0.0;
+                shot.advance(dt);
+            }
         }
     }
 
-    /// Changes to a car shot (`car`) or the cop shot, placing its camera.
-    fn switch(&mut self, car: bool, facts: &Facts<'_>) {
-        self.shot = match car {
-            true => {
-                let framing = match (std::mem::take(&mut self.roadblock), facts.pursued) {
-                    (true, _) => Framing::Roadblock,
-                    (false, true) => Framing::Pursued,
-                    (false, false) => Framing::Plain,
-                };
-                let shot = TrackCar::start(framing, &facts.car, self.last_eye, facts.camera.eye, facts.scene);
-                self.last_eye = Some(shot.eye);
-                Shot::Car(shot)
-            }
-            false => {
-                let cop = nearest(facts.car.position, facts.cops);
-                if cop.is_none() && self.cop_clock < rules::COP_SHOT_FROM {
-                    self.cop_clock = -1.0;
-                }
-                Shot::Cop(TrackCop::start(facts.camera, cop, facts.scene))
-            }
+    fn start_car(&mut self, facts: &Facts<'_>) {
+        let framing = match (self.roadblock, facts.pursued) {
+            (true, _) => Framing::Roadblock,
+            (false, true) => Framing::Pursued,
+            (false, false) => Framing::Plain,
         };
-        self.lead_in = 0.0;
-        self.returning = false;
+        let shot = TrackCar::start(framing, &facts.car, self.last_eye, facts.camera.eye, facts.scene);
+        self.last_eye = Some(shot.eye);
+        self.shot = Shot::Car(shot);
         self.cut = true;
     }
 
-    fn back_to_gameplay(&mut self) {
-        self.shot = Shot::Gameplay;
-        self.slowdown = match self.returning {
-            true => Slowdown::returning(),
-            false => Slowdown::default(),
+    fn start_cop(&mut self, facts: &Facts<'_>) {
+        let Some(cop) = nearest(facts.car.position, facts.cops).filter(|_| facts.pursued) else {
+            self.back_to_gameplay();
+            return;
         };
+        self.shot = Shot::Cop(TrackCop::start(facts.camera, Some(cop), facts.scene));
         self.lead_in = 0.0;
-        self.returning = false;
         self.cut = true;
+    }
+
+    /// The breaker track also yields to the driving camera through this recovery.
+    pub(super) fn back_to_gameplay(&mut self) {
+        self.cut |= self.playing();
+        self.shot = Shot::Gameplay;
+        self.slowdown = Slowdown::returning();
+        self.returned = Some(0.0);
+        self.lead_in = 0.0;
+        self.car_clock = 0.0;
+        self.cop_clock = 0.0;
+        self.roadblock = false;
     }
 
     /// Stops any shot at once (a scripted scene or the world's end takes the camera), with no slow motion after it.
     pub fn stop(&mut self) {
-        let sounds = std::mem::take(&mut self.sounds);
         let last = self.last.take();
         let last_eye = self.last_eye;
-        *self = Self { sounds, last, last_eye, cut: self.shot != Shot::Gameplay, ..Self::default() };
+        *self = Self { last, last_eye, cut: self.cut || self.playing(), ..Self::default() };
     }
 
     fn note(&mut self, what: &str) {
@@ -274,24 +301,65 @@ impl MomentCams {
     /// Whether the next step may cut to a shot that starts from the gameplay camera: a clock runs whose shot has not
     /// started yet (the pursuit shot's lead-in).
     pub fn wants_camera(&self) -> bool {
-        let cop = self.cop_clock > 0.0 && !matches!(self.shot, Shot::Cop(_));
-        let car = self.car_clock > 0.0 && !matches!(self.shot, Shot::Car(_));
-        cop || car
+        self.lead_in > 0.0
+    }
+
+    /// The option controlling this shot, including its lead-in. The drag outcome owns its own camera.
+    pub fn kind(&self) -> Option<crate::settings::game_moments::MomentKind> {
+        use crate::settings::game_moments::MomentKind;
+        match self.shot {
+            Shot::Car(_) if self.totalled => None,
+            Shot::Car(_) if self.roadblock => Some(MomentKind::Crashes),
+            Shot::Car(_) => Some(MomentKind::Jumps),
+            Shot::Cop(_) => Some(MomentKind::Pursuit),
+            Shot::Gameplay => (self.lead_in > 0.0).then_some(MomentKind::Pursuit),
+        }
+    }
+
+    /// Prime the hidden driving view during the shot, then let its follow springs recover with the ramp.
+    pub fn drive_zoom(&self) -> f32 {
+        match self.shot {
+            _ if self.totalled => 0.0,
+            Shot::Gameplay => self.slowdown.blend,
+            _ => 1.0,
+        }
     }
 
     /// A car shot plays: no new jump shot starts.
     pub fn car_shot(&self) -> bool {
-        self.car_clock > 0.0
+        matches!(self.shot, Shot::Car(_))
     }
 
-    /// The HUD is hidden while the cop shot plays.
+    /// Clear the camera and its return ramp even when the player retries immediately.
+    pub fn end_totalled(&mut self) {
+        if self.totalled {
+            self.stop();
+        }
+    }
+
+    /// The loss state outlasts this cut, so it only requests the cut once.
+    pub fn totalled(&self) -> bool {
+        self.totalled
+    }
+
+    /// Hide the HUD for a cop shot or the impact cut, then show the result in driving view.
     pub fn hides_hud(&self) -> bool {
-        matches!(self.shot, Shot::Cop(_))
+        matches!(self.shot, Shot::Cop(_)) || (self.totalled && matches!(self.shot, Shot::Car(_)))
     }
 
     /// The share of real time the world runs at.
     pub fn sim_speed(&self) -> f32 {
         self.speed
+    }
+
+    /// Whether the slow motion shows the Speedbreaker's vignette.
+    pub fn slow_look(&self) -> bool {
+        self.slow_look
+    }
+
+    /// The age of the flash that follows a shot, once it is due (s).
+    pub fn flash_age(&self) -> Option<f32> {
+        self.returned.map(|returned| returned - FLASH_AFTER).filter(|age| *age >= 0.0)
     }
 
     /// The camera of the shot, if one plays: eye, point looked at and lens (16-bit angle units).

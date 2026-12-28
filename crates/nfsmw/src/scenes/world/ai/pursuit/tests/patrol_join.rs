@@ -56,7 +56,7 @@ fn a_patrol_that_spots_the_player_later_joins_the_running_chase_and_restarts_the
     let pursuit = world.pursuit.as_ref().unwrap();
     assert_eq!(pursuit.involved, 2);
     assert!(
-        (pursuit.spawn_timer - (10.0 - FRAME)).abs() < 1e-4,
+        (pursuit.spawn_timer - 10.0).abs() < 1e-4,
         "the join restarts the opening interval: {}",
         pursuit.spawn_timer
     );

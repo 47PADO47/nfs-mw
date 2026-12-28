@@ -14,6 +14,11 @@ use glam::Vec3;
 
 use super::TrafficWorld;
 
+/// How far ahead of its target a race puts a chase cop, metres along the course: the least spawn distance and 80 m.
+const RACE_AHEAD: f32 = 230.0;
+/// How far from the course the target may be for the course to place the cop: the reach of a road search.
+const COURSE_REACH: f32 = blackbox_roads::SEARCH_RADIUS;
+
 /// Whether cops consider a segment of the road graph (`ShouldCopsConsider`).
 fn cops_consider(net: &RoadNetwork, segment: u16) -> bool {
     SegmentFilter { cop: true, ..SegmentFilter::default() }.allows(net.segment(segment))
@@ -53,6 +58,56 @@ impl TrafficWorld {
         let filter = SegmentFilter { cop: true, ..SegmentFilter::default() };
         let mut nav = RoadNav::new(NavKind::Direction, LaneType::Cop, filter);
         nav.init_at_point(&self.network, &self.index, point, forward, false).then_some(nav)
+    }
+
+    /// The spot of a chase cop while a race with a course runs: 230 m ahead of the target along the course, heading the
+    /// way the course runs, whichever way the target faces. `None` when the target is not on the course. The cop is
+    /// not turned round: the field comes up behind it (`docs/specs/ai-pursuit-cops.md` section 3.5).
+    pub(super) fn race_spawn_cursor(&self, target: &Body) -> Option<RoadNav> {
+        let course = self.race_course.as_deref()?;
+        let here = course.locate(&self.network, target.position, 0..course.legs.len())?;
+        if here.gap > COURSE_REACH {
+            return None;
+        }
+        let (at, forward) = course.point_at(&self.network, here.distance + RACE_AHEAD)?;
+        let mut nav = RoadNav::new(NavKind::Direction, LaneType::Cop, SegmentFilter::default());
+        if !nav.init_at_point(&self.network, &self.index, at, forward, false) {
+            return None;
+        }
+        nav.filter.cop = cops_consider(&self.network, nav.segment);
+        Some(nav).filter(|nav| nav.position.is_finite())
+    }
+
+    /// What the chase waits for: the cops it wants, its timer, and where the course would put the next one from `at`.
+    #[cfg(test)]
+    pub(in crate::scenes::world::ai) fn next_cop_diagnostic(&self, at: Vec3) -> String {
+        let patrols = format!(
+            "patrols {} share {} begin {} spawning {} models {}",
+            self.patrols_wanted(),
+            self.cop_share,
+            self.police.can_begin(),
+            self.cops.spawning_enabled(),
+            self.cop_models.len()
+        );
+        let Some(pursuit) = self.pursuit.as_ref() else { return patrols };
+        let wanted = pursuit.wanted(self.police.settings(), false);
+        let wave: Vec<_> = pursuit.wave().collect();
+        let gap = self
+            .race_course
+            .as_deref()
+            .and_then(|course| course.locate(&self.network, at, 0..course.legs.len()))
+            .map(|here| here.gap);
+        let forward = glam::Vec2::Y;
+        let body = Body { position: at, velocity: Vec3::ZERO, forward, half_width: 1.0, half_length: 2.0 };
+        let spot = self.race_spawn_cursor(&body).map(|nav| self.cops.window_gap(nav.position, at));
+        format!("{patrols} wanted {wanted} of {wave:?}, course {} gap {gap:?} spot {spot:?}", self.race_places_cops())
+    }
+
+    /// Whether a race's course places the chase's cops now.
+    pub(super) fn race_places_cops(&self) -> bool {
+        let context = self.police.pursuit_context();
+        let own_rules = context.pursuit_event || context.challenge || context.final_pursuit;
+        context.racing && !own_rules && self.race_course.is_some()
     }
 
     /// The point the player will reach in a few seconds along the cop roads (`GetSeekAheadPosition`).

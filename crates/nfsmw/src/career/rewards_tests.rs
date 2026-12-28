@@ -46,6 +46,7 @@ fn career(cars: Vec<LotCar>) -> Career {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     };
     Career::new("mwo", Arc::new(data), &NewCareer::default()).unwrap()
 }
@@ -67,7 +68,7 @@ fn part(number: u32) -> Reward {
 }
 
 fn owned_cars(career: &Career) -> usize {
-    career.stable.cars.iter().filter(|car| !car.is_free()).count()
+    career.stable.cars.iter().filter(|car| car.counts()).count()
 }
 
 #[test]
@@ -123,7 +124,7 @@ fn a_pink_slip_adds_the_preset_car_to_the_stable_once() {
 fn a_pink_slip_for_a_car_the_car_lot_does_not_list_adds_no_car() {
     let mut c = career(Vec::new());
     let effects = grant_rewards(&mut c, &[pink_slip("BL05")], false);
-    assert_eq!(effects, [RewardEffect::AddCar { preset: "BL05".to_string() }]);
+    assert_eq!(effects, [RewardEffect::CarUnavailable { preset: "BL05".to_string() }]);
     assert_eq!(owned_cars(&c), 0);
 }
 
@@ -138,4 +139,103 @@ fn deferred_rewards_are_queued_and_neither_paid_nor_stored() {
     assert_eq!(c.settings.cash, before);
     assert_eq!(owned_cars(&c), 0);
     assert_eq!(c.markers.count(MarkerKind::JailFree), 0);
+}
+
+#[test]
+#[ignore = "requires installed car and rival databases"]
+fn installed_pink_slips_resolve_the_awarded_preset_after_reload() {
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let data = CareerData::cached(&dir).unwrap();
+    let tables = nfsmw_data::car::CarTables::load(&dir).unwrap();
+    for rank in 2..=15 {
+        let mut c = Career::new("award", data.clone(), &NewCareer::default()).unwrap();
+        let name = format!("BL{rank}");
+        grant_rewards(&mut c, &[pink_slip(&name)], false);
+        let bytes = c.profile_bytes();
+        let back = Career::from_profile_bytes("award", &bytes, data.clone()).unwrap();
+        let handle = blackbox_hash::bstring_hash(&name);
+        let car = back.stable.car_by_handle(handle).unwrap_or_else(|| panic!("missing {name}"));
+        let preset = tables.preset(&name).unwrap();
+        assert_eq!(car.vehicle_key, preset.vehicle_key as u32, "{name}");
+        assert_eq!(owned_cars(&back), 1);
+    }
+}
+
+#[test]
+fn a_bonus_template_is_copied_once_and_keeps_its_parts_after_reload() {
+    let car = lot_car("BL15");
+    let mut c = career(vec![car.clone()]);
+    let template = CarRecord {
+        handle: car.handle,
+        frontend_key: car.frontend_key,
+        vehicle_key: car.vehicle_key,
+        flags: CarRecord::CLASS_MASK | 8,
+        customization_index: 6,
+        ..CarRecord::free()
+    };
+    c.stable.cars[0] = template;
+    let mut parts = nfsmw_career::stable::CustomizationRecord::default();
+    parts.set_part(4, Some(122));
+    assert!(c.stable.set_customization_for_handle(car.handle, &parts));
+    let before = (c.settings.car_handle, c.settings.cash);
+    assert_eq!(
+        grant_rewards(&mut c, &[pink_slip("BL15")], false),
+        [RewardEffect::AddCar { preset: "BL15".to_string() }]
+    );
+    let mut back = Career::from_profile_bytes("won", &c.profile_bytes(), c.data.clone()).unwrap();
+    assert_eq!((back.settings.car_handle, back.settings.cash), before);
+    assert_eq!(back.stable.cars[0], template);
+    assert_eq!(back.stable.customization_for_handle(car.handle), Some(parts));
+    let won = back.stable.cars.iter().find(|r| r.counts()).unwrap();
+    assert_ne!(won.handle, car.handle);
+    let copy = back.stable.customization_for_handle(won.handle).unwrap();
+    assert_eq!(copy.part(4), Some(122));
+    assert_eq!(copy.preset_handle(), car.handle);
+    assert_eq!(copy.as_bytes()[404], won.customization_index);
+    assert_eq!(
+        grant_rewards(&mut back, &[pink_slip("BL15")], false),
+        [RewardEffect::CarAlreadyOwned { preset: "BL15".to_string() }]
+    );
+    assert_eq!(owned_cars(&back), 1);
+}
+
+#[test]
+fn the_final_pursuit_awards_the_garage_copy_once_and_respects_the_next_car_choice() {
+    use nfsmw_career::settings::Flags;
+    let car = lot_car(FINAL_PRESET);
+    let mut c = career(vec![car.clone()]);
+    let template = CarRecord {
+        handle: car.handle,
+        frontend_key: car.frontend_key,
+        vehicle_key: car.vehicle_key,
+        flags: CarRecord::CLASS_MASK | 8,
+        customization_index: 6,
+        ..CarRecord::free()
+    };
+    c.stable.cars[0] = template;
+    let previous = c.settings.car_handle;
+    let money = c.cash();
+    let levels = [1, 2, 1, 0, 0, 1, 2];
+    let handle = award_final_car(&mut c, levels).unwrap();
+    assert_ne!(handle, car.handle);
+    let mut back = Career::from_profile_bytes("won", &c.profile_bytes(), c.data.clone()).unwrap();
+    assert_eq!(back.stable.cars[0], template);
+    assert_eq!(back.settings.car_handle, handle);
+    assert_eq!(back.stable.owned_preset_handle(car.handle), Some(handle));
+    assert!(back.settings.flags.contains(Flags::E3_CAR_GIVEN));
+    assert_eq!(back.stable.customization_for_handle(handle).unwrap().performance(), levels.map(i32::from));
+    assert_eq!(back.cash(), money);
+    back.settings.car_handle = previous;
+    assert_eq!(award_final_car(&mut back, [0; 7]), None);
+    assert_eq!(back.settings.car_handle, previous);
+    assert_eq!(owned_cars(&back), 1);
+}
+
+#[test]
+fn unavailable_final_preset_keeps_the_existing_car_and_the_award_pending() {
+    let mut c = career(vec![]);
+    let before = (c.settings.car_handle, c.settings.flags, c.cash());
+    assert_eq!(award_final_car(&mut c, [0; 7]), None);
+    assert_eq!((c.settings.car_handle, c.settings.flags, c.cash()), before);
+    assert_eq!(owned_cars(&c), 0);
 }

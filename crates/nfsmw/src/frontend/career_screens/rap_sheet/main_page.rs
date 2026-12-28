@@ -27,7 +27,7 @@ const TOTAL_BUSTED: u32 = 0xE3DA_78ED;
 const CARS_MONITORED: u32 = 0xE3DA_78EE;
 
 /// The key of the remembered button in the screen memory (`Remembered::main`, default 1).
-const MEMORY_KEY: &str = "RapSheetMain";
+pub(super) const MEMORY_KEY: &str = "RapSheetMain";
 
 /// The button object of a button number 1 to 6.
 pub fn button_hash(number: u8) -> Option<u32> {
@@ -45,6 +45,15 @@ pub fn serial_text(serial: &[u8; 16]) -> String {
 /// `RAP_PLAYER_NAME`, `RAP_TOTAL_*`, `RAP_CARS_MONITORED`, `docs/specs/career-rapsheet.md` section 3) with the value in
 /// them, or the value alone when the table lacks a string.
 pub fn figures(totals: &RapTotals, serial: &str, name: &str) -> Vec<(u32, String)> {
+    figures_with(totals, serial, name, label_value)
+}
+
+fn figures_with(
+    totals: &RapTotals,
+    serial: &str,
+    name: &str,
+    label_value: impl Fn(&str, &str) -> String,
+) -> Vec<(u32, String)> {
     vec![
         (CASE_FILE, label_value("RAP_CASE_FILE", serial)),
         (PLAYER_NAME, label_value("RAP_PLAYER_NAME", name)),

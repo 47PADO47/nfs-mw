@@ -53,15 +53,6 @@ pub(super) fn at(hour: f32) -> Celestial {
     Celestial { hour, sun, moon, light, preset_height: daytime.z, night }
 }
 
-/// Automatic player lights: the headlight state to switch to this frame, or `None` to leave the player's choice.
-/// `night` is the cycle's night amount while the feature is on (`None` otherwise); `applied` is the side of the
-/// dusk/dawn threshold last applied, `None` after a reset (feature off or a new car). Manual toggles between
-/// crossings are kept because the same side is never applied twice.
-pub(super) fn auto_lights(night: Option<f32>, applied: Option<bool>) -> Option<bool> {
-    let night = night? >= 0.5;
-    (applied != Some(night)).then_some(night)
-}
-
 const NIGHT_STEPS: f32 = 16.0;
 
 fn night_step(night: f32) -> i32 {
@@ -137,20 +128,6 @@ mod tests {
             assert_eq!(nfsmw_data::time_of_day::shadows::strength(0.0, c.preset_height), 0.1, "{hour}");
         }
         assert!(dusk(at(12.0).preset_height) < 1.0);
-    }
-
-    #[test]
-    fn automatic_lights_switch_once_per_crossing_and_keep_manual_choices() {
-        assert_eq!(auto_lights(None, None), None, "feature off");
-        assert_eq!(auto_lights(None, Some(true)), None);
-        assert_eq!(auto_lights(Some(0.0), None), Some(false), "first frame applies the current side");
-        assert_eq!(auto_lights(Some(1.0), None), Some(true));
-        assert_eq!(auto_lights(Some(0.2), Some(false)), None, "same side: a manual toggle survives");
-        assert_eq!(auto_lights(Some(0.5), Some(false)), Some(true), "dusk crossing");
-        assert_eq!(auto_lights(Some(0.9), Some(true)), None);
-        assert_eq!(auto_lights(Some(0.49), Some(true)), Some(false), "dawn crossing");
-        // A new car resets the applied side: at noon its default-on headlights are switched off.
-        assert_eq!(auto_lights(Some(0.0), None), Some(false));
     }
 
     #[test]

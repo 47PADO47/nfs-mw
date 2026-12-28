@@ -1,4 +1,4 @@
-//! Native decal colors, spoiler families and rim sizes share their existing filter controls.
+//! Native decal colors, vinyl finishes, spoiler families and rim sizes share their existing filter controls.
 
 use super::*;
 use crate::garage::menu_rows::Row;
@@ -7,6 +7,7 @@ impl Carousel {
     pub(super) fn restore_filter(&self, cx: &mut Cx) {
         let names: &[u32] = match self.page {
             Page::Choices { row: Row::Decal(_, _), .. } | Page::Spoilers { .. } => &[0x5363_9a10, 0x2c3c_c2d3],
+            Page::Vinyls { .. } if crate::modding::finish_lab() => &[0x5363_9a10, 0x2c3c_c2d3],
             Page::Rims { .. } => &[0x4bf6_87bf],
             _ => return,
         };
@@ -45,7 +46,8 @@ impl Carousel {
 
     pub(super) fn filter_click(&mut self, cx: &mut Cx, point: Vec2) -> bool {
         let decal = matches!(self.page, Page::Choices { row: Row::Decal(_, _), .. });
-        if self.leaving || !(decal || matches!(self.page, Page::Rims { .. } | Page::Spoilers { .. })) {
+        let vinyl = crate::modding::finish_lab() && matches!(self.page, Page::Vinyls { .. });
+        if self.leaving || !(vinyl || decal || matches!(self.page, Page::Rims { .. } | Page::Spoilers { .. })) {
             return false;
         }
         let mut controls: Vec<_> = [(0x6b36_4f8b, -1), (0x7935_4351, 1), (0xd1cd_a594, -1), (0x9345_e4a7, 1)]
@@ -65,6 +67,20 @@ impl Carousel {
     }
 
     pub(super) fn step_filter(&mut self, cx: &mut Cx, by: isize) {
+        if matches!(self.page, Page::Vinyls { .. }) && crate::modding::finish_lab() {
+            let mut state = self.handle.0.lock().unwrap();
+            let draft = &mut state.model.draft;
+            if draft.parts.parts[Part::Vinyl as usize].is_none() {
+                return;
+            }
+            let current = draft.parts.finishes.vinyl;
+            draft.parts.finishes.vinyl = nfsmw_data::car::finishes::Finish::step(current, by);
+            let preview = draft.clone();
+            state.requests.push(Request::event(crate::garage::MenuEvent::Preview(preview)));
+            drop(state);
+            self.refresh(cx);
+            return;
+        }
         if let Page::Choices { row: row @ Row::Decal(_, _), .. } = self.page {
             let model = self.handle.model();
             let option = self.entries.get(self.picked).and_then(|item| item.option).unwrap_or(0);

@@ -6,11 +6,13 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 use super::blip_style::BlipStyle;
 use super::blips::BlipBinding;
 use super::elements::{BOUNTY_ROW, Layout, Shown};
+use super::map_face::MapFace;
 use super::minimap::MinimapBinding;
 use super::pursuit::timer_text;
 use super::skin::{drag_face_texture, fill_texture, needle_texture, tach_face_texture};
 use super::state::{HudState, redline_rotation, redline_rotation_drag};
 use crate::i18n::fmt::grouped;
+use crate::settings::{Settings, UiStyle};
 
 /// The script an object plays when its condition is on, and the one it rests in.
 const SCRIPT_GREEN: u32 = 0x02DDC8F0;
@@ -34,10 +36,6 @@ const NOS_BAR_EMPTY_DEG: f32 = 175.0;
 /// The turbo needle swings across this range of angles for a gauge from `TURBO_MIN_PSI` to `TURBO_MAX_PSI`.
 const TURBO_DEG: (f32, f32) = (-45.0, 45.0);
 const TURBO_PSI: (f32, f32) = (-20.0, 20.0);
-/// The drag needle (`Drag_RPM_Needle` is named `3rdPersonNeedle` as well) rests at its authored 42 degrees and runs over
-/// the `Drag_RPM_10000_Lines` face; the sweep is the main needle's **[unconfirmed]**.
-const DRAG_NEEDLE_START_DEG: f32 = 42.0;
-const DRAG_SCALE_RPM: f32 = 10000.0;
 /// The gear digit's alpha while a gear change is in progress.
 const GEAR_SHIFTING_ALPHA: u8 = 0x88;
 /// The pursuit board's group (`PursuitBoardGroup`).
@@ -65,6 +63,9 @@ pub struct HudBinding {
     cost_to_state: super::cost_to_state::CostToState,
     total_bounty: super::total_bounty::TotalBounty,
     infractions: super::infractions::Notifier,
+    /// The package's own infraction notifier plays; a look that tells the infractions itself keeps it at rest.
+    infractions_told: bool,
+    engage: super::engage::Binding,
     layout: Layout,
     /// The rear-view mirror is shown; the detector chooses its corresponding authored layout.
     mirror_shown: bool,
@@ -76,10 +77,7 @@ pub struct HudBinding {
     units: Option<ObjectRef>,
     gear: Option<ObjectRef>,
     needle: Option<ObjectRef>,
-    /// The drag HUD's "Perfect Shift!" group and the gear and rpm the last frame had (`perfect_shift`).
-    perfect: Option<ObjectRef>,
-    last_shift: (i32, f32),
-    /// The package is `HUD_Drag.fng`: its needle rests at 42 degrees and runs over a 10000 rpm face.
+    instruments: Option<super::drag::Instruments>,
     drag: bool,
     fill: Option<ObjectRef>,
     face: Option<ObjectRef>,
@@ -116,6 +114,7 @@ fn find(rt: &Runtime, package: PackageId, name: &str) -> Option<ObjectRef> {
 impl HudBinding {
     /// Finds the objects, and hides everything but the speedometer and the tachometer.
     pub fn new(rt: &mut Runtime, package: PackageId) -> Self {
+        let drag = rt.package(package).is_some_and(|p| p.name.eq_ignore_ascii_case("HUD_Drag.fng"));
         let mut b = Self {
             gauge_colors: super::gauge_colors::Binding::new(rt, package),
             launch_needle: Default::default(),
@@ -130,6 +129,8 @@ impl HudBinding {
             cost_to_state: super::cost_to_state::CostToState::new(rt, package),
             total_bounty: super::total_bounty::TotalBounty::new(rt, package),
             infractions: super::infractions::Notifier::new(rt, package),
+            infractions_told: true,
+            engage: super::engage::Binding::new(rt, package),
             layout: Layout::new(rt, package),
             mirror_frames: [None; 2],
             mirror_shown: true,
@@ -142,9 +143,8 @@ impl HudBinding {
             units: find(rt, package, "3rdPersonSpeedUnits"),
             gear: find(rt, package, GEAR),
             needle: find(rt, package, "3rdPersonNeedle"),
-            perfect: rt.find(package, super::gauges::PERFECT_SHIFT),
-            last_shift: (0, 0.0),
-            drag: rt.package(package).is_some_and(|p| p.name.eq_ignore_ascii_case("HUD_Drag.fng")),
+            instruments: drag.then(|| super::drag::Instruments::new(rt, package)),
+            drag,
             fill: rt.find_guid(package, 0x456e),
             face: find(rt, package, "TAC_Lines_7500"),
             redline: find(rt, package, "RPM_REDLINE"),
@@ -204,6 +204,11 @@ impl HudBinding {
         self.mirror_shown = on;
     }
 
+    /// Whether the package's infraction notifier plays.
+    pub fn set_infractions_told(&mut self, on: bool) {
+        self.infractions_told = on;
+    }
+
     /// Advances the mirror's fade-in by `dt` seconds. Called once per frame, before `apply`.
     pub fn advance_mirror_fade(&mut self, dt: f32) {
         self.police.advance(dt);
@@ -213,21 +218,50 @@ impl HudBinding {
         self.frame_dt = dt;
     }
 
+    /// Seconds since the police detector's last click, or since it saw the cop.
+    pub fn radar_beat(&self) -> f32 {
+        self.police.radar_beat()
+    }
+
+    /// The career's total bounty while its flasher is up, and the seconds it has been.
+    pub fn total_bounty(&self) -> Option<(u32, f32)> {
+        self.total_bounty.told()
+    }
+
     pub fn advance_blips(&mut self, dt: f32) {
         self.blips.advance(dt);
+    }
+
+    /// Moves the map on by `dt` seconds: the icons' looks and the player's zoom. The Custom look has options for both: its
+    /// zoom, and the motion reduction, which holds the police light bars at one colour.
+    pub fn advance_map(&mut self, settings: &Settings, dt: f32) {
+        let options = (settings.ui_style == UiStyle::Custom).then_some(&settings.hud_options);
+        let still = options.is_some_and(|options| options.motion_reduction);
+        self.advance_blips(if still { 0.0 } else { dt });
+        if let Some(minimap) = self.minimap.as_mut() {
+            minimap.follow_zoom(options, dt);
+        }
+    }
+
+    /// The minimap for a look with a frame of its own (see [`MinimapBinding::face`]).
+    pub fn map_face(&self, placement: (f32, f32)) -> Option<MapFace> {
+        self.minimap.as_ref().map(|minimap| minimap.face(placement))
     }
 
     pub fn apply(&mut self, rt: &mut Runtime, s: &HudState) {
         let map = s.minimap.zip(self.minimap.as_ref());
         // The game feeds the flasher the chase's cost to state only while a chase runs.
-        let cost = s.pursuit.map(|_| s.police_intel.cost_to_state);
+        let chase = s.pursuit_board();
+        let cost = chase.map(|_| s.police_intel.cost_to_state);
         let cost_script = self.cost_to_state.advance(cost, self.frame_dt);
         let bounty_script = self.total_bounty.advance(s.total_bounty, self.frame_dt);
         let shown = Shown {
-            nitrous: s.has_nos,
-            turbo: s.has_turbo,
+            no_gauges: s.gauges_hidden,
+            no_speedometer: s.speedometer_hidden(),
+            nitrous: s.has_nos && !s.gauges_hidden,
+            turbo: s.has_turbo && !s.gauges_hidden,
             // The race HUD always carries the speed breaker meter; its charge only moves the bar and the icon.
-            speedbreaker: true,
+            speedbreaker: !s.gauges_hidden,
             minimap: map.is_some(),
             laser: s.cop_nearby,
             // The detector's own scripts hide its two layouts and preserve their exit animations.
@@ -236,20 +270,21 @@ impl HudBinding {
             // The heat meter rings the minimap: with the minimap off it would ring nothing.
             heat: s.vehicle_heat >= 1.0 && map.is_some(),
             mirror: self.mirror_shown,
-            pursuit: s.pursuit.is_some(),
-            cooldown: s.pursuit.is_some_and(|p| p.cooldown_shown()),
-            race: s.race.is_some(),
+            pursuit: chase.is_some(),
+            cooldown: chase.is_some_and(|p| p.cooldown_shown()),
+            race: s.race_board() && !s.race_info_hidden,
             countdown: s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
-            message: s.message.is_some() || self.race.message_active(),
-            milestones: s.milestone_board.is_some() && s.pursuit.is_some(),
-            cost_to_state: self.cost_to_state.shown(),
-            total_bounty: self.total_bounty.shown(),
+            message: self.race.show_message(rt, s),
+            milestones: s.milestone_board.is_some() && chase.is_some(),
+            cost_to_state: self.cost_to_state.shown() && !s.score_hidden,
+            total_bounty: self.total_bounty.shown() && !s.score_hidden,
         };
         self.layout.update(rt, shown);
         self.cost_to_state.apply(rt, cost_script);
         self.total_bounty.apply(rt, bounty_script);
-        self.infractions.apply(rt, s.pursuit.map(|p| p.infractions));
+        self.infractions.apply(rt, s.pursuit.filter(|_| self.infractions_told).map(|p| p.infractions));
+        self.engage.apply(rt, s.context.engage_texture, s.context.message_arrived);
         // The mirror's frame rests at full alpha, every frame: its own colour track would otherwise leave it at zero.
         let alpha = mirror_fade_alpha(self.mirror_elapsed);
         for frame in self.mirror_frames.iter().flatten() {
@@ -269,12 +304,11 @@ impl HudBinding {
         self.pursuit(rt, s);
         self.race.apply(rt, s.race);
         self.leaderboard.apply(rt, s);
-        self.race.show_message(rt, s.message.as_ref());
-        self.pursuit_meter.apply(rt, s.pursuit);
-        self.hiding_mark.apply(rt, s.pursuit.is_some_and(|p| p.hiding_shown()));
-        let board = s.milestone_board.as_ref().filter(|_| s.pursuit.is_some());
+        self.pursuit_meter.apply(rt, chase);
+        self.hiding_mark.apply(rt, chase.is_some_and(|p| p.hiding_shown()));
+        let board = s.milestone_board.as_ref().filter(|_| chase.is_some());
         self.milestone_board.apply(rt, board, self.frame_dt);
-        self.backup_timer.apply(rt, s.pursuit);
+        self.backup_timer.apply(rt, chase);
         self.police.apply(rt, s, self.mirror_shown);
         if s.has_nos {
             self.nitrous(rt, s);
@@ -289,7 +323,13 @@ impl HudBinding {
         if s.second_world {
             self.layout.hide_mapless(rt);
         }
-        self.pursuit_meter.finish_frame(rt, s.pursuit);
+        if s.gauges_hidden || s.speedometer_hidden() {
+            self.layout.keep_gauges_hidden(rt);
+        }
+        self.pursuit_meter.finish_frame(rt, s.pursuit_board());
+        if s.race_board() {
+            self.layout.hide_chase_board(rt);
+        }
         self.gauge_colors.apply(rt, s.gauge_colors);
         self.launch_needle.apply(rt, self.needle, s.perfect_launch_range, s.gauge_colors[1]);
     }
@@ -302,17 +342,21 @@ impl HudBinding {
         if let Some(o) = self.gear {
             rt.set_text_str(o, super::gauges::gear_text(s.gear));
             let alpha = if s.shifting { GEAR_SHIFTING_ALPHA } else { 255 };
-            rt.set_colour_rgba(o, [0, 0, 0, alpha]);
+            let ink = if self.drag { 255 } else { 0 };
+            rt.set_colour_rgba(o, [ink, ink, ink, alpha]);
         }
         if let Some(o) = self.needle {
             let angle = match self.drag {
-                true => DRAG_NEEDLE_START_DEG + (s.rpm / DRAG_SCALE_RPM).clamp(0.0, 1.0) * NEEDLE_SWEEP_DEG,
+                true => s.rpm_fraction() * 87.5 - 43.0,
                 false => NEEDLE_START_DEG + s.rpm_fraction() * NEEDLE_SWEEP_DEG,
             };
             rt.set_rotation_z(o, angle.to_radians());
         }
-        self.perfect_shift(rt, s);
-        if let Some(o) = self.shift_light
+        if let Some(drag) = &mut self.instruments {
+            drag.apply(rt, s);
+        }
+        if !self.drag
+            && let Some(o) = self.shift_light
             && s.shift_light != self.shift_on
         {
             self.shift_on = s.shift_light;
@@ -354,19 +398,13 @@ impl HudBinding {
         }
     }
 
-    /// A drag shift made close to the red line plays "Perfect Shift!".
-    fn perfect_shift(&mut self, rt: &mut Runtime, s: &HudState) {
-        let group = self.perfect.filter(|_| self.drag);
-        super::gauges::perfect_shift(rt, group, &mut self.last_shift, s);
-    }
-
     /// The pursuit board's timer and the taken-out count, while a chase runs. The board's group is held at full alpha
     /// (as the mirror is, see `apply`). The cops group is not: the meter's own scripts fade it (`pursuit_meter.rs`).
     /// The meter's appear and the cool-down's exit raise its fade-in, the meter's exit into the cool-down its fade-out,
     /// so the counters leave the room the cool-down's hiding mark takes. Holding it here would undo the fade-out once
     /// that once-only track rests (`docs/specs/hud-pursuit.md`).
     fn pursuit(&self, rt: &mut Runtime, s: &HudState) {
-        let Some(p) = s.pursuit else { return };
+        let Some(p) = s.pursuit_board() else { return };
         for frame in &self.pursuit_frames {
             rt.set_alpha(*frame, 255);
         }
@@ -390,7 +428,11 @@ impl HudBinding {
     fn nitrous(&mut self, rt: &mut Runtime, s: &HudState) {
         super::gauges::nitrous_meter(
             rt,
-            super::gauges::Nitrous { bar: self.nos_bar, icon: self.nos_icon, empty_deg: NOS_BAR_EMPTY_DEG },
+            super::gauges::Nitrous {
+                bar: self.nos_bar,
+                icon: self.nos_icon,
+                empty_deg: if self.drag { -48.0 } else { NOS_BAR_EMPTY_DEG },
+            },
             &mut self.last_nos,
             s.nos,
         );
@@ -399,7 +441,10 @@ impl HudBinding {
     fn turbo(&self, rt: &mut Runtime, s: &HudState) {
         let Some(o) = self.turbo_needle else { return };
         let boost = (s.boost_psi - TURBO_PSI.0) / (TURBO_PSI.1 - TURBO_PSI.0);
-        let angle = -(TURBO_DEG.0 + boost * (TURBO_DEG.1 - TURBO_DEG.0));
+        let angle = match self.drag {
+            true => -200.0 - boost.clamp(0.0, 1.0) * 70.0,
+            false => -(TURBO_DEG.0 + boost * (TURBO_DEG.1 - TURBO_DEG.0)),
+        };
         rt.set_rotation_z(o, angle.to_radians());
     }
 }

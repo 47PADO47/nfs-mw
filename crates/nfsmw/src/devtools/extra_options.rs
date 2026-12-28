@@ -13,11 +13,21 @@ pub(super) struct Overlay {
     pub typing: bool,
     /// egui wanted the pointer last pass (it is over a panel, or dragging): the mouse does not look round.
     pub pointer: bool,
-    /// The heat toast and when it goes (seconds of real time).
-    pub toast: Option<(String, f64)>,
+    /// The heat toast (`notices.rs`).
+    pub toast: Option<Toast>,
+    /// When the notice about the testing options came up, seconds of real time; `None` with none to announce.
+    pub testing_since: Option<f64>,
+}
+/// What a heat key did: the text, when it came up and how long it stays, seconds of real time.
+pub(super) struct Toast {
+    pub text: String,
+    pub since: f64,
+    pub stays: f64,
 }
 /// How long the heat toast stays up, seconds.
 const TOAST_SECS: f64 = 2.5;
+/// The time a longer text gets, seconds per character.
+const TOAST_SECS_PER_CHAR: f64 = 0.07;
 /// The keys that step the testing heat (the original Extra Options' `ChangeHeatLevel` default is Page Up).
 const HEAT_KEYS: [(KeyCode, i8); 2] = [(KeyCode::PageUp, 1), (KeyCode::PageDown, -1)];
 pub(super) fn build(app: &mut App) {
@@ -25,10 +35,24 @@ pub(super) fn build(app: &mut App) {
         open: std::env::var("NFSMW_EXTRA_OVERLAY").as_deref() == Ok("1"),
         ..Default::default()
     })
+    .add_systems(PreUpdate, spare_escape.after(InputSystems).before(super::graphics_lab::toggle))
     .add_systems(
         PreUpdate,
         toggle.after(InputSystems).after(super::graphics_lab::toggle).before(crate::input::update_actions),
     );
+}
+/// Escape in a text field or an open list leaves that, not the panel around it. The console closes all the same.
+fn spare_escape(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    gui: Option<Res<crate::gui::Gui>>,
+    console: Res<super::Console>,
+) {
+    if keys.just_pressed(KeyCode::Escape)
+        && !console.open
+        && gui.is_some_and(|gui| super::pad_nav::holds_escape(&gui.ctx))
+    {
+        keys.reset(KeyCode::Escape);
+    }
 }
 fn key(name: &str) -> KeyCode {
     match name {
@@ -106,10 +130,10 @@ pub(super) fn toggle(
         heat_keys(&mut keys, &mut host, driving && !overlay.typing);
     }
     overlay.sync(&mut capture, &mut focus);
-    host.scene.set_overlay_open(overlay.open || lab.open);
+    let other = console.open || garage.open || garage.menu || dev.is_some_and(|dev| dev.any());
+    host.scene.set_overlay_open(overlay.open || lab.open || other);
     // The free camera keeps the keyboard and the mouse under F5 and F8 while egui does not want them (`input/camera_pass.rs`).
     if let Some(mut passthrough) = passthrough {
-        let other = console.open || garage.open || garage.menu || dev.is_some_and(|dev| dev.any());
         *passthrough = crate::input::CameraPassthrough::for_panels(
             overlay.open || lab.open,
             other,
@@ -140,30 +164,14 @@ fn heat_keys(keys: &mut ButtonInput<KeyCode>, host: &mut crate::app::Host, allow
     }
 }
 
-/// The heat toast, under the overrides indicator, for a short while after a heat key.
-pub(super) fn toast(
-    ctx: &egui::Context,
-    overlay: &mut Overlay,
-    state: Option<&mut crate::extra_options::State>,
-    now: f64,
-) {
-    if let Some(text) = state.and_then(|state| state.toast.take()) {
-        overlay.toast = Some((text, now + TOAST_SECS));
-    }
-    let Some((text, until)) = &overlay.toast else { return };
-    if now > *until {
-        overlay.toast = None;
-        return;
-    }
-    egui::Area::new("extra_heat_toast".into()).anchor(egui::Align2::CENTER_TOP, [0.0, 48.0]).show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| ui.strong(text.as_str()));
-    });
-}
-
 impl Overlay {
-    /// A toast is up or waiting: the UI pass must run.
-    pub(super) fn toast_up(&self) -> bool {
-        self.toast.is_some()
+    /// Takes the text a heat key left in `state`, and drops the one whose time is over.
+    pub(super) fn follow_toast(&mut self, state: Option<&mut crate::extra_options::State>, now: f64) {
+        if let Some(text) = state.and_then(|state| state.toast.take()) {
+            let stays = TOAST_SECS.max(text.chars().count() as f64 * TOAST_SECS_PER_CHAR);
+            self.toast = Some(Toast { text, since: now, stays });
+        }
+        self.toast.take_if(|toast| now > toast.since + toast.stays);
     }
 
     pub(super) fn sync(&mut self, capture: &mut MouseCapture, focus: &mut UiFocus) {

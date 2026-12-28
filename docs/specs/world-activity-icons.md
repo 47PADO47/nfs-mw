@@ -45,8 +45,57 @@ Retail PC static inspection of `GZoneTrigger` construction, `RefreshZoneIcons`,
   disappears after completion.
 
 These are static PC findings, not a matched original-game frame comparison.
-The remake retains a 250 m admission distance; exact section-spawn ordering
+Both camera types use the emitter group range below. Other entries use 250 m.
+Exact section-spawn ordering
 and original global icon-pool limits are not established. Race/cutscene hiding
 remains the world scene's lifecycle policy. Synthetic datasets without engage
 triggers retain grid-based entries for compatibility; installed engage records
 take precedence whenever present.
+
+## Marker band
+
+Read from the installed `InGameA.bun` models and global textures. Each
+`CHECKPOINT_GEOMETRY_*_00` model is a short octagonal band: an outer and an
+inner wall (4.2 to 6.0 m outer radius, the inner wall 0.6 to 0.9 m inside it)
+from 0.2 to 1.8 m above the icon position, 96 vertices in one shading group.
+All vertices of a model share one colour. The alpha is zero at the top and
+bottom rows and peaks in the middle row at 1.0 m: 63/255 for most types, 89
+for drag, 101 for safe houses, 114 for knockout and 127 for hiding spots. The
+colour, not the texture, gives each type its hue (for example the custom shop's
+amber 240, 192, 0 and the safe house's green 45, 111, 0).
+
+The single texture is `OBJ_CHECKPOINT_SCROLL`: a 64x128 greyscale smoke
+column, alpha usage modulated, `AlphaBlendType` 2 (additive), two-sided,
+alpha sorted, repeating in both directions. Its UVs repeat once per octagon
+side on the outer wall, with V running from 0 at the top to 1 at the bottom.
+It scrolls in smooth mode (`world-texture-scroll.md`): about 0.94 octagon
+sides per second around the band, so a bright streak circles it in roughly
+8.5 seconds while the smoke drifts slowly upwards. The band is thus an
+additive, vertex-faded, scrolling glow, not a lit surface.
+
+### Enhanced rings
+
+An optional F8 effect ("Enhanced event rings", `enhanced_event_rings`, off by
+default, blackbox renderer only) replaces the band with a glowing shell of
+the same colour, relative strength, outer radius and top height. The shell is
+traced analytically against the finished scene depth and added to the image.
+It is brightest just above the ground and fades to nothing at the top. Seen
+edge on it gathers more light, so its outline reads as a volume, and it
+fades softly where it meets the road or other geometry. A thin glow line on
+the ground marks the outer wall. A slow drifting pattern circles the ring,
+standing in for the scrolling texture. Rings fade out over the last 30% of
+the 250 m admission distance. The icon models' placement, trigger and
+particle groups are unchanged.
+
+## Race cameras
+
+A running speed-trap race uses the race camera type (14). Its world model and particle
+group match type 13. Position it at the course sphere in render space within the
+emitter group's FarClip distance (1000 m on PC, ordinary activity range as fallback).
+Admit the marker early enough to let the half-Hz camera emitter start and fade in. Only the player's still unscored slots appear. A scored slot retires
+its minimap and world icon, independently of the score or career state of other racers.
+The minimap has a separate eight-item SPEED_TRAP_RACE_CAM pool. Distant targets remain
+on the rim, including during police attention. Do not mix it with the event entrance or
+the free-roam cameras. The running race uses the full set of targets for the world and
+the eight nearest remaining cameras in the road plane for the minimap. On a speed-trap race,
+no generic gate dot covers the next orange camera symbol.

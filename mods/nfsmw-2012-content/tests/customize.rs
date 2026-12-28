@@ -62,7 +62,8 @@ fn register(game: &GameDir, mod_dir: &Path) -> CarStats {
         std::fs::read_to_string(mod_dir.join("cars").join(format!("{}.toml", CAR.to_ascii_lowercase()))).unwrap();
     let manifest: toml::Table = toml::from_str(&text).unwrap();
     // The game's own parser checks the `[stats]` table; the car is registered with the stats it reads.
-    let stats = CarStats::from(&parse_car(CAR, &text).unwrap().stats);
+    let parsed = parse_car(CAR, &text).unwrap();
+    let stats = CarStats::from(&parsed.stats);
     game.add_late_overlay("nfsmw-2012-content", mod_dir.join("files"), 0).unwrap();
     let tables = CarTables::load(game).unwrap();
     let spec = CarSpec {
@@ -74,6 +75,7 @@ fn register(game: &GameDir, mod_dir: &Path) -> CarStats {
         cop: None,
         geometry_in_mod: true,
         stats: stats.clone(),
+        original: car_mods::Original { handling: parsed.handling, sound: parsed.sound },
         engine_sound: manifest.get("engine_sound").map(engine_sound_of),
         car_effects: None,
         traffic: None,
@@ -101,6 +103,7 @@ fn customization_of(text: &str) -> custom::Customization {
             .map(|paint| custom::Paint { name: paint.name.clone(), color: paint.color, finish: finish(paint) })
             .collect(),
         default_paint: table.default_paint,
+        stock_paint_surface: table.stock_paint_surface,
         rim_paints: Vec::new(),
         tints: Vec::new(),
         rims: Vec::new(),

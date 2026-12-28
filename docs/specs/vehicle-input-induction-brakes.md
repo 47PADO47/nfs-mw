@@ -42,18 +42,22 @@ if (speed_mph < 10 and not already engaged) or (speed_mph < 5 and already engage
 
 if capacity' > 0:
     if engaged and nos_capacity > 0:
-        nos_capacity -= dT / capacity'          # network (remote) cars and "infinite NOS" cheat: no drain
-        nos_capacity  = max(nos_capacity, 0)    # AI catch-up cheat can scale drain (down to 0.5x)
+        nos_capacity -= (dT / capacity') * (1 - 0.5 * catch_up)          # network (remote) cars and "infinite NOS" cheat: no drain
+        nos_capacity  = max(nos_capacity, 0)    # bounded below by zero
         nos_boost     = 1 + torque_boost'
         nos_engaged   = 1
     elif nos_engaged > 0 and NOS_DISENGAGE > 0:
         nos_engaged -= dT / NOS_DISENGAGE
         nos_boost    = 1
     elif nos_capacity < 1 and recharge_rate > 0:
-        nos_capacity += dT / recharge_rate      # AI catch-up cheat up to 2x
+        nos_capacity += (dT / recharge_rate) * (1 + catch_up)
         nos_engaged   = 0 ; nos_boost = 1
     else: nos_engaged = 0 ; nos_boost = 1
 else: nos_capacity = 0 ; nos_engaged = 0 ; nos_boost = 1
+
+catch_up is zero for a player. For opponents the race action supplies 0 to 0.5.
+At 0.5 the tank drains at 75 percent and refills at 150 percent of the normal rate.
+The disengagement delay is unchanged.
 
 recharge_rate (only if the player is allowed to recharge, or the car is not a player's):
     if speed_mph >= RECHARGE_MIN_SPEED and gear >= first:

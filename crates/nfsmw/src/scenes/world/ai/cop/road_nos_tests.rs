@@ -54,6 +54,16 @@ fn a_distant_road_pursuit_uses_its_bottle_after_the_native_rest_interval() {
 }
 
 #[test]
+fn road_speed_keeps_sideways_motion_and_the_direction_of_travel() {
+    let mut sliding = state(body(0.0, 12.0));
+    sliding.body.velocity.x = 5.0;
+    assert_eq!(motion::road_speed(&sliding), 13.0);
+    sliding.forward_speed = -12.0;
+    sliding.body.velocity.z = -12.0;
+    assert_eq!(motion::road_speed(&sliding), -13.0);
+}
+
+#[test]
 fn returning_from_close_pursuit_resets_the_road_governor_at_the_current_speed() {
     let network = road();
     let index = SegmentIndex::build(&network);
@@ -81,9 +91,11 @@ fn returning_from_close_pursuit_resets_the_road_governor_at_the_current_speed() 
     assert!(cop.close_active(), "the first think must enter close pursuit");
     // Leave a tactical cursor on another lateral slot before the road action resumes.
     nav.preserve_offset_at(&network, Vec3::new(-2.0, 0.0, nav.position.z));
-    let now = state(body(0.0, 40.0));
+    let mut now = state(body(0.0, 40.0));
+    now.body.velocity.x = 9.0;
     let think = cop.think(&mut ctx, &mut nav, &now, &Target { body: body(180.0, 60.0), aim: None }, [], inputs());
     assert!(!cop.close_active(), "the distant target must restore the road action");
+    assert_eq!(cop.last_speed, 41.0);
     assert!(nav.position.x > 0.0, "road entry starts from the actual car, not the old tactical slot");
     assert!(
         think.speed >= now.forward_speed,

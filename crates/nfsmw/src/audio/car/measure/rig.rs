@@ -54,8 +54,10 @@ impl Frame {
 /// A hit on a wall of `magnitude` (0 to 1) at the front of the car.
 pub fn hit(magnitude: f32) -> CarEvent {
     CarEvent {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
+        other_body: None,
         audio_zone: None,
         kind: EventKind::HitWorld,
         surface: 0,
@@ -69,6 +71,7 @@ pub fn hit(magnitude: f32) -> CarEvent {
 /// A wall the car slides along at 12 m/s, front on.
 pub fn wall_contact() -> CarContact {
     CarContact {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         audio_zone: None,
@@ -116,7 +119,7 @@ impl Rig {
         let dir = GameDir::open(game.to_path_buf()).unwrap();
         if let Some(mod_dir) = mod_dir {
             let id = "nfsmw-2012-content";
-            let mods = [ModDir { id: id.into(), dir: mod_dir.to_path_buf(), priority: 0 }];
+            let mods = [ModDir { id: id.into(), dir: mod_dir.to_path_buf(), priority: 0, settings: Vec::new() }];
             rescan_in(&dir, &mods, id).unwrap();
         }
         Self { dir }

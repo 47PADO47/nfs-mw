@@ -2,8 +2,8 @@
 //! and colours are the HUD's own.
 
 use crate::hud::{
-    AUTO_SHOP, CAR_LOT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_SPEEDTRAP, RACE_SPRINT, RACE_TOLLBOOTH, ROADBLOCK,
-    SAFE_HOUSE,
+    AUTO_SHOP, CAR_LOT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_RIVAL, RACE_SPEEDTRAP, RACE_SPRINT,
+    RACE_TOLLBOOTH, ROADBLOCK, SAFE_HOUSE, SPEED_CAMERA,
 };
 
 /// A tab of the map's legend. The map opens on [`Filter::DEFAULT`], which is [`Filter::Locations`].
@@ -19,7 +19,8 @@ pub enum Filter {
 
 const LOCATION_STYLES: [&str; 3] = [AUTO_SHOP, SAFE_HOUSE, CAR_LOT];
 const PURSUIT_STYLES: [&str; 1] = [ROADBLOCK];
-const RACE_STYLES: [&str; 6] = [RACE_SPRINT, RACE_DRAG, RACE_CIRCUIT, RACE_KNOCKOUT, RACE_TOLLBOOTH, RACE_SPEEDTRAP];
+const RACE_STYLES: [&str; 8] =
+    [RACE_SPRINT, RACE_DRAG, RACE_CIRCUIT, RACE_KNOCKOUT, RACE_TOLLBOOTH, RACE_SPEEDTRAP, RACE_RIVAL, SPEED_CAMERA];
 
 impl Filter {
     /// The tabs in the order the legend cycles them.

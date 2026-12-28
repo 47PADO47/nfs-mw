@@ -67,7 +67,7 @@ position update). **[pc + decomp]**
 | `ENISRoadNoise` (off) | Sets the global the car road-noise sound reads. Reset at the release. **[pc]** |
 | `ENISStopEffects` | Kills every particle emitter group that is not marked persistent, then restarts the world's scenery effects. **[pc]** |
 | `ENISOverlayMessage` (package, message) | When a front-end package is up, sends the message's hash to the package. **[pc]** |
-| `ECameraPhotoFinish` | Only in a race with exactly two racers: a visual-treatment pulse, a sound pause, and the photo-finish sound state. **[pc]** Fired three times in `IntroNis04` **[live, 1 run]**; its look was not compared. |
+| `ECameraPhotoFinish` | Only in a race with exactly two racers: a visual-treatment pulse and the photo-finish sound state. The PC sound-pause entry returns immediately. **[pc]** Fired three times in `IntroNis04` **[live, 1 run]**; its look was not compared. |
 | `EDDaySpeech` | Plays the speech event `D_Day`. **[pc]** |
 | `ENISTimeOfDay`, `ENISFakeFar`, `ENISPlayEffect`, `ENISNukeSmack`, `ENISDetail` | Nothing (section 1). **[pc]** |
 
@@ -82,10 +82,24 @@ The release of a scene also hides the camera overlay (section 4). **[pc]**
   across the footprint for the body and the remaining height difference for each wheel. When a clip lies below the
   street and misses collision, recheck at the nearest mapped deck height, at the actor's own coordinates. Rigs without separate wheel
   geometry use their chassis footprint. Released opening traffic takes its rotation and suspension pose from physics.
-  The opening crash solver places the animated collision box with its physical tyre clearance before release.
+  The opening crash solver keeps an attached car's collision box where the car is drawn, so a release starts from the
+  pose on screen.
   For upright released actors the display corrects tyre penetration at the road surface. Airborne wheels retain droop.
-- A detached car is no longer placed. It keeps the velocity the channel gave it last and runs on its physics with the
-  NIS input (throttle 0.5, or 1 with a burnout; brakes from the brake lock) and collides with what it meets. **[pc + decomp]**
+- **[ours]** Four treads on a rigid body pass every seam and kerb on as a tilt of one or two degrees from one frame to the
+  next. Give the body critically damped springs of 25 per second in height, pitch and roll: they take what its own speed
+  cannot follow at 60 m/s² and 20 rad/s², up to 6 cm and 0.05 rad. Keep the treads where the road put them. A larger step
+  is another deck and is taken at once, a cut or a release starts the springs again, and a steady grade leaves no lag.
+- Detach stops channel placement and hands the last velocity to the normal vehicle
+  chassis. The half-throttle and burnout inputs belong to the attached spline suspension.
+  During the opening pile-up the player and opponent both take zero throttle, full
+  service brake and no handbrake. The opponent returns to the simple racer chassis,
+  the player to the normal driver chassis. One released police car applied both
+  brakes and another rolled freely. Civilian cars use traffic suspension. **[live + pc]**
+  Retain the chassis and tire selection when making a temporary actor. Sample its
+  wheels before release. On the opening racers hold service brake until reattachment.
+  Without a measured driver request in that pile-up, let traffic coast and use the explicit brake
+  cues as the police fallback. Keep the separate junction crossing in `EndingNis03` on its prior
+  half-throttle or burnout command. Coasting there stops the wagon short. **[ours]**
 - The channel goes on without it; at the reattach the car is placed on the channel again. In `IntroNisDD` the channel
   is often cut to another place during the detach (40 to 270 m away), while the car stays where its own motion takes it.
   **[live, 1 run]**
@@ -101,12 +115,24 @@ Read in the PC camera mover. **[pc]**
   player car's position with no rotation** (a world-axis offset that follows the car); scene (3) the NIS scene's matrix.
   "The player car" is the human racer's car (the car-space keys follow it, not channel `car1` as such).
 - **Byte 6** (constrain to cars): the eye is pushed out of cars. **Byte 7** (constrain to world): the eye is kept out of
-  the world (a ray from the look point to the eye, and a minimum height above the ground). Both apply only in some
-  camera contexts; in the NIS context both are applied always.
-- **Byte 8** (ignore orientation): the car frame keeps a stored orientation and follows only the car's position.
-- **Byte 9** (lag): in one camera context the car frame is smoothed: its position and forward axis move each frame a
-  share `0.9 t + 0.1` of the way to the car's (with `t` the track's progress, 0 to 1), and the points are offset against
-  the car's velocity. Which context is the NIS one was not established.
+  the world (a ray from the look point to the eye, and a minimum height above the ground). Both hold for a key that
+  sets them; a track of the marker pack (`0x8003B202`) has both on every key.
+- **Byte 8** (ignore orientation): the car frame keeps the orientation the car had at the last cut and follows only the
+  car's position. A key is a cut when its kind or its spaces differ from the last key's, or when its tangent length,
+  dutch, lens, eye or look point starts more than 0.001 from where the last key's ended.
+- **Byte 9** (lag): eye and look point give way against the car's acceleration, by 0.05 m per m/s² along the world's
+  horizontal axes and 0.02 vertically. Clamp horizontal components to ±1 m and vertical to −0.2 through +1 m. The acceleration is smoothed: each frame a cubic of one
+  second runs from the value and slope now to the car's acceleration with a flat end, and is read one frame in. In a
+  track of the replay pack (`0x8003B203`) the car frame lags as well: its position and forward axis move each frame a
+  share `0.9 t + 0.1` of the way to the car's (`t` the track's progress, 0 to 1).
+  **[pc]** The world check casts two rays from the look point past the eye.
+  Spread them by 0.44 times the sight distance, scaled by the horizontal
+  field of view divided by 70 degrees (clamped to 1 through 1.5). Extend
+  each by 0.9 m. Take half the sum of the current and retained correction.
+  Ground clearance is 0.25 m. **[ours]** The scene samples acceleration
+  from consecutive placed car poses. A channel cut invalidates this history.
+- **Who sets them** **[installed]**: of the scene tracks only `IntroNisDD`'s key at 14.75 s (bytes 7, 8 and 9) and four
+  keys of `IntroNisBL09` (9, two of them with 8). The replay pack sets them on nearly every key.
 - **Overlay** (byte 0x0A): on a key whose overlay differs from the last key's, the old package is hidden and the new one
   shown, in camera contexts 0, 5 and 7. The values: 1 `FLASHERS.fng`, 2 `BLACK_FADE_OUT.fng`, 3 `BUSTED_OVERLAY.fng`,
   4 `BLACK_BACKGROUND.fng`, 0 none. The `IntroNisDD` key with 4 (27.26 s) showed no black frame in pictures taken every
@@ -136,18 +162,27 @@ Read in the PC camera mover. **[pc]**
 - Car events act on the car of their channel (`crates/nfsmw/src/scenes/world/nis/car_events.rs`): pitch, roll and the
   shake tilt the drawn body; the brake lock holds the wheels still; the lights set the car's light bar and head lights; the
   repairs repair the car. The events of a channel with no car are dropped.
-- A detached car keeps following its channel until the channel jumps more than 5 m in a frame (a cut); from there it
-  coasts in a straight line at the channel's last velocity, slowed at 8 m/s² while a brake is locked, on the ground under
-  it, until the reattach (`coast.rs`). The world here does not step its cars during a scene, so collisions, the
-  suspension and the NIS input are not modelled **[ours]**. Against the original's detached cars of `IntroNisDD` (812
-  samples, 1 run) this rule drew the car a median 8.7 m from the original's, following the channel throughout 13.1 m,
-  coasting from the detach 44.6 m.
+- In `IntroNisDD` and `EndingNis03`, hold the last continuous velocity when the scene
+  releases a channel, the climb of the road included. Start the body at the pose drawn last, carried on to the next
+  physics tick, and keep the pose of the tick before for the picture in between: position, tilt and speed go on
+  without a step. Sample wheel compression and speed at the last attached pose so the first impact sees loaded springs. Advance all released bodies, resolve pairs, finish world contacts
+  for every body, then respond to the scene controls. Preserve the underlying race state
+  by using temporary bodies for borrowed cars. A reattached car follows its clip again.
+  Other scenes retain the existing channel and coasting fallback. **[ours]**
+- Scene suspension reads the front and rear locks and sets half throttle or full burnout.
+  Both locks request service brake and a rear lock alone requests handbrake. Wheel support
+  acts along the body's up axis. The wheels contribute pitch and roll torque only.
+  Prior collision impulses and body forces survive this restriction. **[pc + decomp]**
+  The host uses the vehicle's normal suspension after release and feeds it the
+  released driver inputs. A separate projected suspension trial increased position error in
+  the opening crash. Exact tire forces, front-only lock, downforce and slide
+  distance remain approximate. **[ours]**
 - `ENISMotionBlur` 0 holds the radial blur off until the scene ends; `ENISStopEffects` ends every object effect at once.
 - The scene's police channels take the vehicles of the scene's list, made for the scene once their model has loaded;
   without a list, or when a model fails, the earlier police-car rule holds.
-- Not acted on, and logged: `ENISNitro` and `ENISNeutralRev` (no NIS car flames or revs), `ENISAeroDynamics`,
-  `ENISRoadNoise`, `ECameraPhotoFinish`, `EDDaySpeech`, the camera key bytes 6 to 9, hybrid space and the
-  overlay values 2 and 4.
+- See [scene handoffs](nis-handoffs.md) for nitrous, neutral revs and two-racer camera pulses.
+- A key with byte 8 keeps the car's rotation of the shot's start (`player_cars.rs`, `camera_frame`).
+- Still open are ENISAeroDynamics, ENISRoadNoise, the camera key bytes 6, 7 and 9 and the overlay values 2 and 4.
 - `ENISPlayEffect` still plays its named effect, as a stand-in for the crash effects the original's detached cars make
   by colliding **[ours]**; the original does nothing with the event.
 
@@ -156,7 +191,45 @@ Read in the PC camera mover. **[pc]**
 In IntroNisDD, the scene-spawned traffic and patrol vehicles become physical actors on Detach. Carry the
 motion from their last animated poses into suspension, ground and car contacts. Reattach restores channel
 placement, including across a shot cut. The race grid and the player's handoff keep their own ownership.
+**[ours]** The opening and the later junction scene draw a released body between the last two
+physics poses, using the fraction left on the scene's fixed clock. Blend position, orientation
+and suspension together before fitting the tyres to the road. Use the release pose until the
+first step, and discard this history when animation takes the car back. Like the driving view,
+this presents the car one simulation step behind the clock. It does not advance contacts or
+change the underlying race car.
+
 During an in-game scene, advance placed particle emitters and requested object effects with the scene clock.
 A paused scene or a frame held for capture contributes no particle time.
 
 The remake restores the four lighting fields in ENISTimeOfDay and applies ENISRain. See the career and scripted scene section of [time of day](time-of-day.md).
+
+For an attached car, feed signed burnout and locked tread motion to the scene
+smoke layer described in tire-effects.md. The same driven wheels carry the spin
+and the smoke. Scene time is independent of the frozen race clock.
+
+### Fixed collision samples in the opening [ours]
+
+An event received late in a display frame must not change earlier contacts in that frame. Sample linked
+channels and their current inputs at each completed 60 Hz scene tick, including every tick in a slow frame.
+Keep road support and spring history on that clock, separate from the render samples. Between ticks the
+display follows the animation or interpolates the last two physical poses. Continue to dispatch the remaining
+fraction of the frame for visual cues. This is a host timing rule, not a measured original simulation rate.
+
+In the recorded opening, the released patrol body has nonzero rotation rates on all
+three axes immediately before and after the ownership change [measured]. Carry the
+shortest world-space rotation between consecutive supported poses into the free
+body [ours]. A channel cut contributes no spin. The junction keeps its yaw-only rule.
+
+### Opening vehicle damage and debris
+
+The comparison shows a dented patrol car in the intersection and a damaged
+cruiser entering the later pile-up. The scene's explicit vehicle damage cues are
+repairs. They do not describe the initial dents or order the doors to fall off.
+Use the normal vehicle sequencer described in [world sequencers](world-sequencers.md)
+and [police appearance](cop-visible-damage.md) for cars spawned by the opening.
+Submit eligible prop contacts while on the animation as well as contacts during
+free motion. After each scene physics step, process queued damage and any timed
+part releases once, using the scene camera for the distance test. Keep damage
+through ordinary animation handoffs. A repair resets the car's visible parts,
+pending damage and sequencer. Do not advance the parked race cars, pursuit
+statistics or unrelated traffic [host integration].

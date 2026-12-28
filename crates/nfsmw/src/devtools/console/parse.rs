@@ -2,6 +2,7 @@
 
 use super::dev_parse::{self, DEV_COMMANDS, DevCommand};
 use super::net_parse::{self, NET_COMMANDS, NetCommand};
+use super::shortcuts::SHORTCUTS;
 
 /// A console command. Scene-specific ones (`car`, `freecam`…) are passed on by name.
 #[derive(Debug, Clone, PartialEq)]
@@ -10,7 +11,8 @@ pub enum Command {
     Net(NetCommand),
     /// A `vehicle`, `gear` or `devtools` command (`dev_parse.rs`).
     Dev(DevCommand),
-    Help,
+    /// The commands; with a word, only those that say it.
+    Help(String),
     Clear,
     Quit,
     /// Actual window mode, size, position and focus (as opposed to requested preferences).
@@ -20,8 +22,8 @@ pub enum Command {
     Gfx,
     /// Every key, button and stick binding.
     Keys,
-    /// The mods the game loaded or refused.
-    Mods,
+    /// The mods the game loaded or refused; one of them; or who changes something.
+    Mods(Vec<String>),
     Bindings {
         name: String,
         args: Vec<String>,
@@ -45,14 +47,14 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 74] = [
+pub const BUILT_IN: [(&str, &str); 85] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
     ("unbind <action> [keyboard|mouse|gamepad|all]", "remove action assignments"),
     ("bind-reset [action]", "restore default assignments for one action or all"),
     ("bind-save", "save the live assignments to the config file"),
-    ("help", "list the commands"),
+    ("help [text]", "list the commands, or only those about something"),
     ("clear", "empty the console"),
     ("quit", "close the game"),
     ("get [setting]", "show a setting, or all"),
@@ -67,23 +69,32 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("gfx", "show the renderer, graphics API, capabilities and requested vs effective graphics settings"),
     ("keys", "list every key, button and stick binding"),
     ("mods", "list the mods: id, version and state, then the ones refused and why"),
+    ("mods <id>", "one mod: what it needs, its settings, what it changes, and its files another mod's are used for"),
+    ("mods <id> on|off", "switch a mod on or off"),
+    ("mods <id> <setting> <value>", "change a setting of a mod: a number, on or off"),
+    ("mods who <name>", "which mods change a file, a model or a texture, and which of them the game uses"),
     ("graphics_preset <custom|low|medium|high|ultra>", "set the graphics settings a preset stands for"),
     (
         "car_shading <simple|glossy|original|original-unshadowed>",
         "car shading: original PC families, custom glossy or simple",
     ),
     ("smoke_quality <standard|high>", "change tire smoke presentation quality"),
-    ("smoke_color_mode <off|solid|rainbow|speed|slip>", "colour the tire smoke (off: white)"),
+    ("smoke_color_mode <off|solid|rainbow|speed|slip>", "color the tire smoke (off: white)"),
     (
         "smoke_color <name|#rrggbb>",
-        "the colour of the tire smoke: red, orange, yellow, green, cyan, blue, purple, pink or hex",
+        "the color of the tire smoke: red, orange, yellow, green, cyan, blue, purple, pink or hex",
     ),
     ("hud-layout <pc|classic|xbox360>", "change HUD placement and scale"),
     ("post_tonemap <off|aces>", "filmic tone mapping (darkens the image)"),
     ("auto_exposure <on|off>", "adapt exposure in dark scenes"),
-    ("physical_bloom <0..100>", "enhanced physical bloom strength"),
+    ("physical_bloom <0..100>", "bloom strength"),
     ("sun_glare <0..100>", "enhanced sun glare strength"),
-    ("post_bloom <off|low|medium|high>", "glow around bright areas"),
+    ("film_grain <0..100>", "film grain strength"),
+    ("lens_bend <0..100>", "bend of the lens"),
+    ("colour_fringe <0..100>", "red and blue drifting apart at the edge of the picture"),
+    ("colour_look <name>", "the visual treatment of the picture: original, subtle, untouched, natural, modern or film"),
+    ("colour_look_strength <0..100>", "strength of the visual treatment"),
+    ("brighter_nights <on|off>", "lift the dark parts of a night"),
     (
         "upscale_quality <auto|native|quality|balanced|performance|ultra_performance>",
         "render size of the temporal upscalers",
@@ -91,14 +102,16 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("ray_tracing <off|low|medium|high>", "ray-traced lighting (bevy renderer; off to on needs a restart)"),
     ("post_aa <off|fxaa|smaa|taa>", "anti-aliasing of the 3D scene (smaa, taa: bevy renderer)"),
     ("motion_blur <on|off>", "motion blur at high speed"),
+    ("motion_blur_style <off|original|modern>", "the original's blur at the edges, or the modern one of what moves"),
+    ("motion_blur_modern <0-1>", "strength of the modern motion blur"),
     ("motion_blur_strength <0-2>", "strength of the high-speed motion blur; 1 is the default"),
-    ("grading_strength <0-1>", "how far a mod's colour grading goes from the frame's own colour; 1 is the default"),
-    ("visual_treatment <off|low|high>", "installed midday colour look (native renderer)"),
+    ("grading_strength <0-1>", "how far a mod's color grading goes from the frame's own color; 1 is the default"),
+    ("visual_treatment <off|low|high>", "installed midday color look (native renderer)"),
     ("reflections <off|low|medium|high>", "local car reflections; off restores the static sky"),
     ("reflection_cube_size <auto|25%-400%|pixels>", "size of the car reflection capture"),
     ("reflection_pow2 <on|off>", "round the car reflection capture to a power-of-two size"),
     ("reflection_mirror_size <auto|25%-400%|pixels>", "size of the mirror reflection picture"),
-    ("mirror_tint <off|on|#rrggbb|r g b>", "tint of the mirror reflection: none, the stock tint or a colour"),
+    ("mirror_tint <off|on|#rrggbb|r g b>", "tint of the mirror reflection: none, the stock tint or a color"),
     ("reflection_distance <unlimited|original>", "how far the reflections reach"),
     ("reflection_lod <capture|view>", "reflection detail: the capture or the main view"),
     ("reflection_content <original|restored>", "the content the reflections show"),
@@ -114,7 +127,7 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("ao_depth_mips <on|off>", "depth-prefiltered AO or direct-depth reference"),
     ("ao_method <gtao|ssao|xegtao>", "select GTAO, hemisphere SSAO or XeGTAO spatial AO"),
     ("collision_sparks <on|off>", "change collision sparks"),
-    ("spark_style <original-pc|restored-experimental>", "select stock or experimental collision particles"),
+    ("spark_style <original-pc|restored-experimental|enhanced>", "select collision particle style"),
     ("speed_trails <on|off>", "change experimental high-speed effect"),
     ("speed_trail_style <streaks|car>", "choose the high-speed effect: view streaks or the car only"),
     ("exhaust_flames <on|off>", "change the tail-pipe flames (shift blow-off, lift-off backfire)"),
@@ -135,7 +148,7 @@ pub const BUILT_IN: [(&str, &str); 74] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-const SET_SHORTHANDS: [&str; 52] = [
+pub(super) const SET_SHORTHANDS: [&str; 57] = [
     "fps",
     "renderer",
     "vsync",
@@ -177,7 +190,12 @@ const SET_SHORTHANDS: [&str; 52] = [
     "auto_exposure",
     "physical_bloom",
     "sun_glare",
-    "post_bloom",
+    "film_grain",
+    "lens_bend",
+    "colour_fringe",
+    "colour_look",
+    "colour_look_strength",
+    "brighter_nights",
     "post_aa",
     "visual_treatment",
     "upscale_quality",
@@ -206,14 +224,14 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
         return dev.map(|command| Some(Command::Dev(command)));
     }
     Ok(Some(match name.as_str() {
-        "help" | "?" => Command::Help,
+        "help" | "?" => Command::Help(args.join(" ").to_lowercase()),
         "clear" | "cls" => Command::Clear,
         "quit" | "exit" => Command::Quit,
         "window" => Command::Window,
         "monitors" => Command::Monitors,
         "gfx" => Command::Gfx,
         "keys" | "bindings" | "controls" => Command::Keys,
-        "mods" => Command::Mods,
+        "mods" => Command::Mods(args.iter().map(|word| (*word).to_owned()).collect()),
         "get" => match args.as_slice() {
             [] => Command::Get(None),
             [key] => Command::Get(Some((*key).to_owned())),
@@ -264,16 +282,23 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     }))
 }
 
+/// Every command with its description: the console's own, then the scene's.
+pub fn listed<'a>(scene: &'a [(&'a str, &'a str)]) -> impl Iterator<Item = (&'a str, &'a str)> {
+    BUILT_IN.iter().chain(&NET_COMMANDS).chain(&DEV_COMMANDS).chain(&SHORTCUTS).chain(scene).copied()
+}
+
+fn first_word(usage: &str) -> &str {
+    usage.split_whitespace().next().unwrap_or("")
+}
+
+/// The usages and descriptions of the command `name`.
+pub fn described<'a>(name: &str, scene: &'a [(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    listed(scene).filter(|(usage, _)| first_word(usage).eq_ignore_ascii_case(name)).collect()
+}
+
 /// The built-in and scene command names that start with `prefix`, for Tab.
 pub fn complete(prefix: &str, scene_commands: &[(&str, &str)]) -> Vec<String> {
-    let first = |usage: &str| usage.split_whitespace().next().unwrap_or("").to_owned();
-    let mut names: Vec<String> = BUILT_IN
-        .iter()
-        .chain(&NET_COMMANDS)
-        .chain(&DEV_COMMANDS)
-        .map(|(u, _)| first(u))
-        .chain(scene_commands.iter().map(|(u, _)| first(u)))
-        .collect();
+    let mut names: Vec<String> = listed(scene_commands).map(|(usage, _)| first_word(usage).to_owned()).collect();
     names.retain(|n| n.starts_with(&prefix.to_ascii_lowercase()));
     names.sort();
     names.dedup();
@@ -291,12 +316,14 @@ mod tests {
     #[test]
     fn built_ins() {
         assert_eq!(parse("   ").unwrap(), None);
-        assert_eq!(ok("HELP"), Command::Help);
+        assert_eq!(ok("HELP"), Command::Help(String::new()));
+        assert_eq!(ok("help Rain"), Command::Help("rain".into()));
         assert_eq!(ok("exit"), Command::Quit);
         assert_eq!(ok("get"), Command::Get(None));
         assert_eq!(ok("get fps"), Command::Get(Some("fps".into())));
         assert_eq!(ok("set Vsync off"), Command::Set { key: "vsync".into(), value: "off".into() });
-        assert_eq!(ok("mods"), Command::Mods);
+        assert_eq!(ok("mods"), Command::Mods(Vec::new()));
+        assert_eq!(ok("mods who walls"), Command::Mods(vec!["who".into(), "walls".into()]));
     }
 
     #[test]
@@ -353,7 +380,18 @@ mod tests {
         let scene = [("car <folder>", "change the car"), ("cars", "list the cars")];
         assert_eq!(
             complete("c", &scene),
-            ["car", "car_shading", "cars", "clear", "collision_sparks", "cop_health_bars", "custom_fonts"]
+            [
+                "car",
+                "car_shading",
+                "cars",
+                "clear",
+                "collision_sparks",
+                "colour_fringe",
+                "colour_look",
+                "colour_look_strength",
+                "cop_health_bars",
+                "custom_fonts"
+            ]
         );
         assert_eq!(
             complete("re", &scene),

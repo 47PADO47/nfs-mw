@@ -1,10 +1,31 @@
-//! The cop spawn points of the scripted races: the children `cop_spawn_1`, `cop_spawn_2` of a prologue race, where its
-//! script places mid-size police cars when the player enters `cop_spawn_trigger` (`docs/specs/story-flow.md` section 2.4).
-//! Each is a marker with a `Position` and a `Rotation`.
+//! Scripted police placements. Challenges use an ordered list of marker keys.
+//! The prologue instead names its children `cop_spawn_1`, `cop_spawn_2`.
+//! See `docs/specs/ai-pursuit-scripted-spawning.md`.
 
-use blackbox_attrib::Database;
+use blackbox_attrib::{CollectionRef, Database};
 
-use super::{Placement, instances, name_of, placement};
+use super::{Placement, collection, instances, key_array, name_of, placement, text};
+
+/// The model and ordered marker poses requested by a pursuit challenge.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChallengeCops {
+    pub model: String,
+    pub points: Vec<Placement>,
+}
+
+impl ChallengeCops {
+    pub(super) fn read(db: &Database, race: CollectionRef<'_>) -> Option<Self> {
+        let model = text(race, "CopSpawnType")?;
+        let points: Vec<_> = key_array(race, "CopSpawnPoints")
+            .into_iter()
+            .filter_map(|key| collection(db, key))
+            .filter(|marker| marker.get_vector3("Position").is_some())
+            .map(placement)
+            .filter(|point| point.position.is_finite() && point.heading_deg.is_finite())
+            .collect();
+        (!points.is_empty()).then_some(Self { model, points })
+    }
+}
 
 /// The leaf name prefix of a spawn point.
 const PREFIX: &str = "cop_spawn_";
@@ -46,6 +67,26 @@ pub(crate) fn cop_spawns(db: &Database) -> Vec<CopSpawn> {
 mod tests {
     use super::*;
     use glam::Vec3;
+
+    #[test]
+    #[ignore = "requires installed gameplay and attribute data"]
+    fn installed_challenge_cop_markers() {
+        use crate::gameplay::{final_race::FINAL_RACE, load};
+        use game_install::GameDir;
+
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+        let data = load(&dir).unwrap();
+        let race = data.race_named(FINAL_RACE).unwrap();
+        let cops = race.params.challenge_cops.as_ref().unwrap();
+        let markers = &data.final_race.as_ref().unwrap().tagged_car_markers;
+        assert_eq!(cops.model, "copsportghost");
+        assert_eq!(cops.points.len(), 6);
+        assert!(cops.points.iter().copied().eq(markers.iter().map(|m| m.placement)));
+        let others = data.races.iter().filter(|r| r.name.starts_with("race_bin_challenge/"));
+        let openings: Vec<_> = others.filter_map(|r| r.params.challenge_cops.as_ref()).collect();
+        assert_eq!(openings.len(), 35);
+        assert!(openings.iter().any(|o| o.model != cops.model && o.points.len() != cops.points.len()));
+    }
 
     fn spawn(name: &str) -> CopSpawn {
         CopSpawn { key: 1, name: name.into(), placement: Placement { position: Vec3::ZERO, heading_deg: 0.0 } }

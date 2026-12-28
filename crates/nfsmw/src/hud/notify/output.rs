@@ -1,10 +1,11 @@
-//! The HUD's sounds and pad rumbles (`docs/specs/custom-hud/feedback.md` sections 2 and 3): once a frame the cues and
+//! The HUD's sounds and pad rumbles (`docs/specs/custom-hud/feedback.md` sections 3 and 4): once a frame the cues and
 //! rumbles the notifications raised (`signals.rs`) are played.
 //!
 //! - **Sound.** Each cue is a front-end bank trigger (`audio::menu::request_hud`), played in the HUD's volume group
 //!   (`[custom_hud] hud_volume` times the master volume). No new sound asset: the triggers are the install's own, and
-//!   which one each cue uses is the table of `docs/specs/custom-hud-audio-impl.md`. Cues are the Custom HUD's: they
-//!   play only in the Custom style, while the HUD is shown.
+//!   which one each cue uses is the table of `docs/specs/custom-hud-audio-impl.md`. Cues are the Custom HUD's own, which
+//!   the original has none of: they play only with `[hud_extras] sounds` on (off by default), in the Custom style, while
+//!   the HUD is shown.
 //! - **Rumble.** A `GamepadRumbleRequest` to the driving player's pad, only with `[custom_hud] haptics` on (off by
 //!   default) and a pad connected. A pad without force feedback is skipped by the pad backend.
 //!
@@ -66,9 +67,9 @@ pub fn rumble(haptic: Haptic) -> (GamepadRumbleIntensity, Duration) {
     }
 }
 
-/// Whether the HUD's cues play: the Custom style, with the HUD on and shown.
-pub fn plays_cues(style: UiStyle, hud_on: bool, state: &HudState) -> bool {
-    style == UiStyle::Custom && hud_on && state.visible
+/// Whether the HUD's cues play: with its sounds on, in the Custom style, with the HUD on and shown.
+pub fn plays_cues(settings: &Settings, state: &HudState) -> bool {
+    settings.hud_options.sounds && settings.ui_style == UiStyle::Custom && settings.hud && state.visible
 }
 
 /// The pad that rumbles: the driving player's `pad`, when `[custom_hud] haptics` is on.
@@ -90,8 +91,8 @@ pub fn output(
     mut notifications: ResMut<HudNotifications>,
 ) {
     let cues = notifications.take_cues();
-    let haptics = notifications.take_haptics();
-    if plays_cues(settings.ui_style, settings.hud, &state) {
+    let haptics = notifications.take_haptics(settings.ui_style);
+    if plays_cues(&settings, &state) {
         for cue in cues {
             crate::audio::menu::request_hud(trigger(cue));
         }

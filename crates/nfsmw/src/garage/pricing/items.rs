@@ -36,10 +36,11 @@ pub(super) fn visual_changed(category: Category, old: &Selection, new: &Selectio
         return true;
     }
     match category {
-        Category::Paint => old.color != new.color,
+        Category::Paint => old.color != new.color || old.parts.finishes.body != new.parts.finishes.body,
         Category::RimPaint => old.parts.rim_color != new.parts.rim_color,
         Category::Vinyl => {
-            old.parts.vinyl_colors != new.parts.vinyl_colors
+            old.parts.finishes.vinyl != new.parts.finishes.vinyl
+                || old.parts.vinyl_colors != new.parts.vinyl_colors
                 || old.parts.vinyl_color_parts != new.parts.vinyl_color_parts
         }
         _ => false,

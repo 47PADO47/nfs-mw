@@ -12,7 +12,7 @@ For the tag meanings, see [evidence tags](../README.md#evidence-tags).
   through the Ghidra project `nfsmw`, program `/speed.exe`, image base `0x00400000`. Symbols are stripped; the
   names below are behaviour names given here. Read-only: no function was created or renamed in the project.
   The port was read for comparison only: `crates/nfsmw/src/scenes/world/ai/traffic.rs`,
-  `car/accident.rs`, `car/hits.rs`, `stop.rs`.
+  `car/accident.rs`, `car/hits.rs`, `manners/`.
 - **Method:** string and xref searches for every behaviour word (lane change, overtake, evade, honk, unstuck,
   reverse, pull over); the vtable of the traffic action; the decompiled think, speed and accident functions; a
   search of every write to the action's state offsets. Anything not reached this way is listed as a lead.
@@ -44,6 +44,14 @@ switch lanes: original navigation chooses junction exits and destination lanes
 and has lane-transition support. Mid-road overtaking needs live verification.
 
 ## 2. What the car can see
+
+- **Scenery [verified PC].** A physical model with the inherited `smackable.AI_AVOIDABLE` flag registers
+  separately from camera avoidance. Include its body even when asleep. Use its physics centre, oriented
+  half extents and velocity. For a placed model the sweep radius is the horizontal length of the rotated
+  positive half-extents vector. A moving rigid body supplies its own radius. Filter hidden and sinking
+  scenery in the port. Feed these neighbours into both traffic speed decisions and steering refreshes.
+  At the construction bend the three scaffold supports register. The fallen work barrel does not.
+  Traffic approaching the middle support braked before the barrel without triggering a collapse.
 
 - **Avoidables.** Every AI car and the player is an avoidable: a region around the car, refreshed every four fixed
   ticks ([ai-traffic.md §5.1](ai-traffic.md#51-avoiding-cars-ahead)). A traffic car sets its avoidable radius to its
@@ -79,7 +87,8 @@ The state word of the action is never set to "pulling over" by any code path fou
 
 `SpeedStreet` is the value at action offset 0x50 and `SpeedHighway` the value at 0x54, both copied from the spawn
 message at `begin` (`0.44703 ×` the pattern's mph value) **[decomp]**. The posted speed is `SpeedHighway` when the
-segment has four or more traffic-lane zones, else `SpeedStreet`. The values are 35 and 55 mph in every shipped pattern
+segment has four or more traffic-lane zones, else `SpeedStreet`. The zones of both directions are counted in the
+profile of each end of the segment and the larger of the two counts is used **[decomp + exe]**. The values are 35 and 55 mph in every shipped pattern
 **[verified]**, as in [ai-traffic.md §3.3](ai-traffic.md#33-speed).
 
 ### 4.2 Bends
@@ -257,8 +266,8 @@ Still open:
   from action names, strings or incomplete static coverage.
 - Complete original task timing, inactive-instance reuse and full actor-budget
   accounting. The deterministic fixed-tick adapter is not original timing parity.
-- Measure the current launch-speed floor and remaining physical/controller
-  differences before changing them; removing it blindly can pin stopped cars.
+- Measure the remaining physical and controller differences. The launch-speed floor is gone; stopped cars stay stopped, as
+  in the original ([traffic-race-driving.md](traffic-race-driving.md) section 3).
 
 Numeric routine tests, synthetic driver checks and installed-data tests must
 be reported separately from actual original/remake driving observations.

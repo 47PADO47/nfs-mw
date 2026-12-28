@@ -74,6 +74,13 @@ fn spatial_engine_control_preserves_centre_energy_and_applies_dry_gain() {
     let right = sample(16384, 1.0);
     let dry = sample(0, 0.5);
     assert!(centre[0] > 0.01 && (centre[0] - centre[1]).abs() < 1e-9);
+    let synth = {
+        let mut synth = Stream::new(data(), 200.0 * 120.0).unwrap();
+        let drive = LoopMix { frequency: 200.0 * 120.0, volume: 1.0, pitch: 1.0 };
+        (0..48000).map(|_| f64::from(synth.sample(drive, 1.0 / 48000.0)).powi(2)).skip(24000).sum::<f64>()
+    };
+    let both = centre[0] + centre[1];
+    assert!((both / synth - 1.0).abs() < 0.02, "a centred engine has the power of its recording: {both} {synth}");
     assert_eq!(right[0], 0.0);
     assert!((right[1] / (centre[0] + centre[1]) - 1.0).abs() < 0.001);
     assert!((dry[0] / centre[0] - 0.25).abs() < 0.001);
@@ -163,9 +170,9 @@ fn a_stalled_callback_resumes_at_the_latest_request_without_permanent_backlog() 
             let (mut sound, handle) = voice.into_sound().unwrap();
             assert!(handle.current_frequency() > 0.0);
             for revision in 1..=600 {
-                handle.set_tick(mix(150.0, 1.0), revision);
+                handle.set_tick(mix(150.0, 1.0), revision, true);
             }
-            handle.set_tick(mix(350.0, 1.5), 601);
+            handle.set_tick(mix(350.0, 1.5), 601, true);
             let info = kira::info::MockInfoBuilder::new().build();
             let mut frames = vec![Frame::ZERO; block];
             for _ in 0..(rate as usize * 2).div_ceil(block) {
@@ -177,4 +184,25 @@ fn a_stalled_callback_resumes_at_the_latest_request_without_permanent_backlog() 
             assert!(actual < 400.0 * 120.0, "dynamic playback pitch is separate from feedback");
         }
     }
+}
+
+#[test]
+fn the_synthesizer_sees_each_controller_tick_of_a_slow_frame() {
+    let voice = EngineVoice { accel: data(), decel: None, start: mix(150.0, 1.0) };
+    let (mut sound, handle) = voice.into_sound().unwrap();
+    let info = kira::info::MockInfoBuilder::new().build();
+    for revision in 1..=12 {
+        handle.set_tick(mix(150.0 + revision as f32, 1.0), revision, revision == 1);
+    }
+    for revision in 1..=12 {
+        sound.process(&mut [Frame::ZERO; 800], 1.0 / 48_000.0, &info);
+        assert_eq!(handle.consumed_revision(), Some(revision));
+        assert_eq!(handle.previous_frequency(revision + 1), Some(handle.current_frequency()));
+        assert_eq!(handle.previous_frequency(revision + 2), None);
+    }
+    handle.set_tick(mix(180.0, 1.0), 13, true);
+    handle.set_tick(mix(180.0, 1.0), 14, false);
+    handle.set_tick(mix(240.0, 1.0), 15, true);
+    sound.process(&mut [Frame::ZERO; 800], 1.0 / 48_000.0, &info);
+    assert_eq!(handle.consumed_revision(), Some(15));
 }

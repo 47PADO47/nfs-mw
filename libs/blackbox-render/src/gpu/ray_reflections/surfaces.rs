@@ -1,12 +1,12 @@
 //! Preserve each normal material's UV translation and normal source in hit vertices.
-use super::mesh::Mesh;
+use super::mesh::Draft;
 use blackbox_gfx::{BlendMode, MeshDesc, NormalMaterialDesc, Shading};
 use std::collections::HashMap;
 
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) fn apply(
-    mesh: &mut Mesh,
+    mesh: &mut Draft,
     desc: &MeshDesc<'_>,
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
@@ -33,8 +33,8 @@ pub(super) fn apply(
                     let mut vertex = mesh.vertices[*index as usize];
                     vertex.uv[0] += surface.uv_offset[0];
                     vertex.uv[1] += surface.uv_offset[1];
-                    // Zero is the absent-map sentinel; the arena remaps logical handles to atlas layers.
-                    vertex.uv[2] = surface.normal.raw() as f32 + 1.0;
+                    // The arena remaps logical handles to atlas layers.
+                    vertex.set_normal_map(Some(surface.normal.raw()));
                     let id = mesh.vertices.len() as u32;
                     mesh.vertices.push(vertex);
                     id
@@ -85,7 +85,7 @@ mod tests {
             secondary_uvs: None,
         };
         let layers = [Some(1), Some(1)];
-        let mut mesh = Mesh::new(&desc, &layers).unwrap();
+        let mut mesh = Draft::new(&desc, &layers).unwrap();
         let source = NormalMaterialDesc {
             model: NormalModel::Bump,
             diffuse: TextureHandle::from_raw(1),
@@ -94,6 +94,8 @@ mod tests {
             reflection: None,
             roughness: None,
             uv_offset: [0.5, 0.25],
+            surface: Default::default(),
+            road: Default::default(),
         };
         apply(
             &mut mesh,
@@ -106,9 +108,9 @@ mod tests {
         );
         let a = mesh.vertices[mesh.triangles[0][0] as usize];
         let b = mesh.vertices[mesh.triangles[1][0] as usize];
-        assert_eq!(&a.uv[..2], &[0.7, 0.55]);
-        assert_eq!(&b.uv[..2], &[0.2, 0.3]);
-        assert_eq!((a.uv[2], b.uv[2]), (3.0, 5.0));
+        assert_eq!(a.uv, [0.7, 0.55]);
+        assert_eq!(b.uv, [0.2, 0.3]);
+        assert_eq!((a.normal_map(), b.normal_map()), (Some(2), Some(4)));
         assert_eq!(mesh.textures, [1, 2, 4]);
         assert_eq!(mesh.vertices.len(), 9);
     }

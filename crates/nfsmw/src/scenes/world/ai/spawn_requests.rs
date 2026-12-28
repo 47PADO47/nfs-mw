@@ -8,9 +8,10 @@
 
 use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::fleet;
-use blackbox_roads::{LaneType, NavKind, RandomSource, RoadNav, SegmentFilter};
+use blackbox_roads::{LaneType, NavKind, RandomSource, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex};
 use glam::Vec3;
 use nfsmw_data::car::physics::SurfaceTable;
+use nfsmw_data::gameplay::{ChallengeCops, world_heading};
 
 use super::car::{AiCar, Role, Start};
 use super::cop::CopState;
@@ -122,6 +123,18 @@ impl TrafficWorld {
         self.cops.requests.push(request);
     }
 
+    /// The challenge script's `CopSpawnPoints`, in the authored order.
+    pub(super) fn queue_challenge_cops(&mut self, opening: &ChallengeCops) {
+        for point in &opening.points {
+            self.queue_cop_spawn(
+                &opening.model,
+                point.position,
+                world_heading(point.heading_deg),
+                RequestRole::Challenge,
+            );
+        }
+    }
+
     /// Cop spawn requests waiting to be placed.
     pub fn cop_requests_waiting(&self) -> usize {
         self.cops.requests.len()
@@ -129,7 +142,7 @@ impl TrafficWorld {
 
     /// Step 7 of the manager's run: tries queued requests in order. A chase request waits for scene pursuit construction.
     pub(super) fn service_spawn_requests(&mut self, focus: Focus, collision: &CollisionWorld, surfaces: &SurfaceTable) {
-        if self.world_moment || self.cops.new_pursuits_suppressed() {
+        if !self.cops.dispatch_due() || self.world_moment || self.cops.new_pursuits_suppressed() {
             return;
         }
         if self.cops.requests.is_empty() {
@@ -172,7 +185,7 @@ impl TrafficWorld {
             }),
         );
         let cooldown = self.police.cooldown_status() == blackbox_pursuit::CooldownStatus::CoolDown;
-        if request.role == RequestRole::Chase
+        if request.role.joins_chase()
             && let Some(pursuit) = self.pursuit.as_mut()
         {
             pursuit.joined(cooldown);
@@ -199,7 +212,7 @@ impl TrafficWorld {
         {
             return None;
         }
-        let chase = request.role == RequestRole::Chase;
+        let chase = request.role.joins_chase();
         let performance = self.pursuit.as_ref().map(|pursuit| pursuit.performance());
         if chase && performance.is_none() {
             return None;
@@ -210,25 +223,27 @@ impl TrafficWorld {
                 Cruise::default(),
                 0.0,
             ),
-            RequestRole::Chase => {
+            RequestRole::Chase | RequestRole::Challenge => {
                 let filter = SegmentFilter { cop: true, no_decision: true, ..SegmentFilter::default() };
-                (
-                    RoadNav::new(NavKind::Direction, LaneType::Cop, filter),
-                    Cruise::default(),
-                    super::pursuit::START_SPEED,
-                )
+                let speed = match request.role {
+                    RequestRole::Challenge => 0.0,
+                    _ => super::pursuit::START_SPEED,
+                };
+                (RoadNav::new(NavKind::Direction, LaneType::Cop, filter), Cruise::default(), speed)
             }
             RequestRole::Patrol => {
                 let cruise = self.patrol.as_ref()?.cruise;
                 let nav = RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
-                (nav, cruise, cruise.street.min(cruise.highway))
+                // A scripted marker places the car at rest. The patrol driver supplies its cruise speed.
+                (nav, cruise, 0.0)
             }
         };
         if !nav.init_at_point(&self.network, &self.index, request.at, request.forward, false) {
             return None;
         }
         if request.role == RequestRole::Patrol && !nav.can_traffic_spawn(&self.network, &mut self.rng.police) {
-            return None;
+            let joined = nearest_traffic_road(&self.network, &self.index, &mut self.rng.police, request);
+            nav = joined.unwrap_or(nav);
         }
         nav.half_width = model.model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);
@@ -291,4 +306,18 @@ impl TrafficWorld {
             self.cop_models.len(),
         )
     }
+}
+
+/// An authored patrol spot may stand where no traffic starts, in a crossing for one. The original puts the car there all
+/// the same and has it join the nearest road traffic uses; without one the car keeps the road it is on.
+fn nearest_traffic_road(
+    network: &RoadNetwork,
+    index: &SegmentIndex,
+    rng: &mut impl RandomSource,
+    request: &Request,
+) -> Option<RoadNav> {
+    let filter = SegmentFilter { traffic: true, no_decision: true, ..SegmentFilter::default() };
+    let mut nav = RoadNav::new(NavKind::Direction, LaneType::Racing, filter);
+    let found = nav.init_at_point(network, index, request.at, request.forward, false);
+    (found && nav.can_traffic_spawn(network, rng)).then_some(nav)
 }

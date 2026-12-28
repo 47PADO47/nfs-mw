@@ -215,6 +215,8 @@ The lighting object's colour block (`+0x20` onward) receives the mix of the two 
 
 - The dusk factor is the game's formula from the sun's height `z`: `1 − (clamp(z, 0.25, 0.5) − 0.25) · 4`
   **[verified in `FUN_00769580`]**.
+- With Visual Treatment off, add four to both indices in each pair below.
+  See [world atmosphere](world-atmosphere.md) for the switch and scalar fields.
 - The low-sun blend is presets 1 and 3 blended by `t` (`FUN_00768EE0` with `+0xD4` and `+0xFC`) **[verified]**.
 - The high-sun blend is presets 0 and 2 blended by `t` (`+0xC0` and `+0xE8`) **[verified]**.
 - The mix is `high + (low − high) · dusk` (`FUN_00769190`) **[verified]**.
@@ -347,6 +349,8 @@ fields. A zero rate holds the shot. These settings use the PC world's daylight o
 rendering is enabled. A scene only borrows the lighting **[ours]**: when it ends, played out, skipped or stopped, its
 overcast, rate and azimuth end with it, and outside the career the clock also returns to the phase the scene found. A
 career race applies its own TOD again at the countdown or rolling start, so a watched, skipped or restarted intro
-starts under the same light. Explicit user clock and cloud overrides retain precedence, and so does the full day/night
-cycle option, which runs the custom clock in the career too. ENISRain temporarily overrides race policy until the scene
-releases the car.
+starts under the same light. Explicit user clock and cloud overrides retain precedence. During a cinematic the
+race intro's nonnegative TOD or a scene key takes priority over the automatic full day/night cycle. With neither,
+leave the cycle running. Resume the custom clock on the first frame after playback, including skips, from the hour
+the scene showed: the light does not jump at the hand-over [ours].
+ENISRain temporarily overrides race policy until the scene releases the car.

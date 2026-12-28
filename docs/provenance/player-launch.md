@@ -26,6 +26,13 @@
   vtable, confirms staged chassis restraint after ordinary integration while
   preserving vertical and roll/pitch motion. It does not modify engine or wheels.
   Chassis sleep routine `0069d120` immediately returns no-sleep while staging.
+- PC staging setter `00669050` requests zero speed only on the transition
+  into the hold. The speed setter `00670210` clears the launch timer and
+  grade and synchronizes body, wheels and transmission. In paired stock
+  front- and rear-drive starts, the entry sample has zero linear velocity,
+  both shaft speeds at idle and the clutch engaged even after an idle wait
+  with the clutch open. Angular motion continues. The next idle tick opens
+  the clutch again. Throttle on entry instead produces torque immediately.
 - Numeric execution: idle 1000, redline 8000 and peak RPM 5000 yield band
   `(5000, 1750)`. RPM 5000 and 6750 produce zero; 5001 produces
   `0.5002856850624084`, 5875 produces `0.75`, and 6749 produces
@@ -48,3 +55,8 @@
   (`HUD_LAUNCH_PERFECT`) and generic-message script `0xa19bb14c`. The scene uses
   that installed localized label and existing script while retaining GO separately.
   Tachometer needle range-color feedback remains outside this correction.
+- Order within a tick, 2026-12-26: scripted grid starts in the original (Golf GTI
+  and BMW M3 GTR, 774 staged ticks inside the band) give a strength that is an
+  exact function of the displayed RPM at the end of the same tick, and a timer
+  that stands still from the tick in which the gear changes. Both place the launch
+  update after the engine. It used to read the RPM of one tick earlier.

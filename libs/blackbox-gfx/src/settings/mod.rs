@@ -11,14 +11,13 @@ pub mod shadows;
 pub use shadows::{ShadowQuality, ShadowTuning};
 pub mod post;
 pub mod ray_tracing;
+pub mod reconstruction;
 pub mod render_scale;
 pub mod upscale;
 
-pub use post::{
-    Antialiasing, DEFAULT_BLOOM_THRESHOLD, MAX_BLOOM_INTENSITY, MAX_BLOOM_THRESHOLD, MAX_EXPOSURE, MIN_EXPOSURE,
-    PostEffect, PostSettings, Tonemap,
-};
+pub use post::{Antialiasing, MAX_EXPOSURE, MIN_EXPOSURE, PostEffect, PostSettings, Tonemap};
 pub use ray_tracing::RayTracing;
+pub use reconstruction::RayReconstruction;
 pub use render_scale::{DEFAULT_RENDER_SCALE, MAX_RENDER_SCALE, MIN_RENDER_SCALE, clamp_render_scale, scaled_size};
 pub use upscale::{
     DEFAULT_UPSCALE_SHARPNESS, MAX_TEXTURE_LOD_BIAS, MIN_TEXTURE_LOD_BIAS, UpscaleQuality, Upscaler,
@@ -55,6 +54,7 @@ pub struct GraphicsSettings {
     pub upscale_quality: UpscaleQuality,
     /// DLSS SR model (0 uses the NVIDIA default, 11-13 select K/L/M).
     pub dlss_model: u32,
+    pub ray_reconstruction: RayReconstruction,
     /// Render size relative to the output, for the spatial upscalers ([`MIN_RENDER_SCALE`]..=[`MAX_RENDER_SCALE`]).
     pub render_scale: f32,
     /// RCAS sharpness of FSR 1, 0.0..=1.0.
@@ -79,6 +79,7 @@ impl Default for GraphicsSettings {
             upscaler: Upscaler::default(),
             upscale_quality: UpscaleQuality::default(),
             dlss_model: 0,
+            ray_reconstruction: RayReconstruction::default(),
             render_scale: DEFAULT_RENDER_SCALE,
             upscale_sharpness: DEFAULT_UPSCALE_SHARPNESS,
             ray_tracing: RayTracing::Off,
@@ -95,6 +96,7 @@ impl GraphicsSettings {
                 11..=13 => self.dlss_model,
                 _ => 0,
             },
+            ray_reconstruction: self.ray_reconstruction.sanitized(),
             ao: self.ao.sanitized(),
             render_scale: clamp_render_scale(self.render_scale),
             upscale_sharpness: clamp_upscale_sharpness(self.upscale_sharpness),

@@ -6,6 +6,37 @@
 /// Seconds between two sight tests of a cop (`VisibiltyTestTimer`).
 pub const TEST_PERIOD: f32 = 0.25;
 
+/// Signed seconds since a pursuit vehicle saw its target, and the phase of
+/// its next query. See ai-pursuit-visibility-clocks.md.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SightClock {
+    pub test_timer: f32,
+    pub since_seen: f32,
+}
+
+impl Default for SightClock {
+    fn default() -> Self {
+        Self { test_timer: 0.0, since_seen: 99.0 }
+    }
+}
+
+impl SightClock {
+    /// Advance once per vehicle decision. A missed query leaves the age running.
+    pub fn advance(&mut self, dt: f32) -> bool {
+        self.test_timer += dt;
+        self.since_seen += dt;
+        if self.test_timer < TEST_PERIOD {
+            return false;
+        }
+        self.test_timer -= TEST_PERIOD;
+        true
+    }
+
+    pub fn saw_target(&mut self) {
+        self.since_seen = -TEST_PERIOD;
+    }
+}
+
 /// A target this far behind a cop (its direction against the cop's forward, dot at or below this) is out of sight at
 /// the rear range.
 pub const REAR_CONE_DOT: f32 = -0.3;

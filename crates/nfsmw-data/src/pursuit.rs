@@ -198,6 +198,7 @@ pub fn ai_vehicle(db: &Database, car: &str) -> AiVehicle {
     if let Some(stats) = crate::car::mods::stats(car) {
         return crate::car::physics::ai_vehicle_from_stats(stats);
     }
+    let car = crate::car::mods::handling_record(car);
     let defaults = AiVehicle::default();
     let Some(record) = db.collection("pvehicle", &car.to_ascii_lowercase()).and_then(|p| p.follow("aivehicle")) else {
         return defaults;

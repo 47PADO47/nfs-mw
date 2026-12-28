@@ -15,12 +15,16 @@
 use std::any::{Any, TypeId};
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result};
-use game_install::GameDir;
+use blackbox_tpk::{Texture, TexturePack};
+use ea_compress::Wrapper;
+use game_install::{GameDir, MAX_STUB_BYTES};
 
 /// Read a whole file from the install and remove any compression wrapper.
 ///
@@ -35,6 +39,46 @@ pub fn read_unwrapped(dir: &GameDir, rel: &str) -> Result<Vec<u8>> {
         Cow::Borrowed(body) => Some(body.to_vec()),
     };
     Ok(decoded.unwrap_or(raw))
+}
+
+/// The texture packs of `rel` with only the textures `keep` accepts. A file without a compression wrapper is read in
+/// byte ranges: its chunk headers, its packs' info and the kept textures, however big the file is. A wrapped file is
+/// inflated whole first, and so is a file small enough to be a lazy file's stub, whose contents only [`GameDir::read`]
+/// gives. Either way the packs equal those [`blackbox_tpk::read_texture_packs_filtered`] reads.
+pub fn read_wanted_textures(dir: &GameDir, rel: &str, keep: impl Fn(u32) -> bool) -> Result<Vec<TexturePack>> {
+    match open_ranged(dir, rel)? {
+        Some(mut file) => Ok(blackbox_tpk::read_texture_packs_ranged(&mut file, keep)?),
+        None => Ok(blackbox_tpk::read_texture_packs_filtered(&read_unwrapped(dir, rel)?, keep)?),
+    }
+}
+
+/// Hands the textures of [`read_wanted_textures`] to `visit` one by one. Where the file is read in byte ranges only one
+/// of them is in memory at a time.
+pub fn visit_wanted_textures(
+    dir: &GameDir,
+    rel: &str,
+    keep: impl Fn(u32) -> bool,
+    visit: impl FnMut(Texture),
+) -> Result<()> {
+    if let Some(mut file) = open_ranged(dir, rel)? {
+        return Ok(blackbox_tpk::visit_textures_ranged(&mut file, keep, visit)?);
+    }
+    let packs = blackbox_tpk::read_texture_packs_filtered(&read_unwrapped(dir, rel)?, keep)?;
+    packs.into_iter().flat_map(|pack| pack.textures).for_each(visit);
+    Ok(())
+}
+
+/// `rel` opened at its first byte, if its packs can be read in byte ranges: neither wrapped nor maybe a stub.
+fn open_ranged(dir: &GameDir, rel: &str) -> Result<Option<BufReader<File>>> {
+    let mut file = dir.open_file(rel).with_context(|| format!("opening {rel}"))?;
+    let may_be_stub = dir.size(rel).with_context(|| format!("opening {rel}"))? <= MAX_STUB_BYTES as u64;
+    let mut magic = [0u8; 4];
+    let wrapped = file.read_exact(&mut magic).is_ok() && Wrapper::detect(&magic) != Wrapper::None;
+    if may_be_stub || wrapped {
+        return Ok(None);
+    }
+    file.seek(SeekFrom::Start(0)).with_context(|| format!("reading {rel}"))?;
+    Ok(Some(BufReader::new(file)))
 }
 
 /// `rel` read and unwrapped once per session: the bytes are shared while the file is unchanged.
@@ -89,15 +133,15 @@ pub fn memo<T: Send + Sync + 'static>(
 }
 
 /// What the memo key records about one file: its resolved path, its size and its modification time.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct FileStamp {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct FileStamp {
     path: PathBuf,
     len: u64,
     modified: Option<SystemTime>,
 }
 
 /// The stamp of `rel`. A file that is not in the install gets the bare path, so its build fails and nothing is stored.
-fn stamp(dir: &GameDir, rel: &str) -> FileStamp {
+pub(crate) fn stamp(dir: &GameDir, rel: &str) -> FileStamp {
     let Some(path) = dir.resolve(rel) else {
         return FileStamp { path: PathBuf::from(rel), len: 0, modified: None };
     };

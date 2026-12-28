@@ -11,6 +11,10 @@ pub(crate) enum Button {
     Right,
     A,
     B,
+    X,
+    Y,
+    LeftTrigger,
+    RightTrigger,
     LeftBumper,
     RightBumper,
     LeftStick,
@@ -27,6 +31,9 @@ impl Button {
             "right" => Self::Right,
             "a" => Self::A,
             "b" => Self::B,
+            "x" => Self::X,
+            "lt" => Self::LeftTrigger,
+            "rt" => Self::RightTrigger,
             "lb" => Self::LeftBumper,
             "rb" => Self::RightBumper,
             _ => return None,
@@ -43,8 +50,12 @@ pub(crate) enum Nav {
     Activate,
     /// Back: close the popup or leave the text field, else the panel.
     Back,
-    /// The focus to the next widget (`false`: the previous one).
-    Tab(bool),
+    /// The next page of the panel (`false`: the previous one).
+    Page(bool),
+    /// The next panel (`false`: the previous one).
+    Panel(bool),
+    /// The row in focus back to its default.
+    Reset,
     /// Left or right held for a while: ten steps of a stepper at a time (Page Down, Page Up).
     Jump(bool),
     /// The chord that opens and closes the devtools menu.
@@ -88,6 +99,8 @@ pub(crate) struct PadInput {
     pub held: HashSet<Button>,
     /// The left stick: `x` right, `y` up, -1 to 1.
     pub stick: (f32, f32),
+    /// The right stick, up and down, -1 to 1: it scrolls the page.
+    pub scroll: f32,
 }
 
 /// A stick pushed this far counts as a press, and until it falls below the lower one it is held.
@@ -161,22 +174,22 @@ impl PadNav {
             }
         }
         let pressed = |button: Button| input.held.contains(&button) && !self.before.contains(&button);
-        if pressed(Button::A) {
-            out.push(Nav::Activate);
-        }
-        if pressed(Button::B) {
-            out.push(Nav::Back);
-        }
-        if pressed(Button::LeftBumper) {
-            out.push(Nav::Tab(false));
-        }
-        if pressed(Button::RightBumper) {
-            out.push(Nav::Tab(true));
-        }
+        out.extend(ONCE.into_iter().filter(|(button, _)| pressed(*button)).map(|(_, nav)| nav));
         self.before = input.held.clone();
         out
     }
 }
+
+/// The buttons that act once, when they go down.
+const ONCE: [(Button, Nav); 7] = [
+    (Button::A, Nav::Activate),
+    (Button::B, Nav::Back),
+    (Button::X, Nav::Reset),
+    (Button::LeftBumper, Nav::Page(false)),
+    (Button::RightBumper, Nav::Page(true)),
+    (Button::LeftTrigger, Nav::Panel(false)),
+    (Button::RightTrigger, Nav::Panel(true)),
+];
 
 /// What a button pressed once means (the `devtools press` hook).
 pub(crate) fn press(button: Button) -> Option<Nav> {
@@ -185,10 +198,6 @@ pub(crate) fn press(button: Button) -> Option<Nav> {
         Button::Down => Nav::Arrow(Direction::Down),
         Button::Left => Nav::Arrow(Direction::Left),
         Button::Right => Nav::Arrow(Direction::Right),
-        Button::A => Nav::Activate,
-        Button::B => Nav::Back,
-        Button::LeftBumper => Nav::Tab(false),
-        Button::RightBumper => Nav::Tab(true),
-        Button::LeftStick | Button::RightStick => return None,
+        other => return ONCE.into_iter().find(|(button, _)| *button == other).map(|(_, nav)| nav),
     })
 }

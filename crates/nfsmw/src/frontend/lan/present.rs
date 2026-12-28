@@ -56,7 +56,12 @@ fn entry_of(row: &Row) -> MenuEntry {
 }
 
 fn hint_of(key: HintKey, does: HintDoes) -> MenuHint {
-    MenuHint { keys: vec![Prompt::Key(key.cap())], label: does.label(), action: hint_action(does) }
+    MenuHint {
+        keys: vec![Prompt::Key(key.cap())],
+        label: does.label(),
+        action: hint_action(does),
+        ..MenuHint::default()
+    }
 }
 
 /// The action a click on a hint presses: the hints that select (or continue) press accept, those that go back (or stop
@@ -139,8 +144,8 @@ impl ClickMap {
             return Some((row, side));
         };
         let frame = MenuFrame::new(self.aspect, text_size);
-        let shown = custom_place::shown(self.count.saturating_sub(self.first));
-        let row = frame.row_at(point, shown, self.wide)? + self.first;
+        let first = custom_place::first_shown(self.first, self.count);
+        let row = frame.row_at(point, custom_place::shown(self.count - first), self.wide)? + first;
         let side = match frame.side_at(point.x) {
             CustomSide::Left => place::Side::Left,
             CustomSide::Middle => place::Side::Middle,
@@ -152,7 +157,7 @@ impl ClickMap {
     /// The action of the footer hint under `point`.
     pub fn hint_at(&self, point: glam::Vec2) -> Option<Action> {
         match self.custom {
-            Some(text_size) => custom_hint_at(&self.hints, point, self.aspect, text_size),
+            Some(text_size) => custom_hint_at(&self.hints, point, &MenuFrame::new(self.aspect, text_size)),
             None => place::hint_at(&self.hints, point, self.aspect),
         }
     }

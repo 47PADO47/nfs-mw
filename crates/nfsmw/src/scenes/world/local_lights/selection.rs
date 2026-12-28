@@ -1,16 +1,24 @@
 //! Which recognized fixtures emit this frame: pure selection rules, kept apart from the scene scan.
+use super::city::Style;
 use super::fixtures::Fixture;
 use super::profile::{EMITTER, FADE_METRES, GLOW_BUDGET, GLOW_DISTANCE, UPRIGHT_COS};
 use blackbox_gfx::{Instance, InstanceKey, LocalLight, MeshHandle};
 use glam::{Mat4, Vec3};
 
-/// A visible bulb: where it glows, its intensity, the lens half-axes and the lantern's vertical half-extent
-/// (zero lens axes: no lens quad; non-zero lantern extent: the mesh glass glows instead). Same layout as
-/// `WorldScene::street_glows`.
-pub(in crate::scenes::world) type StreetGlow = (Vec3, f32, Vec3, Vec3, Vec3);
+/// Placement of a catalogued lamp and its reflection-visible lens.
+#[derive(Clone, Debug)]
+pub(in crate::scenes::world) struct StreetGlow {
+    pub style: Style,
+    pub at: Vec3,
+    pub intensity: f32,
+    pub x: Vec3,
+    pub y: Vec3,
+    pub glass: bool,
+    pub lens: Option<(Mat4, std::sync::Arc<[Vec3]>)>,
+}
 
 /// The frame's fixture switches, after day-night and strength are applied.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Switches {
     /// Tunnel and other non-street fixtures.
     pub lamps: bool,
@@ -35,7 +43,7 @@ impl Switches {
 }
 
 /// One fixture that may emit this frame.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Candidate {
     pub distance: f32,
     /// Stable identity for distance ties: the placement and the fixture within it.
@@ -43,7 +51,7 @@ pub(super) struct Candidate {
     pub index: usize,
     pub street: bool,
     pub light: LocalLight,
-    /// The bulb, with the lantern's vertical half-extent, which [`push_glows`] passes on only with `glass`.
+    /// Physical lens independent of the spotlight offset.
     pub glow: StreetGlow,
     /// The drawn model's own glass emits.
     pub glass: bool,
@@ -76,6 +84,13 @@ pub(super) fn candidate(
         false => (EMITTER.fixture_range, switches.lamp_strength),
     };
     let lantern = fixture.lantern_half_height > 0.0;
+    let city = !matches!(fixture.style, Style::Road | Style::Tube);
+    let (max_range, gain) = fixture.style.pool();
+    let tint = match (city, lantern) {
+        (true, _) => fixture.style.tint(),
+        (_, true) => Vec3::splat(0.82),
+        _ => Vec3::ONE,
+    };
     // A lantern's lens group is its whole head: without emissive glass only the camera-facing glow stands in.
     let (lens_x, lens_y) = match lantern {
         true => (Vec3::ZERO, Vec3::ZERO),
@@ -84,7 +99,7 @@ pub(super) fn candidate(
             transform.transform_vector3(Vec3::Y * fixture.lens_half.y),
         ),
     };
-    let lantern_z = transform.transform_vector3(Vec3::Z * fixture.lantern_half_height);
+
     Candidate {
         distance: position.distance(camera),
         owner,
@@ -93,15 +108,23 @@ pub(super) fn candidate(
         light: LocalLight {
             position: position.to_array(),
             direction: transform.transform_vector3(fixture.direction).normalize_or_zero().to_array(),
-            casts_shadow: true,
-            shadow_exclude: lantern.then_some(owner),
+            casts_shadow: !matches!(fixture.style, Style::Neon | Style::Theater | Style::Shelter),
+            shadow_exclude: (lantern || city).then_some(owner),
             upper_plane: None,
-            range,
+            range: range.min(max_range),
             outer_cos: EMITTER.outer_cos,
             inner_cos: EMITTER.inner_cos,
-            color: (Vec3::from_array(EMITTER.color) * EMITTER.intensity * strength).to_array(),
+            color: (Vec3::from_array(EMITTER.color) * EMITTER.intensity * strength * gain * tint).to_array(),
         },
-        glow: (transform.transform_point3(fixture.glow_position), 0.0, lens_x, lens_y, lantern_z),
+        glow: StreetGlow {
+            style: fixture.style,
+            at: transform.transform_point3(fixture.glow_position),
+            intensity: 0.0,
+            x: lens_x,
+            y: lens_y,
+            glass: false,
+            lens: fixture.lens.as_ref().map(|vertices| (transform, vertices.clone())),
+        },
         glass: fixture.glass,
         glass_meshes: [None; 4],
     }
@@ -154,13 +177,17 @@ pub(super) fn fade(boundary: f32, distance: f32) -> f32 {
 /// Visible bulbs of the sorted street candidates, within their own budget so a missing light or shadow slot does
 /// not switch an otherwise visible lamp off. They fade towards the budget or distance boundary.
 pub(super) fn push_glows(sorted: &[Candidate], switches: &Switches, out: &mut Vec<StreetGlow>) {
-    let mut street = sorted.iter().filter(|candidate| candidate.street);
+    let mut street = sorted.iter().filter(|c| c.street && c.glow.style.visible_bulb());
     let boundary = street.clone().nth(GLOW_BUDGET).map_or(GLOW_DISTANCE, |c| c.distance.min(GLOW_DISTANCE));
     for candidate in street.by_ref().take(GLOW_BUDGET) {
-        let (at, _, lens_x, lens_y, lantern_z) = candidate.glow;
-        let lantern_z = if candidate.glass { lantern_z } else { Vec3::ZERO };
         let intensity = switches.street_night * fade(boundary, candidate.distance) * switches.street_strength.min(1.0);
-        out.push((at, intensity, lens_x, lens_y, lantern_z));
+        out.push(StreetGlow { intensity, glass: candidate.glass, ..candidate.glow.clone() });
+    }
+    // Tunnel glass follows the separate fixture switch, even in daylight.
+    let left = GLOW_BUDGET.saturating_sub(out.len());
+    for tube in sorted.iter().filter(|c| !c.street && c.glow.lens.is_some() && c.distance < 120.0).take(left) {
+        let intensity = switches.lamp_strength.min(1.0) * fade(120.0, tube.distance);
+        out.push(StreetGlow { intensity, ..tube.glow.clone() });
     }
 }
 

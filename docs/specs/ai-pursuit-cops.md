@@ -19,7 +19,7 @@ Everything here is **[decomp]** unless tagged. Times are seconds, distances metr
 
 ## 1. The cop manager
 
-A singleton activity, ticked at 0.5 of the sim rate with the real elapsed time. Each run, in this order:
+A singleton activity, ticked at 0.5 of the sim rate with twice the current simulation delta. Each run, in this order:
 
 1. decrement the **lockout timer** (also on non-main ticks);
 2. clear the "cop that wants a pursuit" slot;
@@ -29,7 +29,10 @@ A singleton activity, ticked at 0.5 of the sim rate with the real elapsed time. 
 5. **update pursuits** (sections 3 to 6);
 6. **update roadblocks** (remove empty ones, mark dodged ones);
 7. **service queued spawn requests** (`SpawnCop` requests from scripts: a car is placed only if its spot does not overlap
-   another vehicle's radius + 2 m; failed requests stay queued);
+   another vehicle's radius + 2 m; failed requests stay queued; the road under the spot is no condition, so a patrol
+   may stand in a crossing or on a road without traffic and joins the nearest traffic road from there).
+   A scripted patrol starts at rest on its marker and accelerates toward its normal cruise speed. Ordinary
+   patrols placed directly in a traffic lane have a separate rolling start. **[exe + verified]**
 8. decrement the heavy-support delay.
 
 State and limits: **[decomp]**
@@ -225,7 +228,12 @@ Three cases, in order: **[decomp]**
    the player, and put the car there. If that fails (or the game is warping): a point 200 m ahead of the target along
    its velocity plus a random point in a circle of radius 190 m, snapped to the cop road network, with the same checks.
    Failure returns nothing and the timer is not reset (it retries next run).
-3. **During a race event:** 230 m ahead of the target on the cop path (`min distance + 80`), facing it.
+3. **While the play mode is racing** (from the race's start to the return to free roam): 230 m ahead of the target
+   (`min distance + 80`). A road cursor is put at the target and walked that far: over the race's own roads, headed the
+   way the race runs, when the target is racing to a goal; else over the cop roads along the target's facing. The car
+   is put at the end of the walk **heading the way the cursor does**, away from the target, at rest; the direction is
+   reversed (and the window not checked) only for a forced free-roam start or a warp. The spot must pass 3.2. There
+   is no second placement: a refused spot places nothing this run. **[decomp + exe]**
 
 The case is chosen by the pursuit's cool-down status, not by whether the target is in sight: a cop due after the target
 was lost but before cooling down began still comes on the chase placement. **[PC runtime: in a recorded stock pursuit
@@ -293,8 +301,8 @@ the collapse starts or the player is out of sight. Details: [ai-pursuit-formatio
 
 ## 7. Roadblock requests (interface only)
 
-`RequestRoadBlock` runs every manager run: refused if busted, bailed, a roadblock exists or the roadblock timer is above 0;
-requires pursuit time over `MinimumSupportDelay`; sets the timer to 8 to 12 s; rolls `roadblockprobability` (player in
+`RequestRoadBlock` runs on manager passes without a latch. A bust, a bail, an existing roadblock or a nonnegative timer blocks it.
+Once `MinimumSupportDelay` has passed, it sets the timer to 8 to 12 s and rolls `roadblockprobability` (player in
 sight) or the search-mode probability `SearchModeRoadblockChance x (radius - d) / radius` (player out of sight) and, on
 success, arms a request: the next call that passes the timer (8 to 12 s later) returns `4`, which the manager latches until a
 roadblock was built (failure keeps retrying each run). Build parameters (distance 250 m ahead on the cop path, road width test, cars needed
@@ -325,6 +333,13 @@ duration or `StaggerFormationTime`), only while no finisher runs, the pursuit is
 ## Implemented in the rewrite
 
 Written after the code, to say what exists and what is approximated. Evidence tags as above.
+
+- **Race placement** (`ai/seek_spawn.rs` `race_spawn_cursor`, `pursuit/placement.rs` `spawn_race_cop`): case 3 of
+  section 4.1 for a race that has a course and is not a pursuit event, a challenge or the final pursuit. The target is
+  found on the race's route (within the 32 m of a road search) and the cop is put 230 m farther along it, heading the
+  way the route runs, at rest, inside the window. A target off the route, on a shortcut or within 150 m of the end of a
+  sprint gets no cop that run. **[ours]** for the route standing in for the walk over race roads. Pursuit events keep
+  the free-roam placements: their case (the walk over the cop roads) is not applied. **[ours]**
 
 - **Lockout** (`scenes/world/ai/cop_manager.rs`): 60 s at session start, 120 s after an evade or a paid ticket
   (`TimeInactiveFor911`, free roam); a chase start clears it. While it runs no patrol spawns and every active cop is
@@ -364,11 +379,12 @@ Written after the code, to say what exists and what is approximated. Evidence ta
   unit (a forced or scripted start) places its first cop at once, and that cop's join starts the opening interval
   **[ours]**: the original always has an initiating unit, so this stands in for it. A patrol joins by its own sighting
   (`pursuit/patrol_join.rs`): the chase begins with the first patrol, in car order, that saw the player at its last sight
-  test, and on each manager run (each simulation step in the rewrite) the next patrol that sees the player joins,
+  test, and on each manager run (every second simulation tick) the next patrol that sees the player joins,
   in the opening and later in the chase alike. A patrol that does not see the player stays a patrol however near it is.
   The wave is not
-  scaled to the active-car limit; support cars are left out of the wave's car count. The quarter-second pursuit task step
-  of the original's timer is not modelled.
+  scaled to the active-car limit. Support cars are left out of the wave's car count.
+  The [dispatch clocks](ai-pursuit-reinforcement-lifecycle.md#dispatch-clocks) separate
+  placement opportunities from the four-tick countdown.
 - 911 dispatch is in ([ai-pursuit-heat](ai-pursuit-heat.md) section 5.3).
 - The forced start (`ai/pursuit/opening.rs`): a chase that starts with no unit places its first cop by the
   `SpawnPursuitCar` rule above, 80 m ahead facing the player after the F5 bounty jump. The steal of an off-screen cop when

@@ -11,8 +11,34 @@ pub struct WorldEffectAudio {
     pub zone: CollisionZone,
     pub position: Vec3,
     pub magnitude: f32,
-    /// A sequence's `EMomentStrm`: stream this `aud_moment_strm` collection at `position` instead of an effect.
+    /// Stream this `aud_moment_strm` collection at `position` instead of an effect. With `position` at the world origin
+    /// the recording follows the player's car (`scenery-effect-audio.md`, "Shared moment stream").
     pub moment: Option<u32>,
+}
+
+impl CarEvent {
+    /// Either body can deliver the contact. Both deliveries name the same opponent.
+    fn crash_partner(&self, listener: Option<u64>) -> Option<u64> {
+        let Some(owner) = self.vehicle else { return self.other_body };
+        (listener.is_some() && self.other_body == listener).then_some(owner.identity)
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_hit(position: Vec3, magnitude: f32) -> Self {
+        Self {
+            body_pair: None,
+            sound_profile: 0,
+            vehicle: None,
+            other_body: None,
+            audio_zone: None,
+            kind: EventKind::HitObject,
+            surface: 0,
+            magnitude,
+            front: false,
+            smackable: false,
+            position,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -36,7 +62,7 @@ impl Slot {
                 }
                 moment => (moment, request.position),
             };
-            self.sweetener.play(audio, moment, point, view);
+            self.sweetener.play(audio, moment, point, None, view);
             return;
         }
         let key = (request.effect, request.zone);
@@ -61,8 +87,10 @@ impl Slot {
         let Some(stitch) = stitches.get(sound.levels[level][index] as usize) else { return };
         let mixer = super::mixer::mix_map(&audio.dir).ok().map(CollisionMixer::new);
         let event = CarEvent {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
+            other_body: None,
             audio_zone: Some(request.zone),
             kind: EventKind::Detached,
             surface: 0,
@@ -78,34 +106,34 @@ impl Slot {
             .flatten();
         self.playback.collision_with_mixer(audio, stitch, sound, event, mixer, volume);
         if let Some(sweetener) = sweetener {
-            self.sweetener.play(audio, sweetener.moment, request.position, view);
+            self.sweetener.play(audio, sweetener.moment, request.position, None, view);
         }
     }
 }
 
 impl Audio {
     pub(crate) fn update_world_effect_audio(&mut self, requests: Vec<WorldEffectAudio>, view: AudioView, dt: f32) {
+        let view = self.mix_view(view);
         let mut slot = std::mem::take(&mut self.world_effects);
         for request in requests {
             slot.start(self, request, view);
         }
         slot.playback.update(self, dt, 0.0, &CarInput::default(), &view, (1.0, 0));
-        slot.sweetener.update(view, dt);
+        slot.sweetener.update(self.moments.arbiter.point(), view, dt, self.movie_active);
         self.world_effects = slot;
     }
 
-    /// Streams an impact's sweetener moment when its description admits one: an `EVENT` impact, or a `TWO_CAR`
-    /// impact the player's car is part of (the caller's car is the player's).
-    pub(super) fn play_impact_sweetener(&mut self, sound: &ImpactSound, magnitude: f32, point: Vec3, view: AudioView) {
-        if (!sound.has("EVENT") && !sound.has("TWO_CAR")) || view.weather_streaming {
+    /// Only a player collision or an authored `EVENT` may take the shared stream.
+    pub(super) fn play_impact_sweetener(&mut self, sound: &ImpactSound, event: &CarEvent, view: AudioView) {
+        let partner = event.crash_partner(view.car_identity);
+        let primary = event.vehicle.is_none() || partner.is_some();
+        if view.weather_streaming || !(sound.has("EVENT") || primary && sound.has("TWO_CAR")) {
             return;
         }
-        let Some(sweetener) = StreamSweetener::select(&sound.sweeteners, (magnitude.clamp(0.0, 1.0) * 127.0) as i32)
-        else {
-            return;
-        };
+        let intensity = (event.magnitude.clamp(0.0, 1.0) * 127.0) as i32;
+        let Some(sweetener) = StreamSweetener::select(&sound.sweeteners, intensity) else { return };
         let mut voice = std::mem::take(&mut self.world_effects.sweetener);
-        voice.play(self, sweetener.moment, point, view);
+        voice.play(self, sweetener.moment, event.position, partner, view);
         self.world_effects.sweetener = voice;
     }
 

@@ -47,8 +47,8 @@ Items are `(texture, label)`; `Resume Race` is the same picture as `Resume Free 
 | Quit to Career Main Menu | `0x4C9E34E6` | `0x690E9B7C` "Quit to Career Main Menu" |
 | Quit to main menu | `0x4C9E34E6` | `0xE950B7AF` (the label the rewrite already uses for Quit to Main Menu) |
 | Quit to Free Roam | `0x56FFBD2C` | `0x9DC599B0` "Quit to Free Roam" |
-| Jump to Safe House | `0x4C9E34E6` | `0x3C14C420` "Jump to Safe House" (career, no race running) |
-| Tuning | `0x483238FD` | `0x6A3672A2` (shown when no race is running and the Blacklist has started) |
+| Jump to Safe House | `0x4C9E34E6` | `0x3C14C420` "Jump to Safe House" (career: free roam without a pursuit, and races past the prologue) |
+| Tuning | `0x483238FD` | `0x6A3672A2` (not in the prologue, a tollbooth race or a challenge) |
 | Options | `0x520DE4E3` | `0x2B5A03A8` |
 
 The names `pm_ResumeRace`, `pm_RestartRace`, `pm_QuitRaceToFE`, `pm_QuitQuickRace`, `pm_QuitMainMenu`,
@@ -191,3 +191,11 @@ Dialog screen but lost its drawn prompt after held Accept. The host now owns sub
 preventing the notice package from starting its dismiss animation before validation. Authored entrance/highlight
 scripts remain. Empty input stays silent; Back and valid submission retain their semantic sound triggers. This is
 an independently authored robustness policy; original invalid-name presentation has not been established.
+
+## Optional garage data on a different installation
+
+**[ours]** Replaying a career saved with additional parts on a clean installation exposed a missing spoiler
+in the optional garage extension. The road scene logged an unavailable extension and used the native selection.
+The menu stopped before assembling the car or loading the room. They now use one recovery rule, covered by the
+installed preview test with a valid native body kit and an unavailable spoiler. This is a compatibility policy
+for the remake's own extension. It makes no claim about how the original game interprets these files.

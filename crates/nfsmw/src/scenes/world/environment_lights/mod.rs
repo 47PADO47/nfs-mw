@@ -44,7 +44,7 @@ impl BlinkClock {
         }
     }
 
-    fn lit(&self, kind: Kind, world_x: f32) -> bool {
+    pub(super) fn lit(&self, kind: Kind, world_x: f32) -> bool {
         match kind {
             Kind::AmberBlink => self.on[((world_x as i32) % 3).unsigned_abs() as usize],
             Kind::RedBlink => self.on[0],

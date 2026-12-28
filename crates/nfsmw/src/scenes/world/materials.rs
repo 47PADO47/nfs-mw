@@ -57,6 +57,8 @@ where
 mod gpu_install_tests;
 #[cfg(test)]
 mod installed_surface_tests;
+pub(super) mod plants;
+pub(crate) mod road_surface;
 pub(crate) mod surface_finish;
 #[cfg(test)]
 mod tests;
@@ -66,9 +68,12 @@ pub(super) mod variation;
 mod windows;
 pub(super) use windows::window_materials;
 
-/// Resident normal materials keyed by authored inputs and enhanced dry finish.
-pub(crate) type NormalMaterials =
-    HashMap<(NormalModel, [TextureHandle; 3], surface_finish::Finish), NormalMaterialHandle>;
+/// The authored inputs, the enhanced dry finish, and the road surface with whose road it is.
+type NormalKey =
+    (NormalModel, [TextureHandle; 3], surface_finish::Finish, (blackbox_gfx::RoadSurface, blackbox_gfx::RoadTraits));
+
+/// The resident normal materials.
+pub(crate) type NormalMaterials = HashMap<NormalKey, NormalMaterialHandle>;
 
 /// Resolve the verified family only when all required resident inputs exist.
 /// Backend rejection leaves the ordinary per-group legacy fallback in place.
@@ -85,8 +90,11 @@ pub(crate) fn normal_materials(
             if !matches!(group.effect_id, 1 | 3) || solid.name.starts_with("SKY") {
                 return None;
             }
+            // The vertices with a tangent are this game's of 60 bytes and Carbon's of 52.
             let buffer = solid.vertex_buffers.get(group.vertex_buffer as usize)?;
-            if buffer.stride != 60 || solid.tangents.as_ref().is_none_or(|t| t.len() < solid.vertices.len()) {
+            if !matches!(buffer.stride, 52 | 60)
+                || solid.tangents.as_ref().is_none_or(|t| t.len() < solid.vertices.len())
+            {
                 return None;
             }
             let textures: Option<Vec<TextureHandle>> = [0, 1, 3]
@@ -96,14 +104,19 @@ pub(crate) fn normal_materials(
                     lookup(*hash).map(|m| m.0)
                 })
                 .collect();
-            let textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let mut textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
+            // A road strip's own shine map, when its replacement names one (`road_surface::shine_for`).
+            if let Some(shine) = road_surface::shine_for(diffuse).and_then(lookup) {
+                textures[2] = shine.0;
+            }
             let model = match group.effect_id {
                 1 => NormalModel::Reflective,
                 _ => NormalModel::Bump,
             };
-            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
-            let finish = surface_finish::Finish::for_diffuse(diffuse);
-            let key = (model, textures, finish);
+            let (surface, road) = road_surface::for_diffuse(diffuse);
+            let finish = surface_finish::Finish::of(diffuse, surface, road);
+            let key = (model, textures, finish, (surface, road));
             if let Some(handle) = cache.get(&key) {
                 return Some(Shading::WorldNormal(*handle));
             }
@@ -115,6 +128,8 @@ pub(crate) fn normal_materials(
                 reflection: None,
                 roughness: Some(finish.roughness()),
                 uv_offset: [0.0; 2],
+                surface,
+                road,
             })?;
             cache.insert(key, handle);
             Some(Shading::WorldNormal(handle))

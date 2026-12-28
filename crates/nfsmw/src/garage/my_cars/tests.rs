@@ -66,7 +66,7 @@ fn car(folder: &str, manufacturer: &str, name: &str) -> crate::garage::Car {
 }
 
 fn slot(label: &str) -> Slot {
-    Slot { id: "slot-1".into(), label: label.into(), car: "POR911CARR12".into(), vehicle_key: None }
+    Slot { id: "slot-1".into(), label: label.into(), car: "POR911CARR12".into(), vehicle_key: None, setup: None }
 }
 
 #[test]

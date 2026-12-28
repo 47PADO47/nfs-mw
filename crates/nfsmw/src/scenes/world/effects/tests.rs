@@ -3,6 +3,7 @@ use blackbox_vehicle::{FIXED_STEP, FlatGround, InputState, Vehicle, VehicleSpec}
 use glam::Vec3;
 
 use super::*;
+use crate::scenes::world::effects::smoke_body::DAYLIGHT;
 
 fn contact(x: f32) -> Contact {
     Contact {
@@ -19,7 +20,7 @@ fn contact(x: f32) -> Contact {
 }
 
 fn vertices(effects: &mut TireEffects) -> (Vec<EffectVertex>, Vec<EffectVertex>) {
-    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X);
+    let layer = effects.build(Vec3::new(-8.0, 0.0, 8.0), Vec3::X, &DAYLIGHT);
     (layer.surfaces.clone(), layer.particles.clone())
 }
 
@@ -53,6 +54,21 @@ fn stationary_burnout_reuses_one_stamp_per_wheel_and_smoke_expires() {
     assert_eq!(effects.marks.len(), 4);
     effects.age(45.1);
     assert_eq!(effects.marks.len(), 0);
+}
+
+#[test]
+fn smoke_drifts_with_the_wind_and_stays_without_it() {
+    let middle = |wind: Vec3| {
+        let mut effects = TireEffects::default();
+        effects.set_wind(wind);
+        for _ in 0..120 {
+            effects.step([Some(contact(0.0)); 4], Vec3::ZERO, FIXED_STEP);
+        }
+        let (_, particles) = vertices(&mut effects);
+        particles.iter().map(|v| v.position[1]).sum::<f32>() / particles.len() as f32
+    };
+    let (still, windy) = (middle(Vec3::ZERO), middle(Vec3::Y * 4.0));
+    assert!(windy > still + 0.5, "{still} {windy}");
 }
 
 #[test]
@@ -140,12 +156,12 @@ fn marks_and_particles_have_hard_budgets_and_reuse_storage() {
         effects.smoke.emit(0, Some(contact(0.0)), Vec3::ZERO, 1.0);
     }
     assert_eq!(effects.smoke.len(), MAX_PARTICLES);
-    let geometry = effects.build(Vec3::ZERO, Vec3::X);
+    let geometry = effects.build(Vec3::ZERO, Vec3::X, &DAYLIGHT);
     assert_eq!(geometry.surfaces.len(), MAX_MARKS * 6);
     assert_eq!(geometry.particles.len(), MAX_PARTICLES * 6);
     let capacity = [geometry.surfaces.capacity(), geometry.particles.capacity()];
     effects.clear();
-    let geometry = effects.build(Vec3::ZERO, Vec3::X);
+    let geometry = effects.build(Vec3::ZERO, Vec3::X, &DAYLIGHT);
     assert!(geometry.surfaces.is_empty() && geometry.particles.is_empty());
     assert_eq!([geometry.surfaces.capacity(), geometry.particles.capacity()], capacity);
 }
@@ -196,7 +212,7 @@ fn high_quality_is_deterministic_bounded_and_switches_without_erasing_marks() {
     let mut high = run();
     assert!(high.smoke.len() > 300 && high.smoke.len() <= MAX_HIGH_PARTICLES);
     assert_eq!(vertices(&mut high), vertices(&mut run()));
-    assert!(high.build(Vec3::ZERO, Vec3::X).detailed_particles);
+    assert!(high.build(Vec3::ZERO, Vec3::X, &DAYLIGHT).detailed_particles);
     for _ in 0..100 {
         high.smoke.emit(0, Some(contact(0.0)), Vec3::ZERO, 1.0);
     }
@@ -207,7 +223,7 @@ fn high_quality_is_deterministic_bounded_and_switches_without_erasing_marks() {
     high.set_quality(SmokeQuality::Standard);
     assert_eq!(high.smoke.len(), 0);
     assert_eq!(high.marks.len(), mark_count);
-    assert!(!high.build(Vec3::ZERO, Vec3::X).detailed_particles);
+    assert!(!high.build(Vec3::ZERO, Vec3::X, &DAYLIGHT).detailed_particles);
     high.step([Some(contact(0.0)); 4], Vec3::ZERO, FIXED_STEP);
     assert_eq!(high.smoke.len(), 0, "quality switches reset fractional emission");
 }
@@ -255,4 +271,103 @@ fn a_huge_frame_cannot_owe_more_puffs_than_the_buffer_holds() {
     effects.smoke.emit(0, Some(contact(0.0)), Vec3::ZERO, 1.0e9);
     assert_eq!(effects.smoke.len(), MAX_PARTICLES);
     assert_eq!(effects.smoke.emitted, MAX_PARTICLES as u64);
+}
+
+#[test]
+fn grid_wheels_accumulate_independently_and_respect_weather_and_switches() {
+    let mut effects = TireEffects::default();
+    let hot = [Some(contact(4.0)), None, None, None];
+    let dt = 1.0 / 144.0;
+    for _ in 0..15 {
+        effects.age(dt);
+        effects.actor_smoke(0, hot, Vec3::ZERO, dt);
+        effects.actor_smoke(1, [None; 4], Vec3::ZERO, dt);
+        effects.actor_smoke(2, hot, Vec3::ZERO, dt);
+    }
+    assert_eq!(effects.smoke.len(), 6);
+    let (marks, smoke) = vertices(&mut effects);
+    assert!(marks.is_empty() && !smoke.is_empty());
+    effects.set_wet(true);
+    effects.actor_smoke(0, hot, Vec3::ZERO, 0.1);
+    assert_eq!(effects.smoke.len(), 0);
+    effects.set_wet(false);
+    effects.set_enabled(false, false);
+    effects.actor_smoke(1, hot, Vec3::ZERO, 0.1);
+    assert_eq!(effects.smoke.len(), 0);
+}
+
+#[test]
+fn a_standing_burnout_goes_back_low_and_thin_before_it_rises() {
+    let run = |velocity: Vec3| {
+        let mut effects = TireEffects::default();
+        for _ in 0..30 {
+            effects.step([Some(contact(0.0)), None, None, None], velocity, FIXED_STEP);
+        }
+        vertices(&mut effects).1
+    };
+    let standing = run(Vec3::ZERO);
+    let mean = standing.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / standing.len() as f32;
+    assert!(mean.x < -0.2, "thrown back along the road: {mean}");
+    assert!(mean.z - 5.0 < 0.3, "still low: {mean}");
+    let densest = |quads: &[EffectVertex]| quads.iter().map(|v| v.color[3]).max().unwrap();
+    assert!(densest(&standing) < densest(&run(Vec3::X * 20.0)), "a standing car stays readable");
+}
+
+#[test]
+fn actor_strips_follow_identity_without_joining_other_cars_or_the_players_tyres() {
+    let mut effects = TireEffects::default();
+    effects.set_enabled(false, true);
+    let at = |x| [Some(contact(x)), None, None, None];
+    effects.step(at(0.0), Vec3::X, 0.1);
+    effects.actor_marks([(20, at(1.0)), (21, at(2.0))].into_iter());
+    effects.step(at(0.3), Vec3::X, 0.1);
+    effects.actor_marks([(21, at(2.3)), (20, at(1.3))].into_iter());
+    let strips: Vec<_> = effects.marks.iter().map(|mark| mark.along()[1]).collect();
+    assert_eq!(strips.len(), 6);
+    assert!(strips[3..].iter().all(|length| (*length - 0.3).abs() < 0.001));
+    assert_eq!(effects.marks.oldest(), 0.1);
+    effects.actor_marks(std::iter::empty());
+    assert_eq!(effects.marks.len(), 6, "a car leaving the view keeps its old marks");
+    effects.actor_marks([(20, at(1.9))].into_iter());
+    assert!(effects.marks.iter().last().unwrap().along()[1] < 0.2, "reappearance starts a fresh stamp");
+    effects.clear();
+    assert_eq!(effects.marks.len(), 0);
+    effects.actor_marks([(20, at(2.5))].into_iter());
+    assert!(effects.marks.iter().next().unwrap().along()[1] < 0.2, "restart forgets strip endpoints");
+    effects.retain_sections(|_| false);
+    effects.actor_marks([(20, at(3.0))].into_iter());
+    assert!(effects.marks.iter().next().unwrap().along()[1] < 0.2);
+    effects.set_enabled(true, false);
+    effects.actor_marks([(20, at(3.5))].into_iter());
+    assert_eq!(effects.marks.len(), 0);
+}
+
+#[test]
+fn opening_haze_keeps_the_same_tyre_marks_and_clears_before_the_grid_smoke() {
+    use crate::settings::SmokeQuality;
+    for quality in [SmokeQuality::Standard, SmokeQuality::High] {
+        let trail = |haze| {
+            let mut effects = TireEffects::default();
+            effects.set_quality(quality);
+            for i in 0..15 {
+                let hot = [Some(contact(i as f32 * 0.4)), None, None, None];
+                effects.age(FIXED_STEP);
+                effects.scene_smoke(0, hot, Vec3::X * 24.0, FIXED_STEP, haze);
+                effects.actor_marks(std::iter::once((1, hot)));
+            }
+            effects
+        };
+        let (mut thin, mut normal) = (trail(true), trail(false));
+        let (marks, haze) = vertices(&mut thin);
+        let (other, smoke) = vertices(&mut normal);
+        assert!(!marks.is_empty());
+        assert_eq!(marks.len(), other.len());
+        assert!(marks.iter().zip(other).all(|(a, b)| a.color == b.color));
+        let alpha = |v: &[EffectVertex]| v.iter().map(|p| u32::from(p.color[3])).sum::<u32>();
+        assert!(alpha(&haze) > 0 && alpha(&haze) * 4 < alpha(&smoke));
+        thin.age(0.51);
+        normal.age(0.51);
+        assert_eq!(thin.smoke.len(), 0);
+        assert!(normal.smoke.len() > 0);
+    }
 }

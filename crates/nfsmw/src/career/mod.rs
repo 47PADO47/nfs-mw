@@ -17,6 +17,7 @@
 #![allow(dead_code)]
 
 mod autosave;
+mod backups;
 mod card;
 mod coop_state;
 mod data;
@@ -24,10 +25,12 @@ mod io;
 mod jump_point;
 mod mod_data;
 mod paired_save;
+pub(crate) mod player_options;
 mod rewards;
 mod sources;
 mod start;
 mod state;
+pub(crate) mod ug2_bonus;
 mod zone_visits;
 pub use jump_point::JumpPoint;
 
@@ -35,9 +38,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 pub use autosave::{AutosaveInputs, handle_autosave};
 pub use coop_state::{coop_players, set_coop_players};
-pub use data::{CareerData, car_stats, event_id, race_event_id, race_has_event};
+pub(crate) use data::stock_catalogue;
+pub use data::{CareerData, car_stats, race_event_id, race_has_event};
 pub use io::ProfileDir;
 pub use rewards::grant_rewards;
+pub(crate) use rewards::{FINAL_PRESET, award_final_car, reward_of};
 pub use sources::Sources;
 pub use state::Career;
 
@@ -46,11 +51,18 @@ pub use state::Career;
 pub enum CareerRequest {
     /// The player engaged a safe house: the world is left for its menu (`career-safehouse.md`).
     SafeHouse { zone: String },
+    /// The player engaged the start point of the rival of `bin`: the page of its races opens
+    /// (`docs/specs/career-rival-races.md`).
+    RivalRaces { bin: u8 },
+    /// Preview an ordinary race at its road marker, before the event-start autosave.
+    EngageEvent { bin: u8, event: String, zone: String },
     /// The player engaged a car lot: the car lot screen opens (`career-car-lot.md`).
     CarLot { zone: String },
     /// The scripted chase of 16.2.1 is over: `JumpToCarLot` opens the car lot in first-car mode, where the player picks the
     /// car the drive to the safe house is made in (`docs/specs/story-flow.md` section 2.3).
     FirstCarLot,
+    /// The last rival leg has finished its outro. Enter the reward sequence without visiting a road zone.
+    RivalArrival,
     /// The player engaged an auto shop in career mode: the customization garage opens over the frozen world.
     AutoShop { zone: String },
     /// A stage that closes fewer gates was reached: the region unlock screen is due (`career-regions.md` section 6).
@@ -61,6 +73,9 @@ pub enum CareerRequest {
     /// The final race is won and its results are answered: the end-game chain runs in the front end (`flow_endgame.rs`,
     /// `story-flow-2.md` section 5.4).
     EndGame,
+    /// The police caught the player in a race, in or outside the career: the restart menu opens (`busted-sequence.md`
+    /// section 8).
+    RaceBusted,
 }
 
 /// The profile the player picked and whether it is being played, shared by the front end, the world scene and the mod
@@ -96,11 +111,13 @@ impl CareerHandle {
     /// Loads `career` as the player's profile, replacing the one before. It is not played yet ([`Self::begin_play`]).
     pub fn load(&self, career: Career) {
         *self.lock() = Profile { career: Some(career), ..Profile::default() };
+        crate::palmont::progress::career_replaced();
     }
 
     /// Starts playing `career`, replacing the one before.
     pub fn set(&self, career: Career) {
         *self.lock() = Profile { career: Some(career), playing: true, prelude: false };
+        crate::palmont::progress::career_replaced();
     }
 
     /// Plays the loaded profile. Nothing happens when none is loaded.
@@ -129,6 +146,7 @@ impl CareerHandle {
     /// Unloads the profile.
     pub fn clear(&self) {
         *self.lock() = Profile::default();
+        crate::palmont::progress::career_replaced();
     }
 
     /// True while a career is being played.

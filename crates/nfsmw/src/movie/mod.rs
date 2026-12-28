@@ -1,10 +1,18 @@
 //! Movies (`MOVIES/*.vp6`): a scene that plays one full screen, and the plugin that shows a scene's picture.
 
 mod framing;
+mod level;
 mod playback;
 mod player;
 mod sound;
 mod subtitles;
+#[cfg(windows)]
+mod wmf;
+mod xbox;
+#[cfg(windows)]
+pub(crate) use xbox::Alternative;
+#[cfg(all(test, windows))]
+mod xbox_render;
 
 use anyhow::Result;
 use bevy_app::{AppExit, Plugin, Update};
@@ -87,7 +95,7 @@ impl Scene for MovieScene {
         self.playback.picture()
     }
 
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.playback.take_clip()
     }
 
@@ -124,10 +132,13 @@ fn present(
         return;
     }
     let Some(picture) = host.scene.fullscreen() else { return };
+    compose(&mut out, picture, window.width(), window.height(), window.scale_factor());
+}
+
+fn compose(out: &mut UiOutput, picture: Fullscreen, w: f32, h: f32, scale: f32) {
     if let Some(rgba) = picture.rgba {
         out.patches.push(OwnedPatch { id: PICTURE, offset: None, size: picture.size, rgba });
     }
-    let (w, h) = (window.width(), window.height());
     let (x0, y0, width, height) = fit_rect(picture.fit, w, h);
     let [u0, v0, u1, v1] = picture.view;
     let corner = |dx: f32, dy: f32| UiVertex {
@@ -143,7 +154,7 @@ fn present(
     };
     let layer = out.layer.get_or_insert_with(|| UiLayer {
         compositions: Vec::new(),
-        pixels_per_point: window.scale_factor(),
+        pixels_per_point: scale,
         meshes: Vec::new(),
     });
     layer.meshes.insert(0, mesh);
@@ -173,7 +184,9 @@ mod tests {
             assert!(opening.elapsed() < Duration::from_secs(30), "the logo never opened");
             thread::sleep(Duration::from_millis(5));
         }
-        let audio = movie.take_clip().expect("the logo has sound");
+        let clip = movie.take_clip().expect("the logo has sound");
+        assert!((clip.gain - 80.0 / 127.0).abs() < 1e-6, "the logo's own level: {}", clip.gain);
+        let audio = clip.pcm;
         let duration = movie.duration().unwrap();
         assert!((-0.3..2.0).contains(&(audio.duration_secs() - duration)), "{} vs {duration}", audio.duration_secs());
         // In real time, so the video worker keeps up as it does in the game.
@@ -196,6 +209,8 @@ mod tests {
     fn the_bounty_tutorial_shows_its_first_lines_at_its_first_cue() {
         let Some(root) = std::env::var_os("NFSMW_GAME_DIR") else { return };
         let dir = GameDir::open(std::path::PathBuf::from(root)).unwrap();
+        // As at game startup, load the label table before resolving tutorial lines.
+        crate::i18n::start(&dir, Some("en".parse().unwrap()));
         let before = MoviePlayback::open(&dir, "bounty_tutorial", 0.0).unwrap();
         assert_eq!(before.subtitle_lines(), (None, None), "no line before the first cue");
         let at_cue = MoviePlayback::open(&dir, "bounty_tutorial", 5.4).unwrap();

@@ -109,6 +109,16 @@ pub(super) struct EffectModule {
 }
 
 impl EffectModule {
+    pub fn place(&mut self, place: super::multichannel::Placement) {
+        let voices = &mut self.part.voices;
+        if voices.placement == Some(place) {
+            return;
+        }
+        voices.placement = Some(place);
+        for voice in voices.slots.iter_mut().flatten() {
+            voice.place(place);
+        }
+    }
     pub fn trace_instance(&self) -> u64 {
         self.part.voices.trace.as_ref().map_or(0, host::ModuleTrace::instance)
     }

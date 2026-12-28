@@ -14,14 +14,7 @@ use crate::frontend::room::RoomData;
 #[path = "backdrop_career.rs"]
 mod career;
 
-/// The car the menus show: the career-start M3 GTR, a preset of the `BMWM3GTRE46` car type with its livery and
-/// spoiler, as the original's menu shows it. [ours] The original shows it on a platform stage
-/// (`FRONTEND/PLATFORMS/PLATFORMCRIB.BIN`, see docs/specs/frontend-menus.md); here it stands on the car viewer's floor.
-const MENU_CAR: &str = "BMWM3GTRE46";
-const MENU_PRESET: &str = "M3GTRCAREERSTART";
-
-/// What the worker read: the car of the look and the room of its stage. With no car there is no room either (the
-/// backdrop stays flat).
+/// An empty list needs the room alone. A failed car load leaves both fields empty.
 pub(super) struct Staged {
     pub car: Option<(CarModel, LoadOptions)>,
     pub room: Option<Arc<RoomData>>,
@@ -33,35 +26,31 @@ pub(super) enum Build {
     /// Nothing left to do: built, failed, or never started.
     #[default]
     Idle,
-    /// The worker is reading.
-    Reading(JoinHandle<Staged>),
+    /// The car of the look is not up yet: it is parked, read, or waits for its turn to be (`backdrop_cars.rs`).
+    Reading,
     /// The room is up; the car is read and waits for its upload.
     Car(Box<CarModel>, LoadOptions),
 }
 
 impl Build {
-    /// Starts reading the backdrop of `look` on a worker thread. A thread that cannot start leaves the flat backdrop.
-    pub fn start(dir: GameDir, look: Look) -> Self {
-        let spawned = std::thread::Builder::new().name("menu-backdrop".to_owned()).spawn(move || read(&dir, &look));
-        match spawned {
-            Ok(worker) => Self::Reading(worker),
-            Err(e) => {
-                log::warn!("the menu backdrop is not built: {e}");
-                Self::Idle
-            }
-        }
-    }
-
     /// Whether anything is still to be read or uploaded.
     pub fn pending(&self) -> bool {
         !matches!(self, Self::Idle)
     }
 }
 
+/// Starts reading the backdrop of `look` on a worker thread.
+pub(super) fn spawn(dir: GameDir, look: Look) -> std::io::Result<JoinHandle<Staged>> {
+    std::thread::Builder::new().name("menu-backdrop".to_owned()).spawn(move || read(&dir, &look))
+}
+
 /// Reads the car of `look` and the room of its stage.
 fn read(dir: &GameDir, look: &Look) -> Staged {
     let _trace = blackbox_trace::scope("Frontend: read the menu backdrop");
-    let Some(car) = load_car(dir, look) else { return Staged { car: None, room: None } };
+    let car = load_car(dir, look);
+    if car.is_none() && *look != Look::EmptyCars {
+        return Staged { car, room: None };
+    }
     let room = match RoomData::read(dir, look.stage()) {
         Ok(room) => Some(room),
         Err(e) => {
@@ -69,28 +58,38 @@ fn read(dir: &GameDir, look: &Look) -> Staged {
             None
         }
     };
-    Staged { car: Some(car), room }
+    Staged { car, room }
 }
 
 /// The car the look shows, assembled from the install: the main look's career-start GTR, or the look's own car. A car
 /// that cannot be loaded gives way to the default car; with that missing too, `None` leaves the flat backdrop.
 fn load_car(dir: &GameDir, look: &Look) -> Option<(CarModel, LoadOptions)> {
-    if let Some(result) = career::load(dir, look) {
-        return result.map_err(|error| log::warn!("the selected career car is unavailable: {error:#}")).ok();
-    }
-    let (car, preset) = match look {
-        Look::Main => (MENU_CAR.to_owned(), Some(MENU_PRESET.to_owned())),
+    let default = CarLook::default_car();
+    let selected = match look {
+        Look::EmptyCars => return None,
+        Look::Main => &default,
         Look::Car(look)
         | Look::SafeHouse(look)
         | Look::Customization(look)
         | Look::Backroom(look)
         | Look::CarLot(look)
         | Look::LotShowcase(look)
-        | Look::Showcase(look) => look.resolve(dir),
+        | Look::Showcase(look) => look,
     };
-    let default = CarLook::default_car();
-    let attempts = [(car, preset), (default.car, default.preset)];
-    for (car, preset) in attempts {
+    let fallback = default.resolve(dir);
+    let ride = selected.resolve(dir);
+    let selected = match ride == fallback {
+        true => None,
+        false => match career::load(dir, look) {
+            Some(Ok(car)) => return Some(car),
+            Some(Err(error)) => {
+                log::warn!("the selected saved car is unavailable: {error:#}");
+                None
+            }
+            None => Some(ride),
+        },
+    };
+    for (car, preset) in selected.into_iter().chain([fallback]) {
         let options = LoadOptions { lod: 'A', all_parts: false, preset };
         match nfsmw_data::car::load(dir, &car, &options) {
             Ok(model) => return Some((model, options)),

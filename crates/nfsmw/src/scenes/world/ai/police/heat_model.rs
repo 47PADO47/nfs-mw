@@ -23,13 +23,32 @@ pub struct PursuitContext {
     /// Actual racing play mode; an event's loading, intro and results retain world heat tables.
     pub race_heat_active: bool,
     pub pursuit_event: bool,
+    /// A D-Day event suppresses automatic 911 reports.
+    pub dday: bool,
     pub career_event: bool,
     pub challenge: bool,
     pub final_pursuit: bool,
+    /// The race was started from a menu, not engaged in the world.
+    pub startup_race: bool,
+    /// A bust gives up the race: the restart menu follows the arrest instead of the fines (`busted-sequence.md` section 8).
+    pub bust_restarts: bool,
     pub event_heat: EventHeat,
 }
 
 impl PursuitContext {
+    /// Whether a chase's statistics run: its clock, its evaded and wrecked cops, its bounty. In a race that is not a
+    /// pursuit event they stand still, so nothing that waits on the pursuit clock arrives: no helicopter, roadblock,
+    /// heavy or leader support and no backup wave (`docs/specs/ai-pursuit-context.md`, "Statistics in a race").
+    pub fn stats_accumulate(self) -> bool {
+        !self.racing || self.pursuit_event || self.challenge || self.final_pursuit
+    }
+
+    /// Whether the world counts as free roam for the cop lockout and the 911 call: always, except in a race started
+    /// from a menu. A race engaged in the world keeps the free-roam lockout and 911 rules.
+    pub fn roaming(self) -> bool {
+        !(self.racing && self.startup_race)
+    }
+
     pub fn table(self) -> PursuitTable {
         match self.racing && self.race_heat_active && !self.pursuit_event {
             true => PursuitTable::Race,
@@ -167,12 +186,21 @@ impl Police {
         self.heat_model.context
     }
 
+    /// Whether this chase's statistics run ([`PursuitContext::stats_accumulate`]).
+    pub fn stats_accumulate(&self) -> bool {
+        self.heat_model.context.stats_accumulate()
+    }
+
     pub fn final_pursuit(&self) -> bool {
         self.heat_model.context.final_pursuit
     }
 
     pub fn set_forced_pursuit(&mut self, forced: bool) {
         self.heat_model.forced = forced;
+    }
+
+    pub(super) fn enhanced_police_limits(&self) -> bool {
+        self.heat_model.pursuit_options.enhanced
     }
 
     /// How much the F8 enhancement grows the heat table's cop counts: 1 for the reference counts.
@@ -344,6 +372,16 @@ mod tests {
     #[test]
     fn pursuit_events_keep_the_open_world_table_while_other_races_switch() {
         let mut context = PursuitContext { racing: true, race_heat_active: true, ..Default::default() };
+        assert!(!context.stats_accumulate(), "an ordinary race freezes the chase's statistics");
+        assert!(!PursuitContext { racing: true, ..Default::default() }.stats_accumulate(), "its intro and results too");
+        for event in [
+            PursuitContext { pursuit_event: true, ..context },
+            PursuitContext { challenge: true, ..context },
+            PursuitContext { final_pursuit: true, ..context },
+            PursuitContext::default(),
+        ] {
+            assert!(event.stats_accumulate(), "{event:?}");
+        }
         assert_eq!(context.table(), PursuitTable::Race);
         context.pursuit_event = true;
         assert_eq!(context.table(), PursuitTable::OpenWorld);

@@ -7,6 +7,7 @@
 //! - [`aftermath`]: the notices and the car select after the infractions screen (`busted-aftermath.md`).
 //! - [`cooling`]: the paint cooling factors and the heat meter (`career-cooling.md`).
 //! - [`cash`]: race-win cash, sale proceeds and the bounty award hook (sections 3.4 and 7).
+//! - [`unlocks`]: the shop part-unlock table: unlocked, new and seen levels, bin awards (`garage-part-order.md`).
 //! - [`markers`]: the held markers (Get Out of Jail Free, Extra Impound Strike, Impound Release) in their table (6.5).
 //!
 //! Left out on purpose: the profile pursuit history and rankings (flows section 5) and the heat factors (they need
@@ -20,6 +21,7 @@ pub mod infractions_screen;
 pub mod markers;
 pub mod pursuit;
 pub mod shop;
+pub mod unlocks;
 
 pub use cash::{AWARD_BOUNTY_DIVISOR, RaceWin, award_player_bounty, award_race_win, race_win_cash, sale_proceeds};
 pub use infraction::{FINES, InfractionKind, InfractionMask, fine_of_counters};

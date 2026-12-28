@@ -212,7 +212,7 @@ fn the_garage_refuses_the_eleventh_owned_car() {
     let cat = catalogue();
     let mut stable = Stable::empty();
     for slot in 0..9 {
-        put_car(&mut stable, slot, 0x100 + slot as u32, slot as u8, 0xC0);
+        put_car(&mut stable, slot, 0x100 + slot as u32, slot as u8, 0x1000 + slot as u32);
     }
     let mut s = settings(16, 100_000);
     assert!(
@@ -369,7 +369,7 @@ fn coop_limits_allow_every_record_slot() {
     let cat = catalogue();
     let mut stable = Stable::empty();
     for slot in 0..10 {
-        put_car(&mut stable, slot, 0x100 + slot as u32, slot as u8, 0xC0);
+        put_car(&mut stable, slot, 0x100 + slot as u32, slot as u8, 0x1000 + slot as u32);
     }
     let mut s = settings(16, 100_000);
     assert!(
@@ -392,4 +392,20 @@ fn the_free_customization_record_is_the_first_one_no_car_uses() {
     put_car(&mut stable, 0, 0x10, 0, 0xC0);
     stable.cars[0].customization_index = 0;
     assert_eq!(stable.free_customization(), Some(1));
+}
+
+#[test]
+fn a_new_owner_gets_stock_parts_and_the_same_car_can_be_bought_again() {
+    let car = &catalogue()[0];
+    let mut s = settings(15, 100_000);
+    let mut stable = Stable::empty();
+    stable.customization.fill(42);
+    buy(&mut s, &mut stable, car, Delivery::DriveNow, 3, &Limits::SPEC).unwrap();
+    assert_eq!(stable.customization_for_handle(car.handle).unwrap(), Default::default());
+    let again = buy(&mut s, &mut stable, car, Delivery::DriveNow, 4, &Limits::SPEC).unwrap();
+    assert_ne!(again.handle, car.handle);
+    assert_eq!(s.car_handle, again.handle, "the new one is driven");
+    assert_eq!(s.cash, 48_000, "each car is paid for");
+    assert_eq!(owned_count(&stable), 2);
+    assert_ne!(stable.career_for_handle(car.handle).unwrap(), stable.career_for_handle(again.handle).unwrap());
 }

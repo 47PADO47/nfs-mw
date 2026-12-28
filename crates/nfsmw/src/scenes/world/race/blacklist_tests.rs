@@ -51,6 +51,10 @@ fn installed_blacklist_events_resolve_exact_settings_and_cars() {
                 for (opponent, key) in opponents.iter().zip(&race.params.opponents) {
                     let character = gameplay.character(*key).unwrap();
                     assert_eq!(opponent.name, character.name);
+                    if keys == &source.boss_races {
+                        let label = format!("BLACKLIST_RIVAL_{:02}_LEADERBOARD", bin.number);
+                        assert_eq!(opponent.name_label.as_deref(), Some(label.as_str()), "{event}");
+                    }
                     assert_eq!(opponent.bias, character.min_performance);
                     if let Some(name) = &character.preset_ride {
                         assert_eq!(opponent.car, resolver(name));
@@ -145,5 +149,20 @@ fn installed_blacklist_world_launch_keeps_owned_car_and_rival_preset() {
             assert!(session.plan[1].model.as_ref().unwrap().ends_with(":BL14"));
         }
         scene.close(&mut renderer);
+    }
+}
+
+#[test]
+#[ignore = "requires installed rival gauntlets"]
+fn installed_rival_arrival_only_follows_the_defeated_rivals_last_leg() {
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let data = CareerData::cached(&dir).unwrap();
+    let bl = nfsmw_career::blacklist::Blacklist::new(data.bins.clone(), 16).unwrap();
+    for bin in &data.bins {
+        for (i, event) in bin.rival_events.iter().enumerate() {
+            assert!(!outro::rival_arrival(&bl, None, event));
+            let pending = (bin.number > 1).then_some(bin.number);
+            assert_eq!(outro::rival_arrival(&bl, pending, event), pending.is_some() && i + 1 == bin.rival_events.len());
+        }
     }
 }

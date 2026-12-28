@@ -1,7 +1,7 @@
 # Enhanced cloud shadows
 
 The native renderer can project moving sunlight attenuation from the Enhanced sky
-onto world surfaces and vehicles. F8 > Environment > Cloud shadows toggles the
+onto world surfaces and vehicles. F8 > Sky > Cloud shadows toggles the
 feature independently of geometric sun shadows. It is off by default and requires
 Enhanced sky. Clear coverage and low sun use a neutral fallback.
 

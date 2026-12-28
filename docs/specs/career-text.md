@@ -283,7 +283,7 @@ are the reward kinds of the exe's reward table; each has a marker label pair `MA
 | 1 | brakes upgrade | `BRAKES` | performance |
 | 2 | engine upgrade | `ENGINE` | performance |
 | 3 | nitrous | `NOS` | performance |
-| 4 | induction | `TURBO` and `SUPERCHARGER` | performance |
+| 4 | induction | `SUPERCHARGER` on the revealed marker | performance |
 | 5 | suspension | `CHASSI` | performance |
 | 6 | tires | `TIRE` | performance |
 | 7 | transmission | `TRANSMISSION` | performance |

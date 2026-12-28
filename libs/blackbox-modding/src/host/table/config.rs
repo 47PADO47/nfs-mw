@@ -6,7 +6,6 @@
 
 use core::ffi::c_void;
 use core::mem::size_of;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use super::BackendResult;
@@ -16,6 +15,7 @@ use crate::abi::{
     IFACE_CONFIG_VERSION,
 };
 use crate::host::config::{self, Effective};
+use crate::host::registry::ModPlace;
 
 /// What the game implements for `bb.config`: its half of a mod's configuration. `owner` is the id of the mod that made the
 /// call. The mod's own file is the host's business.
@@ -28,23 +28,23 @@ pub trait ConfigBackend {
 /// Where the calling mod's own file is, and the game's backend.
 struct Source {
     backend: Rc<dyn ConfigBackend>,
-    /// The mod's folder.
-    dir: PathBuf,
-    /// The manifest's `config` value, or `None` for `config.toml`.
-    file: Option<String>,
+    place: ModPlace,
 }
 
 impl Source {
     /// The merged configuration of `owner`. A failure is logged with the mod's id and becomes `BB_ERR_HOST`.
     fn effective(&self, owner: &str) -> Result<Effective, BbStatus> {
         let main = self.backend.main_section(owner)?;
-        config::load(&self.dir, self.file.as_deref(), main.as_deref()).map_err(|error| failed(owner, &error))
+        config::load(&self.place.dir, self.place.config_file.as_deref(), main.as_deref())
+            .and_then(|merged| config::over_base(&self.place.config_base, merged))
+            .map_err(|error| failed(owner, &error))
     }
 
     /// The `BB_CONFIG_*` bits of the sources `owner` has. Nothing is parsed, so a source that is not valid TOML still counts.
     fn sources(&self, owner: &str) -> Result<u32, BbStatus> {
         let main = self.backend.main_section(owner)?;
-        let file = config::resolve_file(&self.dir, self.file.as_deref()).map_err(|error| failed(owner, &error))?;
+        let file = config::resolve_file(&self.place.dir, self.place.config_file.as_deref())
+            .map_err(|error| failed(owner, &error))?;
         let mut bits = 0;
         if file.is_some() {
             bits |= BB_CONFIG_FILE;
@@ -62,10 +62,9 @@ fn failed(owner: &str, error: &config::ConfigError) -> BbStatus {
     BB_ERR_HOST
 }
 
-/// Build the `bb.config` table for `owner`, whose folder is `dir` and whose own file is `file` (`None` for `config.toml`),
-/// backed by `backend`.
-pub(crate) fn attach(backend: Rc<dyn ConfigBackend>, owner: &str, dir: PathBuf, file: Option<String>) -> Attached {
-    let slot = Slot::new(Rc::new(Source { backend, dir, file }), owner);
+/// Build the `bb.config` table for `owner`, which lives at `place`, backed by `backend`.
+pub(crate) fn attach(backend: Rc<dyn ConfigBackend>, owner: &str, place: ModPlace) -> Attached {
+    let slot = Slot::new(Rc::new(Source { backend, place }), owner);
     let table = Box::new(BbConfig {
         head: BbIface {
             size: size_of::<BbConfig>() as u32,

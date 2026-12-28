@@ -10,6 +10,7 @@ pub mod screen {
     pub const MAIN_MENU: &str = "MainMenu.fng";
     /// The generic two-answer dialog (`confirm.rs`).
     pub const DIALOG: &str = "Dialog.fng";
+    pub const IN_GAME_DIALOG: &str = "InGameDialog.fng";
     pub const MAIN_MENU_SUB: &str = "MainMenu_Sub.fng";
     pub const OPTIONS: &str = "Options.fng";
     pub const PAUSE_MENU: &str = "Pause_Main.fng";
@@ -55,12 +56,17 @@ pub mod screen {
     pub const RAP_SHEET_MAIN_ENDGAME: &str = "RapSheetMain_ENDGAME.fng";
     /// The career screens (`docs/specs/career-*.md`).
     pub const SAFE_HOUSE_RIVAL_CHALLENGE: &str = "SafeHouseRivalChallenge.fng";
+    /// The same page over the frozen game (`career_screens/rival_races.rs`).
+    pub const IN_GAME_RIVAL_CHALLENGE: &str = "InGameRivalChallenge.fng";
     pub const SAFE_HOUSE_RIVAL_BIO: &str = "SafeHouseRivalBio.fng";
     /// The safe house's Blacklist page in the Original look (`career_screens/reputation_overview.rs`).
     pub const SAFE_HOUSE_REPUTATION_OVERVIEW: &str = "SafeHouseReputationOverview.fng";
     pub const IN_GAME_REPUTATION_OVERVIEW: &str = "InGameReputationOverview.fng";
     /// The three sheets the Blacklist page opens (`career_screens/rep_sheets/`).
     pub const SAFE_HOUSE_RACE_SHEET: &str = "SafeHouseRaceSheet.fng";
+    /// Their twins for the pause menu, with a layout of their own.
+    pub const IN_GAME_RACE_SHEET: &str = "InGameRaceSheet.fng";
+    pub const IN_GAME_BOUNTY: &str = "InGameBounty.fng";
     pub const SAFE_HOUSE_MILESTONES: &str = "SafeHouseMilestones.fng";
     pub const IN_GAME_MILESTONES: &str = "InGameMilestones.fng";
     pub const SAFE_HOUSE_BOUNTY: &str = "SafeHouseBounty.fng";

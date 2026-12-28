@@ -1,17 +1,21 @@
 //! Turning a parsed [`Solid`] back into a source, to rewrite or edit it.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use super::error::WriteError;
+use super::mesh::TANGENT_VERTEX_STRIDE;
 use super::source::{GroupSource, SolidSource};
-use crate::{BASE_VERTEX_STRIDE, Solid};
+use crate::layout::V16;
+use crate::{BASE_VERTEX_STRIDE, ShadingGroup, Solid};
 
 impl SolidSource {
     /// The source that writes `solid` back. The group vertices are cut out of the solid's vertex list and the indices
     /// are made relative to them again. Material names are not part of a parsed [`Solid`], so they come out as `None`.
     ///
-    /// Fails for a solid this writer cannot produce: one without shading groups, a skinned one, one with a vertex buffer wider than 36 bytes (the
-    /// extra channels would be lost), or one with groups whose indices leave their own vertices.
+    /// Fails for a solid this writer cannot produce: one without shading groups, a skinned one, one with a vertex buffer
+    /// that is neither the plain 36-byte one nor the 60-byte one of a tangent effect (the extra channels would be lost),
+    /// one with a second UV set that differs from the first, or one with groups whose indices leave their own vertices.
     pub fn from_solid(solid: &Solid) -> Result<Self, WriteError> {
         let unsupported = |reason| WriteError::Unsupported { solid: solid.name.clone(), reason };
         if solid.groups.is_empty() {
@@ -19,9 +23,6 @@ impl SolidSource {
         }
         if solid.skin.is_some() {
             return Err(unsupported("it is skinned"));
-        }
-        if solid.vertex_buffers.iter().any(|b| b.stride != BASE_VERTEX_STRIDE) {
-            return Err(unsupported("it has a vertex buffer wider than 36 bytes"));
         }
         // Vertices of each buffer already given to an earlier group.
         let mut used: HashMap<u32, usize> = HashMap::new();
@@ -37,6 +38,7 @@ impl SolidSource {
             else {
                 return Err(unsupported("a group reaches outside the vertices or indices"));
             };
+            let tangents = tangents_of(solid, g, start..start + count).map_err(unsupported)?;
             let skipped = start - g.base_vertex as usize;
             let mut indices = Vec::with_capacity(stored.len());
             for &i in stored {
@@ -53,7 +55,7 @@ impl SolidSource {
                 material_name: None,
                 bounds: Some((g.bounds_min, g.bounds_max)),
                 vertices: vertices.to_vec(),
-                tangents: Vec::new(),
+                tangents,
                 indices,
             });
         }
@@ -71,4 +73,23 @@ impl SolidSource {
             groups,
         })
     }
+}
+
+/// The tangents of a group's `vertices` (a range of the solid's list), empty for a group with plain 36-byte ones. Fails
+/// with the reason when the group's buffer holds something the writer would lose.
+fn tangents_of(solid: &Solid, group: &ShadingGroup, vertices: Range<usize>) -> Result<Vec<[f32; 4]>, &'static str> {
+    let stride = solid.vertex_buffers.get(group.vertex_buffer as usize).map(|b| b.stride);
+    if stride == Some(BASE_VERTEX_STRIDE) {
+        return Ok(Vec::new());
+    }
+    if stride != Some(TANGENT_VERTEX_STRIDE) || !V16.tangents.effects.contains(&group.effect_id) {
+        return Err("it has a vertex buffer of a layout that cannot be written");
+    }
+    let Some(tangents) = solid.tangents.as_ref().and_then(|all| all.get(vertices.clone())) else {
+        return Err("a group of a tangent effect has no tangents");
+    };
+    if vertices.into_iter().any(|v| solid.secondary_uv(v) != solid.vertices[v].uv) {
+        return Err("it has a second UV set of its own");
+    }
+    Ok(tangents.to_vec())
 }

@@ -1,6 +1,7 @@
 //! What the pursuit panel shows on one frame (`docs/specs/custom-hud/pursuit.md` section 2), as plain data. Each field
 //! is present only where the chase computes it, the detail level asks for it and `[custom_hud] pursuit_info` allows it;
-//! with `pursuit_info` off only the status and the cooldown bar remain, the minimum needed to play.
+//! with `pursuit_info` off only the status and the cooldown bar remain, the minimum needed to play. What the original's
+//! board shows is there at every level; the Advanced preset adds when the police last saw the car and the running cost.
 
 use super::super::memory::heat_level;
 use super::super::mode::Detail;
@@ -35,22 +36,30 @@ pub struct PanelModel {
     pub status: Status,
     /// The heat level, the game's own number.
     pub heat: Option<u32>,
-    /// Seconds since the chase began; Balanced and Advanced.
+    /// Seconds since the chase began.
     pub duration: Option<f32>,
-    /// The bounty the chase has earned so far (career only); Balanced and Advanced.
+    /// The bounty the chase has earned so far (career only).
     pub bounty: Option<u32>,
-    /// The cooldown meter, 0 to 1, only while the phase is `Cooldown`.
+    /// How far the cooldown is, 0 to 1, while the original's cooldown bar is up (`PursuitHud::cooldown_shown`), from 0 on.
     pub cooldown: Option<f32>,
-    /// Where the police last saw the player, seconds ago; only in `Search`, where it replaces the tracking.
+    /// Where the police last saw the player, seconds ago; only in `Search`; Advanced.
     pub last_seen: Option<f32>,
-    /// How far the hiding spot has latched, 0 to 1, while one hides the player.
-    pub hiding: Option<f32>,
-    /// The bust meter, 0 to 1, while above zero.
-    pub bust: Option<f32>,
+    /// Whether the hiding mark is up: in the cooldown, while a hiding spot takes the player in.
+    pub hiding: bool,
+    /// The original's signed meter, through the whole chase but the cooldown: 1 busted, 0 neither, -1 getting away.
+    pub swing: Option<f32>,
     /// The chase's cost to the state; Advanced.
     pub cost_to_state: Option<u32>,
-    /// The cop cars that joined the chase and those wrecked; Advanced.
-    pub units: Option<(u32, u32)>,
+    pub cops: Option<Cops>,
+}
+
+/// The board's counts of cop cars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cops {
+    /// Still to shake off in this wave.
+    pub engaged: u32,
+    pub damaged: u32,
+    pub wrecked: u32,
 }
 
 impl PanelModel {
@@ -58,7 +67,7 @@ impl PanelModel {
     pub fn of(hud: &HudState, detail: Detail, pursuit_info: bool) -> Option<Self> {
         let status = Status::of(hud.pursuit_phase)?;
         let chase = hud.pursuit.as_ref();
-        let cooldown = chase.map(|chase| chase.evade.clamp(0.0, 1.0)).filter(|_| status == Status::Cooldown);
+        let cooldown = chase.filter(|chase| chase.cooldown_shown()).map(|chase| chase.evade.clamp(0.0, 1.0));
         let bare = Self {
             status,
             heat: None,
@@ -66,26 +75,29 @@ impl PanelModel {
             bounty: None,
             cooldown,
             last_seen: None,
-            hiding: None,
-            bust: None,
+            hiding: chase.is_some_and(|chase| chase.hiding_shown()),
+            swing: None,
             cost_to_state: None,
-            units: None,
+            cops: None,
         };
         if !pursuit_info {
             return Some(bare);
         }
-        let more = detail >= Detail::Balanced;
         let all = detail == Detail::Advanced;
-        let last_seen = hud.police_intel.last_known.map(|known| known.age_secs).filter(|_| status == Status::Search);
+        let last_seen =
+            hud.police_intel.last_known.map(|known| known.age_secs).filter(|_| all && status == Status::Search);
         Some(Self {
             heat: heat_level(hud),
-            duration: chase.map(|chase| chase.secs).filter(|_| more),
-            bounty: hud.context.chase_bounty.filter(|_| more),
+            duration: chase.map(|chase| chase.secs),
+            bounty: hud.context.chase_bounty,
             last_seen,
-            hiding: chase.and_then(|chase| chase.hiding),
-            bust: chase.map(|chase| chase.busted.clamp(0.0, 1.0)).filter(|bust| *bust > 0.0),
-            cost_to_state: all.then_some(hud.police_intel.cost_to_state),
-            units: chase.map(|chase| (hud.cops_engaged, chase.cops_destroyed)).filter(|_| all),
+            swing: chase.filter(|chase| !chase.cooldown_shown()).map(|chase| chase.busted.clamp(-1.0, 1.0)),
+            cost_to_state: (all && !hud.score_hidden).then_some(hud.police_intel.cost_to_state),
+            cops: chase.map(|chase| Cops {
+                engaged: hud.cops_engaged,
+                damaged: hud.cops_damaged,
+                wrecked: chase.cops_destroyed,
+            }),
             ..bare
         })
     }
@@ -98,5 +110,3 @@ impl PanelModel {
 
 /// The heat level from which the panel shows escalation.
 pub const HIGH_HEAT: u32 = 4;
-/// The heat bar's segments; a level above fills the bar and shows its number.
-pub const HEAT_SEGMENTS: usize = 5;

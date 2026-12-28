@@ -45,9 +45,15 @@ fn treated_colour(uv: vec2<f32>) -> vec3<f32> {
     return treated * p.tonemap.y;
 }
 @fragment fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let treated = treated_colour(in.uv);
-    if p.tint.w > 0.5 { return vec4(max(treated,vec3(0.0)),1.0); }
-    return vec4<f32>(clamp(treated, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    var rgb = max(treated_colour(in.uv), vec3(0.0));
+    if p.tint.w <= 0.5 { rgb = min(rgb, vec3(1.0)); }
+    if p.tonemap.z > 0.0 {
+        // Match the two FP16 writes surrounding grade.wgsl, including its neutral contrast.
+        rgb = (quantizeToF16(rgb) - vec3(0.5)) + vec3(0.5);
+        let edge = smoothstep(0.3, 1.0, length(in.uv - vec2(0.5)) * 1.41421356);
+        rgb = quantizeToF16(max(rgb * mix(1.0, 1.0 - p.tonemap.z, edge), vec3(0.0)));
+    }
+    return vec4(rgb, 1.0);
 }
 // ACES fit of tonemap.wgsl, applied to the clamped grade: the tone-mapping pass fused into this one.
 fn aces(x: vec3<f32>) -> vec3<f32> {

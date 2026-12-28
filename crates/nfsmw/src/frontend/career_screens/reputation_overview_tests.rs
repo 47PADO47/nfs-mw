@@ -155,3 +155,16 @@ fn the_remastered_list_has_the_four_sheets_then_the_challenge_unless_the_rival_i
     assert_eq!(entries(Button::Off)[4], (Entry::Challenge, false), "greyed while the button is off");
     assert_eq!(entries(Button::Hidden).len(), 4, "a beaten rival has no challenge");
 }
+
+#[test]
+fn rematches_only_expose_defeated_opponents_and_keep_the_normal_gate() {
+    let mut bl = blacklist();
+    bl.enter_bin(14);
+    for (rank, flags, expected) in
+        [(15, Flags::EMPTY, Button::On), (14, Flags::EMPTY, Button::Off), (1, Flags::CAREER_COMPLETE, Button::On)]
+    {
+        let mut view = panel_of(&bl, rank, flags, 0);
+        view.allow_rematch(true);
+        assert_eq!(view.button, expected);
+    }
+}

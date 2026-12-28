@@ -21,9 +21,9 @@ pub struct ShortcutMarker {
 }
 
 impl ShortcutMarker {
-    /// The chance a racer of `skill` (0 to 1) takes the shortcut, 0 to 1: from the minimum for the weakest to the
-    /// maximum for the best. A stored value above 1 is a percentage. **[unconfirmed]** rule, the values are
-    /// **[verified]**.
+    /// The chance a racer of shortcut skill `skill` (0 to 1) takes the shortcut, 0 to 1: from the minimum for the
+    /// weakest to the maximum for the best. A stored value above 1 is a percentage. **[decomp]** rule
+    /// (`docs/specs/ai-road-network.md` section 5.2), the values are **[verified]**.
     pub fn chance(&self, skill: f32) -> f32 {
         let unit = |v: f32| if v > 1.0 { v / 100.0 } else { v };
         let (min, max) = (unit(self.min).clamp(0.0, 1.0), unit(self.max).clamp(0.0, 1.0));

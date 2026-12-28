@@ -70,6 +70,31 @@ fn hidden_casters_toggle_and_move_without_history_or_reflections() {
         .count();
     assert!(count > 300, "off-screen caster must shadow visible receivers: {count}");
     assert_eq!(dark, r.capture(240, 160, &frame, &[ground]).unwrap(), "no frame noise/history");
+    // A long ray reach can shrink the raster fallback, but switching back must
+    // restore the requested atlas without a stale cascade or a missing shadow.
+    let budget = RenderExperiments {
+        lighting_debug: LightingDebug::Off,
+        wide_shadow_detail: true,
+        shadow_distance: 160.0,
+        ray_shadow_range: 180.0,
+        shadow_resolution: 1024,
+        shadow_detail_resolution: 4096,
+        ray_shadow_atlas_budget: true,
+        ..options
+    };
+    for (enabled, detail) in [(true, 2048), (false, 4096), (true, 2048)] {
+        r.set_render_experiments(RenderExperiments { ray_shadow_atlas_budget: enabled, ..budget });
+        r.capture(240, 160, &frame, &[ground]).unwrap();
+        assert_eq!(r.shared.shadows.detail_resolution, Some(detail));
+        assert_eq!(r.shared.shadows.resolution, 1024);
+        assert_eq!(r.experiments.shadow_detail_resolution, 4096);
+        let current = r.read_raw_texture(r.ray_shadows.as_ref().unwrap().mask.texture(), (240, 160), 2).unwrap();
+        assert_eq!(current, mask, "raster budget must not change nearby ray visibility");
+    }
+    r.set_render_experiments(RenderExperiments { ray_sun_shadows: false, ..budget });
+    r.capture(240, 160, &frame, &[ground]).unwrap();
+    assert_eq!(r.shared.shadows.detail_resolution, Some(4096));
+    r.set_render_experiments(options);
     r.set_shadow_casters(Some(&[blocker.with_shadow(ShadowFlags { cast: false, receive: true })]));
     assert_eq!(lit, r.capture(240, 160, &frame, &[ground]).unwrap(), "non-casters must be excluded from rays");
     r.set_shadow_casters(Some(&[Instance::new(blocker.mesh, Mat4::from_translation(Vec3::X * 50.0))]));

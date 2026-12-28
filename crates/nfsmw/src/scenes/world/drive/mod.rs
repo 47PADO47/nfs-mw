@@ -11,6 +11,7 @@ mod clock;
 mod engine_switch;
 mod extra_options;
 mod grid;
+mod grid_motion;
 mod sabotage;
 pub(super) use car_detail::{DetailView, DrawOptions};
 mod bike_view;
@@ -25,6 +26,8 @@ mod ground;
 mod input;
 #[cfg(test)]
 mod lamp_tests;
+mod left_road;
+mod lighting;
 mod look;
 mod mod_feed;
 mod new;
@@ -41,7 +44,7 @@ mod presentation_tests;
 mod release;
 mod remote;
 mod render;
-mod reset_trail;
+pub(super) mod reset_trail;
 pub(crate) mod rider;
 mod rider_cam;
 mod rig;
@@ -64,7 +67,6 @@ use super::effects::TireEffects;
 use super::exhaust::ExhaustFlames;
 use super::road::{self, Spawn};
 use super::vehicle_effects::VehicleEffects;
-use crate::scenes::world::car_lights::{CarLights, LampState};
 use crate::settings::{Transmission, WheelOptions};
 use crate::viewer::camera::rider_follow::RiderCam;
 use crate::viewer::camera::{CameraCut, ChaseCamera, ChaseView, PursuitCamera, PursuitFeed};
@@ -73,7 +75,7 @@ pub(super) use clock::{FixedClock, STEP};
 pub(super) use debug::upload_box;
 pub use debug::{ContactMarkers, LEGEND as MARKER_LEGEND, MarkerMeshes};
 use fall::FallWatch;
-use glam::{Mat4, Vec3};
+use glam::Vec3;
 pub(super) use ground::{WorldGround, drivable_ground_below};
 pub use input::DriveInput;
 use input::Presses;
@@ -135,6 +137,7 @@ pub struct Drive {
     pub lamp_time: f32,
     /// The player's headlights, toggled by the Headlights action.
     pub headlights: bool,
+    pub(super) lamp_sensor: super::lamp_sensor::LampSensor,
     pub vehicle_effects: VehicleEffects,
     pub flames: ExhaustFlames,
     pub tail_trails: super::tail_light_trails::TailLightTrails,
@@ -156,8 +159,6 @@ pub struct Drive {
     arrested: bool,
     /// A session's rules forbid time scaling, so the speedbreaker is off (`session_rules.rs`).
     breaker_barred: bool,
-    /// The engine is sabotaged by the scripted chase: no throttle (`sabotage.rs`).
-    sabotaged: bool,
     /// The engine switch a mod holds (`bb.engine`, `engine_switch.rs`): running unless a mod stopped it.
     engine: crate::engine_switch::EngineSwitch,
     /// The car stands on a race grid before GO: its body is held (`grid.rs`).
@@ -165,7 +166,7 @@ pub struct Drive {
     /// Drag launches cancel their bonus when shifting; ordinary race launches pause its timer.
     launch_cancel_on_shift: bool,
     /// A physics-space point the car steers at by itself, ignoring the player's steering (the drag assist, `grid.rs`).
-    assist_aim: Option<glam::Vec3>,
+    assist_aim: Option<grid::SteeringAssist>,
     /// The speed the next placement gives the car, m/s (a rolling start); taken by the placement.
     pending_speed: f32,
     previous: CarPose,
@@ -173,8 +174,10 @@ pub struct Drive {
     /// The pose a NIS scene gives the car while it plays (`nis_pose.rs`); `None` draws the physics pose.
     nis_pose: Option<CarPose>,
     nis_body_tilt: glam::Quat,
+    grid_motion: Option<grid_motion::GridMotion>,
     /// The head lights a NIS scene sets (`ENISLights`), `None` for the player's own switch.
     nis_headlights: Option<bool>,
+    nis_braking: bool,
     /// Network prediction plus its smoothed correction; `None` draws the physics pose (`predict.rs`).
     net_pose: Option<CarPose>,
     telemetry: Telemetry,
@@ -208,6 +211,8 @@ pub struct Drive {
     /// When a strict request first failed to find its ground.
     strict_since: Option<std::time::Instant>,
     fall: FallWatch,
+    /// The car off the road between the cities (`left_road.rs`).
+    left_road: left_road::LeftRoad,
     /// The bike and its thrown rider under the map (`under_map.rs`): the bike's watch and the rider's.
     under_map: [under_map::UnderMap; 2],
     /// Simulation seconds since the last road check.
@@ -230,27 +235,6 @@ impl Drive {
     /// The map position residency should follow, if the car is not on the road yet.
     pub fn waiting_for_road(&self) -> Option<SpawnRequest> {
         self.request
-    }
-
-    /// The car's lamps, with the car frame and what lights them. Copied, so the caller can hold the effect layer.
-    pub fn lamp_source(&self) -> (CarLights, super::car_light_flares::CarLightFlares, Mat4, LampState) {
-        let dark = self.lights_dark();
-        let reverse = self.sim.as_ref().is_some_and(|s| s.telemetry().gear < 0) && !dark;
-        let state = LampState {
-            broken: self.sim.as_ref().map_or(0, |s| s.lamp_damage()),
-            emergency: 0,
-            brake: self.brake_lamp,
-            nos_glow: self.nos_glow(),
-            reverse,
-            steer: self.steer_lamp,
-            headlights: self.nis_headlights.unwrap_or(self.headlights) && !dark,
-            enhanced: self.rig.enhanced_lamps(),
-            turn_signals: false,
-            dark,
-            time: self.lamp_time,
-        };
-        let frame = self.render_pose().transform() * Mat4::from_quat(self.nis_body_tilt);
-        (self.rig.lights().clone(), self.rig.flares().clone(), frame, state)
     }
 
     /// The player car's model scale (`CarScale`).
@@ -291,6 +275,7 @@ impl Drive {
     /// Turn the headlights on or off; returns the new state.
     pub fn toggle_headlights(&mut self) -> bool {
         self.headlights = !self.headlights;
+        self.lamp_sensor.manual(self.headlights);
         self.headlights
     }
 

@@ -10,7 +10,10 @@
 //!   fading from [`LAST_KNOWN_ALPHA`] to nothing over [`LAST_KNOWN_SECS`];
 //! - a roadblock only once dispatch has reported it.
 
-use crate::hud::{CHECKPOINT, HudState, LastKnown, NavMarkerKind, PursuitPhase, RACE_SPEEDTRAP, RACER};
+use crate::hud::{
+    CHECKPOINT, HudState, LastKnown, NavMarkerKind, PursuitPhase, RACE_CAMERA, RACE_POOL, RACE_RIVAL, RACER,
+    SPEED_CAMERA,
+};
 
 /// How long the last-known mark fades for, seconds, and its alpha when fresh.
 pub const LAST_KNOWN_SECS: f32 = 20.0;
@@ -18,6 +21,12 @@ pub const LAST_KNOWN_ALPHA: f32 = 0.8;
 /// The variants of [`MarkKind::Shop`]: an auto shop or a car lot.
 pub const SHOP: u8 = 0;
 pub const CAR_LOT: u8 = 1;
+/// Free-roam camera variant of a speed trap.
+pub const CAMERA: u8 = 1;
+/// Race camera variant with its own HUD object.
+pub const SCORING_CAMERA: u8 = 2;
+/// A rival start has its own icon outside the numbered race types.
+pub const RIVAL: u8 = u8::MAX;
 /// A checkpoint blip this close to the next gate (metres) is that gate, already marked.
 const SAME_PLACE_M: f32 = 2.0;
 
@@ -47,9 +56,9 @@ pub enum MarkKind {
 }
 
 impl MarkKind {
-    /// Whether the mark stays in view at the overlay's edge when its place is outside it.
+    /// Whether the mark stays in view at the map's edge when its place is outside it.
     pub fn pinned(self) -> bool {
-        matches!(self, MarkKind::NextCheckpoint | MarkKind::Target)
+        matches!(self, MarkKind::NextCheckpoint | MarkKind::Target | MarkKind::SpeedTrap)
     }
 }
 
@@ -94,6 +103,11 @@ pub fn marks(hud: &HudState) -> Vec<Mark> {
 fn places(hud: &HudState, out: &mut Vec<Mark>) {
     for marker in hud.markers.iter().filter(|marker| marker.discovered) {
         let (kind, variant) = match marker.kind {
+            NavMarkerKind::Race(_)
+                if hud.blips.iter().any(|b| b.style == RACE_RIVAL && b.position == marker.position) =>
+            {
+                (MarkKind::Race, RIVAL)
+            }
             NavMarkerKind::Race(race) => (MarkKind::Race, race as u8),
             NavMarkerKind::SafeHouse => (MarkKind::SafeHouse, 0),
             NavMarkerKind::AutoShop => (MarkKind::Shop, SHOP),
@@ -105,15 +119,26 @@ fn places(hud: &HudState, out: &mut Vec<Mark>) {
 
 /// The race: the next gate, the checkpoint and speed-trap blips, the rivals.
 fn race(hud: &HudState, out: &mut Vec<Mark>) {
-    let next = hud.race_info.as_ref().and_then(|race| race.next_gate).map(|gate| [gate[0], gate[1]]);
+    let next = hud
+        .race_info
+        .as_ref()
+        .filter(|race| race.kind != nfsmw_data::gameplay::RaceType::SpeedTrap)
+        .and_then(|race| race.next_gate)
+        .map(|gate| [gate[0], gate[1]])
+        // Race progress still feeds the distance readout with map checkpoints off.
+        .filter(|&at| hud.blips.iter().any(|b| b.style == CHECKPOINT && distance(at, b.position) < SAME_PLACE_M));
     if let Some(at) = next {
         out.push(Mark::new(MarkKind::NextCheckpoint, at));
     }
     let mut racers = 0;
+    let mut cameras = 0;
     for blip in &hud.blips {
         let kind = match blip.style {
             style if style == CHECKPOINT => MarkKind::Checkpoint,
-            style if style == RACE_SPEEDTRAP => MarkKind::SpeedTrap,
+            SPEED_CAMERA | RACE_CAMERA if cameras < RACE_POOL => {
+                cameras += 1;
+                MarkKind::SpeedTrap
+            }
             style if style == RACER => MarkKind::Racer,
             _ => continue,
         };
@@ -123,6 +148,8 @@ fn race(hud: &HudState, out: &mut Vec<Mark>) {
         }
         let variant = match kind {
             MarkKind::Racer => racers,
+            MarkKind::SpeedTrap if blip.style == RACE_CAMERA => SCORING_CAMERA,
+            MarkKind::SpeedTrap => CAMERA,
             _ => 0,
         };
         racers += u8::from(kind == MarkKind::Racer);

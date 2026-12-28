@@ -46,14 +46,17 @@ pub(super) fn create(device: &wgpu::Device, queue: &wgpu::Queue) -> [wgpu::Textu
                 layout: &layout,
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
             });
-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                module: &shader,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache: None,
-            });
+            let pipeline = blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(&pipeline_layout),
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache: None,
+                },
+            );
             {
                 let mut pass = encoder.begin_compute_pass(&Default::default());
                 pass.set_pipeline(&pipeline);
@@ -72,14 +75,17 @@ fn mips(device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, texture: &wgp
         label: Some("cloud density mip filter"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/sky_filter.wgsl").into()),
     });
-    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("cloud density mip filter"),
-        layout: None,
-        module: &shader,
-        entry_point: Some("main"),
-        compilation_options: Default::default(),
-        cache: None,
-    });
+    let pipeline = blackbox_gpu_passes::compile::compute(
+        device,
+        &wgpu::ComputePipelineDescriptor {
+            label: Some("cloud density mip filter"),
+            layout: None,
+            module: &shader,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            cache: None,
+        },
+    );
     for level in 1..texture.mip_level_count() {
         let view = |mip| {
             texture.create_view(&wgpu::TextureViewDescriptor {

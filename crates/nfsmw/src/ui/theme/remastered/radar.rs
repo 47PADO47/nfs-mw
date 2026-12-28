@@ -7,7 +7,7 @@ use blackbox_ui::{Component, DrawList, Image, LayoutCx, NodeKind, Outline, Rect,
 
 use super::group::Group;
 use super::skin::keys;
-use crate::hud::RadarHud;
+use crate::hud::{RadarHud, RadarTarget};
 use crate::ui::theme::custom::DriveFeedCell;
 use crate::ui::theme::original::{FengSource, FrameCell};
 
@@ -75,7 +75,7 @@ impl Component for PoliceRadar {
 
 /// How much of a side's dashes are lit `time_s` seconds in, for a cop at `range` (0 to 1): the original's reveal, from its first
 /// share up to all of them over a sweep that is longer the farther the cop is.
-pub(super) fn reveal(range: f32, time_s: f32) -> f32 {
+fn reveal(range: f32, time_s: f32) -> f32 {
     let period = range.max(LEAST_RANGE) * PERIOD;
     let phase = (time_s.rem_euclid(period) / period).clamp(0.0, 1.0);
     FIRST_REVEAL + (1.0 - FIRST_REVEAL) * phase
@@ -105,7 +105,11 @@ fn parts(radar: Option<RadarHud>, texture: Option<u32>, cx: &LayoutCx<'_>) -> (V
     )));
     let Some(radar) = radar else { return (parts_with_dashes(parts, 0, keys::MINIMAP_HEAT_DIM, cx), IDLE_OPACITY) };
     let range = radar.normalized_range();
-    let colour = if range < NEAR { keys::PURSUIT_BUSTED } else { keys::MINIMAP_HEAT };
+    // Only a cop is a danger.
+    let colour = match radar.target == RadarTarget::Cop && range < NEAR {
+        true => keys::PURSUIT_BUSTED,
+        false => keys::MINIMAP_HEAT,
+    };
     let lit = lit(reveal(range, cx.time_s));
     let mut parts = parts_with_dashes(parts, lit, colour, cx);
     if let Some(texture) = texture {
@@ -221,7 +225,7 @@ mod tests {
         assert!(!free.is_empty());
         assert!(free.iter().all(|n| n.colour[3] <= 128), "the idle pill is dimmed");
         assert!(!free.iter().any(|n| matches!(n.kind, NodeKind::Image { texture: 77, .. })), "no arrow without a cop");
-        let state = HudState { radar: Some(RadarHud { angle: 0.4, distance: 200.0 }), ..Default::default() };
+        let state = HudState { radar: Some(RadarHud::cop(0.4, 200.0)), ..Default::default() };
         let seen = built(&state, 0.0);
         let arrow = seen.iter().find(|n| matches!(n.kind, NodeKind::Image { texture: 77, .. })).expect("the arrow");
         // Turned clockwise on the screen for a cop at the left would be negative: the feed's left-positive angle is negated.
@@ -235,10 +239,12 @@ mod tests {
 
     #[test]
     fn a_near_cop_turns_the_dashes_red_and_a_chase_hides_the_detector() {
-        let near = HudState { radar: Some(RadarHud { angle: 0.0, distance: 30.0 }), ..Default::default() };
+        let near = HudState { radar: Some(RadarHud::cop(0.0, 30.0)), ..Default::default() };
         let seen = built(&near, 0.0);
         assert!(!lit_dashes(&seen, keys::PURSUIT_BUSTED)[0].is_empty());
         assert!(lit_dashes(&seen, keys::MINIMAP_HEAT)[0].is_empty());
+        let camera = HudState { radar: Some(RadarHud::camera(0.0, 30.0)), ..Default::default() };
+        assert!(lit_dashes(&built(&camera, 0.0), keys::PURSUIT_BUSTED)[0].is_empty(), "a camera is no danger");
         let chase = HudState { pursuit: Some(PursuitHud { secs: 3.0, ..Default::default() }), ..near.clone() };
         assert!(built(&chase, 0.0).is_empty(), "the pursuit panel has the screen while a chase runs");
         let cooling = PursuitHud { secs: 3.0, evade: 0.2, cooldown: true, ..Default::default() };

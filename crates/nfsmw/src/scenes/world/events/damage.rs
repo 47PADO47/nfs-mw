@@ -3,6 +3,15 @@
 use blackbox_vehicle::rigid_body::RigidBody;
 use glam::Vec3;
 
+/// Strict gates in m/s from the PC drag collision callback (race-mode.md, section 8).
+const DRAG_MIN_SPEED: f32 = 44.703;
+const DRAG_MIN_LOSS: f32 = 17.8812;
+
+fn drag_crash(before: Vec3, after: Vec3) -> bool {
+    let speed = before.length();
+    speed > DRAG_MIN_SPEED && speed.is_finite() && speed - after.length() > DRAG_MIN_LOSS
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct OtherBody {
     pub vehicle: bool,
@@ -26,6 +35,11 @@ pub struct DamageHit {
 }
 
 impl DamageHit {
+    /// Only call for the mobile side of an object or world response, before another contact changes its speed.
+    pub(in crate::scenes::world) fn totals_drag_car(&self, body: &RigidBody) -> bool {
+        drag_crash(self.before_velocity, body.linear_velocity)
+    }
+
     pub fn capture(body: &RigidBody, point: Vec3, normal: Vec3, closing_speed: f32, other: OtherBody) -> Self {
         let inverse = body.rotation().transpose();
         Self {
@@ -81,5 +95,27 @@ impl DamageHit {
             return 3;
         }
         2
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drag_crash_requires_both_strict_speed_gates() {
+        assert!(!drag_crash(Vec3::Z * DRAG_MIN_SPEED, Vec3::ZERO));
+        assert!(drag_crash(Vec3::Z * DRAG_MIN_SPEED.next_up(), Vec3::ZERO));
+        let boundary = 48.0 - DRAG_MIN_LOSS;
+        assert!(!drag_crash(Vec3::Z * 48.0, Vec3::Z * boundary));
+        assert!(drag_crash(Vec3::Z * 48.0, Vec3::Z * boundary.next_down()));
+    }
+
+    #[test]
+    fn drag_crash_ignores_direction_changes_and_separate_smaller_hits() {
+        assert!(!drag_crash(Vec3::X * 70.0, -Vec3::X * 70.0));
+        assert!(!drag_crash(Vec3::Z * 70.0, Vec3::Y * 55.0));
+        assert!(!drag_crash(Vec3::Y * 55.0, Vec3::Z * 40.0));
+        assert!(drag_crash(Vec3::new(30.0, 40.0, 0.0), Vec3::Z * 30.0));
     }
 }

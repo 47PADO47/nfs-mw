@@ -64,13 +64,20 @@ script of 2400 ticks. The original bar is therefore a looping animation, not a p
     readiness is the streamer's residency state (`residency.complete()`), which Bevy does not see; using Bevy's would
     need a second signal that mirrors it. This was judged from the codebase, not from the Bevy 0.20 release notes
     (not checked in this pass).
+- **A slow load.** The car waits for the road under it for as long as loading moves (`RoadWait` in `drive_input.rs`):
+  sections arrive or go to the GPU. The first start of a new build compiles its pipelines and can take half a minute.
+  Only when nothing moved for 30 s is the car put on the nearest road, and with no road in reach the free camera
+  takes over. A session counts ticks instead, so that every machine places the car on the same one.
 - **Concealment.** The world is still updated while loading, so it streams. `Pausable` (`scene.rs`) conceals it while the
   flag is set: the frame is computed (camera and physics read the aspect) but not drawn, the HUD is hidden, the engine
   and traffic sounds are dropped, and the mouse is not captured. The black frame behind the loading package is the
   flat frame of the menus.
 - **Reveal.** `loading::step` clears the flag once `ready()` is true, the loading screen is cleared, and the stage
   becomes `Stage::Playing` in the same frame, with the latch set so a held pad button cannot pause at once.
-- **Screen logic.** `WS_Loading.fng` has no logic of its own (`factory.rs` runs it as `Plain`). The loading screen
+- **The Custom look.** Under `ui_style = "custom"` both packages are drawn as one page (`ui/theme/custom/menu/loading.rs`, slot
+  `Loading`, 47): a tip with its picture on a dark ground, also where the original shows none, and at the bottom left the word
+  with a running light. The light is no progress meter. At the end of the first safe-house arrival Continue takes its place.
+- **Screen logic.** `WS_Loading.fng` runs `LoadingTips::plain`, which leaves the package as it is. The loading screen
   takes no input: the stage ticks the screens with pad mask 0, so Start and Escape do not pause during loading.
 - **Not done [ours]:** `LOADED` is not sent (its send site is unknown, and the package's exit is not traced); the
   overlay is removed at once rather than animated out; there is no timeout, so a scene that never reports ready keeps
@@ -139,3 +146,12 @@ a chain (`16.1.0` to `16.2.2` and on: the outro ends, the next race is queued, t
 - **Not covered:** the frame in which the previous race has just ended and the next is queued (one frame, the old place);
   streaming that a NIS needs away from the race start; the car lot after `16.2.1` (shown over the frozen world); the menu backdrop
   that is built when a movie of the first safe house visit ends.
+
+### First story frame
+
+The grid can be complete one update before the intro runs. Keep the loading
+cover through that update. An intro or outro with a queued first cue has
+no picture yet. Use black behind it until its own card, movie or scene
+takes over. A scene that is still loading keeps its existing black cover.
+A finished or skipped cue that hands back to driving must not extend the
+cover into the countdown. This is a host presentation rule [ours].

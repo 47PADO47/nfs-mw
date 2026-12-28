@@ -21,7 +21,7 @@ pub(super) fn read(
         .ok_or("no TexturePackDataArray")?
         .aligned_payload(layout.data_align);
 
-    for (raw, plat) in infos.payload.chunks_exact(layout.info.len).zip(plats.payload.chunks_exact(layout.plat_len)) {
+    for (raw, plat) in layout.info.records(infos.payload).zip(plats.payload.chunks_exact(layout.plat_len)) {
         let rec = InfoRecord { raw, layout };
         if !keep(rec.name_hash()) {
             continue;

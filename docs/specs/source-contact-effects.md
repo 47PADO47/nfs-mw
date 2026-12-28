@@ -77,3 +77,11 @@ refreshes current owner velocity and camera distance on every service update;
 that intervening refresh remains a parity gap. A zero wrapper-mapped intensity
 holds existing native emitter clocks while particles drain; one-shots at zero
 mapped intensity do not create clocks.
+
+### Omitted motion inheritance
+
+[installed] Some metal and wood scenery wrappers contain a valid group and curve
+but omit InheritVelocity. Use zero velocity inheritance for an absent field, as in
+the object sequence reader. Reject invalid explicit values as before. [inferred]
+The zero default is a compatibility choice. The installed metal-on-concrete group
+contains two spark textures and a glow, while the generic debris scrape uses smoke.

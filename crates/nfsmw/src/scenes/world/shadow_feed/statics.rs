@@ -6,6 +6,23 @@ use super::{admits_scenery, stable_lod};
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::resident::Placed;
 use crate::scenes::world::visibility::{self, NOT_A_PROP};
+use crate::settings::WorldDetail;
+
+/// The settings that decide which resident scenery casts.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Eligibility {
+    /// Fixed scenery smaller than this (metres) casts nothing; 0 lets every size cast.
+    pub min_radius: f32,
+    /// The world detail the player's view is drawn at: scenery it leaves out casts nothing.
+    pub detail: WorldDetail,
+}
+
+impl Eligibility {
+    /// Both settings as one number that changes when either does.
+    pub fn bits(self) -> u64 {
+        u64::from(self.min_radius.to_bits()) << 8 | self.detail as u64
+    }
+}
 
 /// A placed prop: where it stands is the prop world's to say each frame (it can be knocked over, hidden or moving).
 pub(super) struct PropCaster {
@@ -29,12 +46,17 @@ pub(super) struct Statics {
 impl Statics {
     /// Rebuilds from `placed`: the fixed casters replace `out`, sorted by mesh, and the props are listed for
     /// [`push_props`](Self::push_props).
-    pub fn build<'a>(&mut self, placed: impl Iterator<Item = &'a Placed>, min_radius: f32, out: &mut Vec<Instance>) {
+    pub fn build<'a>(
+        &mut self,
+        placed: impl Iterator<Item = &'a Placed>,
+        eligible: Eligibility,
+        out: &mut Vec<Instance>,
+    ) {
         out.clear();
         self.props.clear();
         self.swaying.clear();
         for p in placed {
-            if !admits_scenery(p.radius, p.prop_id, min_radius) {
+            if !admits_scenery(p.radius, p.prop_id, eligible.min_radius) || !eligible.detail.admits(p.flags) {
                 continue;
             }
             // Authored shadow overlays are receivers/art, not physical occluders.
@@ -133,7 +155,7 @@ mod tests {
             placed(None, 13, 6),
         ];
         let (mut statics, mut out) = (Statics::default(), Vec::new());
-        statics.build(list.iter(), 0.0, &mut out);
+        statics.build(list.iter(), Eligibility::default(), &mut out);
         let meshes: Vec<_> = out.iter().map(|i| i.mesh).collect();
         assert_eq!(meshes, [MeshHandle::from_raw(2), MeshHandle::from_raw(7)]);
         assert_eq!(statics.fixed_len, 2);
@@ -150,17 +172,35 @@ mod tests {
         small_prop.radius = 0.1;
         let list = [small, small_prop];
         let (mut statics, mut out) = (Statics::default(), Vec::new());
-        statics.build(list.iter(), 1.0, &mut out);
+        statics.build(list.iter(), Eligibility { min_radius: 1.0, ..Default::default() }, &mut out);
         assert!(out.is_empty());
         assert_eq!(statics.props.len(), 1);
+    }
+
+    #[test]
+    fn scenery_the_view_leaves_out_casts_nothing() {
+        let mut low = placed(Some(1), 0, 0);
+        low.flags = 0x40000;
+        let mut high = placed(Some(2), 0, 1);
+        high.flags = 0x80000;
+        let list = [low, high];
+        let casters = |detail| {
+            let (mut statics, mut out) = (Statics::default(), Vec::new());
+            statics.build(list.iter(), Eligibility { detail, ..Default::default() }, &mut out);
+            out.iter().map(|i| i.key).collect::<Vec<_>>()
+        };
+        assert_eq!(casters(WorldDetail::Maximum), [InstanceKey::new(1, 1)]);
+        assert_eq!(casters(WorldDetail::High), [InstanceKey::new(1, 0)]);
+        let bits = |detail| Eligibility { min_radius: 0.5, detail }.bits();
+        assert_ne!(bits(WorldDetail::Maximum), bits(WorldDetail::High), "a changed detail rebuilds the list");
     }
 
     #[test]
     fn a_rebuild_replaces_the_previous_list() {
         let list = [placed(Some(1), 0, 0)];
         let (mut statics, mut out) = (Statics::default(), Vec::new());
-        statics.build(list.iter(), 0.0, &mut out);
-        statics.build(list.iter(), 0.0, &mut out);
+        statics.build(list.iter(), Eligibility::default(), &mut out);
+        statics.build(list.iter(), Eligibility::default(), &mut out);
         assert_eq!(out.len(), 1);
     }
     #[test]
@@ -169,9 +209,15 @@ mod tests {
         let mut tree = placed(Some(2), 0, 1);
         tree.sway_lods = 1;
         let (mut statics, mut out) = (Statics::default(), Vec::new());
-        statics.build([&fixed, &tree].into_iter(), 0.0, &mut out);
+        statics.build([&fixed, &tree].into_iter(), Eligibility::default(), &mut out);
         assert_eq!(statics.fixed_len, 1);
-        let a = blackbox_scenery::sway::SwayFrame { phase: 0.0, axis: [1.0, 0.0, 0.0] };
+        let a = blackbox_scenery::sway::SwayFrame {
+            phase: 0.0,
+            axis: [1.0, 0.0, 0.0],
+            strength: 1.0,
+            wind: [0.0; 2],
+            blown: [0.0; 2],
+        };
         let b = blackbox_scenery::sway::SwayFrame { phase: 90.0, ..a };
         statics.push_swaying(&a, &mut out);
         let first = out[1];

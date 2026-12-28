@@ -176,16 +176,16 @@ fn bias_moves_the_front_share_and_never_leaves_the_range() {
         let mut car = car();
         car.beta_base = 0.58 + 0.005 * f64::from(clicks);
         let out = aids_step(&car, levels(0, 0, 0, 0), &mut state, &input(0.0, 1.0, 20.0, [0.0; 4], [0.0; 4]));
-        for wheel in 0..4 {
-            assert_close(&format!("BIAS {clicks} wheel {wheel}"), out.brake[wheel], want[wheel], 0.0, 1e-4);
+        for (wheel, want) in want.into_iter().enumerate() {
+            assert_close(&format!("BIAS {clicks} wheel {wheel}"), out.brake[wheel], want, 0.0, 1e-4);
         }
     }
     // Through the levels: +-10 clicks.
     for (clicks, want) in [(10, [1.0862, 1.0862, 0.8810, 0.8810]), (-10, [0.9138, 0.9138, 1.1190, 1.1190])] {
         let mut state = AidState::new();
         let out = aids_step(&car(), levels(0, 0, 0, clicks), &mut state, &input(0.0, 1.0, 20.0, [0.0; 4], [0.0; 4]));
-        for wheel in 0..4 {
-            assert_close(&format!("BIAS clicks {clicks} wheel {wheel}"), out.brake[wheel], want[wheel], 0.0, 1e-4);
+        for (wheel, want) in want.into_iter().enumerate() {
+            assert_close(&format!("BIAS clicks {clicks} wheel {wheel}"), out.brake[wheel], want, 0.0, 1e-4);
         }
     }
     let mut state = AidState::new();

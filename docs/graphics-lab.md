@@ -1,98 +1,63 @@
-# Graphics lab prototypes
+# The graphics panel
 
-**Diagnostics → Performance trace** records general CPU/frame/GPU observations.
-**F9** starts/stops recording; **F10** bookmarks a hitch. Choose a capture duration,
-copy the saved JSON path and open it in Perfetto. See [profiling.md](profiling.md)
-for measurement scope, console commands and how to interpret delayed GPU samples.
+**F8** opens it. The frame, the keys and the controller are in [devtools.md](devtools.md). Changes show at once and last for the session;
+**Save** keeps them for the next start.
 
-Press **F8** to open the resizable graphics lab. It frees the mouse and takes
-input like the F6 garage; no modifier needs to remain held. **F8**, **Esc** or
-the close button returns to driving and restores the prior mouse capture.
-Opening F6 or the console transfers input ownership to that panel.
-Changes preview immediately. Save for startup writes the owned graphics request.
+## The pages
 
-The menu and overlay share one persistent graphics request. Choose **Original PC
-(incomplete)**, **Enhanced** or **Custom** as the visual style. Quality buttons
-**Low (1)**, **Balanced (2)**, **High (3)** and **Very High (4)** change cost without resetting the
-colour grade, tone mapping, AA or gameplay preferences. Original PC selects the
-available original midday treatment, single-map projected shadows and authored overlays; it does not claim
-complete original materials, lighting, shadows or weather. Enhanced uses the same authored world materials with optional modern lighting. Manual edits show Custom while keeping the
-base style for later quality changes.
+The first three pages are for everyone. **Developer pages** on the Overview page shows the others, with every fine control; the
+search finds those controls either way.
 
-F8 has **Video**, **Look**, **Lighting**, **Materials**, **Detail**, **Traffic**, **Effects**, **Environment** and
-**Diagnostics** tabs. Look exposes Off/Subtle/Original/Reference (mod) treatment and a continuous
-strength override. It also has a separate vignette intensity slider, off by default.
-The vignette is suppressed while DLSS Frame Generation is active; the requested
-intensity is retained and returns when generation stops. The original treatment
-screen gain map is always neutral, while the other treatment operations remain.
-Lighting contains independent shadow and car-light controls;
-Materials contains car shading, texture filtering, car reflections and road
-reflection detail/resolution; Effects contains AO tuning.
-Diagnostics lists the source, implementation coverage and missing work for each
-feature. Backend downgrades are displayed without erasing stored requests.
+| Page | What is on it |
+|---|---|
+| **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
+| **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
+| **Advanced** | the quality choices one by one, distances, ray tracing, shadows, wet roads, picture and effects ([graphics-menu.md](graphics-menu.md)) |
+| **Look** | tone mapping, bloom, exposure, visual treatment ([colour-looks.md](colour-looks.md)), vignette, the film camera ([film-effects.md](film-effects.md)) |
+| **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
+| **Shadows** | the sun's shadows, contact shadows, ray-traced shadows |
+| **Materials** | texture filtering and variation, relief, windows, highlights |
+| **Roads** | asphalt, wear, paint, puddles and road reflections |
+| **Reflections** | the reflections on cars |
+| **Detail** | world and car models, draw distance, replacement content |
+| **Effects** | smoke, marks, sparks, exhaust, blur, trails, markers |
+| **Sky** | the sky and its clouds, day and night, how dark the night is, rain on the lens |
+| **Diagnostics** | the performance trace, what the renderer runs with, one part of the light on its own, the cost of the shadows, how much of the original's look is covered |
 
-**Save for startup** persists owned graphics fields, **Revert saved** reloads them,
-**Restore startup (0)** reverts the initial request, **Reset section** resets only
-the selected graphics domain, and **Store A / Swap A/B** compares snapshots.
-Save/load includes render scale, upscaling quality/sharpness and visual effect
-preferences, alongside lighting, materials, treatment and HDR calibration. It
-preserves requested values even when the active renderer uses a fallback.
-Detail and Traffic controls are shared by both renderers and included in saved snapshots.
-**Traffic → Pursuit testing** starts a session-only chase at heat 1–10 or ends
-the current pursuit. It uses the existing pursuit console command and does not
-persist a heat override. The live traffic readout includes fractional heat and
-the configured seconds per level, so slow escalation is visible. The console
-alternative is **F12**, then `pursuit 3` or `pursuit off`.
-Video contains HDR output/calibration and post-process anti-aliasing; Look keeps
-tone mapping, bloom and colour treatment. Video includes API (after restart), window mode, monitor, resolution, VSync, frame
-limit, performance overlay, upscaler, temporal quality (Native selects DLAA with
-DLSS), spatial render scale and sharpening. Native Streamline builds also expose
-Reflex Off/On/Boost and hardware-supported frame-generation multipliers. Generation
-requires VSync off and DLSS/FSR 3; HDR automatically uses HDR10, with the UI
-submitted separately for recomposition.
-Only supported upscalers are offered;
-unavailable stored requests are retained and their fallback is shown.
-Materials includes cubemap/mirror sizes, power-of-two faces, capture detail,
-content, distance, reflection brightness and mirror tint. Effects also exposes
-motion blur, smoke, skid marks, sparks, speed trails and exhaust flames. Detail
-includes custom fonts and HD fonts/cursor/movie toggles. These controls participate
-in saves, startup reverts and A/B snapshots. Particle and HD preferences survive
-style/quality changes and section resets. Renderer selection, audio and other
-gameplay preferences remain unchanged on load. API changes require a restart.
-Older profiles leave controls they never stored at their current values.
-Select a named preset to preview it immediately, including reselecting the current
-name. **Save for startup** (Ctrl+S) makes the current request the startup default, while
-**Revert saved** discards unsaved graphics edits. **Save as…** stores a named
-snapshot and saves the same request for startup in one action; an existing name
-replaces only that snapshot. The header reports unsaved changes and disk errors.
-The independent F6 garage presets are unchanged. **Compare / experiments** holds
-the session A/B tools and the older lighting experiments. Renderer downgrades
-are listed in Diagnostics. Black Box controls are hidden on Bevy; the active
-renderer decides the layout even when a different renderer is selected for restart.
-Section resets and individual reset arrows use the selected style and quality.
-Enhanced and the Black Box High/Very High presets use XeGTAO at 80% strength.
-High/Very High preserve deliberately disabled AO; saved method/strength overrides
-remain intact on load. Strength changes affect the composition, not the sample count.
-HDR calibration has its own reset and survives resetting Look.
-Environment overrides remain independent. Freeze time and surface-debug state
-are session diagnostics and are not saved. Existing configuration without the
-versioned appearance table keeps its previous settings; no style is auto-applied.
-The Video menu offers the same style/quality selectors, native enhanced sun
-shadows and an **Advanced Graphics** action opening F8. AO intensity/comparison
-live in F8. The overlay consumes input before the menus can process clicks.
+The hour, the weather, the traffic and the police are in the [World panel](extra-options.md) (F5). The traffic and police numbers are saved
+as they are changed; a graphics preset still carries them.
 
-Road Reflection Detail selects Off, World, World + vehicles, or the same content
-with the original two-pass blur. It requires native rendering and Original world
-material support; unavailable controls explain the backend limitation without erasing preferences.
-320×240 is the source image size; 640×480 and 1280×960 are independent enhancements.
-These choices persist with Save for startup and participate in A/B/startup restores.
-Environment offers Rain history, Dry, Damp and Wet comparison overrides. Overrides
-are session-only, while natural dampness builds during rain and lingers after it.
-Its 60 Hz reference recurrence is adapted to elapsed time, not rendered frames.
-`NFSMW_ROAD_REFLECTIONS`, `NFSMW_ROAD_REFLECTION_RESOLUTION`, and the session-only
-`NFSMW_ROAD_WETNESS` expose the same choices for controlled captures.
+Above the pages: **Save** (Ctrl+S) makes the current graphics the startup default, **Revert** goes back to the saved ones, **Reset page** puts
+one page back to the defaults of the style and quality, **Store A** and **Swap A/B** compare two sets. Every row also has its own way back
+(`↺`).
 
-Quality budgets are 1024/120 m, 2048/240 m and 4096/320 m for Low/Balanced/High
+## Style, quality and what is saved
+
+Choose **Original PC (incomplete)** or **Enhanced** as the style. **Performance**, **Balanced**, **High** and **Ultra** (keys 1 to 4) change what
+the quality choices may cost without resetting the colour grade, tone mapping, anti-aliasing or gameplay
+preferences; key 0 goes back to what the session began with. Original PC selects the available original midday treatment, single-map projected
+shadows, authored overlays, the original collision sparks and unvaried walls and ground; it does not claim complete original materials, lighting, shadows or weather. Enhanced uses the same authored
+world materials with optional modern lighting. Manual edits show Custom and keep the base style for later quality changes.
+
+The menu and the panel share one graphics request. Save and the presets hold every graphics choice: render scale, upscaling, effects,
+lighting, materials, treatment, HDR calibration, detail and traffic. Requested values stay even when the active renderer uses a fallback;
+Diagnostics lists the fallbacks. Renderer selection, audio and other gameplay preferences stay as they are on load, older presets leave
+controls they never stored alone, and the F6 setups are separate. Rows of the native renderer are hidden on Bevy. The graphics API changes
+at the next start.
+
+The vignette is suppressed while DLSS frame generation is active; its strength is kept and returns when generation stops. The original
+treatment's screen gain map is always neutral, while its other operations remain. Frame generation requires VSync off and DLSS or FSR 3; HDR
+uses HDR10. Only supported upscalers are offered; a stored one that is not available is kept and its fallback is shown.
+
+The Original PC style's High and Very high levels use XeGTAO at 80% strength. High and Very high keep ambient occlusion off when it was
+turned off, and a saved method or strength stays on load. The strength changes the composition, not the number of samples.
+
+Road reflections offer Off, World, World + vehicles, or the same content with the original two-pass blur. 320×240 is the original's image
+size; 640×480 and 1280×960 are enhancements. Time, weather and *Freeze time* are for the session and are not saved. The original's dampness
+builds during rain and lingers after it; its 60 Hz recurrence is adapted to elapsed time. `NFSMW_ROAD_REFLECTIONS`,
+`NFSMW_ROAD_REFLECTION_RESOLUTION` and the session-only `NFSMW_ROAD_WETNESS` set the same choices for controlled captures.
+
+In the Original PC style and on Bevy, quality budgets are 1024/120 m, 2048/240 m and 4096/320 m for Low/Balanced/High
 custom shadow maps/range, with progressively higher reflection/AO budgets. The original perspective fit retains its .01 to 50 source frustum at every resolution. Quality keeps
 the chosen lighting family and manual colour treatment. Original-style shadow
 rendering remains incomplete; `SHD_` overlays are original scenery art rather
@@ -115,29 +80,16 @@ The native Vulkan and DX12 renderer offers these independent prototypes:
 | Car clearcoat experiment | An approximate Fresnel/GGX highlight and environment coat over existing glossy materials |
 | Car sky and ground light | Diffuse illumination projected from the current environment cube; replaces approximate fill/back lights |
 | Authored world materials | Shared world baseline; legacy prelit ambient experiments are internal fallbacks |
-| Freeze sun | Holds sun direction and its lighting phase while driving; physics, traffic and other clocks continue |
-| Surface debug | Sun visibility, ambient visibility or coloured cascade coverage, without colour effects |
+| Freeze time | Holds sun direction and its lighting phase while driving; physics, traffic and other clocks continue |
+| Debug view (Diagnostics) | Sun visibility, ambient visibility or coloured cascade coverage, without colour effects |
 
-The quick buttons are **Off**, **Sky**, **Sun**, **Far**, **Detail**, **Coat**.
-Sky enables car and world ambient lighting. Sun through Coat also enable it alongside
-their shadow experiments. AO remains an independent selection, with intensity and
-split comparison in this overlay. The startup preset `max` selects 4096 shadow
-maps, contact detail and clearcoat. Reflections, AO and post-processing are
-independent settings; ACES, half-strength Visual Treatment, SMAA and bloom off
-can be selected alongside it. The preset keeps ordinary brightness, penumbra
-and AO-intensity defaults rather than maximizing
-artistic strength sliders. Experiment presets do not change saved settings.
-Map resolution, near range, filter width and contact reach can be adjusted live.
-The sun presets start at **2048** pixels per cascade and hide original shadow
-overlays to avoid overlapping the old static and new dynamic shadows. The Off
-preset restores those overlays. **4096** is available for quality comparisons;
-sun angular radius controls the PCSS penumbra. Vertex lighting remains intact.
-**Store A** saves the current graphics selection, **Swap A/B** exchanges it with
-the live selection, and **Restore startup** restores the initial graphics settings
-including whichever prototypes were enabled at startup. Gameplay settings are excluded from these restores.
-
-The same panel exposes existing car reflections, AO, tone mapping, bloom, AA and
-Visual Treatment. Native Vulkan/DX12 now support genuine **SMAA 1x**, using `libs/blackbox-smaa`, our own WGSL
+*Overview → Lighting comparisons* adds one layer at a time: **Off**, **Sky**, **Sun**, **Far**, **Detail**, **Coat**. Sky enables car and world
+ambient lighting; Sun through Coat enable it alongside their shadow layers. The startup preset `max` selects 4096 shadow maps, contact detail and
+clear coat. These do not change saved settings, and keep ordinary brightness, penumbra and ambient-occlusion defaults.
+The sun layers start at **2048** pixels per cascade and hide the original shadow
+overlays to avoid overlapping the old static and new dynamic shadows; Off
+restores them. The sun's angular radius controls the PCSS penumbra. Vertex lighting remains intact.
+Native Vulkan/DX12 now support genuine **SMAA 1x**, using `libs/blackbox-smaa`, our own WGSL
 port that follows the MIT-licensed [smaa-rs](https://codeberg.org/fintelia/smaa-rs) crate (0.21.0) and uses the
 pipeline cache.
 It detects edges, computes spatial blend weights and resolves the current frame
@@ -163,7 +115,11 @@ the cascade volume still culls each mesh. Streaming residency remains the limit.
 Cascade extents use minimum enclosing spheres and snapped light-space centres.
 Cascade 0 renders every frame, cascade 1 every second frame and the others every fourth (staggered); a skipped
 cascade keeps the matrix it was rendered with, and a camera cut, a resize, a turn of the sun or a drift of ten
-texels refreshes it at once. Far cascades snap to coarser steps so cached shadows can reuse them. The receiver
+texels refreshes it at once. No frame has more than one cascade due besides the nearest, and a far cascade takes a
+small sun step on its own turn. The nearest two leave out alpha-tested casters (foliage, fences) whose shadow falls
+beside their slice of the view; reflection captures and ray hits read those from the third cascade
+(`shadows/slice.rs`), and a quick turn of the camera refreshes the second at once. Cutout alpha takes one tap at
+the mip level an anisotropic lookup would pick. Far cascades snap to coarser steps so cached shadows can reuse them. The receiver
 returns at once when its blocker search finds nothing, filters with a Vogel disk rotated by interleaved
 gradient noise, and dithers between two cascades in their overlap instead of blending both.
 Sixteen texels of additional boundary coverage protect snapping, PCF and PCSS
@@ -282,7 +238,7 @@ developer switches do not extend the saved settings schema.
 
 ## Time and weather
 
-F8 offers Original cycle, Fixed phase and Custom clock. The ordinary original
+World → Weather offers Original cycle, Fixed phase and Custom clock. The ordinary original
 sun traverses phases .05 to .95 in 18 minutes each way and never sets. Fixed
 phase locks its raw input for comparisons. Custom clock retains hour shortcuts
 and rate control; **Custom night (dusk lighting)** is an optional clock extension.
@@ -309,7 +265,7 @@ Original PC profile. This restores distinct ordinary world, tree, unfogged and
 prelit shading. Native Vulkan/DX12 also restore normal-mapped/reflective dry-road
 lighting and architectural glass with its stock global reflection texture, plus the camera-centered
 three-layer PC sky. Enhanced shares the world materials and uses a separate
-[procedural sky](enhanced-sky.md). F8 Environment switches Enhanced sky independently;
+[procedural sky](enhanced-sky.md). F8 Sky switches Enhanced sky independently;
 cloud coverage follows the existing weather controls.
 World atmosphere now reads authored fog scalars and spatial cloud blending.
 Wet-road projected capture/history, complete projected shadow classification/filtering, scripted weather and full scene equivalence remain

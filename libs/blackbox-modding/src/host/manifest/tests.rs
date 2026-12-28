@@ -186,3 +186,22 @@ fn a_config_path_that_leaves_the_folder_is_refused() {
         assert!(matches!(error, ManifestError::InvalidConfig { .. }), "{bad:?}: {error}");
     }
 }
+
+#[test]
+fn needs_and_clashes_are_read() {
+    let manifest = parse(&with(
+        "[requires]\nfeatures = [\"big-city\", \"big-city\"]\n[requires.interfaces]\n\"bb.commands\" = \"1.0\"\n\
+         [conflicts]\n\"other.mod\" = \"*\"\n[recommends]\n\"nice.mod\" = \">=1\"\n\
+         [installs.second-game]\n[installs.third-game]\nrequired = false\nconfig = \"source\"\n",
+    ))
+    .expect("needs");
+    assert_eq!(manifest.features, ["big-city"]);
+    assert_eq!(manifest.required_interfaces.len(), 1, "the interfaces are beside the features");
+    assert_eq!(manifest.conflicts[0].id, "other.mod");
+    assert_eq!(manifest.recommends[0].id, "nice.mod");
+    let needs: Vec<_> = manifest.installs.iter().map(|need| (need.id.as_str(), need.required)).collect();
+    assert_eq!(needs, [("second-game", true), ("third-game", false)]);
+    assert_eq!(manifest.installs[1].config.as_deref(), Some("source"));
+    assert!(parse(&with("[installs.x]\nconfig = \"not a key\"")).is_err());
+    assert!(parse(&with("[conflicts]\n\"example.hello\" = \"*\"")).is_err(), "a mod does not clash with itself");
+}

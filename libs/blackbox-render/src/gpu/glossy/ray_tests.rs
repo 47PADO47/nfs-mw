@@ -83,6 +83,9 @@ fn car_rt_reflects_hidden_geometry_on_opaque_and_glass_and_keeps_rough_and_origi
         r.set_render_experiments(options);
         r.render(&frame, &[mirror]).unwrap();
         let hit = r.read_output().unwrap().unwrap();
+        let screen = &r.glossy.as_ref().unwrap().screen;
+        assert_eq!(screen.color.texture().width(), 1, "RT without SSR needs no world colour copy");
+        assert_eq!(screen.depth.texture().width(), 1, "RT without SSR needs no depth copy");
         if !should_reflect {
             assert_eq!(absent.rgba, hit.rgba, "rough/original materials must retain their response: {kind:?}");
             r.destroy_mesh(mirror.mesh);

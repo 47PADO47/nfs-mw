@@ -68,8 +68,12 @@ Pools the port uses, by blip style (the executable's own hashes; **[verified]** 
 | Tollbooth (3) | `0xF51FA`, `0xF5201`, `0xF5206` |
 | Speed trap (6) | `0x10502E`, `0x10502F`, `0x105030`, `0x105031`, `0x105032`, `0x105033` |
 
-The other pools (speed trap cameras at x 247, Event_Rival `0xF523C`, Event_Cell `0xFCEF7`, the hiding spots, pursuit
-breakers, roadblocks and spike strips) are not drawn by the port.
+The Rival slot is `0xF523C`. Free-roam speed cameras have six slots starting at `0xF516F`.
+Their texture is Minimap_Icon_Speedtrap. Ordinary race slots use Minimap_Icon_Event.
+**[live]** In one PC 1.3 session loaded at rank 15 with a private compatibility fixture, switching the map
+from Locations moved one Circuit, Sprint, Knockout and camera object from their parked positions.
+The rival slot stayed parked. Two consecutive snapshots agreed on these allocations. An assigned
+object can be outside the visible crop. No post-unlock comparison was made.
 
 The executable's zoom, pan, filter, list, cursor and GPS behaviour is in `world-map-ghidra.md`. The port's behaviour
 and its differences from the executable are in `docs/specs/world-map.md`.

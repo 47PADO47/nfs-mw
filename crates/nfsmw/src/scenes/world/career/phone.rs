@@ -1,14 +1,14 @@
 //! The phone in free roam: the queued SMS and calls (`docs/specs/career-phone.md` section 7).
 //!
-//! Messages wait in a [`PhoneQueue`] until the world allows them: a bin's messages are queued when the bin is entered
-//! ([`PhoneState::queue_bin_messages`]), and `EAddSMS` goes through [`PhoneState::add_sms`]. Once a frame the queue
-//! is flushed into the career's inbox when [`FlushContext::can_show`] holds, and the front end is asked to open the
-//! message over the game ([`popup_request`], `flow_sms.rs`).
+//! Messages wait in the career's inbox ([`SmsInbox::pending`]) until the world allows them: a bin's messages are queued
+//! when the bin is entered ([`PhoneState::queue_bin_messages`]), and `EAddSMS` goes through [`PhoneState::add_sms`].
+//! They outlive the world and are saved with the career. Once a frame they are delivered when
+//! [`FlushContext::can_show`] holds, and the front end is asked to open the message over the game ([`popup_request`], `flow_sms.rs`).
 
-use nfsmw_career::blacklist::{BinState, Blacklist};
+use nfsmw_career::blacklist::Blacklist;
 use nfsmw_career::phone::{
-    AddOutcome, BinMoment, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, PhoneQueue,
-    bin_messages, process_cell_call,
+    AddOutcome, BinMoment, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, bin_messages,
+    owed::rival_is_unlocked, process_cell_call,
 };
 use nfsmw_career::settings::SmsInbox;
 
@@ -21,20 +21,22 @@ const LAST_RIVAL_BIN: u8 = 15;
 
 /// The phone's state between frames.
 pub(in crate::scenes::world) struct PhoneState {
-    /// Messages waiting for a free moment, oldest first.
-    queue: PhoneQueue,
+    /// Seconds the logo of the last delivery stays on the HUD.
+    logo: f32,
+    /// The speech channel is currently occupied by a call.
+    pub(in crate::scenes::world) call_active: bool,
     /// `ECellCall` requests from the immediate ids, processed on the next frame.
     calls: Vec<CellCallRequest>,
-    /// The Blacklist as the last frame saw it. `None` until the first frame of the career: that frame only records
-    /// the state, so a career loaded mid-progress does not replay the messages of the bins it has already passed.
-    seen: Option<BinSnapshot>,
 }
 
 impl Default for PhoneState {
     fn default() -> Self {
-        PhoneState { queue: PhoneQueue::new(), calls: Vec::new(), seen: None }
+        PhoneState { logo: 0.0, calls: Vec::new(), call_active: false }
     }
 }
+
+/// How long the phone's logo shows after a delivery, seconds of driving.
+const LOGO_SECS: f32 = 6.0;
 
 /// The kind of the language that runs now: a language the install speaks hears its calls, the others read them as
 /// messages. Asked at each call, so a language change takes effect at once.
@@ -47,7 +49,7 @@ fn call_language() -> Language {
 
 /// The Blacklist facts the bin messages depend on: the current bin, and which bins have their rival unlocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(in crate::scenes::world) struct BinSnapshot {
+pub(crate) struct BinSnapshot {
     /// `CurrentBin`.
     pub current: u8,
     /// Bit `n` is set when bin `n`'s rival is unlocked. A bin at `done` counts: `done` follows `rival_unlocked`.
@@ -64,11 +66,6 @@ pub(super) fn bin_snapshot(blacklist: &Blacklist) -> BinSnapshot {
         }
     }
     BinSnapshot { current: blacklist.current_bin(), unlocked }
-}
-
-/// Whether a bin's state has its rival unlocked: `rival_unlocked`, or `done` after it.
-fn rival_is_unlocked(state: Option<BinState>) -> bool {
-    matches!(state, Some(BinState::RivalUnlocked | BinState::Done))
 }
 
 /// The messages that became due between two frames: the entry message of each bin entered (from the one above the
@@ -93,6 +90,8 @@ pub(super) fn due_bin_messages(seen: Option<BinSnapshot>, now: BinSnapshot) -> V
 /// The world facts the flush test reads, gathered once a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct PhoneFacts {
+    /// An active phone call postpones new messages.
+    pub call_active: bool,
     /// A chase is on (`TrafficWorld::is_pursuing`).
     pub pursuing: bool,
     /// The garage or another front-end overlay is up.
@@ -108,14 +107,13 @@ pub(super) struct PhoneFacts {
 /// Maps the world facts onto the five conditions of `career-phone.md` 3.5.
 ///
 /// The race test fails while a race is run. The zone card stands in for "not in a zone
-/// card", so it holds the flush back (`free_roam`). The speech queue is not reachable from the world yet, so it
-/// always reads idle.
+/// card", so it holds the flush back (`free_roam`).
 pub(super) fn flush_context(facts: &PhoneFacts) -> FlushContext {
     FlushContext {
         free_roam: !facts.card_up,
         race_idle: !facts.racing,
         overlay_allowed: !facts.overlay_blocked,
-        speech_idle: true,
+        speech_idle: !facts.call_active,
         player_car_ok: facts.car_ready && !facts.pursuing,
     }
 }
@@ -127,9 +125,14 @@ pub(super) fn popup_request(flush: &FlushOutcome) -> CareerRequest {
 }
 
 impl PhoneState {
+    /// Whether a message or a call of the career still has to arrive.
+    pub fn is_waiting(&self, inbox: &SmsInbox) -> bool {
+        !inbox.pending().is_empty() || !self.calls.is_empty()
+    }
+
     /// `EAddSMS(id)`: delivers an immediate id at once (its call waits in the call list) or queues the id.
     pub fn add_sms(&mut self, inbox: &mut SmsInbox, id: u32) -> AddOutcome {
-        let outcome = self.queue.add_sms(inbox, id);
+        let outcome = inbox.add_sms(id);
         if let AddOutcome::Delivered { call } = outcome {
             self.calls.push(call);
         }
@@ -147,16 +150,29 @@ impl PhoneState {
         ids.iter().filter(|&&id| self.add_sms(inbox, id) == AddOutcome::Queued).count()
     }
 
-    /// Queues the messages that became due since the last frame (see [`due_bin_messages`]) and records `now` as seen.
-    pub fn note_bins(&mut self, inbox: &mut SmsInbox, now: BinSnapshot) {
-        let due = due_bin_messages(self.seen, now);
-        self.seen = Some(now);
+    /// Queues the messages that became due since the last frame (see [`due_bin_messages`]) and records `now` as `seen`. The
+    /// career keeps `seen`, so a world that is replaced right after a change does not miss it.
+    pub fn note_bins(&mut self, inbox: &mut SmsInbox, seen: &mut Option<BinSnapshot>, now: BinSnapshot) {
+        let due = due_bin_messages(*seen, now);
+        *seen = Some(now);
         self.queue_bin_messages(inbox, &due);
     }
 
     /// The per-frame flush. Does nothing while the queue is empty or the world does not allow it.
     pub fn flush(&mut self, inbox: &mut SmsInbox, ctx: &FlushContext) -> Option<FlushOutcome> {
-        self.queue.flush(inbox, ctx)
+        let batch = inbox.flush(ctx)?;
+        crate::audio::menu::request_engage();
+        self.logo = LOGO_SECS;
+        Some(batch)
+    }
+
+    /// Whether the HUD shows the phone's logo.
+    pub fn logo_due(&self) -> bool {
+        self.logo > 0.0
+    }
+
+    fn pass(&mut self, dt: f32) {
+        self.logo = (self.logo - dt).max(0.0);
     }
 
     /// The `ECellCall` requests waiting to be processed, oldest first. Empties the list.
@@ -174,7 +190,8 @@ impl WorldScene {
     /// Queues the bin messages that came due (a bin entered or a rival unlocked since the last frame), then flushes
     /// the phone queue into the career's inbox when free roam allows it, and asks the front end to open what arrived.
     /// Calls waiting from the immediate ids are processed first.
-    pub(super) fn career_phone(&mut self, _dt: f32) {
+    pub(super) fn career_phone(&mut self, dt: f32) {
+        self.career.phone.pass(dt);
         let facts = self.phone_facts();
         let ctx = flush_context(&facts);
         let language = call_language();
@@ -182,7 +199,7 @@ impl WorldScene {
         let flushed = self.career.handle.with(|career| {
             let now = bin_snapshot(&career.blacklist);
             let inbox = &mut career.settings.sms;
-            phone.note_bins(inbox, now);
+            phone.note_bins(inbox, &mut career.phone_bins, now);
             for call in phone.take_calls() {
                 // Ids from the calls are small positive numbers, so the `i32` cast is exact.
                 let outcome = process_cell_call(inbox, call.id as i32, language, ctx.overlay_allowed);
@@ -193,11 +210,8 @@ impl WorldScene {
                     cell_call::request(call.id);
                 }
             }
-            if !phone.queue.pending().is_empty() && !ctx.can_show() {
-                log::debug!(
-                    "phone: {:?} wait, the world does not allow them: {ctx:?} from {facts:?}",
-                    phone.queue.pending()
-                );
+            if !inbox.pending().is_empty() && !ctx.can_show() {
+                log::debug!("phone: {:?} wait, the world does not allow them: {ctx:?} from {facts:?}", inbox.pending());
             }
             phone.flush(inbox, &ctx)
         });
@@ -209,8 +223,9 @@ impl WorldScene {
     }
 
     /// The world facts the flush test reads this frame.
-    fn phone_facts(&self) -> PhoneFacts {
+    pub(super) fn phone_facts(&self) -> PhoneFacts {
         PhoneFacts {
+            call_active: self.career.phone.call_active,
             pursuing: self.traffic.as_ref().is_some_and(|traffic| traffic.is_pursuing()),
             overlay_blocked: self.garage_open,
             card_up: self.entry.popup.is_up(),

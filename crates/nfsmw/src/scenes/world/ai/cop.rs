@@ -31,12 +31,11 @@ mod shared_target_tests;
 mod state_hash;
 mod trace;
 
+pub(super) use motion::think_delta;
+pub use motion::{THINK_PERIOD, THINK_STEPS};
 pub(in crate::scenes::world::ai) use road_nos::Input as RoadNitrous;
 pub(super) use roads::TargetRoad;
 
-/// Cops think every eighth physics step.
-pub const THINK_STEPS: u32 = 8;
-pub const THINK_PERIOD: f32 = THINK_STEPS as f32 / 60.0;
 /// A cop has the skill of its constructor value.
 const SKILL: f32 = 1.0;
 /// The look-ahead follows the requested speed: 30 m at rest to 100 m at 100 m/s.
@@ -172,7 +171,7 @@ impl CopState {
             governor: SpeedGovernor::begin(speed),
             think_delta: THINK_PERIOD,
             road_nos: road_nos::State::default(),
-            stuck: StuckDetector::default(),
+            stuck: StuckDetector::with_headway(),
             last_find: Vec3::ZERO,
             last_speed: speed,
             path_state: None,
@@ -326,6 +325,7 @@ impl CopState {
             }
             return think;
         }
+        let speed = motion::road_speed(car);
         if !self.road_nos.active() {
             if self.close.active()
                 && let Some(own) = roads::at_car(ctx, &car.body, self.environment.level)
@@ -333,8 +333,8 @@ impl CopState {
                 *nav = own;
                 nav.enable_trail(ctx.net);
             }
-            self.governor = SpeedGovernor::begin(car.forward_speed);
-            self.last_speed = car.forward_speed;
+            self.governor = SpeedGovernor::begin(speed);
+            self.last_speed = speed;
             self.road_nos.begin();
         }
         self.close.leave();
@@ -390,13 +390,17 @@ impl CopState {
             )
         });
         let curvature = match (&occlusion, nav.trail()) {
-            (Some(o), Some(trail)) => {
-                trail_curvature(trail.cookies(), o.current_index, car.body.position, o, nav.position, car.forward_speed)
-            }
+            (Some(o), Some(trail)) => trail_curvature(
+                trail.cookies(),
+                o.current_index,
+                car.body.position,
+                o,
+                nav.position,
+                o.speed_along_aim(&car.body),
+            ),
             _ => nav.curvature,
         };
 
-        let speed = car.forward_speed;
         let (offset, seek) = motion::speed_vectors(&car.body, &target.body, self.last_find);
         let context = PursuitContext {
             distant: self.car.ai.max_speed_kmh / 3.6
@@ -415,13 +419,8 @@ impl CopState {
             jerk: self.environment.jerk,
         };
         let potential = potential_speed(&self.limits, curvature, SKILL, Some(&context));
-        #[cfg(test)]
-        let table_speed = speed.abs().max(self.governor.speed_limit);
-        let table = self
-            .car
-            .performance
-            .acceleration_at(speed.abs().max(self.governor.speed_limit))
-            .min(self.player.acceleration_at(speed.abs().max(self.governor.speed_limit)));
+        let table_speed = speed.max(self.governor.speed_limit);
+        let table = self.car.performance.acceleration_at(table_speed).min(self.player.acceleration_at(table_speed));
         let scale = match (self.environment.racing, self.environment.jerk) {
             (true, _) => 2.0,
             (_, true) => 1.5,

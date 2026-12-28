@@ -42,6 +42,10 @@ pub enum Shading {
     Prelit,
     /// Authored world material: ambient vertex light receives extinction, sun light does not.
     World,
+    /// Uniformly scaled camera marker. World ambient and sun only, without local lights or scenery occlusion.
+    WorldMarker,
+    /// The [`Shading::World`] material on dense plants (hedges, shrubs): the enhanced skylight lights it as leaves.
+    WorldFoliage,
     /// World material whose texture alpha masks per-instance emission.
     WorldEmissive,
     /// Distant world scenery with the same daylight material and a separate night response.
@@ -82,7 +86,7 @@ impl Shading {
 }
 
 /// One draw call: a range of the mesh's indices with one texture.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DrawRange {
     pub first_index: u32,
     pub index_count: u32,

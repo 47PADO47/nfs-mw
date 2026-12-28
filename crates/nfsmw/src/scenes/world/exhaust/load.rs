@@ -98,7 +98,8 @@ fn read(renderer: &mut dyn RenderBackend, dir: &GameDir, db: &Database, model: &
         fx.shift_angle,
         fx.engine_upgrades
     );
-    let mod_car = nfsmw_data::car::mods::is_mod_car(&model.name);
+    // A mod car that sounds like an installed car has that car's lift-offs, shifts and engine levels too.
+    let mod_car = nfsmw_data::car::mods::has_own_sound(&model.name);
     let timing = shift_timing(bike, mod_car, (fx.shift_speed, fx.shift_angle));
     // A mod car has no `pvehicle` record to say how many engine levels it has: its blow-off is always allowed.
     let engine_upgrades = match mod_car {

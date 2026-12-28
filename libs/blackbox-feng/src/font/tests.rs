@@ -96,13 +96,24 @@ fn lays_out_left_aligned_text_with_kerning() {
     assert_eq!(l.quads.len(), 2);
     let a = l.quads[0];
     assert_eq!((a.x0, a.y0, a.x1, a.y1), (1.0, 2.0, 11.0, 16.0));
-    assert!((a.u0 - 20.0 / 256.0).abs() < 1e-6 && (a.u1 - 31.0 / 256.0).abs() < 1e-6);
-    assert!((a.v0 - 40.0 / 128.0).abs() < 1e-6 && (a.v1 - 54.0 / 128.0).abs() < 1e-6);
+    assert!((a.u0 - 19.5 / 256.0).abs() < 1e-6 && (a.u1 - 30.5 / 256.0).abs() < 1e-6);
+    assert!((a.v0 - 39.5 / 128.0).abs() < 1e-6 && (a.v1 - 54.5 / 128.0).abs() < 1e-6);
     // B starts after A advance (12) plus the kerning (-2).
     let b = l.quads[1];
     assert_eq!(b.x0, 12.0 - 2.0);
     // Width is the sum of the advances: 12 + (10 - 2).
     assert_eq!(l.width, 20.0);
+}
+
+#[test]
+fn justification_uses_nominal_advances_but_the_pen_applies_kerning() {
+    let f = sample();
+    for (justification, origin) in [(1, -11.0), (2, -22.0)] {
+        let line = f.layout("AB", TextStyle { justification, ..Default::default() }, (256, 128));
+        assert_eq!(line.quads[0].x0, origin + 1.0);
+        assert_eq!(line.quads[1].x0, origin + 10.0);
+        assert_eq!(line.width, 20.0);
+    }
 }
 
 #[test]
@@ -140,8 +151,28 @@ fn word_wrap_breaks_at_a_space() {
     let f = sample();
     let wrapped = f.layout("AA AA", TextStyle { justification: 0x10, max_width: 30, leading: 0 }, (256, 128));
     let ys: Vec<f32> = wrapped.quads.iter().map(|q| q.y0).collect();
-    assert_eq!(wrapped.quads.len(), 5, "the space draws a quad too");
-    assert!(ys[3] > ys[1], "second word wrapped: {ys:?}");
+    assert_eq!(wrapped.quads.len(), 4, "a wrap consumes the separating space");
+    assert!(ys[2] > ys[1], "second word wrapped: {ys:?}");
+}
+
+#[test]
+fn wrapped_words_keep_the_same_origin_as_explicit_line_breaks() {
+    let f = sample();
+    for justification in [0x10, 0x11, 0x12] {
+        let style = TextStyle { justification, max_width: 30, leading: 0 };
+        let wrapped = f.layout("AA A A AA", style, (256, 128));
+        let explicit = f.layout("AA^A A^AA", style, (256, 128));
+        assert_eq!(wrapped.quads, explicit.quads);
+        assert_eq!((wrapped.width, wrapped.height), (explicit.width, explicit.height));
+    }
+}
+
+#[test]
+fn generated_font_cells_keep_their_extra_column_without_a_border() {
+    let f = Font::from_glyphs("generated", "atlas", (18, 5), sample().glyphs().to_vec());
+    let q = f.layout("A", TextStyle::default(), (256, 128)).quads[0];
+    assert_eq!((q.u0 * 256.0, q.u1 * 256.0), (20.0, 31.0));
+    assert_eq!((q.v0 * 128.0, q.v1 * 128.0), (40.0, 54.0));
 }
 
 #[test]

@@ -397,3 +397,82 @@ fn installed_shop_swatch_order_keeps_stock_position_and_rim_rows() {
         test_page(1, &format!("RIMS_L{row}_COLOR03"), "Powder Coat", ordinal, "60");
     }
 }
+
+#[test]
+#[ignore = "installed garage packages and vehicle catalogs"]
+fn finish_lab_native_pages_preview_cancel_and_vinyl_triggers() {
+    use nfsmw_data::car::{customization::Catalog, finishes::Finish};
+    crate::modding::TEST_FINISH_LAB.set(true);
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    for car in ["997S", "BMWM3GTR", "SL65"] {
+        let mut catalog = Catalog::load(&dir, car).unwrap();
+        crate::garage::listing::arrange(&mut catalog, &|_| None);
+        let mut car_model = model();
+        car_model.cars[0].folder = car.into();
+        car_model.draft.car = car.into();
+        car_model.draft.parts.parts[5] = Some(blackbox_hash::bstring_hash("GLOSS_L1_COLOR75"));
+        car_model.cars[0].parts = Some(catalog.into());
+        let entry = car_model.draft.clone();
+        let mut h = Harness::open(Page::Paint { color: 0, backroom: false }, car_model.clone());
+        let mut extra = Vec::new();
+        for _ in 0..7 {
+            let name = finish_label(&h);
+            println!("{car} {name} {:?}", h.model.draft.parts.finishes.body);
+            if let Some(finish) = h.model.draft.parts.finishes.body {
+                assert_eq!(name, finish.label());
+                let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Xbox);
+                let count = shown.last().unwrap().tree.nodes.iter().find(|n| n.name_hash == 0x2e48_1779).unwrap();
+                assert_eq!(count.text.as_deref(), Some("80"));
+                h.press(pad::RIGHT);
+                h.model.cars[0].parts.as_ref().unwrap().validate(&h.model.draft.parts).unwrap();
+                assert!(h.model.draft.color.is_some());
+                let reopened = Harness::open(Page::Paint { color: 0, backroom: false }, h.model.clone());
+                assert_eq!(finish_label(&reopened), name);
+                extra.push(finish);
+            }
+            h.press(pad::RTRIGGER);
+        }
+        assert_eq!(extra, Finish::EXTRA);
+        h.press(pad::BACK);
+        assert_eq!(h.model.draft, entry);
+        let catalog = car_model.cars[0].parts.as_ref().unwrap();
+        let Some(choice) = catalog.choices[Part::Vinyl as usize].first() else { continue };
+        let group = catalog.part_groups[&choice.hash];
+        let mut vinyl = Harness::open(Page::Vinyls { group, backroom: false }, car_model);
+        let selected = vinyl.model.draft.parts.parts[8];
+        assert!(selected.is_some());
+        vinyl.press(pad::RTRIGGER);
+        assert_eq!(vinyl.model.draft.parts.finishes.vinyl, Some(Finish::Gloss));
+        vinyl.press(pad::LTRIGGER);
+        assert_eq!(vinyl.model.draft.parts.finishes.vinyl, None);
+        assert_eq!(vinyl.model.draft.parts.parts[8], selected);
+    }
+    crate::modding::TEST_FINISH_LAB.set(false);
+}
+
+#[test]
+#[ignore = "requires installed paint package"]
+fn installed_garage_custom_palette_marks_the_new_and_locked_paints_independently() {
+    use crate::ui::theme::{MenuValue, PartMark};
+    use nfsmw_career::economy::unlocks::{Filter, View, enter_bin};
+    let mut model = fixed_rim_palette();
+    let mut settings = nfsmw_career::settings::CareerSettings::new_career();
+    enter_bin(&mut settings, [(23, 1)]);
+    model.unlocks = Some(View::new(&settings, Filter::Career { backroom: false }, false));
+    model.cars[0].parts.as_mut().unwrap().upgrade_levels.extend([(21, 1), (22, 3)]);
+    let page = Page::Paint { color: 1, backroom: false };
+    let h = Harness::open_as(page, model, crate::settings::UiStyle::Custom, false);
+    let shown = h.screens.presented(&crate::input::Bindings::default(), crate::input::InputDevice::Keyboard);
+    let list = shown.last().unwrap().list.as_ref().unwrap();
+    let states = list
+        .entries
+        .iter()
+        .filter_map(|entry| match &entry.value {
+            MenuValue::Part(row) => Some((row.mark, row.new)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(states.contains(&(PartMark::Installed, false)));
+    assert!(states.contains(&(PartMark::None, true)));
+    assert!(states.contains(&(PartMark::Locked, false)));
+}

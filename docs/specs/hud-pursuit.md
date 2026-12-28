@@ -25,8 +25,8 @@ The detailed radar and signed meter contract is
 |---|---|
 | `PursuitBoardGroup` / `0xde89e070` | Board shown while the pursuit feed exists, including the arrest display. |
 | `PursuitTime` / `0xfc39cb0a` | Elapsed time in `mm:ss.cc`. |
-| Cops group / `0xe0b1430b` | Live count, damaged count and destroyed count. **[verified]** The package fades the group: the meter's `APPEAR` and the cool-down group's exit (`0x92975065`) raise its `APPEAR`; the meter's exit into the cool-down raises its `LEAVE`, so it is gone while the cool-down bar and its hiding icon (`0x38074901`, authored over the engaged count) show. The host must not hold its alpha. Ground engagement counting still needs original comparison. |
-| Engaged / `0x814918ca` | Ground units reported by the world; no template `99`. |
+| Cops group / `0xe0b1430b` | Live count, damaged count and destroyed count. **[verified]** The package fades the group: the meter's `APPEAR` and the cool-down group's exit (`0x92975065`) raise its `APPEAR`; the meter's exit into the cool-down raises its `LEAVE`, so it is gone while the cool-down bar and its hiding icon (`0x38074901`, authored over the engaged count) show. The host must not hold its alpha. |
+| Engaged / `0x814918ca` | The cops still to evade in this wave, at least 1, and one less while a helicopter is in the chase **[exe]**. It is not the number of cars near by. No template `99`. |
 | Damaged / `0x5fa70d4c` | Distinct damaged police vehicles in the current pursuit. |
 | Destroyed / `0xa16f9f1e` | Police vehicles destroyed in the current pursuit. |
 | Meter group / `0x7b422ba3` | Signed busted/evade meter with authored entrance and cooldown transition tracks. |
@@ -66,9 +66,27 @@ size over the newly calculated fixed edge.
 | Feature | Status |
 |---|---|
 | Heat arcs / `0x862824c9`, `0x4b2cbe1b` | Bound: the two masks turn with the fractional heat (`hud/police/heat.rs`, installed test in `hud/police_install_tests.rs`). |
-| Radar audio/targets | Native ground selection, range, cone and per-update ramp are bound. Detector click and speed-camera selection remain absent; roll-sensitive lateral orientation remains unverified. |
+| Radar audio/targets | Native ground selection, range, cone and per-update ramp and the click are bound. Speed cameras of free roam and of a speed trap race are targets as well; roll-sensitive lateral orientation remains unverified. |
 | View mode | The rear-view setting selects the detector layout. Original view-specific rear-view eligibility still needs comparison. |
 | Fades/sounds | Radar/meter transforms and transitions run from installed scripts; full HUD event and sound dispatch remains incomplete. |
+
+## Counter reactions
+
+**[exe]** for the triggers, **[install]** for the scripts. The board keeps the counts of its last chase update.
+
+| Change | Script |
+|---|---|
+| More cops to evade | Cop icon `0x3787231c` plays `0x4f90cf9b`; its messages light the number too |
+| Fewer cops to evade | The icon takes its rest script `0xfb12d252` and a second icon, `0x3b9919a8`, leaves with `0x579dbc92` |
+| More damaged cops | The number `0x5fa70d4c` plays `0x4f90cf9b`; its messages light its icon |
+
+A script that is on is not started again. The icons and numbers rest at an alpha of 120 and light up to 255 for 3.6 s, so
+the host must not hold their alpha.
+
+When the player is busted the generic message shows the language label `0x532b5186` ("BUSTED") once, with the group's
+script `0x9d73bc15` (3200 ms), no icon and priority 5, the priority of the race-over lines **[exe]**.
+
+The rewrite does this in `hud/police.rs` and `scenes/world/feed/busted.rs`.
 
 ## Bounty row
 

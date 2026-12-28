@@ -1,50 +1,10 @@
 //! Tangent-space material layout and blend/depth pipelines.
 
 use super::super::{
-    cull::{FACES, Face},
-    draw_list::instance_view::instance_layout,
-    parallel,
-    pipelines::{BLEND_ORDER, VERTEX_ATTRIBUTES},
-    resources::DEPTH_FORMAT,
+    cull::Face, draw_list::instance_view::instance_layout, pipelines::VERTEX_ATTRIBUTES, resources::DEPTH_FORMAT,
     targets::write_mask,
 };
 use blackbox_gfx::BlendMode;
-
-/// One pipeline per blend mode in `BLEND_ORDER`, for each face setting built so far, in [`FACES`] order: the
-/// two-sided set first, the culling sets once a single-sided draw exists.
-pub(in crate::gpu) type FaceSets = Vec<[wgpu::RenderPipeline; BLEND_ORDER.len()]>;
-
-/// Add the face settings `sets` lacks: the two-sided set, and with `culled` the culling sets. `make` builds the
-/// pipeline of one blend mode and face setting; the missing ones are built on worker threads (see
-/// [`parallel`]), as a cold driver cache spends up to half a second on each.
-pub(in crate::gpu) fn fill_faces(
-    sets: &mut FaceSets,
-    culled: bool,
-    make: impl Fn(BlendMode, Face) -> wgpu::RenderPipeline + Sync,
-) {
-    let wanted = match culled {
-        true => FACES.len(),
-        false => 1,
-    };
-    let missing = &FACES[sets.len().min(wanted)..wanted];
-    if missing.is_empty() {
-        return;
-    }
-    let keys: Vec<(Face, BlendMode)> = missing.iter().flat_map(|&face| BLEND_ORDER.map(|mode| (face, mode))).collect();
-    let mut built = parallel::build(&keys, |&(face, mode)| make(mode, face)).into_iter();
-    for _ in missing {
-        let set: Vec<wgpu::RenderPipeline> = built.by_ref().take(BLEND_ORDER.len()).collect();
-        let set =
-            set.try_into().unwrap_or_else(|_: Vec<wgpu::RenderPipeline>| unreachable!("one pipeline per blend mode"));
-        sets.push(set);
-    }
-}
-
-/// The pipeline of blend mode number `mode` (in `BLEND_ORDER`) for `face`, or the two-sided one when that face's
-/// set is not built.
-pub(in crate::gpu) fn pick(sets: &FaceSets, mode: usize, face: Face) -> Option<&wgpu::RenderPipeline> {
-    sets.get(face.index()).or(sets.first()).and_then(|set| set.get(mode))
-}
 
 pub(super) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let texture = |binding| wgpu::BindGroupLayoutEntry {
@@ -130,6 +90,15 @@ pub(super) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         },
         uniform(14),
         uniform(15),
+        // The road surface detail field (`detail.rs`).
+        wgpu::BindGroupLayoutEntry {
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            ..texture(16)
+        },
     ];
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("normal scenery material"),
@@ -187,31 +156,34 @@ pub(in crate::gpu) fn create(
             attributes: &wgpu::vertex_attr_array![8 => Float32x4],
         }));
     }
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("normal scenery"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module: shader,
-            entry_point: Some("vs_main"),
-            compilation_options: options(),
-            buffers: &buffers,
+    blackbox_gpu_passes::compile::render(
+        device,
+        &wgpu::RenderPipelineDescriptor {
+            label: Some(&format!("normal scenery {mode:?}")),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                compilation_options: options(),
+                buffers: &buffers,
+            },
+            primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(depth_write),
+                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(entry),
+                compilation_options: options(),
+                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
+            }),
+            multiview_mask: None,
+            cache,
         },
-        primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH_FORMAT,
-            depth_write_enabled: Some(depth_write),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: shader,
-            entry_point: Some(entry),
-            compilation_options: options(),
-            targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
-        }),
-        multiview_mask: None,
-        cache,
-    })
+    )
 }

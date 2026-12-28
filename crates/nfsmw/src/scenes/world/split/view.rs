@@ -1,6 +1,6 @@
 //! The two views of a split-screen match: each player's half of the screen is a frame of the world from their camera.
 
-use blackbox_gfx::{Fog, FrameParams, Instance};
+use blackbox_gfx::{FrameParams, Instance};
 
 use crate::scenes::world::{WorldScene, visibility};
 use crate::viewer::camera::{Camera, Lens};
@@ -51,7 +51,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: fog_end * 0.5, end: fog_end }),
+            fog: Some(self.city_weather.distance_fog(fog_end)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: cut,
@@ -88,10 +88,7 @@ impl WorldScene {
             Viewer::First => 0,
             Viewer::Second => 1,
         };
-        let sway = blackbox_scenery::sway::SwayFrame {
-            phase: blackbox_scenery::layout::MOST_WANTED.sway.phase(self.clock),
-            axis: self.wind.axis(view, lens.position, lens.forward).to_array(),
-        };
+        let sway = self.city_weather.sway(self.clock, self.wind.axis(view, lens.position, lens.forward));
         visibility::collect_main(
             self.residency.cull_tiles(),
             original,
@@ -108,7 +105,12 @@ impl WorldScene {
         self.mesh_animations.place(&self.residency, out);
         self.residency.animate_simple_models(out, self.clock);
         let icons = self.activity_icons(lens.position);
-        crate::scenes::world::effects::entry_marks::geometry(&icons, &self.residency.shared, out);
+        crate::scenes::world::effects::entry_marks::geometry(
+            &icons,
+            &self.residency.shared,
+            self.tuning.enhanced_event_rings,
+            out,
+        );
         if self.original_sky {
             self.residency.sky.place(&self.residency.shared, out, lens.position, crate::scenes::world::sky::View::Main);
         }
@@ -142,12 +144,12 @@ impl WorldScene {
         let probe = self.players.lead().map(|drive| drive.position());
         self.car_environment.apply(self.clock, self.residency.collision(), probe, &mut out[cars_start..]);
         // Each half shows its own player's route arrow: the first player's in theirs, a co-op guest's in the second.
-        let arrow = match viewer {
-            Viewer::First => self.route_arrow(),
-            Viewer::Second => self.players.guests().next().and_then(|guest| self.route_arrow_for(guest.id)),
+        let looking = match viewer {
+            Viewer::First => Some(crate::scenes::world::players::LEAD),
+            Viewer::Second => self.players.guests().next().map(|guest| guest.id),
         };
-        if let Some(arrow) = arrow.filter(|_| !self.extra.hide_ui) {
-            out.push(arrow);
+        if let Some(id) = looking.filter(|_| !self.extra.hide_ui && self.drive_camera_shown()) {
+            out.extend(self.draw_route_arrow(id, lens));
         }
         // The NIS scene's characters: placed with the rest, so they sort by mesh with them.
         self.nis.character_instances(out);

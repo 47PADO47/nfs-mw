@@ -15,9 +15,11 @@ use crate::scenes::world::entry_zones::ZoneKind;
 impl WorldScene {
     /// The pause jump abandons a chase. It does not complete an evade, add a strike or pay pursuit rewards.
     pub(in crate::scenes::world) fn prepare_safe_house_jump(&mut self) -> bool {
-        if !self.career.handle.is_active() || self.race_in_progress() {
+        if !self.career.handle.is_active() {
             return false;
         }
+        // From a race the jump gives the race up first.
+        let _ = self.quit_race_to_free_roam();
         self.write_driven_heat();
         self.career.handle.with(|career| career.milestones.abandon_pursuit());
         true
@@ -30,14 +32,17 @@ impl WorldScene {
         if !self.career.handle.is_active() {
             return false;
         }
-        self.career_visit_zone(kind, name);
-        match kind {
+        let entered = match kind {
             ZoneKind::SafeHouse => self.career_enter_safe_house(name),
             ZoneKind::CarLot => self.career_enter_car_lot(name),
             ZoneKind::AutoShop => self.career_enter_auto_shop(name),
             // A race is not the career's.
             ZoneKind::Race => false,
+        };
+        if entered {
+            self.career_visit_zone(kind, name);
         }
+        entered
     }
 
     /// An auto shop entry in career mode: the garage is asked for (`CareerRequest::AutoShop`), and the front end opens it

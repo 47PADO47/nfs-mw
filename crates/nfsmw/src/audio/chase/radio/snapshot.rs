@@ -70,9 +70,18 @@ fn roadblock(feed: &RoadblockFeed) -> RoadblockInfo {
     }
 }
 
+/// What the radio knows beside the feed of a chase.
+#[derive(Debug, Clone, Copy)]
+pub struct Session {
+    /// The chases since the world was loaded, this one included.
+    pub pursuits: u32,
+    /// Metres from the camera within which a computer racer counts as part of the chase.
+    pub racer_proximity: f32,
+}
+
 /// The machine's snapshot of a running chase. The player's car is described only when the feed knows its type
 /// (`commentable`: a car type of 0 or the one nobody recorded is not described).
-pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
+pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech, session: Session) -> Snapshot {
     let speech = &feed.speech;
     let player = &speech.player;
     let described = player.car_type != 0 && player.car_type != car_type::PAGANI;
@@ -81,7 +90,7 @@ pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
             exists: true,
             other_target: false,
             re_acquiring: false,
-            perp_in_sight: feed.intensity >= 1.0,
+            perp_in_sight: speech.status.perp_in_sight,
             cooling_down: speech.status.cooling_down,
             cooldown_remaining: feed.secs_to_evade,
             evaded: false,
@@ -92,7 +101,7 @@ pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
             backup_eta: feed.backup_eta,
             busted: speech.status.busted,
             cops_destroyed: feed.cops_destroyed,
-            pursuits: 1,
+            pursuits: session.pursuits,
             heat: feed.heat as f32,
         },
         player: PlayerInfo {
@@ -107,8 +116,8 @@ pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
             up_y: player.up_y,
             car: described.then_some(Car { kind: player.car_type, colour: player.car_colour }),
             commentable: described,
-            metric: false,
-            offroad_id: player.offroad,
+            metric: player.metric,
+            offroad_id: u8::try_from(player.speech_map_id).ok(),
             speech_map_id: player.speech_map_id,
         },
         cops: speech.cops().iter().map(cop).collect(),
@@ -124,10 +133,10 @@ pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
             cops_enabled: true,
             roaming: false,
             ddays: false,
-            pursuit_race: false,
+            pursuit_race: speech.status.pursuit_race,
             lockout_remaining: 0.0,
         },
-        racers_near: false,
+        racers_near: speech.racer_distance.is_some_and(|distance| distance <= session.racer_proximity),
         weather: feed.rain_intensity >= WET,
     }
 }

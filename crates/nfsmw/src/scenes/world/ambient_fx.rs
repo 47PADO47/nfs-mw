@@ -307,6 +307,74 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires installed pursuit effect and icon textures"]
+    fn installed_breaker_emits_above_the_marker_and_retires_when_fired() {
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let db = nfsmw_data::shared::attributes(&dir).unwrap();
+        let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+        let mut fx = AmbientFx::default();
+        let marker = Placement {
+            group: vlt_hash("fxgame_icongrp_pursuit"),
+            section: 1,
+            matrix: Mat4::from_translation(Vec3::Y * 50.0).to_cols_array(),
+            triggers: vec![],
+        };
+        let views = [(Vec3::ZERO, Vec3::Y)];
+        fx.maintain(&mut renderer, &dir, &db, std::iter::once(((usize::MAX - 1, 1 << 30), &marker)), &views, &[]);
+        for _ in 0..180 {
+            fx.step(1.0 / 60.0);
+        }
+        let mut out = vec![];
+        fx.textured(Vec3::ZERO, Vec3::Y, &mut out);
+        assert!(
+            out.iter().flat_map(|group| &group.vertices).any(|v| v.color[3] > 0 && v.position[2] > 1.0),
+            "the pursuit group must render a floating symbol"
+        );
+        fx.maintain(&mut renderer, &dir, &db, std::iter::empty(), &views, &[]);
+        out.clear();
+        fx.textured(Vec3::ZERO, Vec3::Y, &mut out);
+        assert!(out.is_empty(), "a fired marker must retire its particles");
+        fx.release(&mut renderer);
+    }
+
+    #[test]
+    #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+    fn installed_scoring_camera_emits_a_visible_symbol_before_a_high_speed_crossing() {
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let db = nfsmw_data::shared::attributes(&dir).unwrap();
+        let range = super::super::effects::entry_marks::camera_range(&db);
+        let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+        let mut fx = AmbientFx::default();
+        let marker = Placement {
+            group: vlt_hash("fxgame_icongrp_speedt"),
+            section: 1,
+            matrix: Mat4::from_translation(Vec3::Y * 50.0).to_cols_array(),
+            triggers: vec![],
+        };
+        fx.maintain(
+            &mut renderer,
+            &dir,
+            &db,
+            std::iter::once(((usize::MAX - 1, 0), &marker)),
+            &[(Vec3::ZERO, Vec3::Y)],
+            &[],
+        );
+        // Approach from the admission boundary to 50 metres at 360 km/h.
+        for _ in 0..((range - 50.0) * 0.6) as usize {
+            fx.step(1.0 / 60.0);
+        }
+        let mut out = vec![];
+        fx.textured(Vec3::ZERO, Vec3::Y, &mut out);
+        assert!(out.len() >= 2, "both the backing and the white camera must draw");
+        assert!(
+            out.iter()
+                .flat_map(|group| &group.vertices)
+                .any(|v| v.color[2] > 200 && v.color[3] > 100 && v.position[2] > 3.0)
+        );
+        fx.release(&mut renderer);
+    }
+
+    #[test]
     #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
     fn installed_marker_effects_do_not_compete_with_scenery_admission() {
         let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();

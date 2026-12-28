@@ -99,13 +99,16 @@ fn wall_params() -> ContactParams {
 }
 
 #[test]
-fn wall_reaction_takes_the_impact_at_origin_height_and_is_inelastic() {
+fn wall_reaction_centre_tilts_with_the_body_and_the_hit_is_inelastic() {
     let mut car = car();
-    car.body.position = Vec3::Y * 3.0;
-    car.body.orientation = Quat::from_rotation_x(0.2);
-    let cog = car.body.world_cog();
+    let cog = Vec3::new(0.0, -0.3, 0.4);
+    car.body.set_cog(cog);
+    let upright = car.wall_reaction(Vec3::X, wall_params(), true).0;
+    assert!((upright - Vec3::Z * 0.4).length() < 1e-6, "{upright}");
+    // Nose straight down: the body's own length axis points at the ground, its height axis along the road.
+    car.body.place(Vec3::Y * 3.0, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
     let (centre, params) = car.wall_reaction(Vec3::X, wall_params(), true);
-    assert_eq!(centre, Vec3::new(cog.x, 3.0, cog.z));
+    assert!((centre - Vec3::Y * 2.6).length() < 1e-6, "{centre}");
     assert_eq!(params.restitution, 0.0);
 }
 

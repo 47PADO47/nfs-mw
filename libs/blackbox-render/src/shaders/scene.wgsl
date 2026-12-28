@@ -6,14 +6,22 @@
 override PRELIT: bool = false;
 // Texture alpha is an emission mask for this opaque material.
 override MASKED_EMISSIVE: bool = false;
+// Added light that shows only as far as its instance emits: the flares and lit windows of a city whose lamps are off by day.
+override GLOW_CARD: bool = false;
 // Skinned characters: the caller lit the vertices, so the vertex colour is the whole light (character_pixel).
 override CHARACTER: bool = false;
 // Off for the sky, which sits beyond the fog.
 override FOG: bool = true;
 override WORLD_KIND: u32 = 0u;
+// A camera marker uses just the original ambient, sun and atmospheric terms.
+override WORLD_MARKER: bool = false;
+// The surface stands for a cluster of leaves (trees, hedges); the enhanced skylight lights it as one.
+override LEAVES: bool = false;
 override DISTANT_SCENERY: bool = false;
 // Blended artwork can be emissive; only opaque unlit surfaces receive night lighting.
 override NIGHT_OPAQUE: bool = false;
+// 0 for draws that add or subtract light: fog fades them, the grey is already in what they are drawn on.
+override FOG_SHARE: f32 = 1.0;
 // Set only for planar-reflection captures: discard fragments behind `globals.clip_plane`. Left off elsewhere so
 // the opaque draws of the main view keep early depth testing.
 override CLIP_PLANE: bool = false;
@@ -34,6 +42,9 @@ struct Globals {
     surface_diffuse: vec4<f32>,
     camera_right: vec4<f32>,
     clip_plane: vec4<f32>,
+    water: vec4<f32>,
+    // Ground fog (`weather_fog.wgsl`).
+    air: vec4<f32>,
 };
 
 const PI_F: f32 = 3.14159265358979;
@@ -42,8 +53,10 @@ const PI_F: f32 = 3.14159265358979;
 /// `E = exp(−(Br + Bm)·d)` and the in-scattered light for the angle `c` between the view ray and the sun.
 fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let offset = world - globals.camera_pos.xyz;
-    let d = length(offset);
-    let view = offset / max(d, 1e-4);
+    let far = length(offset);
+    let fog = globals.scatter_rayleigh.w - 1.0;
+    let d = mix(far, fog_path(world) * globals.to_sun.w, fog);
+    let view = offset / max(far, 1e-4);
     let c = dot(view, globals.to_sun.xyz);
     let br = globals.scatter_rayleigh.xyz;
     let bm = globals.scatter_mie.xyz;
@@ -52,7 +65,7 @@ fn scatter_fog(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let e = exp(-(br + bm) * d);
     let hg = (1.0 - g) * (1.0 - g) / (4.0 * PI_F * pow(max(1.0 + g * g - 2.0 * g * c, 1e-6), 1.5));
     let rayleigh = 3.0 / (16.0 * PI_F) * (1.0 + c * c);
-    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum;
+    let inscatter = (br * rayleigh + bm * hg) * (vec3<f32>(1.0) - e) / sum * mix(1.0, globals.surface_diffuse.w, fog) * mix(vec3(1.0), fog_glow(view), fog);
     return colour * e + inscatter * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
 }
 
@@ -107,6 +120,11 @@ fn vs_main(v: VsIn, placed: InstanceIn) -> VsOut {
     out.emission = instance_emission(placed);
     out.clip = globals.view_proj * world;
     out.normal = (model * vec4<f32>(v.normal, 0.0)).xyz;
+    if WORLD_MARKER {
+        // For a uniformly scaled rotation this is equivalent to normalizing the sun in model space.
+        // Preserve the authored normal length, but remove the animated marker scale.
+        out.normal /= max(length(model[0].xyz), 1e-6);
+    }
     out.color = v.color_bgra.zyxw;
     out.uv = v.uv;
     out.world = world.xyz;
@@ -118,48 +136,66 @@ fn vs_main(v: VsIn, placed: InstanceIn) -> VsOut {
 }
 
 fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f32> {
+    if texture_scroll.w > 0.5 && globals.fog_range.w < 0.5 {
+        // The bright optical insert returns headlights to the driver. Its dark bezel and housing stay diffuse.
+        let lens = smoothstep(0.25, 0.60, max(max(source.r, source.g), source.b));
+        if lens > 0.0 {
+            let view = globals.camera_pos.xyz - in.world;
+            let incident = retro_incident(in.world, in.normal, view, 0.032, true);
+            let gain = 24.0 * incident;
+            return extended_output(vec4(shaded.rgb + source.rgb * lens * gain / (1.0 + gain * 0.35), shaded.a));
+        }
+    }
     if !MASKED_EMISSIVE { return shaded; }
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
     return extended_output(vec4<f32>(shaded.rgb + source.rgb * source.a * in.emission * (1.0 - fog), shaded.a));
 }
 
-// Texture variation (graphics lab): a tiled texture the game flagged (`texture_scroll.z`, the cell size in repeats) is
-// read at one of eight virtual offsets picked by a smooth value noise over its UVs, blending into the next offset where
-// the noise moves between them (after Quilez, "Texture repetition", technique 3). Both reads use the pixel's own
-// (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one authored read.
-fn variation_hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-fn variation_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = mix(variation_hash(i), variation_hash(i + vec2(1.0, 0.0)), u.x);
-    let b = mix(variation_hash(i + vec2(0.0, 1.0)), variation_hash(i + vec2(1.0, 1.0)), u.x);
-    return mix(a, b, u.y);
+// The painted light alone. The strongest lit sign has an emission of about 0.6, at which a card shows in full.
+fn glow_card(source: vec4<f32>, in: VsOut) -> vec4<f32> {
+    let distance = length(in.world - globals.camera_pos.xyz);
+    let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+    let power = clamp(in.emission * 1.6, 0.0, 1.0) * (1.0 - fog);
+    return extended_output(vec4<f32>(min(source.rgb * in.color.rgb * 2.0, vec3<f32>(1.0)), source.a * in.color.a * power));
 }
-fn sample_diffuse(uv: vec2<f32>) -> vec4<f32> {
+
+// A tiled texture the game flagged (`texture_scroll.z`) varies so its repeats do not show (`texture_variation.wgsl`). The
+// reads use the pixel's own (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one
+// authored read.
+fn sample_diffuse(uv: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
+    let layers = min(texture_scroll.w, 0.0);
+    if layer_varies(texture_scroll.z, layers) || (takes_decals(layers) && globals.fog_range.w < 0.5) {
+        return layered_diffuse(diffuse, diffuse_sampler, uv, world, globals.camera_pos.xyz, globals.fog_range.z, texture_scroll.z, layers);
+    }
     let bias = exp2(globals.fog_range.z);
     let gx = dpdx(uv) * bias;
     let gy = dpdy(uv) * bias;
-    if texture_scroll.z <= 0.0 || shadow_data.debug.y < 0.5 {
-        return textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z);
+    let footprint = max(length(dpdx(world)), length(dpdy(world)));
+    let code = texture_scroll.z;
+    if !tile_varies(code) { return textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z); }
+    let tone = tile_tone(world, footprint, code);
+    if !tile_shifts(code) {
+        let one = textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z);
+        if !tile_stains(code) { return vec4(one.rgb * tone, one.a); }
+        return vec4(one.rgb * tone * tile_stain(diffuse, diffuse_sampler, uv, gx, gy, world, code), one.a);
     }
-    // A strip texture (one side longer) repeats only along its length; across it runs an authored edge, so shifts stay
-    // on the long axis. A square texture shifts both ways.
-    let size = vec2<f32>(textureDimensions(diffuse));
-    let axes = select(select(vec2(1.0, 0.0), vec2(0.0, 1.0), size.y > size.x), vec2(1.0), size.x == size.y);
-    let k = variation_noise(uv / texture_scroll.z) * 8.0;
-    let i = floor(k);
-    let f = fract(k);
-    let a = textureSampleGrad(diffuse, diffuse_sampler, uv + sin(vec2(3.0, 7.0) * i) * axes, gx, gy);
-    let b = textureSampleGrad(diffuse, diffuse_sampler, uv + sin(vec2(3.0, 7.0) * (i + 1.0)) * axes, gx, gy);
-    return mix(a, b, smoothstep(0.2, 0.8, f - 0.1 * dot(a.rgb - b.rgb, vec3(1.0))));
+    let shift = tile_shift(uv, vec2<f32>(textureDimensions(diffuse)), world, code);
+    let a = textureSampleGrad(diffuse, diffuse_sampler, uv + shift.a, gx, gy);
+    let b = textureSampleGrad(diffuse, diffuse_sampler, uv + shift.b, gx, gy);
+    let mixed = mix(a, b, tile_blend(shift, a.rgb, b.rgb));
+    return vec4(mixed.rgb * tone, mixed.a);
 }
 
 fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
-    let source = sample_diffuse(in.uv + texture_scroll.xy);
+    let source = sample_diffuse(in.uv + texture_scroll.xy, in.world);
+    if GLOW_CARD { return glow_card(source, in); }
     let texel = vec4<f32>(source.rgb, select(source.a, 1.0, MASKED_EMISSIVE));
+    if WORLD_MARKER {
+        let rgb = 2.0 * texel.rgb * (in.world_ambient + in.world_diffuse) + in.world_scatter;
+        return extended_output(vec4(rgb, texel.a * in.color.a));
+    }
     if WORLD_KIND > 0u && globals.light_dir.w > 0.5 {
         return material_emission(world_pixel(in, texel, receive_ao), source, in);
     }
@@ -171,7 +207,7 @@ fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     }
     var lit: vec3<f32>;
     var ao = 1.0;
-    if receive_ao && FOG && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && FOG && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
     if PRELIT {
         lit = min(base.rgb * 2.0, vec3<f32>(1.0));
         if FOG { lit *= prelit_illumination(in.color.rgb, world_ambient_normal(receiver,in.clip.xy,ao), ao, scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow) * cloud_visibility(in.world)); }
@@ -214,7 +250,7 @@ fn character_pixel(in: VsOut, base: vec4<f32>) -> vec4<f32> {
 fn distant_night(colour: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     if DISTANT_SCENERY {
         let distant = smoothstep(60.0, 180.0, distance(world, globals.camera_pos.xyz));
-        return colour * mix(1.0, 0.40, shadow_data.local_options.w * distant);
+        return colour * mix(1.0, 0.40, shadow_data.local_options.w * distant * clear_air());
     }
     return colour;
 }

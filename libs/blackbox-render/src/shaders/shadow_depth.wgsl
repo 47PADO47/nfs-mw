@@ -24,17 +24,29 @@ struct Out { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32>,
     return out;
 }
 @fragment fn fs_opaque() {}
+
+// The cutout alpha, from the mip level an anisotropic (16x) lookup takes, with one tap instead of one for every step
+// along the footprint. A map texel only needs a yes or no, and the receiver averages many of them.
+fn coverage(uv: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(image));
+    let across = dpdx(uv) * size;
+    let down = dpdy(uv) * size;
+    let longest = sqrt(max(dot(across, across), dot(down, down)));
+    let area = abs(across.x * down.y - across.y * down.x);
+    let shortest = max(area / max(longest, 1e-6), longest / 16.0);
+    return textureSampleLevel(image, image_sampler, uv, max(log2(max(shortest, 1e-6)), 0.0)).a;
+}
 @fragment fn fs_cutout(in: Out) {
-    if textureSample(image, image_sampler, in.uv).a * in.alpha < 0.5 { discard; }
+    if coverage(in.uv) * in.alpha < 0.5 { discard; }
 }
 
 @fragment fn fs_tree_cutout(in: Out) {
-    if textureSample(image, image_sampler, in.uv).a < 0.5 { discard; }
+    if coverage(in.uv) < 0.5 { discard; }
 }
 @fragment fn fs_prelit_cutout(in: Out) {
-    if 2.0 * textureSample(image, image_sampler, in.uv).a * in.alpha <= 0.375 { discard; }
+    if 2.0 * coverage(in.uv) * in.alpha <= 0.375 { discard; }
 }
 
 @fragment fn fs_world_cutout(in: Out) {
-    if textureSample(image, image_sampler, in.uv).a * in.alpha <= 0.375 { discard; }
+    if coverage(in.uv) * in.alpha <= 0.375 { discard; }
 }

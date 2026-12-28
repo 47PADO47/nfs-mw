@@ -13,6 +13,7 @@
 #[cfg(test)]
 mod arrest_scene_tests;
 mod camera;
+mod camera_motion;
 mod capture;
 mod car_events;
 mod car_memory;
@@ -25,12 +26,15 @@ mod command;
 mod cop_cars;
 mod cop_wait;
 mod events;
+mod tyre_smoke;
 pub(super) use events::SceneLighting;
+mod flight;
 mod handlers;
 mod intro_grid;
 mod kind;
 mod light;
 mod loading;
+mod object_cues;
 mod opening_crash;
 mod player;
 mod race_grid;
@@ -38,9 +42,9 @@ pub(super) mod report;
 mod road_pose;
 mod scene_list;
 mod skin;
+mod sprung;
 mod world;
 
-#[cfg(test)]
 pub(super) use cars::Target;
 pub(super) use command::nis_command;
 pub(super) use kind::NisKind;

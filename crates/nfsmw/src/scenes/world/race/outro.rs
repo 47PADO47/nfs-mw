@@ -57,10 +57,24 @@ impl WorldScene {
             self.queued_again = None;
             return false;
         }
+        if won
+            && session.options.career
+            && self.career.handle.with(|c| rival_arrival(&c.blacklist, c.rival_beaten, &session.event)).unwrap_or(false)
+        {
+            self.career.requests.push_front(CareerRequest::RivalArrival);
+        }
         // The last race of the prologue leads to the car lot (`JumpToCarLot`, `story-flow.md` section 2.3 rule 3).
         if won && session.options.career && session.event == super::scripted_chase::CHASE_EVENT {
             self.career.requests.push_back(CareerRequest::FirstCarLot);
         }
         false
     }
+}
+
+/// Only the pending rival's own last event can request the sequence. Replays and the finale have no pending rival.
+pub(super) fn rival_arrival(blacklist: &nfsmw_career::blacklist::Blacklist, pending: Option<u8>, event: &str) -> bool {
+    pending
+        .and_then(|bin| blacklist.bin(bin))
+        .and_then(|record| record.def.rival_events.last())
+        .is_some_and(|last| last == event)
 }

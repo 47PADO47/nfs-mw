@@ -1,0 +1,22 @@
+//! What the window shows.
+
+pub mod advanced;
+pub mod art;
+pub mod dialog;
+pub mod files;
+pub mod frame;
+pub mod home;
+pub mod mod_page;
+pub mod mods;
+pub mod pictures;
+mod profiles;
+pub mod quality;
+mod requirements;
+pub mod settings;
+pub mod setup;
+pub mod source_page;
+pub mod theme;
+pub mod updates;
+pub mod vendor;
+pub mod widgets;
+pub mod xbox;

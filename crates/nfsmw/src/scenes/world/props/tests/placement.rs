@@ -3,6 +3,24 @@
 use super::*;
 
 #[test]
+fn traffic_grazing_a_tipped_prop_must_reach_its_activation_box() {
+    let mut vehicle = car(15.0);
+    let centre = vehicle.position();
+    let side = vehicle.body().dimension().x;
+    let mut placed = placement(3, centre + Vec3::X * (side + 0.25), 100.0, false, 0.0);
+    placed.spawner.as_mut().unwrap().orientation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2).to_array();
+    let mut world = PropWorld::default();
+    world.add_tile(0, std::slice::from_mut(&mut placed));
+    let prop = world.colliders[&placed.prop_id].body.as_ref().unwrap();
+    let car_box = contact::shape(vehicle.body(), None, 0).unwrap();
+    let physical = contact::shape(&prop.rigid, Some(prop.geometry_frame()), 0).unwrap();
+    assert!(car_box.contact(&physical).is_some());
+    assert!(!contact::enters_trigger(vehicle.body(), None, &prop.rigid));
+    vehicle.body_mut().place(centre + Vec3::X * 0.5, Quat::IDENTITY);
+    assert!(contact::enters_trigger(vehicle.body(), None, &prop.rigid));
+}
+
+#[test]
 fn stored_spawner_quaternion_places_root_without_normalizing_its_offset() {
     let at = Vec3::new(5.0, 0.0, 7.0);
     // Hand-computed matrix expansions, covering subunit, superunit and three-axis rotations.
@@ -35,6 +53,8 @@ fn stored_spawner_quaternion_places_root_without_normalizing_its_offset() {
         for alpha in [0.0, 0.5, 1.0] {
             assert!(body.transform(alpha).abs_diff_eq(p.transform, 1e-5), "the initial mesh must not move");
         }
+        let resting = body.transform(0.0);
+        assert!((0..100).all(|step| body.transform(step as f32 * 0.01) == resting), "a resting body keeps its bits");
         body.rigid.position += Vec3::splat(10.0);
         body.restore(spec);
         assert!(body.rigid.position.distance(at + offset) < 1e-5, "restoration retains the authored centre");

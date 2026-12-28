@@ -37,6 +37,11 @@ spawn arrow is baked into the picture. The view is the square around the box of 
 on each side, eased over 1 s from the previous view (`ZoomToTrack`, `PanToTrack`). A view that would run off the picture
 is moved back inside **[ours]**.
 
+**In the Custom look [ours]** (`challenge_series/page.rs`, `MenuStyle::Tracks`) the events are one column, numbered as the
+unlock lines number them, each with the picture of its kind and a padlock or a tick. Up and Down step through all of them and
+go round the ends (`Grid::along`). The map stands beside the list as on the track select, with the event's description or
+what opens it. The questions of section 5 are the same ones.
+
 ## 4. Unlocking
 
 Open when `InitiallyUnlocked`, or a won event lists it in `UnlockRaces` (the original keeps this in the profile's race score

@@ -81,7 +81,7 @@ impl Audio {
                     .volume(decibels(volume))
                     .playback_rate(f64::from(pitch))
                     .start_time(StartTime::Delayed(Duration::from_secs_f32(car.event_delay)));
-                if let Err(e) = self.play(group, data) {
+                if let Err(e) = self.play_mapped(group, data) {
                     log::debug!("{sound:?}: {e}");
                 }
             }
@@ -105,7 +105,11 @@ impl Audio {
                     }
                 };
                 let data = data.volume(decibels(volume)).playback_rate(f64::from(pitch));
-                match self.play(group, data) {
+                let voice = match sound {
+                    SoundRef::Scrape(_) => self.play(group, data),
+                    _ => self.play_mapped(group, data),
+                };
+                match voice {
                     Ok(handle) => {
                         log::debug!("loop {id:?} starts: {sound:?}");
                         car.loops.insert(id, (sound, handle));
@@ -159,7 +163,11 @@ impl Audio {
             return;
         };
         let volume = ((sound.volumes[play.level] * 32768.0).round() as i32).clamp(0, 32767);
+        // Stitch selection advances even when the collision manager refuses the voice.
+        if !car.impacts.admit(sound, event, view.car_identity) {
+            return;
+        }
         car.impacts.collision(self, stitch, sound, *event, car.mixer.as_ref(), volume);
-        self.play_impact_sweetener(sound, event.magnitude, event.position, *view);
+        self.play_impact_sweetener(sound, event, *view);
     }
 }

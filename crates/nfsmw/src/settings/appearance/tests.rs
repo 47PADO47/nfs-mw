@@ -4,6 +4,7 @@ use super::*;
 fn world_highlights_and_bent_normals_save_independently_and_respect_style() {
     let mut settings = settings();
     settings.select_visual_style(VisualStyle::Enhanced);
+    settings.ao_method = super::super::AoMethod::XeGtao;
     settings.appearance.lighting.world_specular = true;
     settings.appearance.lighting.bent_normal_ao = true;
     let stored = settings.appearance.value().unwrap();
@@ -91,11 +92,11 @@ fn quality_changes_cost_without_changing_the_selected_art_or_gameplay() {
     for style in [VisualStyle::OriginalPc, VisualStyle::Enhanced] {
         let mut s = settings();
         s.select_visual_style(style);
-        let art = (s.post_aa, s.post_bloom, s.post_tonemap, s.visual_treatment);
+        let art = (s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment);
         let gameplay = (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps);
         for quality in Quality::ALL {
             s.select_graphics_quality(quality);
-            assert_eq!((s.post_aa, s.post_bloom, s.post_tonemap, s.visual_treatment), art);
+            assert_eq!((s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment), art);
             assert_eq!(
                 (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps),
                 gameplay
@@ -318,16 +319,17 @@ fn enhanced_quality_ranges_persist_without_enabling_cached_updates() {
     let mut s = settings();
     s.select_visual_style(VisualStyle::Enhanced);
     s.appearance.lighting.cached_reflections = false;
-    for (quality, meters) in Quality::ALL.into_iter().zip([100, 200, 300, 500]) {
+    use ReflectionDistance::{Meters, Unlimited};
+    for (quality, distance) in Quality::ALL.into_iter().zip([Meters(100), Meters(300), Meters(500), Unlimited]) {
         s.select_graphics_quality(quality);
-        assert_eq!(s.reflection_extra.distance, ReflectionDistance::Meters(meters));
+        assert_eq!(s.reflection_extra.distance, distance);
         assert!(!s.appearance.lighting.cached_reflections);
         assert_eq!(
             s.reflection_cube_size,
             crate::settings::ReflectionSize::Fixed(match quality {
-                Quality::Low => 128,
-                Quality::Balanced => 512,
-                _ => 1024,
+                Quality::Low => 256,
+                Quality::VeryHigh => 1024,
+                _ => 512,
             })
         );
         let text = super::super::write::merge("", &s.appearance_layer()).unwrap();
@@ -401,6 +403,9 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
     s.appearance.lighting.local_street_haze_count = 64;
     s.appearance.lighting.local_light_fog_count = 24;
     s.appearance.lighting.local_headlight_strength = 0.6;
+    s.appearance.lighting.local_traffic_headlight_strength = 1.8;
+    s.appearance.lighting.local_player_beam_reach = 1.25;
+    s.appearance.lighting.local_player_beam_lift = -0.5;
     s.appearance.lighting.local_light_limit = 32;
     s.appearance.lighting.local_shadow_count = 16;
     s.appearance.lighting.local_shadow_resolution = 2048;
@@ -410,6 +415,11 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
     s.appearance.lighting.ray_sun_shadows = true;
     s.appearance.lighting.ray_soft_shadows = true;
     s.appearance.lighting.ray_shadow_temporal = true;
+    s.appearance.lighting.ray_shadow_adaptive = false;
+    s.appearance.lighting.bounce_light = true;
+    s.appearance.lighting.bounce_light_strength = 0.5;
+    s.appearance.lighting.bounce_light_sun = 1.5;
+    s.appearance.lighting.bounce_light_floor = 0.2;
     s.appearance.lighting.ray_shadow_samples = 16;
     s.appearance.lighting.ray_shadow_resolution = 100;
     s.appearance.lighting.cascade_temporal = true;
@@ -468,4 +478,22 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
             .lighting
             .enhanced_wet_surfaces
     );
+}
+
+#[test]
+fn road_surface_options_round_trip_and_stay_off_in_old_profiles() {
+    let mut settings = settings();
+    settings.select_visual_style(VisualStyle::Enhanced);
+    assert!(settings.appearance.lighting.road_detail && settings.appearance.lighting.road_paint);
+    settings.appearance.lighting.road_detail = true;
+    settings.appearance.lighting.road_detail_scale = 2.0;
+    settings.appearance.lighting.road_paint = true;
+    settings.appearance.lighting.road_paint_retroreflection = 1.5;
+    settings.appearance.lighting.road_variation = true;
+    let stored = settings.appearance.value().unwrap();
+    let read = Appearance::read(&stored, "road surface round-trip").unwrap().lighting;
+    assert!(read.road_detail && read.road_paint && read.road_variation);
+    assert_eq!((read.road_detail_scale, read.road_paint_retroreflection), (2.0, 1.5));
+    let old = Appearance::read(&toml::from_str("version=1").unwrap(), "before the road options").unwrap().lighting;
+    assert!(!old.road_detail && !old.road_paint && !old.road_variation);
 }

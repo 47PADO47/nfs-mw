@@ -7,7 +7,10 @@ use std::time::Instant;
 
 pub(in crate::gpu) struct EffectMotion {
     pub view: wgpu::TextureView,
+    /// Histories that assume the same projection in both frames must reset on a zoom.
     pub reset: bool,
+    /// The vectors map to a previous frame, including a change of field of view.
+    pub can_reproject: bool,
     pub previous_from_current: Mat4,
     pub jitter_delta: Vec2,
     pass: MotionPass,
@@ -35,6 +38,7 @@ impl EffectMotion {
         Self {
             view,
             reset: true,
+            can_reproject: false,
             previous_from_current: Mat4::IDENTITY,
             jitter_delta: Vec2::ZERO,
             pass: MotionPass::with_format(
@@ -58,6 +62,12 @@ impl Renderer {
         frame: &FrameParams,
         instances: &[Instance],
     ) {
+        if !self.screen_lighting_active(frame) {
+            if let Some(effect) = &mut self.effect_motion {
+                effect.previous = None;
+            }
+            return;
+        }
         let sun_history = self.ray_shadows_active(frame)
             && self.experiments.ray_soft_shadows
             && self.experiments.ray_shadow_temporal
@@ -65,6 +75,7 @@ impl Renderer {
         if !(self.graphics.ao.method.temporal() && self.graphics.ao.active())
             && !sun_history
             && !self.cascade_history_active(frame)
+            && !self.bounce_light_active(frame)
         {
             self.effect_motion = None;
             return;
@@ -75,20 +86,27 @@ impl Renderer {
         };
         let size = surface.targets.size;
         let depth = surface.targets.depth.clone();
-        let Projection::PerspectiveInfiniteReverse { fov_y, near, .. } = frame.projection else { return };
+        let Projection::PerspectiveInfiniteReverse { fov_y, near, aspect } = frame.projection else { return };
         let mut effect = self
             .effect_motion
             .take()
             .filter(|e| (e.view.texture().width(), e.view.texture().height()) == size)
             .unwrap_or_else(|| EffectMotion::new(self, size));
         let now = Instant::now();
-        effect.reset = frame.camera_cut
-            || effect.previous.is_none_or(|f| f.projection != frame.projection)
-            || now.duration_since(effect.last).as_secs_f32() > 0.25;
+        // A zoom changes the projection every frame. Keep the actual previous lens and object transforms
+        // for passes that reconstruct with both projections. Resizes already start with a fresh EffectMotion.
+        let prior = effect.previous.filter(|f| {
+            !frame.camera_cut
+                && now.duration_since(effect.last).as_secs_f32() <= 0.25
+                && matches!(f.projection, Projection::PerspectiveInfiniteReverse { near: n, aspect: a, .. }
+                    if n == near && a == aspect)
+        });
+        effect.can_reproject = prior.is_some();
+        effect.reset = prior.is_none_or(|f| f.projection != frame.projection);
         let jitter = self.temporal.current().map_or(Vec2::ZERO, |t| t.jitter);
         effect.jitter_delta = (effect.jitter - jitter) / Vec2::new(size.0 as f32, size.1 as f32);
         effect.previous_from_current = effect.previous.map_or(Mat4::IDENTITY, |f| f.view * frame.view.inverse());
-        let previous = effect.previous.filter(|_| !effect.reset).map_or(frame.view_proj(), |f| f.view_proj());
+        let previous = prior.map_or(frame.view_proj(), |f| f.view_proj());
         let motion = TemporalFrame {
             #[cfg(all(windows, feature = "streamline", streamline_sdk))]
             projection: frame.projection.matrix(),
@@ -103,11 +121,11 @@ impl Renderer {
             previous,
             near,
             fov_y,
-            reset: effect.reset,
+            reset: prior.is_none(),
             delta_time: now.duration_since(effect.last).as_secs_f32(),
             sharpness: None,
         };
-        effect.objects.upload(&self.device, &self.queue, instances, effect.reset);
+        effect.objects.upload(&self.device, &self.queue, instances, motion.reset);
         effect.pass.encode(self, encoder, (&effect.view, &depth), &motion, instances, &effect.objects);
         effect.previous = Some(*frame);
         effect.jitter = jitter;

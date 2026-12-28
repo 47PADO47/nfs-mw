@@ -1,12 +1,19 @@
 //! The rival bio shown during the Blacklist sequence and from the reputation overview.
 
 use super::{
-    Args, Cx, DEFAULT_ASPECT, FIRST_RIVAL_STAGE, ListScreen, MenuList, MenuStyle, PAD_ACCEPT, PAD_BACK, Pick,
-    RIVAL_OPENED_CAREER, RIVAL_OPENED_PLAIN, RivalStatus, ScreenLogic, UiAssets, career_rows, current_bin, game_text,
-    go_home, label_hash, media, post_opening, rank_title, rival_entry, rival_key, start_bin, status_of,
+    Args, Cx, DEFAULT_ASPECT, FIRST_RIVAL_STAGE, ListScreen, MenuEntry, MenuList, MenuStyle, PAD_ACCEPT, PAD_BACK,
+    Pick, RIVAL_OPENED_CAREER, RIVAL_OPENED_PLAIN, RivalStatus, ScreenLogic, UiAssets, career_rows, current_bin,
+    fe_hash_upper, game_text, home, label_hash, media, post_opening, rank_title, rival_entry, rival_key, start_bin,
+    status_of,
 };
 use crate::frontend::career_screens::{RIVAL_BIO_CONTENT, reputation_overview};
 use crate::frontend::flow::flow_first_visit::{bio_continue, enter_first_bin_on_open};
+use crate::frontend::logic::Command;
+use crate::ui::theme::MenuValue;
+
+#[path = "blacklist_introduction.rs"]
+mod introduction;
+use introduction::Introduction;
 
 /// Objects of `SafehouseRivalBio.fng` by name hash.
 const BIO_TITLE: u32 = 0x2426_57CE;
@@ -16,6 +23,9 @@ const BIO_CAR: u32 = 0xcb5b_f41a;
 const BIO_STRENGTH: u32 = 0xa6f0_7bf3;
 const BIO_TEXT: u32 = 0x27e1_d6d8;
 const BIO_KEYBOARD_CONTINUE: u32 = 0xDDE3_DB34;
+
+/// How long a look that draws the page takes to leave it, seconds.
+const LEAVE: f32 = 0.12;
 
 /// The rival bio (`SafeHouseRivalBio.fng`): the rival of the current bin.
 pub(super) struct BioLogic {
@@ -32,6 +42,10 @@ pub(super) struct BioLogic {
     overview: bool,
     /// What the screen was opened with, for the menu it goes back to.
     args: Args,
+    /// How far the introduction is, in a sequence.
+    introduction: Option<Introduction>,
+    /// The page is being left: since when, and for what.
+    leaving: Option<(f32, Command)>,
 }
 
 impl BioLogic {
@@ -43,7 +57,34 @@ impl BioLogic {
             sequence: args.sequence,
             first_visit: false,
             overview: args.overview,
+            introduction: args.sequence.then(Introduction::default),
+            leaving: None,
             args,
+        }
+    }
+
+    /// The rival as the list look shows them, with the pictures of this page.
+    fn rival(&self, status: RivalStatus, bounty: u32, assets: &UiAssets) -> MenuEntry {
+        let mut entry = rival_entry(self.bin, status, bounty);
+        let picture = |suffix: &str| {
+            let key = fe_hash_upper(&format!("RIVAL_{:02}{suffix}", self.bin));
+            assets.texture(key).map_or(0, |_| key)
+        };
+        if let MenuValue::Rival(info) = &mut entry.value {
+            info.scene = picture("_BG");
+            info.tag = picture("_GRAF");
+            info.introduced = self.introduction.map(|introduction| introduction.age());
+        }
+        entry
+    }
+
+    /// Goes on with `command`, at once or when the look has taken the page away.
+    fn leave(&mut self, cx: &mut Cx, command: Command) {
+        if !self.vertical {
+            return cx.send(command);
+        }
+        if self.leaving.is_none() {
+            self.leaving = Some((0.0, command));
         }
     }
 
@@ -93,15 +134,33 @@ impl ScreenLogic for BioLogic {
         self.fill(cx);
     }
 
-    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+    fn tick(&mut self, cx: &mut Cx, dt: f32) {
         self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        if let Some(introduction) = &mut self.introduction {
+            introduction.tick(cx, dt);
+        }
+        let Some((since, _)) = &mut self.leaving else { return };
+        *since += dt;
+        if *since >= LEAVE
+            && let Some((_, command)) = self.leaving.take()
+        {
+            cx.send(command);
+        }
+    }
+
+    fn hurry(&mut self) -> bool {
+        self.leaving.is_some() || self.introduction.as_mut().is_some_and(Introduction::hurry)
+    }
+
+    fn keeps_time(&self) -> bool {
+        self.leaving.is_some() || self.introduction.is_some_and(|introduction| !introduction.is_told())
     }
 
     fn vertical(&self) -> bool {
         self.vertical
     }
 
-    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
         if !self.vertical {
             return None;
         }
@@ -114,13 +173,13 @@ impl ScreenLogic for BioLogic {
         Some(MenuList {
             title,
             message: game_text(&rival_key(self.bin, "BIO")),
-            entries: vec![rival_entry(self.bin, status, bounty)],
+            entries: vec![self.rival(status, bounty, assets)],
             selected: 0,
             first: 0,
             hints: Vec::new(),
             style: MenuStyle::Rival,
             nudge: None,
-            scroll: 0.0,
+            scroll: self.leaving.as_ref().map_or(0.0, |(since, _)| since / LEAVE),
             aspect: DEFAULT_ASPECT,
         })
     }
@@ -129,10 +188,10 @@ impl ScreenLogic for BioLogic {
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            PAD_ACCEPT if self.first_visit => cx.send(bio_continue()),
+            PAD_ACCEPT if self.first_visit => self.leave(cx, bio_continue()),
             PAD_BACK if self.sequence => {}
-            PAD_ACCEPT | PAD_BACK if self.overview => reputation_overview::open(cx, self.bin, self.args),
-            PAD_ACCEPT | PAD_BACK => go_home(cx, self.args),
+            PAD_ACCEPT | PAD_BACK if self.overview => self.leave(cx, reputation_overview::command(self.bin, self.args)),
+            PAD_ACCEPT | PAD_BACK => self.leave(cx, home(self.args)),
             _ => {}
         }
     }

@@ -15,4 +15,5 @@ shows a save/load notice. Original-install save folders are never a write destin
 
 An explicit user choice clears a queued autosave and the error/retry flags. Turning Autosave off must not leave
 an old failure prompt or pending write armed. Fresh triggers after turning it on use the existing autosave gate.
-The option remains profile-specific across switching aliases and restarting. Other original options remain opaque.
+The option remains profile-specific across switching aliases and restarting. The other original options stay as they are in the file; what the remake reads from them is in
+[career-player-options](career-player-options.md).

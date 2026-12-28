@@ -44,7 +44,9 @@ fn car(gear: i32) -> CarState {
         velocity: Vec3::new(40.0, 0.0, 0.0),
         gear,
         throttle: 1.0,
+        exhaust_load: 1.0,
         nitrous: false,
+        bottle: 1.0,
     }
 }
 
@@ -94,6 +96,29 @@ fn particles_are_born_at_the_pipes_and_shot_backwards() {
     assert!(sprites.iter().all(|s| s.position.x < 100.0 && s.position.x > 90.0));
     assert!(sprites.iter().any(|s| (s.position.y - 0.3).abs() < 0.1));
     assert!(sprites.iter().any(|s| (s.position.y + 0.3).abs() < 0.1));
+}
+
+#[test]
+fn an_opponents_gear_change_is_silent_in_stock_but_nitrous_still_burns() {
+    let mut fx = flames(0);
+    for gear in [1, 2, 3, 2] {
+        fx.step_opponent(STEP, &car(gear));
+        assert!(!active(&fx).shift.active());
+        assert_eq!(fx.live(), 0);
+    }
+    fx.step_opponent(STEP, &CarState { nitrous: true, ..car(3) });
+    assert!(active(&fx).nitrous);
+    assert!(fx.live() > 0);
+}
+
+#[test]
+fn enhanced_opponents_keep_their_shift_flame() {
+    let mut fx = flames(0);
+    fx.set_enhanced(true);
+    fx.step_opponent(STEP, &car(1));
+    fx.step_opponent(STEP, &car(2));
+    assert!(active(&fx).shift.active());
+    assert!(fx.live() > 0);
 }
 
 #[test]

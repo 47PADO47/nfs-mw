@@ -2,7 +2,6 @@
 use super::{Glossy, screen::SceneKey};
 use crate::gpu::{
     Renderer,
-    cull::Face,
     pipelines::{BLEND_ORDER, SHADINGS},
 };
 use blackbox_gfx::{FrameParams, Projection, Shading};
@@ -24,7 +23,11 @@ impl Renderer {
         let _trace = blackbox_trace::scope("Renderer CPU: selective reflections");
         let Projection::PerspectiveInfiniteReverse { near, .. } = frame.projection else { return };
         let Some(glossy) = &mut self.glossy else { return };
-        glossy.screen.capture(&self.device, encoder, target, depth);
+        // Hardware rays shade the hit directly. Only the optional screen-space path
+        // samples the opaque scene, including Original materials in the ray pipeline.
+        if self.experiments.screen_reflections {
+            glossy.screen.capture(&self.device, encoder, target, depth);
+        }
         glossy.screen.enable(&self.queue, [f32::from(self.experiments.screen_reflections), near, 80.0, 0.0]);
         glossy.scene = screen_scene(glossy, &self.device);
         let mut pass = resume(encoder, target, depth);
@@ -34,7 +37,7 @@ impl Renderer {
         let ray =
             glossy.ray.as_ref().filter(|_| self.experiments.ray_car_reflections && self.ray_reflections.is_some());
         if let Some(ray) = ray {
-            pass.set_bind_group(0, &ray.group, &[]);
+            ray.bind(&mut pass);
         }
         let pick = |mode, face| match ray {
             Some(ray) => ray.get(target.texture().format(), mode, face),
@@ -46,9 +49,7 @@ impl Renderer {
             if bucket.is_empty() {
                 continue;
             }
-            let Some(pipeline) = pick(mode, Face::Both) else { continue };
-            pass.set_pipeline(pipeline);
-            let mut bound_face = Face::Both;
+            let mut bound_face = None;
             glossy.bind_scene(&mut pass);
             let mut bound_mesh = None;
             let mut bound_material = None;
@@ -64,11 +65,10 @@ impl Renderer {
                     bound_material = Some(material.raw());
                 }
                 let face = cmd.face.seen(frame.mirrored_view());
-                if face != bound_face
-                    && let Some(p) = pick(mode, face)
-                {
-                    pass.set_pipeline(p);
-                    bound_face = face;
+                if bound_face != Some(face) {
+                    let Some(pipeline) = pick(mode, face) else { return };
+                    pass.set_pipeline(pipeline);
+                    bound_face = Some(face);
                 }
                 if bound_texture != Some(cmd.texture) {
                     let Some(texture) = self.textures.get(cmd.texture).or(self.textures.get(0)) else { continue };

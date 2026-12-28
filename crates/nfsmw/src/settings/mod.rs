@@ -5,6 +5,8 @@
 #[macro_use]
 mod names;
 
+mod audio_output;
+pub use audio_output::AudioOutput;
 pub mod appearance;
 pub use appearance::{Appearance, Quality as GraphicsQuality, VisualStyle};
 pub mod availability;
@@ -13,6 +15,7 @@ mod camera_mode;
 mod car_shading;
 #[cfg(test)]
 mod car_shading_tests;
+mod career_layer;
 mod controls;
 #[cfg(test)]
 mod controls_tests;
@@ -25,11 +28,21 @@ pub mod detail;
 mod discord_tests;
 pub mod eatrax;
 mod effective;
+mod enhanced_weather;
 mod exhaust_style;
-pub use exhaust_style::ExhaustStyle;
+mod street_flame;
+pub use enhanced_weather::{EnhancedWeather, RainStyle};
+mod day_time;
+mod weather_mode;
+pub use day_time::DayTime;
+pub use exhaust_style::{ExhaustStyle, FlameKind};
+pub use street_flame::StreetFlame;
+pub use weather_mode::WeatherMode;
 mod backfire_style;
 pub use backfire_style::BackfireStyle;
+mod spark_tuning;
 mod tail_trail_style;
+pub use spark_tuning::SparkTuning;
 pub use tail_trail_style::{TailPreview, TailTrailStyle, TrailPreset, TrailShape};
 mod env;
 #[cfg(test)]
@@ -55,14 +68,21 @@ mod graphics_tests;
 pub mod hd_content;
 pub mod helicopter;
 pub mod helicopter_lists;
+mod navigation;
+pub use navigation::GpsGuidance;
 pub mod hud;
 mod hud_layout;
 #[cfg(test)]
 mod hud_layout_tests;
 mod language;
+pub mod levels;
 mod load;
+pub mod look;
 mod minimap;
-pub mod mods;
+mod old_bloom;
+pub use nfsmw_config::settings::mods;
+pub mod modern_blur;
+pub mod mods_load;
 pub mod motion_blur;
 #[cfg(test)]
 mod motion_blur_tests;
@@ -72,6 +92,7 @@ pub mod physics_rate;
 pub(crate) mod world_id;
 pub use physics_rate::{DEFAULT_PHYSICS_RATE_HZ, parse_physics_rate};
 pub mod game_moments;
+pub mod player_rows;
 pub mod pursuit_options;
 pub use pursuit_options::PursuitOptions;
 mod post;
@@ -114,6 +135,7 @@ pub(crate) mod test_caps;
 mod tire_tests;
 pub mod traffic_policy;
 pub use traffic_policy::{PopulationPreset, TrafficPolicy, TrafficPreset};
+mod auto_upscale;
 mod custom_hud_skin;
 #[cfg(test)]
 mod traffic_compat;
@@ -138,12 +160,14 @@ pub mod xenon_effects;
 pub use xenon_effects::XenonEffects;
 mod window;
 pub(crate) mod write;
+pub use auto_upscale::{output as picture_size, settle as settle_upscaling, tell as tell_launcher};
 pub use bike_steering::BikeSteering;
 use blackbox_gfx::GraphicsApi;
 pub use blackbox_gfx::reflection::{MirrorTint, ReflectionSize};
 pub use blackbox_gfx::{AoMethod, AoQuality, ReflectionQuality, ShadowQuality, TextureFiltering};
 pub use camera_mode::{CameraMode, ViewKey};
 pub use car_shading::CarShading;
+pub use career_layer::{CareerLayer, units_in_use};
 pub use controls::{Controls, Deadzone, DeadzoneMode, Sensitivity};
 pub use custom_hud_skin::CustomHudSkin;
 pub use custom_music::{CustomContext, CustomMode, CustomMusic, Sources as CustomSources};
@@ -152,9 +176,10 @@ pub use graphics_preset::GraphicsPreset;
 pub use hud_layout::HudLayout;
 pub use language::LanguageTag;
 pub use minimap::{MinimapContext, MinimapMode};
+pub use modern_blur::{BlurStyle, ModernBlur};
 pub use motion_blur::MotionBlur;
 pub use partial::{Partial, Percent, parse_bool};
-pub use post::{PostAa, PostBloom, PostTonemap, VisualTreatment, post_effects};
+pub use post::{PostAa, PostTonemap, VisualTreatment, post_effects};
 pub use radio_hud::RadioHudStyle;
 pub use ray_tracing::RayTracingLevel;
 pub use renderer::RendererKind;
@@ -184,6 +209,8 @@ pub struct Settings {
     pub traffic_policy: TrafficPolicy,
     pub pursuit_options: PursuitOptions,
     pub game_moments: game_moments::GameMoments,
+    /// The original's HUD and damage switches (`[player_options]`).
+    pub player_rows: player_rows::PlayerRows,
     pub detail: DetailSettings,
     pub appearance: Appearance,
     pub controls: Controls,
@@ -209,6 +236,7 @@ pub struct Settings {
     pub engine_volume: Percent,
     /// The police dispatch's radio lines.
     pub speech_volume: Percent,
+    pub audio_output: AudioOutput,
     /// The Speedbreaker tunables from `NFSMWSpeedFixerSettings.ini` next to the config file. Not a [`Partial`] layer.
     pub speedbreaker: SpeedbreakerTuning,
     /// Draw the in-game HUD while driving (the free camera never shows it).
@@ -217,6 +245,10 @@ pub struct Settings {
     pub tire_smoke: bool,
     /// Play the radio while driving (the `radio` console command still works when it is off).
     pub radio: bool,
+    /// The pursuit music takes the songs' place during a chase (the original's Interactive Music).
+    pub interactive_music: bool,
+    /// Use the imported 5.1 movie mix on compatible speaker outputs.
+    pub movie_surround: bool,
     /// Start at the main menu instead of the boot movies and the title screen (the `--skip-boot` flag).
     pub skip_intro: bool,
     /// The preset the settings it covers still match, else `Custom` (see [`GraphicsPreset`]).
@@ -253,7 +285,7 @@ pub struct Settings {
     pub smoke_color: SmokeColor,
     /// Draw bounded, ground-following tire marks.
     pub skid_marks: bool,
-    /// Collision particles, using the selected stock or experimental style.
+    /// Collision particles, using the selected spark style.
     pub collision_sparks: bool,
     pub spark_style: SparkStyle,
     /// Experimental high-speed effect: on or off, and which effect (`speed_trail_style`).
@@ -262,13 +294,25 @@ pub struct Settings {
     /// Flames at the tail pipes: gear-change blow-off and lift-off backfire. Nothing is loaded when off.
     pub exhaust_flames: bool,
     pub enhanced_exhaust: bool,
+    /// Draw the activity marker rings as glowing shells instead of the original textured bands (blackbox only).
+    pub enhanced_event_rings: bool,
+    /// Show the next race gate on the map.
+    pub race_checkpoints: bool,
+    pub gps_guidance: GpsGuidance,
+    /// Use the authored camera focus range during in-engine scenes.
+    pub scene_depth_of_field: bool,
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,
+    pub enhanced_weather: EnhancedWeather,
     pub backfire_style: BackfireStyle,
+    pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,
     /// Show turn signals on cars while steering (a rewrite extension, off by default).
     pub turn_signals: bool,
+    pub boot_to_menu: bool,
+    /// Pay the Underground 2 bonus to a career without a save of that game (`career/ug2_bonus.rs`), off by default.
+    pub ug2_bonus: bool,
     /// Dress the rider of a bike in the gear the player picked and offer the gear in the garage (a mod's catalogue, `docs/specs/ride6-rider-gear.md`).
     pub rider_gear: bool,
     /// The throttle alone lifts and holds a bike's wheelie (a game-specific assist, `docs/specs/ride6-wheelie-throttle.md`); off is the reference's behaviour.
@@ -322,9 +366,8 @@ pub struct Settings {
     pub world: Option<world_id::WorldId>,
     /// The palette of the token-driven HUD. Applies only when `ui_style` is not Original.
     pub ui_theme: UiTheme,
-    /// Post-processing, all off by default: the tone-mapping curve, bloom strength and anti-aliasing.
+    /// Post-processing, all off by default: the tone-mapping curve and anti-aliasing.
     pub post_tonemap: PostTonemap,
-    pub post_bloom: PostBloom,
     pub post_aa: PostAa,
     pub texture_filtering: TextureFiltering,
     pub rain_droplet_scale: f32,
@@ -369,6 +412,8 @@ pub struct Settings {
     pub motion_blur: bool,
     /// The radial blur's strength multiplier, 0 to 2 (`motion_blur_strength`); 1 is the curve as it is.
     pub motion_blur_strength: f32,
+    /// The velocity blur that can take the radial one's place (`[modern_motion_blur]`).
+    pub modern_blur: ModernBlur,
     /// How far the colour grading of a mod's variant goes from the frame's own colour, 0 to 1 (`grading_strength`); 1 is the
     /// grade as the mod made it. Without a grading variant chosen (`grading_variant`) it does nothing.
     pub grading_strength: f32,
@@ -386,6 +431,10 @@ pub struct Settings {
 
 mod from_partial;
 #[cfg(test)]
+mod known_tests;
+#[cfg(test)]
+mod launcher_tests;
+#[cfg(test)]
 mod mods_tests;
 mod music_volume;
 #[cfg(test)]
@@ -394,3 +443,21 @@ mod world_tuning;
 #[cfg(test)]
 mod xenon_effects_tests;
 pub use world_tuning::WorldTuning;
+
+/// Enabled for players. Stock runs clear this in parity::stock.
+const DEFAULT_SCENE_DEPTH_OF_FIELD: bool = true;
+
+#[cfg(test)]
+#[test]
+fn scene_depth_of_field_round_trip() {
+    assert_eq!(Settings::from(Partial::default()).scene_depth_of_field, DEFAULT_SCENE_DEPTH_OF_FIELD);
+    for value in [true, false] {
+        let changes = Partial { scene_depth_of_field: Some(value), ..Default::default() };
+        let text = write::merge("", &changes).unwrap();
+        let resolved = Settings::from(file::parse(&text, "scene optics"));
+        assert_eq!(resolved.scene_depth_of_field, value);
+        let mut stock = resolved;
+        crate::parity::stock::force_settings(&mut stock);
+        assert!(!stock.scene_depth_of_field);
+    }
+}

@@ -32,6 +32,10 @@ pub struct CarLimits {
 /// The speed at which cornering a curve of curvature `kappa` just holds, capped at `top`.
 pub fn speed_limit_for(kappa: f32, f0: f32, f1: f32, top: f32) -> f32 {
     let k = kappa.abs();
+    if k == 0.0 {
+        // With flat or declining grip the quadratic form would divide zero by zero.
+        return top.max(0.1);
+    }
     let n = G * f1 + ((G * f1).powi(2) + 4.0 * k * G * f0).sqrt();
     n / (n / top.max(0.1)).max(2.0 * k)
 }
@@ -114,9 +118,16 @@ pub fn potential_acceleration(
     nos_boost: Option<f32>,
     slope_forward_y: f32,
 ) -> f32 {
-    let nos = nos_boost.map_or(1.0, |b| b + 1.0);
-    let scale = lerp(0.65, 1.0, skill);
-    (table_acceleration * limits.acceleration_multiplier * nos * scale - G * 1.001 * slope_forward_y).max(0.0)
+    limits.race_acceleration(table_acceleration, skill, nos_boost, slope_forward_y, false)
+}
+
+impl CarLimits {
+    /// Drag drivers use a higher low-skill acceleration factor while keeping the same grade and boost rules.
+    pub fn race_acceleration(&self, acceleration: f32, skill: f32, boost: Option<f32>, grade: f32, drag: bool) -> f32 {
+        let scale = lerp(if drag { 0.82 } else { 0.65 }, 1.0, skill);
+        (acceleration * self.acceleration_multiplier * (1.0 + boost.unwrap_or_default()) * scale - 9.81 * grade)
+            .max(0.0)
+    }
 }
 
 /// The requested speed, following the potential speed at the acceleration the car is expected to have.

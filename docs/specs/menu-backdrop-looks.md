@@ -21,25 +21,25 @@ the [provenance file](../provenance/menu-backdrop-looks.md).
 
 `MenuScene::with_look(dir, look)` builds the backdrop (`frontend/scene.rs`); `Frontend::sync_backdrop` swaps it when the screen
 on top asks for another look. An unavailable named car gives way to the default car; if that is missing too, the flat dark
-backdrop stays. A captured owned-career record that fails to decode instead leaves no car, avoiding an unrelated car
-under the selected identity. Saved parts and RGB handling are specified in
+backdrop stays. An unavailable saved car uses the same fallback, without applying its
+customization to the replacement. Saved parts and RGB handling are specified in
 [career-car-select-presentation.md](career-car-select-presentation.md).
 
 ## 2. Which car
 
-### 2.1 The default car: the red BMW M3 E46 GTR **[verified]**
+### 2.1 The default ride
 
-`CarLook::default_car()` is the car type `BMWM3GTRE46` with no preset, in its stock paint: a red M3 with the wide arches, the GTR
-body kit and the big rear wing. It is what a loaded profile with no usable current car, and no profile at all, show. The other
-candidates, rendered with `nfsmw view-car` (provenance, section 4):
+**[exe, observed]** With no alias the main and career menus show the silver and blue career-start car,
+`BMWM3GTRE46` with `M3GTRCAREERSTART`. The vehicle database creates that ride separately from the stock cars.
+Starting directly at Main skips alias selection. On a fresh profile the Career submenu and the New Career
+name prompt must retain the preset, as do the other main-menu submenus until a car is selected.
+**[observed]** Returning from Career to Main retains the displayed current career car. Main still uses
+its own camera and list spacing. Loading an alias at startup alone does not select that car.
+See [ride selection](../provenance/menu-ride-selection.md).
 
-| Folder / preset | Picture |
-|---|---|
-| `BMWM3GTRE46`, stock | red, wide arches, big wing: **the default** |
-| `BMWM3GTRE46`, preset `M3GTRCAREERSTART` | white with the same body kit and wing (the career-start car, the main menu's car) |
-| `BMWM3GTR`, stock | dark grey street M3 GTR with no arches and a small spoiler (free roam's `DEFAULT_CAR`) |
-
-The earlier `CarLook::starter()` named `BMWM3GTR`; that is the grey car, not the red one, so it was wrong.
+**[ours]** Use that whole ride for a missing profile, record or vehicle and for standalone Free Roam without
+a specified car. A named stock car remains stock. In particular `BMWM3GTR` is the grey street car and the bare
+`BMWM3GTRE46` is red. Neither folder alone identifies the preset.
 
 ### 2.2 The profile's car **[ours, from exe + verified data]**
 
@@ -162,7 +162,8 @@ car's tail. That is the low rear three-quarter view of the red M3 with its wing 
 The other safe house screens have their own poses (`career_manager` `angle_career_manager`, `career_safehousebounty`
 `angles_bounty`, `career_safehousemilestones` `angle21`, `career_safehouseracesheet` `angle_racesheet`,
 `career_safehousereputationoverview` `angle20`, `career_safehouserivalchallenge` `angle22`, `career_car_select` `angle4_d`);
-the rewrite binds the career car selector to `career_car_select`; the other unbound sheets keep `angle10` **[ours]**.
+the rewrite binds each of them, also for the rival challenge on the road. Opened from the pause menu these pages have no menu
+room behind them and ask for no pose **[ours]**. The custom race's car select uses `quickrace_car_select`.
 Table of values: provenance, section 3.
 
 ### 4.4 The move onto a pose **[exe]**
@@ -197,8 +198,8 @@ from `FE_ATTRIB.bin` (provenance, section 3.6):
 | `angle_final_career_safehouse` | 9 | **3.15 s** | 1 |
 | `angle10` (`career_mainmenu_sub`, the menu's own pose) | 8 | 0.6 s | 2 |
 
-A later screen with another pose hash starts a 0.4 to 1 s move from wherever the camera is. The bound safe house screens
-use this mover; unbound screens keep the current pose **[ours]**. **[verified: `real_install` test reads the values]**
+A later screen with another pose hash starts a 0.4 to 1 s move from wherever the camera is. The bound screens use
+this mover; a screen without a pose of its own keeps the current one **[ours]**. **[verified: `real_install` test reads the values]**
 
 `CameraMove` (`frontend/camera_move.rs`) implements the blend. The camera is one object for the whole front end,
 `CameraRig` (`frontend/camera_rig.rs`), because the original's mover outlives its screens while a `MenuScene` is rebuilt
@@ -222,6 +223,12 @@ every other crib look **[ours]**. `main_fe` runs 6 s from `angle_entry_main_fe` 
 (`career_manager` -> `angle_career_manager`: roll 24.7, yaw 64, 4.5 m, the strongly tilted side view of the car) **[verified:
 a picture of the original's career menu]**; the safe house menu is `career_mainmenu_sub` -> `angle10`.
 
+**Returning from the road.** Jump to Safe House restores the room with its entry move. The view
+starts wide, sweeps round the front and side of the car and settles behind it. The menu appears during
+the move. Resume Free Roam leaves through the loading screen. **[PC, later visit]** On restoring the
+parked safe house, reuse its car, room and pose book and start its camera again. Let the menu handle
+input during the move. Switching screens in the room does not start another entry. **[ours]**
+
 **Screens.** A screen names its pose collection from its file name and arguments (`factory::pose_for`, the collection
 names of section 4.2): `MainMenu` `mainmenu`, the career menu `career_manager`, the safe house menu `career_mainmenu_sub`,
 the Quick Race sub menu `quickracemain_mainmenu_sub` **[unverified: which of the `quickrace_` and `quickracemain_` prefixes
@@ -234,8 +241,9 @@ is then on top. The first screen of a stage only notes its pose while the intro 
 flag does **[ours: the flag's other callers were not read]**.
 
 A backdrop built from nothing (the menus coming up after free roam or a race) resets the rig, so its stage plays its intro;
-a backdrop swapped for another look of the same stage keeps the camera. The Showcase keeps the car viewer's orbit camera
-(the player turns it) **[ours]**. `view-screen --screenshot` starts the camera at the end of its intro (`CameraRig::settled`);
+a backdrop swapped for another look of the same stage keeps the camera. The Showcase has a pose of its own (`quickrace_showcase`, in the
+car lot `carlot_showcase`), which the player turns by hand and which turns by itself when left alone, as in the garage's
+Showcase; leaving it gives the camera back to the mover **[decomp]**. `view-screen --screenshot` starts the camera at the end of its intro (`CameraRig::settled`);
 a scripted `play` run plays the intros.
 The car stands as in section 4.1 in the crib too (yaw 304.97, platform 1).
 
@@ -295,6 +303,14 @@ keeping a still picture **[ours]**.
 - `MenuScene::close` frees the car and the room's meshes and textures; the host parks and restores backdrops
   through it. Building and closing every look three times in a row leaves no mesh or texture behind
   (`frontend/look_tests.rs`). **[verified]**
+
+### 5.1 The world outside **[ours]**
+
+A room has its own fixed surroundings, whatever hour, weather or chase the world was left in: dry, no night, no sky state, sun
+glare, street lamps, particles or lens drops, no grade by the hour and no pursuit look. `viewer/indoors.rs` sets them all:
+`enter` before a room uploads (its reflection is captured once, in the light set by then) and `hold` before every frame of
+any scene that is not the world. The world sets its own again before its next frame. A new per-frame value of the world goes
+into `hold` too. `room_light_tests` compares the pictures of the rooms at noon and on a rainy night.
 
 ## 6. Checking a look offscreen
 

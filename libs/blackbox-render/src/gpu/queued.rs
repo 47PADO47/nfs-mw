@@ -66,6 +66,14 @@ impl Renderer {
         self.queue.submit(captures);
     }
 
+    /// Submit what is waiting for a frame the window had no image for: the queued captures, and the uploads made
+    /// since the last submission even when there are no captures. The game goes on uploading while its window is
+    /// minimised, and the staging memory of an upload is only freed once a submission carried it.
+    pub(super) fn submit_skipped(&mut self) {
+        let captures = self.queued_captures.commands.take_captures();
+        self.queue.submit(captures);
+    }
+
     /// Submit `commands` after the queued captures, in one submission.
     pub(super) fn submit_after_captures(&mut self, commands: wgpu::CommandBuffer) {
         let queued = self.queued_captures.commands.take_all();

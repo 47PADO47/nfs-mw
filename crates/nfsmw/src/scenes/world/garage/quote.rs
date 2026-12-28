@@ -84,6 +84,15 @@ impl WorldScene {
                 Some((heat, nfsmw_career::economy::cooling::preview_heat(heat, &table, &fitted, extra)))
             })
             .flatten();
+        let backroom = self.garage.backroom;
+        self.garage.unlocks = match self.career.handle.is_active() {
+            true => self.career.handle.with(|career| {
+                let filter = nfsmw_career::economy::unlocks::Filter::Career { backroom };
+                nfsmw_career::economy::unlocks::View::new(&career.settings, filter, career.career_completed_once())
+            }),
+            false => crate::frontend::garage_quick_view(&self.dir),
+        };
+        self.garage.lock_blurb = None;
         match self.garage_quote_detail(selection, false) {
             Ok((quote, items)) => {
                 self.garage.selection_locked = false;
@@ -107,6 +116,7 @@ impl WorldScene {
                 self.garage.shop_items.clear();
                 self.garage.shop_refund = None;
                 self.garage.shop_total = None;
+                self.garage.lock_blurb = crate::frontend::garage_lock_blurb(&self.garage, &error);
                 self.garage.shop_error = Some(format!("{error:#}"));
             }
         }

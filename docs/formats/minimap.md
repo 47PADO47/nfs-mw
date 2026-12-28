@@ -89,7 +89,7 @@ The package is `HUD_SingleRace.fng` (`GLOBAL/InGameB.bun`, [frontend.md](fronten
 | `PLAYERCARINDICATOR` (`0xdd9ef5ff`) | image `Minimap_Icon_Car` at (-222, 139, 20), 14 x 16: the player's arrow |
 | `PLAYERCARINDICATOR2` (`0x917db611`) | second player (split screen); not in this package's tree (the game finds nothing) |
 | `MINIMAP_NORTH_INDICATOR`, `MAP_COLOR_TINT` | looked up by the game; absent from this package |
-| `HELICOPTER_ICON_GROUP`, `MMICON_COPCAR_0..7`, `MMICON_AIRACER_0..7`, `MMICON_CHECKPOINT`, `MMICON_<TYPE>_0..7` (race events), `SHOP_0..7` (auto shops), `SAFEHOUSEINDICATOR_0..3` (safe houses), `Minimap_Icon_*` | the blips (cops, racers, event and shop icons). The cop, helicopter, race-start/interior, racer and checkpoint blips are bound ([hud-minimap.md](../specs/hud-minimap.md) section 7); `MMICON_ROADBLOCK_%d` is an object of `WorldMapMain.fng` only |
+| `HELICOPTER_ICON_GROUP`, `MMICON_COPCAR_0..7`, `MMICON_AIRACER_0..7`, `MMICON_CHECKPOINT`, `GPS_GLOW` (under the icon the GPS route leads to), `MMICON_<TYPE>_0..7` (race events), `SHOP_0..7` (auto shops), `SAFEHOUSEINDICATOR_0..3` (safe houses), `Minimap_Icon_*` | the blips (cops, racers, event and shop icons). The cop, helicopter, race-start/interior, racer and checkpoint blips are bound ([hud-minimap.md](../specs/hud-minimap.md) section 7); `MMICON_ROADBLOCK_%d` is an object of `WorldMapMain.fng` only |
 
 The group `0x157c5b37` and `TRACK_MAP` both answer the messages `FADEIN` and `FADEOUT` with a 600-tick colour
 fade (scripts `0x5b0d9106` / `0xbcbfcc87`).
@@ -104,9 +104,9 @@ Textures (searched in the packs the HUD already uses, [textures.md](textures.md)
 
 ## The Custom look
 
-The Custom HUD does not move the game's four map pieces: it keeps the 64 tile textures' keys and the calibration
-(`hud::MapPicture`) and draws the tiles itself, cut into cells that turn and fade with its own view, with the HUD
-package's own icons for the blips and the player's arrow. How: [../specs/custom-hud-map-impl.md](../specs/custom-hud-map-impl.md)
+The Custom HUD does not draw the game's four map pieces: it keeps the 64 tile textures' keys and the calibration
+(`hud::MapPicture`) and draws the tiles itself: as they are in the round face in the corner, with the HUD package's icons
+and arrow where the original has them, and as a redrawn copy on the on-screen map. How: [../specs/custom-hud-map-impl.md](../specs/custom-hud-map-impl.md)
 section 9.
 
 ## Probing it

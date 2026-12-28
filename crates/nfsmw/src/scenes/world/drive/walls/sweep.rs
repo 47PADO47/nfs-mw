@@ -94,16 +94,28 @@ mod tests {
     fn a_back_facing_barrier_of_a_two_sided_group_blocks() {
         let mut collision = CollisionWorld::new(None);
         collision.set_group_two_sided(9, true);
-        assert!(eligible(&barrier(false, 9), &collision));
-        assert!(eligible(&barrier(true, 9), &collision));
+        assert!(eligible(&barrier(false, 9), &collision, 0));
+        assert!(eligible(&barrier(true, 9), &collision, 0));
     }
 
     #[test]
     fn a_back_facing_one_sided_barrier_lets_the_car_through() {
         let mut collision = CollisionWorld::new(None);
         collision.set_group_two_sided(9, true);
-        assert!(!eligible(&barrier(false, 0), &collision), "an ungrouped one-sided barrier");
-        assert!(!eligible(&barrier(false, 4), &collision), "a group that is not two-sided");
-        assert!(eligible(&barrier(true, 0), &collision), "its front still blocks");
+        assert!(!eligible(&barrier(false, 0), &collision, 0), "an ungrouped one-sided barrier");
+        assert!(!eligible(&barrier(false, 4), &collision, 0), "a group that is not two-sided");
+        assert!(eligible(&barrier(true, 0), &collision, 0), "its front still blocks");
+    }
+
+    #[test]
+    fn a_group_wall_stops_the_player_and_racers_and_lets_traffic_and_police_through() {
+        let mut collision = CollisionWorld::new(None);
+        collision.set_group_two_sided(9, true);
+        let wall = blackbox_collision::Hit { surface_flags: blackbox_collision::GROUP_EXCLUSION, ..barrier(true, 9) };
+        assert!(eligible(&wall, &collision, 0), "the player's and a racer's mask");
+        assert!(!eligible(&wall, &collision, 0x40), "traffic");
+        assert!(!eligible(&wall, &collision, 0x80), "police");
+        let rail = blackbox_collision::Hit { group: 0, ..wall };
+        assert!(eligible(&rail, &collision, 0x40), "the query already applied the mask to ungrouped walls");
     }
 }

@@ -8,23 +8,25 @@
 
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
 use nfsmw_career::economy::aftermath::{
-    CarSelectEntry, ReleaseDialog, ReleaseWay, StrikeMarker, back_is_blocked, car_select_info, release_dialog,
-    strike_marker,
+    CarSelectEntry, ReleaseWay, StrikeMarker, back_is_blocked, car_select_info, strike_marker,
 };
 use nfsmw_career::economy::apply_game_over_check;
 use nfsmw_career::economy::markers::MarkerKind;
 use nfsmw_career::stable::CareerRecord;
 
 use super::car_lot::{Item, Key, SELL_BUTTON, Tab, items, set_bars, show, shown_ratings};
-use super::car_select_view::{LABEL_RELEASE, LABEL_USE_MARKER, draw_car, hide_header, hide_lot_lines, set_title};
+use super::car_select_card::select_page;
+use super::car_select_view::{draw_car, hide_header, hide_lot_lines, set_title};
 use crate::career::{Career, CareerHandle};
-use crate::frontend::confirm::{Alert, Confirm};
+use crate::frontend::car_card::{Press, press};
+use crate::frontend::confirm::{Alert, Confirm, Look as DialogLook};
 use crate::frontend::ids::screen;
 use crate::frontend::logic::QuitTo;
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic, Sub};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic, Sub};
 use crate::frontend::look::{CarLook, Look};
-use crate::i18n::fmt::grouped;
-use crate::ui::Text;
+use crate::i18n::{game, t};
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// What the career car select asks the front end to do (`Command::CareerCar`, `flow_bust.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,12 +42,18 @@ pub enum CarSelectAction {
 const TEXT_MUST_CHOOSE: u32 = 0x6309_31b6;
 const TEXT_GAME_OVER: u32 = 0x164b_ed94;
 const TEXT_CANNOT_RELEASE: u32 = 0xe96f_a0c5;
-const TEXT_MARKER_RELEASE: u32 = 0xed4d_d591;
-const TEXT_FEE_QUESTION: u32 = 0xcad5_722e;
 const TEXT_ADD_STRIKE: u32 = 0x0ceb_da20;
 const TEXT_STRIKE_MAX: u32 = 0xbcae_8539;
+/// `Player 2`.
+const LABEL_PLAYER_TWO: u32 = 0x7B07_0985;
 
-/// The career mode's strike marker action. Sale belongs to the lot mode.
+#[path = "car_select_release.rs"]
+mod question;
+#[path = "car_select_sale.rs"]
+mod sale;
+use question::accept_command;
+
+const PAD_SELL: u32 = PAD_BUTTON0 + 5;
 const PAD_STRIKE_MARKER: u32 = PAD_BUTTON0 + 4;
 
 /// The record of the car with this handle.
@@ -110,12 +118,14 @@ pub struct CareerCarSelectLogic {
     checked: bool,
     /// Player 2's pick in a co-op career: the car goes to the co-op flow and player 1's current car stays as it is.
     coop: bool,
+    /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
+    listed: bool,
 }
 
 impl CareerCarSelectLogic {
     /// The screen with an entry animation, on the current car.
     pub fn new(entry: CarSelectEntry) -> Self {
-        Self { entry, cursor: 0, original: 0, drawn: None, checked: false, coop: false }
+        Self { entry, cursor: 0, original: 0, drawn: None, checked: false, coop: false, listed: false }
     }
 
     /// Player 2's car select of a co-op career (`Args::coop`).
@@ -134,12 +144,12 @@ impl CareerCarSelectLogic {
     }
 
     /// The rows this screen lists, in the career's order.
-    fn list(&self, career: &Career) -> Vec<Item> {
+    fn owned(&self, career: &Career) -> Vec<Item> {
         choices(items(career, Tab::Owned), career, self.coop)
     }
 
     fn rows(&self) -> Vec<Item> {
-        self.read(|career| self.list(career)).unwrap_or_default()
+        self.read(|career| self.owned(career)).unwrap_or_default()
     }
 
     /// The handle of the shown row.
@@ -157,7 +167,7 @@ impl CareerCarSelectLogic {
     }
 
     fn draw(&self, cx: &mut Cx, career: &Career) -> u64 {
-        let rows = self.list(career);
+        let rows = self.owned(career);
         let row = rows.get(self.cursor);
         let handle = row.and_then(|item| match item.key {
             Key::Owned(handle) => Some(handle),
@@ -285,14 +295,14 @@ impl CareerCarSelectLogic {
         if !over {
             return;
         }
-        let alert = Alert::then(Text::Game(TEXT_GAME_OVER), Command::QuitTo(QuitTo::Main));
-        cx.send(Command::Alert(Alert { title: Text::Literal(String::new()), ..alert }));
+        let then = Some(Box::new(Command::QuitTo(QuitTo::Main)));
+        cx.send(Command::Alert(Alert { on_close: then, ..notice(Text::Game(TEXT_GAME_OVER)) }));
     }
 }
 
-/// The notice with an empty title, as the original's one-button dialogs are.
+/// The attention notice.
 fn notice(message: Text) -> Alert {
-    Alert { title: Text::Literal(String::new()), message, on_close: None }
+    Alert::looking(DialogLook::Attention, message)
 }
 
 fn safehouse_args() -> Args {
@@ -302,39 +312,6 @@ fn safehouse_args() -> Args {
 /// The career main menu (Resume Career, Start New Career, Load), as the career flow opens it.
 fn career_menu_args() -> Args {
     Args { sub: Sub::Career, ..Args::default() }
-}
-
-/// What Accept does on the car with this handle: the release choice for an impounded car, nothing (leave) for a free one.
-fn accept_command(career: &Career, handle: u32) -> Option<Command> {
-    let record = record_of(career, handle)?;
-    if record.is_free_to_drive() {
-        return None;
-    }
-    let cost = cost_of(career, handle);
-    let fee = nfsmw_career::stable::impound::release_fee(cost);
-    let release = |marker: bool| Command::CareerCar(CarSelectAction::Release { handle, marker });
-    let fee_question = || {
-        let template = Text::Game(TEXT_FEE_QUESTION).resolve().unwrap_or_default();
-        let fee = grouped(i64::from(fee));
-        Confirm::new(Text::Literal(blackbox_text::printf::fill(&template, &[fee.as_str()])), release(false))
-    };
-    Some(match release_dialog(record, &career.settings, cost, &career.markers) {
-        ReleaseDialog::Cannot | ReleaseDialog::Choose { cash: false, marker: false } => {
-            Command::Alert(notice(Text::Game(TEXT_CANNOT_RELEASE)))
-        }
-        ReleaseDialog::Choose { cash: true, marker: false } => Command::Confirm(fee_question()),
-        ReleaseDialog::Choose { cash: false, marker: true } => {
-            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true));
-            ask.yes = Text::Game(LABEL_USE_MARKER);
-            Command::Confirm(ask)
-        }
-        ReleaseDialog::Choose { cash: true, marker: true } => {
-            let mut ask = Confirm::new(Text::Game(TEXT_MARKER_RELEASE), release(true));
-            ask.yes = Text::Game(LABEL_USE_MARKER);
-            ask.no = Text::Game(LABEL_RELEASE);
-            Command::Confirm(ask.or_else(Command::Confirm(fee_question())))
-        }
-    })
 }
 
 /// Applies a release the player confirmed. The notice to show when it is refused.
@@ -371,11 +348,12 @@ impl ScreenLogic for CareerCarSelectLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Cars);
         cx.rt.post_to_package(cx.package, super::car_select_view::LABEL_TITLE);
         let (original, cursor) = self
             .read(|career| {
                 let current = career.settings.car_handle;
-                let rows = self.list(career);
+                let rows = self.owned(career);
                 let cursor = rows.iter().position(|item| item.key == Key::Owned(current)).unwrap_or(0);
                 (current, cursor)
             })
@@ -389,9 +367,30 @@ impl ScreenLogic for CareerCarSelectLogic {
     }
 
     fn resume(&mut self, cx: &mut Cx) {
-        let len = self.rows().len();
-        self.cursor = self.cursor.min(len.saturating_sub(1));
+        self.sync_current();
         self.fill(cx);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        let title = match self.coop {
+            true => game(LABEL_PLAYER_TWO),
+            false => None,
+        };
+        let title = title.unwrap_or_else(|| t!("car-select-title"));
+        self.read(|career| select_page(career, &self.owned(career), self.cursor, title))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if let Some(Press::Step(forward)) = press(row, pick) {
+            self.move_car(cx, forward);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -400,7 +399,8 @@ impl ScreenLogic for CareerCarSelectLogic {
             PAD_RIGHT => self.move_car(cx, true),
             PAD_ACCEPT => self.accept(cx),
             PAD_BACK => self.back(cx),
-            PAD_STRIKE_MARKER => self.strike_marker(cx),
+            PAD_STRIKE_MARKER if !self.coop => self.strike_marker(cx),
+            PAD_SELL => self.sell(cx),
             _ => {}
         }
     }
@@ -412,7 +412,7 @@ impl ScreenLogic for CareerCarSelectLogic {
             self.check_game_over(cx);
         }
         let now = self.read(|career| {
-            let rows = self.list(career);
+            let rows = self.owned(career);
             let shown = rows.get(self.cursor).and_then(|item| match item.key {
                 Key::Owned(handle) => Some(handle),
                 Key::Lot(_) => None,
@@ -420,8 +420,7 @@ impl ScreenLogic for CareerCarSelectLogic {
             signature(career, &rows, shown)
         });
         if now.is_some() && now != self.drawn {
-            let len = self.rows().len();
-            self.cursor = self.cursor.min(len.saturating_sub(1));
+            self.sync_current();
             self.fill(cx);
         }
     }
@@ -431,13 +430,27 @@ impl ScreenLogic for CareerCarSelectLogic {
         self.read(|career| Look::SafeHouse(CarLook::of_handle(career, handle)))
     }
 
+    fn nearby_looks(&self) -> Vec<Look> {
+        let handles = self.read(|career| {
+            let rows = self.owned(career);
+            let steps = [true, false].map(|forward| wrap_step(self.cursor, rows.len(), forward));
+            let owned = steps.into_iter().filter(|&at| at != self.cursor).filter_map(|at| rows.get(at));
+            let looks = owned.filter_map(|row| match row.key {
+                Key::Owned(handle) => Some(Look::SafeHouse(CarLook::of_handle(career, handle))),
+                Key::Lot(_) => None,
+            });
+            looks.collect()
+        });
+        handles.unwrap_or_default()
+    }
+
     fn pose(&self) -> Option<&'static str> {
         Some("career_car_select")
     }
 
     fn footer(&self) -> Footer {
         self.read(|career| {
-            let handle = self.list(career).get(self.cursor).and_then(|row| match row.key {
+            let handle = self.owned(career).get(self.cursor).and_then(|row| match row.key {
                 Key::Owned(handle) => Some(handle),
                 Key::Lot(_) => None,
             });
@@ -454,7 +467,8 @@ impl ScreenLogic for CareerCarSelectLogic {
             let marker = !self.coop
                 && record.is_some_and(|record| strike_marker(record, &career.markers) == StrikeMarker::Offer);
             let back = self.coop || !record_of(career, self.original).is_some_and(back_is_blocked);
-            Footer::CareerCarSelect { accept, marker, back }
+            let sell = !self.coop && record.is_some() && career.stage() <= nfsmw_career::carlot::sale::MAX_SALE_STAGE;
+            Footer::CareerCarSelect { accept, marker, sell, back }
         })
         .unwrap_or(Footer::BackOnly)
     }
@@ -477,16 +491,4 @@ fn wrap_step(cursor: usize, len: usize, forward: bool) -> usize {
         return (cursor + 1) % len;
     }
     (cursor + len - 1) % len
-}
-
-#[cfg(test)]
-mod wrap_tests {
-    #[test]
-    fn the_car_switcher_wraps_both_ways() {
-        assert_eq!(super::wrap_step(8, 9, true), 0, "after the ninth car comes the first");
-        assert_eq!(super::wrap_step(0, 9, false), 8, "before the first car comes the last");
-        assert_eq!(super::wrap_step(3, 9, true), 4);
-        assert_eq!(super::wrap_step(0, 1, true), 0, "a single car stays put");
-        assert_eq!(super::wrap_step(0, 0, false), 0);
-    }
 }

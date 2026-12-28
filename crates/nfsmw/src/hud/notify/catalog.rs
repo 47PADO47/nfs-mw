@@ -8,12 +8,15 @@
 //! other updates), and the passing news Low (near misses, bounty milestones). The race's and the chase's notices are
 //! Medium or above so that they show while the game is intense, when Low waits.
 //!
-//! A kind with no text is feedback only: it has its sound and rumble but no notice (the nitrous, whose bar pulses). A
-//! kind in the feedback lane (the near misses, the speed traps, the bounty gains) is a short chip above the cluster
+//! A kind with no text is feedback only: it has its sound and rumble but no notice, since another part of the HUD says it
+//! already (the nitrous, whose bar pulses; the heat, the cooldown and the escape, which the pursuit layout shows; the
+//! checkpoint and the place, which the race's status shows; the speed camera, which has its own card). A
+//! kind in the feedback lane (the near misses, the bounty gains) is a short chip above the cluster
 //! (`feedback.rs`), not a notice of the queue, so it never competes with a warning
 //! (`docs/specs/custom-hud/notifications.md` section 5). The phase changes have no entry: they change the HUD's layout
 //! instead.
 
+use blackbox_pursuit::Infraction;
 use blackbox_ui::notify::{Dedupe, Notice, Priority};
 
 use crate::hud::{HudEvent, PursuitPhase};
@@ -22,6 +25,8 @@ use crate::hud::{HudEvent, PursuitPhase};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NoticeId {
     HeatUp,
+    /// Each kind of infraction is told by itself, so that two at once both show.
+    Infraction(Infraction),
     Roadblock,
     Helicopter,
     ContactLost,
@@ -34,7 +39,6 @@ pub enum NoticeId {
     Position,
     NearMiss,
     SpeedTrap,
-    SpeedTrapSlow,
     Bounty,
     BountyGain,
     TirePunctured,
@@ -161,7 +165,12 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
         HudEvent::HeatUp { .. } => NoticeSpec {
             audio: Some(AudioCue::Escalation),
             haptic: Some(Haptic::Light),
-            ..entry(Id::HeatUp, Pursuit, High, "hud-notify-heat-up", "heat", 3.0)
+            text: None,
+            ..entry(Id::HeatUp, Pursuit, High, "", "heat", 3.0)
+        },
+        HudEvent::Infraction(infraction) => NoticeSpec {
+            max_wait: Some(4.0),
+            ..entry(Id::Infraction(infraction), Pursuit, Medium, "hud-notify-infraction", "infraction", 2.4)
         },
         HudEvent::RoadblockReported => NoticeSpec {
             secondary: Some("hud-notify-roadblock-detail"),
@@ -183,17 +192,17 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
             ..entry(Id::ContactLost, Pursuit, Medium, "hud-notify-contact-lost", "eye-off", 4.0)
         },
         HudEvent::CooldownStarted => NoticeSpec {
-            secondary: Some("hud-notify-cooldown-detail"),
-            dismissal: Dismissal::WhilePhase(PursuitPhase::Cooldown),
+            text: None,
             audio: Some(AudioCue::Cooldown),
             dedupe: 5.0,
-            ..entry(Id::Cooldown, Pursuit, Medium, "hud-notify-cooldown", "timer", 4.0)
+            ..entry(Id::Cooldown, Pursuit, Medium, "", "timer", 4.0)
         },
         HudEvent::Escaped => NoticeSpec {
             audio: Some(AudioCue::Escaped),
             haptic: Some(Haptic::Light),
             dedupe: 10.0,
-            ..entry(Id::Escaped, Pursuit, High, "hud-notify-escaped", "escaped", 4.0)
+            text: None,
+            ..entry(Id::Escaped, Pursuit, High, "", "escaped", 4.0)
         },
         HudEvent::Busted => NoticeSpec {
             audio: Some(AudioCue::Busted),
@@ -204,7 +213,8 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
         HudEvent::Checkpoint { .. } => NoticeSpec {
             audio: Some(AudioCue::Checkpoint),
             dedupe: 1.0,
-            ..entry(Id::Checkpoint, Race, Medium, "hud-notify-checkpoint", "checkpoint", 2.0)
+            text: None,
+            ..entry(Id::Checkpoint, Race, Medium, "", "checkpoint", 2.0)
         },
         HudEvent::WrongWay => NoticeSpec {
             secondary: Some("hud-notify-wrong-way-detail"),
@@ -217,27 +227,19 @@ pub fn spec(event: &HudEvent) -> Option<NoticeSpec> {
             audio: Some(AudioCue::Checkpoint),
             ..entry(Id::Lap, Race, Medium, "hud-notify-lap", "lap", 3.0)
         },
-        // The place flickers when two cars run side by side: a repeat refreshes the one notice, and a stale one is
-        // dropped rather than shown late.
-        HudEvent::PositionChanged { .. } => NoticeSpec {
-            dedupe: 3.0,
-            max_wait: Some(1.0),
-            ..entry(Id::Position, Race, Medium, "hud-notify-position", "position", 2.0)
-        },
+        HudEvent::PositionChanged { .. } => {
+            NoticeSpec { text: None, ..entry(Id::Position, Race, Medium, "", "position", 2.0) }
+        }
         HudEvent::NearMiss => NoticeSpec {
             dedupe: 1.5,
             max_wait: Some(1.0),
             lane: true,
             ..entry(Id::NearMiss, Driving, Low, "hud-notify-near-miss", "near-miss", 1.5)
         },
-        HudEvent::SpeedTrap { passed: true, .. } => NoticeSpec {
-            audio: Some(AudioCue::Checkpoint),
-            lane: true,
-            ..entry(Id::SpeedTrap, Career, Medium, "hud-notify-speed-trap", "speed-trap", 2.5)
-        },
-        HudEvent::SpeedTrap { passed: false, .. } => NoticeSpec {
-            lane: true,
-            ..entry(Id::SpeedTrapSlow, Career, Medium, "hud-notify-speed-trap-slow", "speed-trap", 2.5)
+        HudEvent::SpeedTrap { passed, .. } => NoticeSpec {
+            text: None,
+            audio: passed.then_some(AudioCue::Checkpoint),
+            ..entry(Id::SpeedTrap, Career, Medium, "", "speed-trap", 2.5)
         },
         HudEvent::BountyMilestone { .. } => {
             NoticeSpec { dedupe: 5.0, ..entry(Id::Bounty, Career, Low, "hud-notify-bounty", "bounty", 3.0) }

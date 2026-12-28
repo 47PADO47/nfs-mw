@@ -3,15 +3,16 @@
 
 use glam::Vec3;
 
+use super::super::pursuit::Clock;
 use super::{PlayerView, Police};
 use crate::scenes::world::StateHasher;
 
-/// The original task rate is one decision per four updates, not a quarter second.
+#[cfg(test)]
 pub(super) const DECISION_PERIOD: f32 = 4.0 * crate::scenes::world::drive::STEP;
 
 #[derive(Debug)]
 pub(super) struct Observation {
-    bank: f64,
+    clock: Clock,
     position: Option<Vec3>,
     distance: f32,
     speed: f32,
@@ -28,7 +29,7 @@ pub(super) struct Observation {
 impl Default for Observation {
     fn default() -> Self {
         Self {
-            bank: 0.0,
+            clock: Clock::default(),
             position: None,
             distance: 1000.0,
             speed: 0.0,
@@ -45,25 +46,16 @@ impl Default for Observation {
 }
 
 impl Observation {
-    pub(super) fn collect(&mut self, dt: f32, player: &PlayerView) {
-        self.bank += f64::from(dt);
+    pub(super) fn collect(&mut self, dt: f32, player: &PlayerView) -> Option<f32> {
         self.nitrous = player.nitrous > 0.0;
         self.nitrous_input = player.nos_input;
         self.nitrous_boost = player.nitrous_boost;
+        self.clock.advance(dt)
     }
 
-    pub(super) fn take_decision(&mut self) -> bool {
-        let period = f64::from(DECISION_PERIOD);
-        if self.bank + 1e-6 < period {
-            return false;
-        }
-        self.bank = (self.bank - period).max(0.0);
-        true
-    }
-
-    pub(super) fn observe(&mut self, player: &PlayerView) {
+    pub(super) fn observe(&mut self, player: &PlayerView, dt: f32) {
         let previous = self.position.unwrap_or(player.position);
-        let blend = 0.1 * DECISION_PERIOD;
+        let blend = 0.1 * dt;
         let lag = previous.lerp(player.position, blend);
         self.position = Some(lag);
         self.distance += (player.position.distance(lag) - self.distance) * blend;
@@ -81,7 +73,7 @@ impl Observation {
     }
 
     pub(super) fn hash_into(&self, hash: &mut StateHasher) {
-        hash.u64(self.bank.to_bits());
+        self.clock.hash_into(hash);
         hash.bool(self.position.is_some());
         if let Some(position) = self.position {
             hash.vec3(position);
@@ -140,6 +132,12 @@ impl Police {
 
     pub(in crate::scenes::world::ai) fn hash_observation(&self, hash: &mut StateHasher) {
         self.observation.hash_into(hash);
+        hash.f32(self.heli_wait);
+        hash.u32(self.heli_ticks);
+        if let Some(heli) = &self.heli {
+            hash.f32(heli.sight.clock().since_seen);
+            hash.f32(heli.sight.clock().test_timer);
+        }
     }
 }
 
@@ -155,6 +153,7 @@ impl super::super::TrafficWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes::world::drive::STEP;
 
     fn view(at: Vec3, velocity: Vec3) -> PlayerView {
         PlayerView {
@@ -165,29 +164,31 @@ mod tests {
             forward: Vec3::X,
             speed: velocity.length(),
             nitrous: 0.0,
-            throttle: 0.0,
         }
     }
 
     #[test]
-    fn a_task_rate_is_four_physics_ticks_and_retains_all_elapsed_time() {
+    fn four_positive_ticks_retain_their_scaled_time_across_a_speed_change() {
         let mut observation = Observation::default();
-        let view = view(Vec3::ZERO, Vec3::ZERO);
-        for i in 1..=240 {
-            observation.collect(crate::scenes::world::drive::STEP, &view);
-            assert_eq!(observation.take_decision(), i % 4 == 0);
+        let player = view(Vec3::ZERO, Vec3::ZERO);
+        for scale in [1.0, 0.25, 0.0, 0.25] {
+            assert_eq!(observation.collect(STEP * scale, &player), None);
         }
-        observation.collect(DECISION_PERIOD * 3.0, &view);
-        assert!(observation.take_decision());
-        assert!(observation.take_decision());
-        assert!(observation.take_decision());
-        assert!(!observation.take_decision());
-        observation.collect(2.0, &view);
-        let mut decisions = 0;
-        while observation.take_decision() {
-            decisions += 1;
+        let elapsed = observation.collect(STEP * 0.5, &player).unwrap();
+        assert!((elapsed - 2.0 * STEP).abs() < 1e-7);
+        for tick in 1u32..=16 {
+            let elapsed = observation.collect(STEP * 0.25, &player);
+            assert_eq!(elapsed, tick.is_multiple_of(4).then_some(STEP));
         }
-        assert_eq!(decisions, 30);
+    }
+
+    #[test]
+    fn target_smoothing_uses_the_time_of_the_decision() {
+        let mut observation = Observation { position: Some(Vec3::ZERO), speed: 30.0, ..Default::default() };
+        observation.observe(&view(Vec3::X * 30.0, Vec3::ZERO), STEP);
+        assert!((observation.position.unwrap().x - 0.05).abs() < 1e-6);
+        assert!((observation.distance - 998.38324).abs() < 1e-4);
+        assert!((observation.speed - 29.975).abs() < 1e-5);
     }
 
     #[test]
@@ -195,11 +196,11 @@ mod tests {
         let mut observation = Observation::default();
         for i in 0..3000 {
             let a = i as f32 * DECISION_PERIOD;
-            observation.observe(&view(Vec3::new(a.cos(), a.sin(), 0.0) * 20.0, Vec3::X * 30.0));
+            observation.observe(&view(Vec3::new(a.cos(), a.sin(), 0.0) * 20.0, Vec3::X * 30.0), DECISION_PERIOD);
         }
         assert!(observation.jerk);
         for i in 0..3000 {
-            observation.observe(&view(Vec3::X * i as f32 * DECISION_PERIOD * 30.0, Vec3::X * 30.0));
+            observation.observe(&view(Vec3::X * i as f32 * DECISION_PERIOD * 30.0, Vec3::X * 30.0), DECISION_PERIOD);
         }
         assert!(!observation.jerk);
     }

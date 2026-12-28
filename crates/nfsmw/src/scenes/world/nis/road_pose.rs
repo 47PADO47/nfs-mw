@@ -30,6 +30,14 @@ pub(super) fn mapped_ground(at: Vec3, street: Vec3, probe: impl Fn(f32, f32) -> 
     probe(street.z + 2.0, street.z - 2.0)
 }
 
+/// Use the grid deck only near the seated car. Never move an actor sideways.
+pub(super) fn grid_ground(at: Vec3, grid: Vec3, probe: impl Fn(f32, f32) -> Option<f32>) -> Option<f32> {
+    if at.truncate().distance(grid.truncate()) > 16.0 {
+        return None;
+    }
+    probe(grid.z + 2.0, grid.z - 2.0)
+}
+
 /// Sample the tread footprint on the centre's road deck, fit its grade and
 /// bank, then sample at the rotated tyre positions for individual wheel travel.
 pub(super) fn place(
@@ -98,6 +106,49 @@ pub(super) fn released(
             let minimum = (h - rest[i].z - lift) / (scale * up.z);
             travel[i] = travel[i].max(minimum.min(0.25));
         }
+    }
+}
+
+impl WorldScene {
+    /// Apply the same road fit and suspension on either clock.
+    pub(super) fn support_car(
+        &self,
+        memory: &mut super::car_memory::Support,
+        target: Target,
+        spot: &mut CarSpot,
+        dt: f32,
+        opening: bool,
+        released: bool,
+    ) -> [f32; 4] {
+        let ground = self.ground_at(spot.position).or_else(|| self.grid_ground(target, spot.position));
+        if let Some(height) = ground {
+            memory.set_ground(target, spot.position.with_z(height));
+        }
+        let ground = ground.or_else(|| memory.ground(target, spot.position));
+        if let Some(road) = ground
+            && let Some((treads, scale, _)) = self.target_treads(target)
+            && let Some((placed, mut travel)) = place(*spot, treads, scale, road, |p, reach| {
+                super::super::space::ground_below(self.residency.collision(), p.x, p.y, road + reach, road - reach)
+            })
+        {
+            *spot = placed;
+            if opening && !matches!(target, Target::Spawned(_)) {
+                memory.flights.follow(target, spot, &mut travel, (treads, scale), (!released, dt));
+            }
+            match released {
+                true => memory.sprung.forget(target),
+                false => memory.sprung.follow(target, spot, &mut travel, (treads, scale), dt),
+            }
+            return travel;
+        }
+        let lift = match target {
+            Target::Player => self.players.lead().and_then(|drive| drive.sim()).map(|sim| sim.nis_ground_lift()),
+            Target::Traffic(index) | Target::Spawned(index) => {
+                self.traffic.as_ref().and_then(|traffic| traffic.nis_ground_lift(index))
+            }
+        };
+        *spot = super::cars::lifted(*spot, ground, super::car_world::clearance(lift));
+        [0.0; 4]
     }
 }
 

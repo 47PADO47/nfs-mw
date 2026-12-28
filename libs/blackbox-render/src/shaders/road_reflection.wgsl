@@ -1,4 +1,5 @@
 // Current opaque scene only. Rays use receiver normals and actual visible geometry, never HUD/history.
+const RT_ROAD_REDRAW = false;
 @group(1) @binding(7) var<uniform> road_control: vec4<f32>;
 @group(1) @binding(8) var road_colour: texture_2d<f32>;
 @group(1) @binding(9) var road_depth: texture_depth_2d;
@@ -18,9 +19,16 @@ fn road_delta(p:vec3<f32>,size:vec2<i32>)->f32 {
 // `footprint` is the receiver's world-space pixel size. The caller takes the derivatives in uniform control
 // flow, so this march may run behind per-pixel branches (such as skipping unreflective pixels).
 // `trace`: whether the reflection weighs enough to march; otherwise the probe alone answers.
-fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,footprint:f32,trace:bool)->vec3<f32> {
+fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,footprint:f32,trace:bool,opaque:bool)->vec3<f32> {
+    if road_control.x < 0.5 {
+        // Only opaque and cutout roads participate in the RT redraw. Finish their
+        // unpooled film with the same sky as road_ray_background when a probe is live.
+        if opaque && light.paint.w > 0.5 && globals.fog_range.w < 0.5 && pool <= 0.0 { return road_sky_at(ray); }
+        // Both environment slots in a base draw hold the same single-level static cube.
+        return textureSampleLevel(road_environment,road_sampler,ray,0.0).rgb;
+    }
     let roughness=mix(0.32,0.07,pool);
-    if !trace || road_control.x<0.5 || globals.fog_range.w>0.5 { return road_probe_at(world,ray,roughness); }
+    if !trace || globals.fog_range.w>0.5 { return road_probe_at(world,ray,roughness); }
     // A fixed centimetre bias can hit the receiver's own depth texel on distant roads.
     let origin = world+normal*max(0.06,footprint*0.25);
     let size = vec2<i32>(textureDimensions(road_depth));

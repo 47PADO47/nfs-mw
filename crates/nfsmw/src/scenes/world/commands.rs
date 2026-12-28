@@ -14,19 +14,22 @@ pub(super) const LIST: &[(&str, &str)] = &[
         "F5 preferences and session overrides",
     ),
     (
-        "environment clouds <0..1|location> | hour <0..24>",
-        "set the same session weather/time controls as F8 Environment",
+        "environment clouds <0..1|location> | hour <0..24> | rain <on|off|0..1> | wet <rain|0..1> | lightning | settle",
+        "the weather and the hour of this session; rain off and wet rain: as the place has it",
     ),
     ("drive [car]", "get into a car (a car folder or unique prefix); no name: the last one"),
     ("reset", "put the car back on the nearest road, facing the same way"),
-    ("tp <x> <y>", "put the car on the road nearest to the map position"),
+    (
+        "tp <x> <y> [heading]",
+        "put the car on the road nearest to the map position; with a heading (degrees) exactly there, facing that way",
+    ),
     (
         "goto <x> <y> [height] [heading pitch]",
         "fly the free camera to a map position, optionally looking along a heading and pitch (degrees)",
     ),
     (
         "cam [<x> <y> <z> <heading> <pitch> [fov]]",
-        "put the free camera exactly there (z absolute, heading and pitch in degrees as goto, vertical fov); the status line's cam line (F9 advanced, --screenshot) pastes as is; no argument: the drawn camera's pose",
+        "put the free camera exactly there (z absolute, heading and pitch in degrees as goto, vertical fov); the status line's cam line pastes as is; no argument: the drawn camera's pose",
     ),
     (
         "garage",
@@ -54,8 +57,17 @@ pub(super) const LIST: &[(&str, &str)] = &[
     ("pos", "show where the camera or the car is"),
     ("props [radius]", "list the props with collision near the car or camera (default 30 m)"),
     (
-        "traffic <count>|off|status|cars|spawn <car> [metres] [oncoming]|sirens|warmup <s>",
-        "keep <count> computer-driven cars on the road around you; off removes them; cars lists the traffic cars mods add; spawn puts one of them <metres> ahead; sirens lists the police cars' siren states; warmup: a screenshot run simulates <s> seconds first",
+        "traffic <count>|off|status|cars|spawn <car> [metres] [parked] [oncoming] [colour]|hold [off]|remove [all]|sirens|warmup <s>",
+        "keep <count> computer-driven cars on the road around you; off removes them; cars lists the traffic cars mods add; spawn puts any car <metres> ahead, driving or parked, in its own colours or another (red, #RRGGBB); hold stops the cars put there, hold off lets them drive; remove takes the last one away, or all; sirens lists the police cars' siren states; warmup: a screenshot run simulates <s> seconds first",
+    ),
+    (
+        "pursuit <heat 1-10>|off|status|911|heli|cop <car>|cops|breakers|hiding",
+        "start a chase at a heat, end it, or show it; cop puts a police car ahead, heli sends the helicopter",
+    ),
+    ("roadblock", "ask the running chase for a roadblock ahead"),
+    (
+        "signals [props|force <red|amber|green|off>|hold <left|right|both|off>]",
+        "the traffic lights and the cars' indicators: show or hold them",
     ),
     ("tire-effects [status|clear|smoke on/off|marks on/off]", "tire visual controls and bounded resource counts"),
     ("vehicle-effects [status|clear]", "collision spark and speed-trail resource counts"),
@@ -224,9 +236,17 @@ fn numbers<const N: usize>(args: &[&str], usage: &str) -> Result<[f32; N], Strin
 }
 
 fn tp(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    let [x, y] = numbers::<2>(args, "tp <x> <y>")?;
+    const USAGE: &str = "tp <x> <y> [heading]";
+    let [x, y] = numbers::<2>(args, USAGE)?;
+    let heading = match args.get(2) {
+        Some(_) => Some(numbers::<3>(args, USAGE)?[2].to_radians()),
+        None => None,
+    };
     let drive = scene.players.lead_mut().ok_or("not driving (use the drive command, or goto for the camera)")?;
-    drive.respawn_near([x, y], None);
+    drive.respawn_near([x, y], heading);
+    // A heading comes with a spot a car stood on, which need not be a road.
+    scene.extra.teleport_heading = heading;
+    scene.extra.teleport_anywhere = heading.is_some();
     scene.view = View::Chase;
     Ok(format!("looking for a road near ({x:.0}, {y:.0})"))
 }

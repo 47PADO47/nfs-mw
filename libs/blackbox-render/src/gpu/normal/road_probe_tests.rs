@@ -83,7 +83,11 @@ struct Input { world: vec4<f32>, ray: vec4<f32>, }
 @group(0) @binding(16) var<uniform> input: Input;
 @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4<f32> {
     let p=vec2<f32>(f32((i<<1u)&2u),f32(i&2u));return vec4<f32>(p*2.0-1.0,0.0,1.0); }
-@fragment fn fs()->@location(0) vec4<f32> {return vec4(road_probe_at(input.world.xyz,input.ray.xyz,0.07),1.0);}"
+@fragment fn fs()->@location(0) vec4<f32> {
+    let probe = road_probe_at(input.world.xyz,input.ray.xyz,0.07);
+    let background = road_ray_background(input.ray.xyz);
+    return vec4(probe, background.b - background.r);
+}"
             )
             .into(),
         ),
@@ -185,6 +189,13 @@ struct Input { world: vec4<f32>, ray: vec4<f32>, }
             r.queue.submit([encoder.finish()]);
             let bytes = r.read_raw_texture(&output, (1, 1), 16).unwrap();
             let values: Vec<_> = bytes.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect();
+            // Red local capture, blue sky. A ray miss stays blue even as an overhead
+            // object crosses the car probe, including with car correction switched off.
+            let background = match enabled == 0.0 {
+                true => -1.0,
+                false => 1.0,
+            };
+            assert_eq!(values[3], background, "road ray background changed with probe depth {z}, ray {ray:?}");
             let actual = Vec3::new(values[0], values[1], values[2]);
             assert!(
                 actual.abs_diff_eq(expected, 0.002),

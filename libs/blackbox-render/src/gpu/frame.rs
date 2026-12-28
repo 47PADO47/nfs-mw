@@ -12,7 +12,7 @@ use super::reflections::{CaptureKind, CaptureView};
 use super::scene_pass::{PreparedView, begin_pass};
 use super::targets::SceneTargets;
 use super::timing::pair;
-use crate::{FrameParams, Instance, RenderError};
+use crate::{FrameParams, Instance, RenderError, Shading};
 impl Renderer {
     /// Draw `instances` and present. Returns `Ok(false)` when the frame was skipped
     /// (window minimised or the surface had to be reconfigured). A headless renderer draws into its
@@ -22,6 +22,7 @@ impl Renderer {
     pub fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<bool, RenderError> {
         let _trace = blackbox_trace::scope("Renderer: frame");
         self.refresh_display(false);
+        self.warm_new();
         // A still frame shows the kept scene image and draws only the UI (`reuse.rs`).
         let reuse = self.begin_reuse();
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
@@ -37,7 +38,7 @@ impl Renderer {
             false => match self.acquire_output()? {
                 Some(acquired) => Some(acquired),
                 None => {
-                    self.flush_captures();
+                    self.submit_skipped();
                     return Ok(false);
                 }
             },
@@ -103,13 +104,24 @@ impl Renderer {
     pub(super) fn encode_post(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
-        targets: Option<&SceneTargets>,
+        (targets, frame): (Option<&SceneTargets>, &FrameParams),
         output: &wgpu::TextureView,
         size: (u32, u32),
         secondary_view: bool,
     ) {
         let _trace = blackbox_trace::scope("Renderer CPU: post-processing / upscaling");
-        let Some(scene) = targets.unwrap_or(&self.targets).offscreen() else { return };
+        let drawn = targets.unwrap_or(&self.targets).offscreen().map(|scene| (scene.size, scene.color_format));
+        let upscaled = self.temporal.current().is_some() && self.post.has_temporal();
+        let (rain_size, rain_format) = match drawn {
+            Some((_, format)) if upscaled => (size, format),
+            Some(scene) => scene,
+            None => (size, output.texture().format()),
+        };
+        let raining = self.prepare_rain(targets, frame, rain_size, rain_format);
+        let Some(scene) = targets.unwrap_or(&self.targets).offscreen() else {
+            self.rain.draw(encoder, output, rain_format);
+            return;
+        };
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         let frame_generation = targets.is_none() && self.presentation.status.generation_active;
         #[cfg(not(all(windows, feature = "streamline", streamline_sdk)))]
@@ -120,12 +132,19 @@ impl Renderer {
             scene,
             output_size: size,
             temporal: self.temporal.current(),
+            motion: self.temporal.moving().filter(|_| targets.is_none()),
+            guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,
+            flash: self.post.exposure_flash(self.sky.as_ref().map_or(0.0, |s| s.lighting_state().lightning[3])),
+            night: self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night)),
             dlss_model: self.graphics.dlss_model,
+            reconstruction_preset: self.graphics.ray_reconstruction.preset,
+            warming: self.post.warming(),
             // Cube faces and closed parts of the frame may hold the frame's prefix, including the TLAS build.
             // Native DLSS submits this encoder itself, so it sends that prefix ahead of it.
             prefix: Some(&self.queued_captures.commands),
+            rain: raining.then_some(&self.rain),
         };
         if self.experiments.lighting_debug != blackbox_gfx::LightingDebug::Off
             && self.info.api != blackbox_gfx::GraphicsApi::Gl
@@ -164,6 +183,7 @@ impl Renderer {
         if (self.experiments.ray_road_reflections && self.road_reflections_active(frame, false))
             || self.ray_cars_active(frame)
             || self.ray_shadows_active(frame)
+            || self.bounce_light_active(frame)
         {
             let _trace = blackbox_trace::scope("Renderer CPU: ray scene");
             self.prepare_ray_reflections(encoder, instances, frame);
@@ -189,8 +209,12 @@ impl Renderer {
         self.time(encoder, pair::SHADOWS, false);
         self.split_frame(encoder);
         self.time(encoder, pair::LOCAL_SHADOWS, true);
+        self.time(encoder, pair::LAMP_SHADOWS, true);
         self.encode_local_shadows(encoder, frame, instances);
+        self.time(encoder, pair::LAMP_SHADOWS, false);
+        self.time(encoder, pair::CASCADE_HISTORY, true);
         self.encode_cascade_history(encoder, frame);
+        self.time(encoder, pair::CASCADE_HISTORY, false);
         if self.experiments.cloud_shadows
             && self.sky.as_ref().is_some_and(|sky| sky.cloud_shadow_active())
             && matches!(frame.projection, blackbox_gfx::Projection::PerspectiveInfiniteReverse { .. })
@@ -212,11 +236,18 @@ impl Renderer {
             self.encode_ambient(encoder, frame);
             self.time(encoder, pair::AMBIENT, false);
         }
+        self.time(encoder, pair::BOUNCE, true);
+        self.encode_bounce_light(encoder, frame, targets.is_some());
+        self.time(encoder, pair::BOUNCE, false);
+        // The colour pass holds most of the frame's draws. Workers finish what comes before it and its first half, up to
+        // where the material reflections break it (`encode_scene_mode`); the frame thread finishes the rest itself.
+        self.split_frame(encoder);
         self.time(encoder, pair::COLOUR, true);
         self.encode_scene_mode(encoder, targets, output, frame, instances, false, None);
         let colour = targets.unwrap_or(&self.targets).offscreen().map_or(output, |off| &off.color_view).clone();
         let _trace = blackbox_trace::scope("Renderer CPU: glare / motion");
         self.encode_sun_glare(encoder, &colour, &depth, frame);
+        self.encode_lamp_glare(encoder, &colour, &depth, frame);
         self.encode_motion(encoder, targets, instances);
         self.time(encoder, pair::COLOUR, false);
     }
@@ -244,6 +275,8 @@ impl Renderer {
         capture: Option<&mut CaptureView>,
     ) {
         let _trace = blackbox_trace::scope("Renderer CPU: color view");
+        // Only the main view's encoder is followed by a submission that takes the queued parts (`queued.rs`).
+        let main_view = targets.is_none() && capture.is_none() && !reduced;
         let view = self.prepare_view(encoder, (targets, output), frame, instances, reduced, capture, None);
         // A reflection view draws no effects and no material reflections: its pass is recorded whole.
         if view.reflection {
@@ -265,6 +298,9 @@ impl Renderer {
                 && (view.screen || self.road_reflections_active(frame, reduced))
             {
                 drop(pass);
+                if main_view {
+                    self.split_frame(encoder);
+                }
                 // The screen capture switches the glossy control on.
                 self.screen_control_off &= !view.screen;
                 self.encode_material_reflections(
@@ -355,10 +391,10 @@ impl Renderer {
         let prepared_depth = !reflection && self.surfaces.as_ref().is_some_and(|s| s.targets.depth == depth);
         let format = targets.color_format();
         // The projected capture shares the main camera but keeps the opposite faces.
-        let (culled, mirrored_view) = (self.pipelines.culled(), frame.mirrored_view() ^ projected);
+        let mirrored_view = frame.mirrored_view() ^ projected;
         // Only a planar capture discards fragments behind its clip plane; the main view keeps early depth.
         self.select_clip_variant(planar);
-        self.pipelines.use_format(&self.device, format, self.glossy.is_some());
+        self.pipelines.use_format(&mut self.builder, format, self.glossy.is_some());
         if !reflection && !reduced && self.ray_cars_active(frame) {
             self.prepare_ray_cars(format);
         }
@@ -375,10 +411,22 @@ impl Renderer {
                 self.timing.as_mut(),
             );
         }
-        if self.experiments.original_world_materials && !projected {
-            self.prepare_normal(frame, format, culled);
+        // A planar capture of a car draws no scenery: its clip-plane variants, half a second each on a cold driver
+        // cache, are built only for one that does.
+        let draws = |family: fn(Shading) -> bool| {
+            !planar
+                || instances
+                    .iter()
+                    .filter_map(|i| self.meshes.get(i.mesh.raw()))
+                    .any(|mesh| mesh.draws.iter().any(|draw| family(draw.shading)))
+        };
+        let draws_normal = draws(|shading| matches!(shading, Shading::WorldNormal(_)));
+        let draws_window = draws(|shading| matches!(shading, Shading::WorldWindow(_)));
+        if self.experiments.original_world_materials && !projected && draws_normal {
+            self.prepare_normal(frame, (format, !reflection && !reduced));
         }
         if (self.experiments.original_world_materials || projected)
+            && draws_window
             && let Some(window) = &mut self.window
         {
             if !reflection {
@@ -386,8 +434,9 @@ impl Renderer {
                     self.glossy.as_ref().filter(|_| self.experiments.enhanced_windows).map(|g| g.window_environment());
                 window.set_environment(&self.device, &self.shared.bindings.sampler, environment);
             }
-            window.prepare(&self.device, (format, culled), self.pipeline_cache.as_ref());
+            window.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
         }
+        self.builder.build_new();
         match list {
             Some(list) => list.build(instances, &self.meshes, &self.redirects, &self.textures),
             None => self.draw_list.build(instances, &self.meshes, &self.redirects, &self.textures),

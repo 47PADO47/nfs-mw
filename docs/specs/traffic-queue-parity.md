@@ -37,8 +37,8 @@ distances or attribute every generic-fixture drift to live traffic physics.
 
 The corrected filter must retain blockers through deceleration and waiting.
 A regression uses actual vehicle integration and checks separation from the
-stationary player. It also checks behavior after the player leaves, so holding
-the car forever cannot satisfy the test.
+stationary player. After the player leaves the car stays where it stopped, as in
+the original ([traffic-race-driving.md](traffic-race-driving.md) section 3).
 
 **[PC static]** Native ordinary requests are capped at current body speed plus
 twice the decision delta, without a one-metre-per-second floor. Normal simple
@@ -46,7 +46,7 @@ pedals hold the brake below 0.5 m/s. Native vehicle physics mode 2 has a separat
 direct-motion path which bypasses that pedal threshold.
 
 The conditions selecting mode 2 for nearby ordinary traffic remain unresolved.
-The remake drives its traffic through full vehicle physics. Retain its restart
-allowance while correcting blocker retention; removing that allowance alone
-can strand a stopped car on a clear road. Full native restart parity, physics-mode
-transitions and live matched queue comparisons remain open.
+The remake drives its traffic through full vehicle physics. Its former restart
+allowance is removed: recorded races show that the original strands a stopped car
+on a clear road too. Physics-mode transitions and live matched queue comparisons
+remain open.

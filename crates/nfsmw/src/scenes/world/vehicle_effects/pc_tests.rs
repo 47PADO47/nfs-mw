@@ -5,7 +5,7 @@ use super::{
 use glam::{Quat, Vec3};
 use nfsmw_data::vehicle_effects::PcEmitter;
 
-fn profile() -> PcEmitter {
+pub(super) fn profile() -> PcEmitter {
     PcEmitter {
         key: 1,
         texture: 2,

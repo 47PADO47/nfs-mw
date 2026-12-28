@@ -19,13 +19,28 @@ also builds the `HudEvent`s and a notification queue state, and pins the elapsed
 | Name | What it sets up |
 |---|---|
 | `free-roam` | cruising at 128 km/h in 4th, nitrous half full, no race, no pursuit, map Centered, one discovery chip |
-| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3 |
+| `race-intro` | a 3-lap circuit, 5 opponents, the intro card and countdown step 3; the revs stand under, in and over the band of a perfect start, 240 frames each |
 | `racing` | place 2 of 6, lap 2 of 3, progress 0.55, 4.2 km left, rival gap 1.42 s ahead at checkpoint 7 |
 | `race-results` | a finished race handing off to the results screens |
+| `drag` | a drag race: the revs climb through each gear's window, every kind of shift in turn |
 | `pursuit-active` | heat 3, 2:14 in, two sighted cops, the helicopter in sight, a roadblock reported |
 | `search` | contact lost 3 s ago, last-known marks of two cops at different ages |
 | `cooldown` | the cool-down meter at 0.4, hiding at 0.6 |
 | `escape` | the escape card, 4:05, bounty earned |
+| `milestones` | `pursuit-active` with four milestones on the board: one rises, then is reached |
+| `takedown` | `pursuit-active` with cop cars wrecked: one alone at 1 s, then three in a row (x1, x2, x3) from 5 s, every 12 s |
+| `backup` | `pursuit-active` with backup called for in 14 s at 1 s: the countdown, its last ten seconds and its arrival, every 19 s |
+| `race-chase` | `racing` with the police in sight of the player, from 4 s with the cool-down, and from 8 s to 12 s without the race |
+| `detector` | the police detector: nothing found, a cop far off, one at the side, one close by, a speed camera |
+| `cop-nears` | the police detector with a cop that comes from 290 m on the left to right beside the car in 9 s |
+| `race-start` | the countdown, a perfect start, and two lines of the race, the second of which follows while the first is up |
+| `speed-trap` | a speed trap race: a camera in the detector, then three driven past, two of them close together |
+| `camera-miss` | free roam: a speed camera passed too slowly |
+| `letter` | free roam: a message arrives on the phone, for 6 s of every 8 s |
+| `speedbreaker` | `pursuit-active` with the Speedbreaker used from 2 s to 8 s of every 10 s |
+| `charges` | `pursuit-active` over 13 s: the nitrous burns from 1 s to 3.5 s and refills from 5 s to 9 s, the Speedbreaker fills from nothing, the heat goes up a level at 7 s |
+| `busted` | the police camera of an arrest, with a flash |
+| `message-card` | a race's "Six days later" card |
 | `critical-damage` | rear-left tyre blown, front-right punctured with 12 s left, heavy body damage |
 | `notify-preempt` | three Medium notifications visible, then a Critical arrives and displaces the oldest |
 | `map-compact` | free roam with a GPS route and two turns ahead, a shop and a discovered race, map Compact |

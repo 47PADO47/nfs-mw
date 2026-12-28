@@ -1,5 +1,6 @@
 // One geometry ray for sharp car reflections. Rough lobes retain their filtered probe.
-fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {
+fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,probe:vec3<f32>)->vec3<f32> {
+    let fallback=env_lights(env_scale*probe);
     if material.lighting.x > 0.5 { return fallback; }
     // Preserve the reconstructed Original PC response and its optional SSR setting.
     if material.specular_min.w>0.5 { return fallback; }
@@ -11,7 +12,14 @@ fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,fallba
     // or lit window may exceed white, so it can bloom.
     let fade=1.0-smoothstep(rt_control.tuning.w*0.65,rt_control.tuning.w,result.distance);
     let ceiling=mix(1.0,4.0,saturate(shadow_data.local_options.w));
-    return mix(fallback,clamp(result.radiance,vec3(0.0),vec3(ceiling)),fade*rt_control.tuning.z);
+    let hit=clamp(result.radiance,vec3(0.0),vec3(ceiling));
+    let weight=fade*rt_control.tuning.z;
+    // A non-emitting vehicle surface has already been lit. Keep its contribution
+    // separate from the probe's exposure and the luminance-based lamp boost.
+    if result.passive_body && shadow_data.car_night.z>0.5 && paint_night>0.0 {
+        return mix(fallback,hit,weight);
+    }
+    return env_lights(env_scale*mix(probe,hit,weight));
 }
 
 // A hit lit as the world is: the night tint over the sun and ambient light, then the local lamps on the albedo
@@ -21,9 +29,21 @@ fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->ve
     return lit*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w)+albedo*local_lighting(position,n);
 }
 
-// A mirrored car body (the player's own, traffic, cargo) is shaded as it looks on screen, so the night lift meant for the
-// dim world must not brighten it again: otherwise a spoiler or a cargo drum mirrors brighter than the panel itself.
-fn rt_glossy_hit_scale()->f32 { return select(1.0,1.0/max(sharp_lift,1e-3),shadow_data.car_night.z>0.5); }
+// Use the vehicle rig rather than the road's daylight ambient on secondary body hits.
+fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> {
+    let night=saturate(shadow_data.local_options.w);
+    if night<=0.0 || shadow_data.car_night.z<0.5 { return lit; }
+    var fill=rig.ambient.xyz;
+    if shadow_data.environment.x>0.5 {
+        fill+=environment_light(n);
+    } else {
+        for(var i=1;i<3;i++) {
+            fill+=saturate(dot(n,rig.to_light[i].xyz)+0.1)*rig.color[i].xyz;
+        }
+    }
+    let source=albedo*(fill+rig.color[0].xyz*sun);
+    return rt_hit_lit(mix(lit,source,night),albedo,position,n);
+}
 
 // Sharp geometry was evaluated once before the material's roughness filtering.
 fn hybrid_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,fallback:vec3<f32>)->vec3<f32> {

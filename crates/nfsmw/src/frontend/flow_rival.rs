@@ -17,9 +17,9 @@ impl Frontend {
     /// The challenge button of bin `bin` was accepted: the world starts the bin's first boss race behind the loading
     /// screen. Without such a race nothing changes.
     pub(super) fn challenge_rival(&mut self, bin: u8, host: &mut Host, env: &mut Env) {
-        let race = self.career.with(|career| first_boss_race(&career.blacklist, bin)).flatten();
+        let race = self.career.with(|career| first_boss_race(&career.blacklist, bin, career.settings.flags)).flatten();
         let Some(race) = race else {
-            log::warn!("career: bin {bin} has no boss race to challenge");
+            log::warn!("career: bin {bin} has no available rival challenge");
             return;
         };
         log::info!("career: challenging the rival of bin {bin} with {race}");
@@ -107,8 +107,13 @@ impl Frontend {
 
 /// The event id of the first boss race of bin `bin`, the race a challenge starts. `None` when the Blacklist has no
 /// such bin or the bin has no boss race.
-fn first_boss_race(blacklist: &Blacklist, bin: u8) -> Option<String> {
-    blacklist.bin(bin)?.def.rival_events.first().cloned()
+fn first_boss_race(blacklist: &Blacklist, bin: u8, flags: Flags) -> Option<String> {
+    let record = blacklist.bin(bin)?;
+    let open = record.state == Some(nfsmw_career::blacklist::BinState::RivalUnlocked);
+    if !blacklist.rival_challenge_active(bin, flags, open) {
+        return None;
+    }
+    record.def.rival_events.first().cloned()
 }
 
 #[cfg(test)]

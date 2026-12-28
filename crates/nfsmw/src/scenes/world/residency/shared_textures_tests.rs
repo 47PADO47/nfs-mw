@@ -67,7 +67,7 @@ fn a_world_opened_with_the_set_on_shows_the_games_own_texture_when_it_is_turned_
     let on = set_replacing(HASH, slot_of(HASH, 16, 9));
     // The loader replaced the texture as the section loaded (and kept the game's own), and the upload made the replaced one.
     let mut loaded = vec![stock.clone()];
-    on.replace_textures(&mut loaded);
+    on.replace_textures(&mut loaded, Some(&mut Vec::new()));
     let (base, handles, mut shared) = uploaded(&mut gpu, &loaded[0]);
     for slot in shared.plan(Some(&on), |hash| hash == HASH) {
         slot.make();
@@ -75,7 +75,9 @@ fn a_world_opened_with_the_set_on_shows_the_games_own_texture_when_it_is_turned_
     shared.advance(&mut gpu, &handles, 0, usize::MAX);
     assert!(gpu.redirects.is_empty(), "what the upload made is the picture already: nothing to draw over it");
     assert_eq!(live(&gpu), 1);
-    shared.plan(None, |hash| hash == HASH);
+    for own in shared.plan(None, |hash| hash == HASH) {
+        own.make();
+    }
     shared.advance(&mut gpu, &handles, 0, usize::MAX);
     let shown = *gpu.redirects.get(&base).expect("the game's own texture is drawn over the replaced one");
     assert_eq!(gpu.texture_sizes[&shown][..2], [8, 8]);

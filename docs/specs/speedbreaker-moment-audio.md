@@ -19,7 +19,8 @@ field points into compressed audio instead of a stream header.
 
 Moment audio uses the sound-effects bus, centered for unpositioned collections.
 It reads its gain from main MomentStrm object6 at the collection's volume slot.
-The stream interface consumes the Q15 gain shifted right8, limited to127.
+The stream interface consumes the Q15 gain shifted right 8 as a percentage, limited to 100
+([stream levels](stream-levels.md)).
 Keep that output current using the retained main audio mixer; slider volumes
 remain on the effects bus and must not be applied twice.
 Even an unpositioned stream's volume master can include a spatial rolloff.

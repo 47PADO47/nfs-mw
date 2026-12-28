@@ -34,10 +34,14 @@ pub struct ReportRacer {
     pub collisions: u32,
     /// The race time at each checkpoint the racer reached (the tollbooths of a tollbooth race).
     pub checkpoints: Vec<f32>,
-    /// The racer was knocked out (a lap knockout, or totalled).
+    /// The racer was knocked out, including a co-op timeout.
     pub knocked_out: bool,
+    /// A crash destroyed the car before it could finish.
+    pub totalled: bool,
     /// The speed through each speed trap, m/s, `None` for a trap not passed.
     pub traps: Vec<Option<f32>>,
+    /// What overtime took from the sum of `traps`, m/s.
+    pub points_lost: f32,
 }
 
 impl ReportRacer {
@@ -54,19 +58,23 @@ impl ReportRacer {
             collisions: 0,
             checkpoints: Vec::new(),
             knocked_out: false,
+            totalled: false,
             traps: Vec::new(),
+            points_lost: 0.0,
         }
     }
 }
 
-/// Which group of the win photo (`InGamePhotoMaster.fng`) a result takes.
+/// What a finish photo reports. The backdrop selects the layout independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhotoKind {
-    /// A sprint, circuit, knockout or speed-trap race: the time and the average speed (`SPRINT_GROUP`).
+    /// Time and finishing speed.
     Sprint,
-    /// A drag race: the time and the speed at the line (`RIVAL_GROUP`).
+    /// Time and finishing speed with the strip's default backdrop.
     Drag,
-    /// A tollbooth race: the time left, the bonus time and the speed (`TOLL_BOOTH_GROUP`).
+    /// A speed-trap race's summed speeds.
+    SpeedTotal,
+    /// The run, speed and time remaining.
     Tollbooth,
     /// A speed trap crossed in free roam: the speed and the bounty (`SPEEDTRAP_GROUP`).
     SpeedTrap,
@@ -81,7 +89,7 @@ impl PhotoKind {
     /// The backdrop the kind takes when its race names none the pack has.
     pub fn default_picture(self) -> Option<&'static str> {
         match self {
-            PhotoKind::Sprint => Some(PHOTO_PICTURES[0]),
+            PhotoKind::Sprint | PhotoKind::SpeedTotal => Some(PHOTO_PICTURES[0]),
             PhotoKind::Drag => Some(PHOTO_PICTURES[2]),
             PhotoKind::Tollbooth => Some(PHOTO_PICTURES[3]),
             PhotoKind::SpeedTrap => None,
@@ -91,7 +99,10 @@ impl PhotoKind {
 
 /// The backdrop of a race's photo: the texture its data names when the pack has it (7 races of the install name
 /// `PhotoFinish_Sprint.tga`, which it does not), else the kind's own.
-pub fn photo_picture(named: Option<&str>, kind: PhotoKind) -> Option<&'static str> {
+pub fn photo_picture(named: Option<&str>, kind: PhotoKind, career_boss: bool) -> Option<&'static str> {
+    if career_boss {
+        return Some(PHOTO_PICTURES[1]);
+    }
     let known = named.and_then(|name| PHOTO_PICTURES.iter().find(|known| known.eq_ignore_ascii_case(name.trim())));
     known.copied().or_else(|| kind.default_picture())
 }
@@ -110,9 +121,18 @@ pub struct PhotoReport {
     pub speed: f32,
     /// A tollbooth race: seconds left at the line, and the seconds the bonus checkpoints gave.
     pub time_left: f32,
-    pub bonus_secs: f32,
     /// A speed trap: the bounty paid.
     pub bounty: u32,
+}
+
+/// What the page of a photo tells the world the photo is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhotoMoment {
+    /// The shutter went, on a page of the look's own: of a race that was `won` or of a speed trap, without a burst of light
+    /// when the player wants fewer flashes (`calm`).
+    Taken { won: bool, calm: bool },
+    /// The player is done with a speed trap's photo.
+    Dismissed,
 }
 
 /// Which rows `PostRace_Pursuit.fng` shows.
@@ -214,6 +234,8 @@ pub struct RaceReport {
     pub pursuit: Option<PursuitReport>,
     /// What leaving the screen asks after a race the player did not win (`docs/specs/race-loss-retry.md`).
     pub retry: nfsmw_career::story::LossRule,
+    /// The rival (a bin) whose page of races follows the photo; `None` when no race against a rival is left.
+    pub rival_page: Option<u8>,
 }
 
 impl PhotoReport {
@@ -226,7 +248,6 @@ impl PhotoReport {
             time: 80.5,
             speed: 70.0,
             time_left: 0.0,
-            bonus_secs: 0.0,
             bounty: 0,
         }
     }
@@ -267,6 +288,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 
@@ -293,6 +315,7 @@ impl RaceReport {
             photo: Some(PhotoReport::sample()),
             pursuit: None,
             retry: Default::default(),
+            rival_page: None,
         }
     }
 }
@@ -304,17 +327,21 @@ pub enum RaceAnswer {
     Restart,
     /// Leave the race and go on in free roam.
     Exit,
+    /// Give up the race in progress and go on in free roam, with no result.
+    Abandon,
 }
 
 /// One row of the rewards screen: the chase's time or wrecks, or a milestone it banked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RewardLine {
-    /// What was achieved, for example `Pursuit Duration` or `10 police cars destroyed`.
+    /// What was achieved, for example `Pursuit Duration` or `10 Police Cars Destroyed`.
     pub text: String,
     /// The bounty it paid.
     pub bounty: u32,
     /// The texture of its icon in `PostRace_MilestoneRewards.fng`.
     pub icon: &'static str,
+    /// Whether it is a milestone, and not what every chase pays.
+    pub milestone: bool,
 }
 
 /// What `PostRace_MilestoneRewards.fng` shows after a chase: its rows one at a time, the total adding up as they come
@@ -330,14 +357,32 @@ impl RewardsReport {
     /// A report for `nfsmw view-screen`: an escape in free roam with its duration, its wrecks and one milestone, whose
     /// Continue opens the statistics page.
     pub fn sample() -> Self {
-        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon };
+        let line = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon, milestone: false };
         Self {
             lines: vec![
                 line("Pursuit Duration", 2500, "Milestone_Pursuit_Duration"),
                 line("Immobilized Police Vehicles: 3", 1500, "Cops_TakenOut_Icon"),
-                line("10 police cars destroyed", 5000, "Cops_TakenOut_Icon"),
+                RewardLine { milestone: true, ..line("10 Police Cars Destroyed", 5000, "Cops_TakenOut_Icon") },
             ],
             pursuit: Some(PursuitReport { goal: None, page: PursuitPage::Chase, ..PursuitReport::sample() }),
         }
+    }
+
+    /// The same for a chase that paid as much as one can: every kind of milestone of a stage and more than a million.
+    pub fn sample_full() -> Self {
+        let milestone = |text: &str, bounty, icon| RewardLine { text: text.into(), bounty, icon, milestone: true };
+        let Self { mut lines, pursuit } = Self::sample();
+        (lines[0].bounty, lines[1].bounty) = (320_000, 185_000);
+        lines.extend([
+            milestone("Chase for 12:00", 75_000, "Milestone_Pursuit_MinTime"),
+            milestone("Escape Within 04:30", 60_000, "Milestone_Pursuit_MaxTime"),
+            milestone("500,000 Bounty in One Chase", 250_000, "Milestone_PursuitBounty"),
+            milestone("750,000 Cost to State", 125_000, "Milestone_Cost_To_State"),
+            milestone("14 Roadblocks Dodged", 90_000, "Milestone_Roadblocks"),
+            milestone("25 Police Cars Hit", 45_000, "Cops_Damaged_Icon"),
+            milestone("8 Infractions in One Chase", 55_000, "Milestone_Infractions"),
+            milestone("9 Spike Strips Dodged", 40_000, "Milestone_SpikeStrips"),
+        ]);
+        Self { lines, pursuit }
     }
 }

@@ -109,7 +109,7 @@ impl TrafficWorld {
             }
             nav.enable_trail(&self.network);
             let skill = aim.map_or(0.5, |aim| aim.skill);
-            let mut racer = RacerState::new(0, performance, ai, performance, 1.0, skill, view.forward_speed);
+            let mut racer = RacerState::new(0, performance, ai, performance, [1.0; 3], skill, view.forward_speed);
             racer.held = false;
             match aim {
                 Some(aim) => racer.route = aim.route.clone(),
@@ -151,7 +151,6 @@ impl TrafficWorld {
                 radius: body.half_width.hypot(body.half_length),
                 mass,
                 tractor: false,
-                stop: None,
             };
             state.racer.set_think_delta(state.think_elapsed);
             state.think_elapsed = 0.0;

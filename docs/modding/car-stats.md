@@ -93,6 +93,24 @@ the track plus half the tyre width to the outer face, as high as the tyre radius
   200 km/h applies (`ai_vehicle_from_stats`).
 - A car with no table is the generic car above.
 
+## Driving like an installed car
+
+```toml
+# cars/fastcoupe.toml
+handling = "BMWM3GTR"              # a car of the install, instead of [stats]
+```
+
+The car then drives with that car's own vehicle data, read from the player's install: mass, engine, gearbox, tyres, brakes,
+suspension, its collision shapes and damage numbers, the shop's upgrades with their parts and bars, the AI's limits, the
+camera, and the exhaust and tyre effects. Nothing is copied into the mod. `[stats]` next to it refuses the car, and so does a
+name that is not a car of the install (another mod's car, for example); a bike has no such key.
+
+- The wheels are drawn where the installed car has them. A `[wheels]` table moves them to the model's own hubs. The contacts of the
+  physics stay at the installed car's, so model the car with its hubs there: `TireOffsets` of that car's `ecar` record, raised by `FECompressions` (an installed car's
+  origin is neither midway between its axles nor on the ground).
+- The collision shapes are the installed car's, not the mod's `BOUNDS.BIN`: model the body close to its size.
+- The car's sound is chosen apart from this, with `sound` ([car-sound.md](car-sound.md)).
+
 ## The drift keys
 
 A mod can turn on the drift assist of the player's car (`bb.vehicles` 1.2 `set_drift_assist`, [api-world.md](api-world.md#vehicles-and-the-player)):

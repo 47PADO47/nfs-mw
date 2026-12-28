@@ -41,3 +41,21 @@
   corroborates the caller and helper gates. Private decompilation is retained
   outside this repository. First-gear countdown decay is unaffected by this
   higher-gear correction; full countdown producer acceptance remains open.
+
+## Rendered roll
+
+PC v1.3. DrawPerformanceCar::OnService (0x6b7360) writes two shares from the
+engine interface. Checked the normal and drag vtables, GetRPM, GetMinRPM,
+GetMaxRPM, GetHorsePower, GetMinHorsePower and GetMaxHorsePower, and the sample
+scan in MaxInductedPower (0x66bfa0). The input is displayed engine speed.
+CarRenderConn::Update (0x7564c0) advances the clock. UpdateEngineAnimation
+(0x745f20) reads the six ecar fields. UpdateBodyAnimation (0x746440) suppresses
+acceleration effects at very low speed. UpdateRenderMatrix (0x747050) adds the
+engine terms to the car's local X roll after saving the four wheel transforms.
+This is independent of the contact camera shake and scene-specific tilt.
+
+The installed 911 Turbo and stock test BMW use a 3 degree limit and 6 degrees
+per second. The career BMW uses 0.8 and 12. Both have a 10 Hz oscillation.
+Checks include a held-throttle countdown on a loaded grid and a control at
+idle. The release phase, interpolation and exact pixel amplitude have not been
+matched against an original render trace.

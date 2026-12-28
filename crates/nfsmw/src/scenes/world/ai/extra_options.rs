@@ -1,5 +1,6 @@
 //! Independent civilian suppression does not change F8 density or remove police/racers.
 use super::{TrafficWorld, car::Role};
+use crate::traffic_requests::Stay;
 impl TrafficWorld {
     pub(in crate::scenes::world) fn set_extra_heat_once(&mut self, level: u8) -> bool {
         if !self.is_pursuing() {
@@ -21,7 +22,8 @@ impl TrafficWorld {
     pub(in crate::scenes::world) fn set_extra_traffic(&mut self, off: bool) {
         self.extra_traffic_off = off;
         if off {
-            self.cars.retain(|car| !matches!(car.role, Role::Traffic) || car.is_police());
+            self.cars
+                .retain(|car| !matches!(car.role, Role::Traffic) || car.is_police() || car.stay() != Stay::Traffic);
         }
     }
     pub(in crate::scenes::world) fn set_extra_heat(&mut self, level: Option<u8>) {

@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $release 'nfsmw.exe') -PathType Leaf
 }
 $dlls = @(
     'sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'sl.pcl.dll', 'sl.reflex.dll',
-    'sl.dlss_g.dll', 'NvLowLatencyVk.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll'
+    'sl.dlss_g.dll', 'sl.dlss_d.dll', 'NvLowLatencyVk.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll', 'nvngx_dlssd.dll'
 )
 $files = @()
 foreach ($name in $dlls) {

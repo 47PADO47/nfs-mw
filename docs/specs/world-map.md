@@ -27,7 +27,7 @@ objects each tick. The frame (`frame.rs`: the session, the placed blips, the pla
   units). The camera's crop is its texture rectangle (`set_uv`), so zoom and pan move the texture.
 - **Blips** (`screen/pools.rs`, `screen/place.rs`): each blip takes the next pool object of its style. The pools are the
   executable's own: auto shops (8), safe houses (4), car lots (4), and for the races sprint (6), circuit (6), drag (3),
-  knockout (6), tollbooth (3), speed trap (6). A blip is drawn only when its style's pool is in view. A blip beyond its
+  knockout (6), tollbooth (3), speed trap (6), rival (1), camera (6). A blip is drawn only when its style's pool is in view. A blip beyond its
   style's pool is listed and can be attached, but is not drawn. The executable drops it from the list too.
 - **List**: seven rows (the package's `option_name` strings, moved onto the right of the picture), each with its icon.
   The window keeps the attached blip in view. The attached row is yellow. With no blip of the tab, the first row says so.
@@ -40,7 +40,7 @@ objects each tick. The frame (`frame.rs`: the session, the placed blips, the pla
 ## Behaviour (`frontend/world_map/`)
 
 - **Filter** (`filter.rs`): `Locations` (auto shop, safe house, car lot; the default) and `Races` (the six race
-  styles). `next` and `previous` wrap.
+  styles, Rival and speed cameras). `next` and `previous` wrap.
 - **Camera** (`camera.rs`): four zoom levels, 1.0, 2.0, 3.3 and 5.0 (the executable's `Z`), one level per scroll line;
   a fine scroll adds up to a level. Zoom 1 is Zoom All. The view can never leave the picture. Pan is clamped to the
   picture's edges.
@@ -138,7 +138,7 @@ and the GPS prompt are the same as every other look's.
 - **Focus** does not detach on a drag (see above).
 - **Place names**: a blip has no name in the data, so the list shows its style's name ("Auto shop", "Sprint"), not
   the place's.
-- **Race pools for Event_Rival and Event_Cell** are not drawn: the executable's type 7 and cell icons are not mapped.
+- **Event_Cell** has no mapped style.
 
 ## Not verified
 
@@ -147,3 +147,24 @@ and the GPS prompt are the same as every other look's.
   game.
 - The package's start scripts were not traced; the logic writes its objects each tick, which wins over a script that
   only sets them once.
+
+## Controller navigation
+
+The PC game's HUD opens the map on D-pad Left. Its map has a four-step zoom, a cursor that
+attaches to nearby icons, and separate operations to set and clear GPS
+([world-map-ghidra.md](../provenance/world-map-ghidra.md)). The Xbox-style accept and cancel
+bindings follow the XtendedInput front-end defaults (A and B). A PC map capture also shows
+the right stick for movement, LT/RT for zoom and X for icon visibility. **[ours]** The rest is a controller
+layout shared by Original and Custom, independent of the driving camera's inversion and sensitivity.
+
+- From the root pause menu press X or M. Back returns to pause. The restart-only menu has no shortcut.
+- The right stick or the left stick moves the cursor with a radial dead zone and a quadratic response. A full push travels
+  0.85 view widths per second. It pans near an edge. Snapping moves only the brackets.
+- D-pad left/right change filters. Up/down cycle through the filtered icons, including coincident ones.
+  LT/RT zoom out/in one level per press about the destination. Y toggles the full-screen legend.
+- A asks to route to the selected icon, or to open ground on the joined map. View (Q on keyboard) asks to clear an active
+  route. Both confirmations default to No. B cancels a dialog or closes the map without a mouse.
+  A stationary mouse must not override a controller choice. With the mouse, Back first detaches
+  the icon and the stationary pointer stays detached until moved or clicked.
+- X opens icon visibility for the current filter. Up/down choose a type, A toggles it, B returns.
+  Hidden types are also skipped by the cursor and by icon jumps. The choices last for the session.

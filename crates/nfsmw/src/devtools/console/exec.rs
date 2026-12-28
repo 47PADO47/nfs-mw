@@ -5,9 +5,8 @@ use bevy_ecs::prelude::*;
 use bevy_time::Time;
 use bevy_window::{PrimaryWindow, Window};
 
-use super::dev_parse::DEV_COMMANDS;
-use super::net_parse::NET_COMMANDS;
-use super::parse::{self, BUILT_IN, Command};
+use super::dev_parse::DevCommand;
+use super::parse::{self, Command};
 use super::{Console, dev_cmd, gfx_cmd, net_cmd, settings_cmd};
 use crate::app::Host;
 use crate::app::pacing::FrameLimiter;
@@ -40,6 +39,14 @@ pub fn execute(
     if host.renderer.is_none() {
         return;
     }
+    if console.open && console.cars.is_empty() {
+        let dir = host.scene.vehicle().and_then(|scene| scene.install_dir());
+        console.cars = dir.map(nfsmw_data::car::list).unwrap_or_default();
+    }
+    // The lines after `screenshot` wait until it is taken.
+    if host.picture.is_some() {
+        return;
+    }
     if let Some(until) = console.wait_until {
         if time.elapsed_secs() < until {
             return;
@@ -69,8 +76,10 @@ pub fn execute(
         let result = match parse::parse(&line) {
             Ok(None) => continue,
             Ok(Some(Command::Keys)) => Ok(bindings.describe()),
-            Ok(Some(Command::Mods)) => Ok(crate::modding::listing(mods.as_deref())),
-            Ok(Some(Command::Help)) => Ok(help(host.scene.commands(), &crate::modding::help_entries(mods.as_deref()))),
+            Ok(Some(Command::Mods(words))) => crate::modding::answer(mods.as_deref(), &words),
+            Ok(Some(Command::Help(about))) => {
+                Ok(help(host.scene.commands(), &crate::modding::help_entries(mods.as_deref()), &about))
+            }
             Ok(Some(Command::Scene { name, args })) if name == "trace" => lab
                 .as_deref_mut()
                 .ok_or_else(|| "Trace recorder is unavailable".to_owned())
@@ -83,7 +92,18 @@ pub fn execute(
             Ok(Some(Command::Bindings { name, args })) => {
                 crate::input::commands::run(&mut bindings, &settings, &name, &args)
             }
-            Ok(Some(Command::Dev(command))) => dev_cmd::run(command, host, &mut dev),
+            Ok(Some(Command::Dev(DevCommand::Surfaces { walls, decals }))) => {
+                let lighting = &mut settings.appearance.lighting;
+                (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
+                Ok(format!("varied surfaces {walls}, decals {decals}"))
+            }
+            Ok(Some(Command::Dev(command))) => {
+                let mut then = Vec::new();
+                let result = dev_cmd::run(command, host, &mut dev, &mut then);
+                let then = then.into_iter().map(|line| (line, scripted));
+                lines = then.chain(lines).collect::<Vec<_>>().into_iter();
+                result
+            }
             Ok(Some(Command::Net(command))) => {
                 let net = lan.as_deref_mut().and_then(crate::frontend::lan::LanBackend::get);
                 net_cmd::run(command, net, &settings)
@@ -101,6 +121,10 @@ pub fn execute(
             Ok(text) => logbuf::output(&text),
             Err(e) => logbuf::error(&e),
         }
+        if host.picture.is_some() {
+            console.pending = lines.collect();
+            return;
+        }
     }
 }
 
@@ -114,7 +138,7 @@ fn run(
     exit: &mut MessageWriter<AppExit>,
 ) -> Result<String, String> {
     match command {
-        Command::Help => Err("help is answered by the console before commands run".into()),
+        Command::Help(_) => Err("help is answered by the console before commands run".into()),
         Command::Clear => {
             logbuf::clear();
             Ok(String::new())
@@ -129,7 +153,7 @@ fn run(
         Command::Monitors => Ok(modes.monitors.clone()),
         Command::Gfx => gfx(settings, host),
         Command::Keys => Err("keys is answered by the console before commands run".into()),
-        Command::Mods => Err("mods is answered by the console before commands run".into()),
+        Command::Mods(_) => Err("mods is answered by the console before commands run".into()),
         Command::Bindings { .. } => Err("bindings are answered by the console before commands run".into()),
         Command::Net(_) => Err("net commands are answered by the console before commands run".into()),
         Command::Dev(_) => {
@@ -214,13 +238,26 @@ pub(super) fn gfx(settings: &Settings, host: &mut Host) -> Result<String, String
     Ok(gfx_cmd::report(settings, renderer.info(), renderer.capabilities(), resolved, crate::app::BEVY_COMPILED))
 }
 
-/// The lines of `help`: the built-in commands, then the scene's and the mods' (usage, description) pairs.
-fn help(scene: &[(&str, &str)], mods: &[(String, String)]) -> String {
-    let others: Vec<(&str, &str)> =
-        scene.iter().copied().chain(mods.iter().map(|(usage, what)| (usage.as_str(), what.as_str()))).collect();
-    let listed = || BUILT_IN.iter().chain(&NET_COMMANDS).chain(&DEV_COMMANDS).chain(&others);
-    let width = listed().map(|(usage, _)| usage.len()).max().unwrap_or(0);
-    listed().map(|(usage, what)| format!("  {usage:<width$}  {what}")).collect::<Vec<_>>().join("\n")
+/// The widest usage that still has its description beside it; a longer one has it on the next line.
+const USAGE_WIDTH: usize = 46;
+
+/// The lines of `help`: the built-in commands, then the scene's and the mods' (usage, description) pairs, all of them or those
+/// that say `about`.
+fn help(scene: &[(&str, &str)], mods: &[(String, String)], about: &str) -> String {
+    let mods = mods.iter().map(|(usage, what)| (usage.as_str(), what.as_str()));
+    let says = |text: &str| text.to_lowercase().contains(about);
+    let lines: Vec<String> = parse::listed(scene)
+        .chain(mods)
+        .filter(|(usage, what)| says(usage) || says(what))
+        .map(|(usage, what)| match usage.len() > USAGE_WIDTH {
+            true => format!("  {usage}\n  {:USAGE_WIDTH$}  {what}", ""),
+            false => format!("  {usage:<USAGE_WIDTH$}  {what}"),
+        })
+        .collect();
+    match lines.is_empty() {
+        true => format!("no command says {about:?}"),
+        false => lines.join("\n"),
+    }
 }
 
 impl Console {
@@ -243,10 +280,11 @@ fn print_reply(line: &str, result: &Result<String, String>) {
 /// Push changed settings into the parts that hold them: the frame limiter and the swapchain.
 pub fn sync_settings(settings: Res<Settings>, mut host: NonSendMut<Host>, mut applied: Local<Option<Settings>>) {
     let _trace = blackbox_trace::scope("Settings: synchronize scene");
-    if applied
-        .as_ref()
-        .is_none_or(|before| before.always_rain != settings.always_rain || before.rain_amount != settings.rain_amount)
-    {
+    if applied.as_ref().is_none_or(|before| {
+        before.always_rain != settings.always_rain
+            || before.rain_amount != settings.rain_amount
+            || before.enhanced_weather.mode != settings.enhanced_weather.mode
+    }) {
         host.set_rain(settings.always_rain, settings.rain_amount.amplitude());
     }
     host.set_world_tuning(WorldTuning::from(&*settings));
@@ -304,16 +342,23 @@ mod tests {
     #[test]
     fn help_lists_built_in_and_scene_commands_aligned() {
         let mods = [("bump".to_owned(), "bump the day (mod example.bump)".to_owned())];
-        let text = help(&[("car <folder>", "change the car")], &mods);
+        let text = help(&[("car <folder>", "change the car")], &mods, "");
         assert!(text.contains("quit"));
         assert!(text.contains("car <folder>"));
         assert!(text.contains("bump the day (mod example.bump)"));
         let scene = [("car <folder>", "change the car")];
-        let columns: Vec<usize> = BUILT_IN
+        let columns: Vec<usize> = parse::BUILT_IN
             .iter()
             .chain(&scene)
             .map(|(_, what)| text.lines().find(|l| l.ends_with(what)).and_then(|l| l.rfind(what)).unwrap())
             .collect();
         assert!(columns.windows(2).all(|w| w[0] == w[1]), "descriptions line up: {columns:?}");
+    }
+
+    #[test]
+    fn help_about_a_word_lists_only_what_says_it() {
+        let text = help(&[("car <folder>", "change the vehicle on show")], &[], "folder");
+        assert!(text.contains("car <folder>") && !text.contains("quit"));
+        assert!(help(&[], &[], "no such thing").starts_with("no command"));
     }
 }

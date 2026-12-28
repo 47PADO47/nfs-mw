@@ -95,7 +95,8 @@ impl Config {
         };
         if supplied.is_empty() {
             std::fs::write(path, DEFAULT_CONFIG).with_context(|| format!("writing {}", path.display()))?;
-            return Ok((Self::parse(DEFAULT_CONFIG)?, true));
+            // The host may know the folder of the 2012 install itself (`[installs]` in mod.toml), though nobody wrote settings.
+            return Ok((Self::parse(&supplied.text)?, true));
         }
         let config = Self::parse(&supplied.text).with_context(|| {
             format!("reading the settings ({}, or [mods.{MOD_ID}] in the game's config)", path.display())
@@ -186,6 +187,11 @@ mod tests {
         let none = Supplied { text: String::new(), has_file: false, has_main_section: false };
         let (_, created) = Config::resolve(Some(&none), &path).unwrap();
         assert!(created && path.is_file());
+        std::fs::remove_file(&path).unwrap();
+        let folder = Supplied { text: "source = 'found by the game'\n".to_owned(), ..none };
+        let (config, created) = Config::resolve(Some(&folder), &path).unwrap();
+        assert!(created, "nobody wrote settings yet");
+        assert_eq!(config.source.as_deref(), Some(Path::new("found by the game")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

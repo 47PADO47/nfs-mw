@@ -106,12 +106,34 @@ in the original and check it does not ask.
 
 - **Layout, in play [verified]:** `nfsmw play --drive --ui-script "wait 3;start;wait 2;right;right;accept;wait 3"
   --screenshot … --screenshot-delay 12` renders the question with the original text, Yes on the left, No on the
-  right, focus on No, and the middle button hidden. The title is empty: the original's quit call passes an empty
-  header (`&pszFaceName_00890978`), so `Confirm::title` defaults to `None` and the header text is cleared. Before
-  this, the package's placeholder "populate me" showed.
+  right, focus on No, and the middle button hidden. Its header is in section 8.
 - **Behaviour, by test:** `frontend::tests::the_pause_menu_resumes_opens_the_options_and_quits` (No keeps the pause
   menu; Left then accept quits) against the install.
 - **Open:** `0xBE34E004` and `0x34DC1BCF` (section 5) are not traced.
 - **Main-menu Quit [unverified]:** the main menu's Quit is a mouse-release message (`QUIT_CLICKED`), and the
   script language has no key token for it, so it can't be driven in play here. The decompile reading (section 6)
   is not confirmed by running the original.
+
+Only configured answers can gain focus. The host owns left and right selection for
+one-, two- and three-button questions. The package can animate the selected answer,
+but must not focus a hidden slot and reveal its sample text when a direction is held.
+
+## 8. The size and the header [exe, verified in the package]
+
+Every dialog takes its size from its message as it opens. The number of characters times the line height of
+`FONT_MW_BODY` (23) picks one of three messages for the package:
+
+| Product | Message | Size |
+|---|---|---|
+| below 2200 (up to 95 characters) | `0x79B0C1C7` | small |
+| below 4400 (up to 191 characters) | `0xA13ADCAF` | middle |
+| 4400 and up | `0x792BC959` | large |
+
+A custom interface font does not change the size: the rule keeps the stock font's height. **[ours]**
+
+The kind of a dialog picks its header and picture: attention (`0x6FD91524` in the menus, `0x2BD146D3` over the game;
+picture `0x6948E2B3`), info (`0xDBE419D4`, `0x1A7AFE27`) or selection (`0x60249A74`, `0x39949433`). The one-button notices
+are attention, except the ones about markers that fit no part of the car, which are info. The questions are attention too,
+except four that are selection: leaving the game, the GPS question, releasing an impounded car and the transmission. The empty string in those calls
+is the dialog package (none given), not the title. Over the running game such a dialog is `InGameDialog.fng`; the remake
+shows `Dialog.fng` there too, with the menus' header. **[open]**

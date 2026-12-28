@@ -6,6 +6,15 @@
   `AI/Activities/AICopManager.cpp` (`CreateRoadBlock`, `UpdatePursuits`, `UpdateRoadBlocks`, `SpawnPursuitHelicopter`),
   `AI/Common/AIPursuit.cpp` (`RequestRoadBlock`, `AddRoadBlock`, `CopRequest`, the pursuit task), `AI/Common/AIRoadBlock.cpp`,
   `AI/Actions/AIActionStaticRoadBlock.cpp`, `AI/Common/AIVehicleHelicopter.cpp`, `Physics/Behaviors/SpikeStrip.cpp`.
+- **PC car supply:** `CreateRoadBlock` (0x43DD30) asks for valid ground vehicles via 0x426610. The inactive
+  list uses 0x419A40 for heat membership. The fresh request (0x419AE0) weights by count, skipping the helicopter
+  in both passes. See also `GetAvailableCopVehicleByClass` and `GetRandomValidCopCar` in the sources above.
+  Two controlled final pursuit requests on the PC, one plain and one with spikes, each asked for four cars.
+  With no transfers, zero, one, two and then three were ready on consecutive manager passes. Earlier identities
+  recurred in order. The plain layout used two cars and the spike layout one. The live heat records requested
+  eight undercover sports cars, one helicopter and two patrol SUVs. These weights describe fresh requests only.
+  Holding the pose and changing only the fresh draws across the 8/10 boundary selected a patrol SUV then an
+  undercover sports car. The first request waited several passes for the SUV and both cars stood in the block.
 - **Binary:** `speed.exe` (PC v1.3) in Ghidra, image base `0x400000`. Names below are ours.
 
 ## Checked in the PC binary
@@ -52,8 +61,8 @@ The prop bounds of `XO_SpikeBelt_1b_DW_00` (one box, half extents 0.378 / 3.265 
 - The cars of a heavy roadblock are ordinary cop cars of the SUV models, not pooled vehicles that were un-spawned first.
 - "Cops needed to evade + 1" when a car is recruited has no effect: the rewrite's escape is a timer, not a count of cops.
 - A sawhorse is a body in the prop world that sleeps until reached, with a scenery model that runs the smackable's event
-  sequence (`genericsmackable`) and releases its four pieces (2026-10-21; installed test). The cars of a lottery roadblock
-  come first from roaming cops out of view (`roadblock/steal.rs`), then are created: the original's pool is not built.
+  sequence (`genericsmackable`) and releases its four pieces (2026-10-21; installed test). The lottery models inactive
+  cars by name and only transfers roaming cops out of view for shortages. Cache eviction is outside this model.
 
 ## Element heights and prop seating (2026-11-02)
 
@@ -94,3 +103,28 @@ pursuit's active, undestroyed vehicles, and only when it is smaller is it compar
 rewrite now measures its live chase cops (not roadblock cars, not fleeing) and applies both tests. The helicopter,
 which the original also lists among the pursuit's vehicles, is not part of the rewrite's measurement **[unconfirmed
 effect]**. No recording was compared. No addresses, code or capture data are in the repository.
+
+## Site search
+
+Retail PC roadblock builder and navigator. The constructor clears the segment filters. The builder
+selects direction navigation, enables the trail and sets the path type separately. Initial positioning
+uses the same one-sided curve projection as GPS and a continuous offset. The direction step selects
+the new endpoint offset from the destination profile. The advance carries the previous centre and
+bounds into that segment unless turning back. The installed test checks three recorded approaches
+covering a traffic-excluded origin, several short bends and overlapping junction curves.
+This checks the site and layout centre before placement. Small differences in corridor width remain.
+
+## Layout width
+
+PC Black Edition. The manager uses a fresh direction navigator. Its reset supplies a
+one-metre half width. The zero passed before initialization selects the navigation
+mode and leaves the half width intact. After advancing, the manager reads both
+bound positions, takes the three-component distance and adds one metre before
+asking for cars and a layout. The [road navigation notes](../specs/ai-road-nav-trail.md)
+describe the endpoint clearance and minimum width. Checked against a narrow bend
+and a wide approach in the installed road network.
+
+A stock PC chase recorded three failed spike requests at 5.96 m followed by a
+successful plain layout at the same width. All 22 failed requests with a recorded
+width were spike requests below 8 m. The two tables are independent. The manager
+does not automatically switch to a plain roadblock when a spike layout cannot fit.

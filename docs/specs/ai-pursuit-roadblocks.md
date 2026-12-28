@@ -24,8 +24,11 @@ Tags: [decomp] decompiled sources; [verified] read from the install. Metres and 
 
 ## 1. Request: when a roadblock is wanted
 
-`AIPursuit::RequestRoadBlock` is called by the cop manager every run for each pursuit. [decomp] The run's task is
-registered at 0.5 s, but on PC the manager reacts within a frame (see the observations below).
+`AIPursuit::RequestRoadBlock` is called by the cop manager every run for each pursuit without a pending latch.
+[decomp, PC binary] The task rate 0.5 means one run per two simulation ticks. The separate
+[pursuit task](ai-pursuit-reinforcement-lifecycle.md#dispatch-clocks) debits the delay every four ticks.
+Only an eligible request consumes the two random draws below. Retrying an existing latch can still draw
+for placement, including the layout and car models.
 
 ```
 refuse if busted, bailed, a roadblock already exists, or roadblock_timer >= 0
@@ -55,7 +58,7 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 
 **Observed on PC [runtime].** One recorded stock pursuit from heat 1 to 5 (about 870 s):
 
-- A latched request is retried on every frame, not every 0.5 s. All 23 requests were built: 20 on the first attempt or
+- A latched request is retried on every manager run. All 23 requests were built: 20 on the first attempt or
   within 0.3 s, three after 1.9 to 4.7 s of failing attempts. Those three account for nearly all of the roughly 670
   failed attempts, so a high failure count means per-frame retries, not lost requests.
 - Requests: none at heat 1, 2 at heat 2, 1 at heat 3, 9 at heat 4 and 11 at heat 5, one every 20 to 25 s on average
@@ -73,11 +76,24 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 2. Make a road nav (path type *cop*, direction type, cookie trail on), initialise it at the target's position pointing the
    way the target faces, and advance it **250 m** along the road (`kRoadBlockAheadDistance`). Junction choices are made by
    the nav's usual direction rule (zero preferred direction).
+   **[PC]** Start with the closest road, with the traffic and police exclusion filters clear. A target can
+   be driving on a road where a roadblock cannot stand. Use the same chord-directed refinement as GPS
+   (one metre, then a quarter metre), without heading weight. Evaluate the drivable line at zero requested offset, including each end's
+   clearance. From that point, project the target displacement onto the horizontal right vector of the
+   unit 3D tangent. Keep its slope-dependent scale. Rebuild the line at this offset before starting
+   the distance walk. At each forward join,
+   carry the ends of the driven line and the two bounds into the new segment. Fit the lateral offset to a
+   selectable lane at the far end of that segment ([navigation §4.4](ai-road-network.md#44-lane-snapping)).
+   Count the resulting chord against the distance budget. On reversal rebuild both ends instead.
 3. The segment under the nav must exist, allow traffic, not be a decision (junction) segment and be at least **40 m** long,
    and must have a lane profile with at least one zone. Otherwise fail (the request stays latched and retries on the next run,
    at a different spot as the target has moved).
-4. Road width: the nav's left and right edge points (`GetLeftPosition`, `GetRightPosition`) give `crW = |left - right|`;
-   `cr_width = crW + 1`.
+4. **[PC]** Use the two navigator corridor bounds at the destination, evaluated on their own splines.
+   Keep the default half width of 1 m and the extra 1.5 m at each side. Apply the narrow-corridor
+   minimum at each endpoint before interpolation (see [corridor bounds](ai-road-nav-trail.md#2-corridor-bounds)).
+   These points give `crW = |left - right|` in three dimensions and `cr_width = crW + 1`.
+   Use the same pair and three-dimensional distances for placement and the nearer edge.
+   Keep the full pavement edges for the host clearance checks and the strip-end guard.
 5. Cars wanted: `widthIndex = min(int(cr_width / 4), 6)`; `MinCopsForWidth = {2, 2, 3, 3, 4, 4, 5}`;
    `cars_asked = MinCopsForWidth[widthIndex] + 1`.
 
@@ -85,6 +101,11 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 
 - Normal request: ask the pool for `cars_asked` inactive cop cars of class CAR and activate them; if the heavy
   "roadblock" support supplied four SUVs, use those (their support goal cleared, activated) instead.
+- **[PC]** Search the inactive cars in order for a ground car named in the current heat. A matching car still
+  loading holds up the search. With no match, request a model from the ground records, weighting each by its
+  requested count. Helicopters contribute nothing. A newly requested car that is loading is unavailable this pass.
+  On retry, earlier cars can be used again in the same order. Only ready cars and successful transfers count
+  towards the layout. The separate oncoming SUV support uses its own request.
 - Every car taken from the pool is first un-spawned (removed from play, speech "unspawn" message, reason 3).
 - If fewer than `cars_asked` were found, take active cop cars that are **out of view** (the cop manager's
   steal-from-out-of-view rule: off screen for over 5 s and over 100 m from view, the farthest first) to make up the number.
@@ -216,6 +237,14 @@ The strips lie roughly across the road (angle near 0.5) at the road's near edge 
 
 ## 5. Lifetime, dodging, cheating and clean-up
 
+**[PC binary]** The four-tick pursuit decision samples roadblock proximity
+before aggregating sightings. Hiding from ground cars skips that sample.
+It gives no new engagement marks, contributes no arrest distance and leaves
+the recruitment clock where it was. Existing engagement marks persist.
+Collision-suspended cars do not supply distances. A nearer active pursuit
+vehicle, including the helicopter, prevents a roadblock sighting. The manager
+can still record that the player passed the block while hidden.
+
 All on the cop manager's 0.5 s run (`UpdateRoadBlocks`) or the pursuit's 0.25 s task. [decomp]
 
 - **Dodged.** While not yet dodged and with a pursuit: `h = dot(unit(centre - target.pos), roadblock_dir)`. When
@@ -244,7 +273,12 @@ All on the cop manager's 0.5 s run (`UpdateRoadBlocks`) or the pursuit's 0.25 s 
   [ai-pursuit-cops.md](ai-pursuit-cops.md) sections 2 and 5), or by the over-budget rule. When the last car goes, the
   sawhorses and strips vanish with it. A roadblock whose pursuit ended keeps its cars until the same rules remove them.
 - **Roadblock cars are retired as cops:** destroyed roadblock cars are counted for the pursuit (`IncNumCopsDestroyed`) and a
-  damaged one increments the roadblock's damaged count, which turns the follow formation off for good.
+  first player damage notification for a member increments the roadblock's damaged count, which turns the follow
+  formation off for good. Use the pursuit notification in [cop destruction](cop-destruction-contacts.md),
+  even if health is unchanged. Other health losses alone do not increment the count.
+- **Chassis.** Standing cars use the police Simple suspension, including spike layouts.
+  The live car holds the service brake. A wreck also applies the rear handbrake as described
+  in [destroyed police chassis and tires](destroyed-cop-tires.md).
 - **Siren.** Any cop in a roadblock sounds the wail siren. Speech distinguishes spikes ("Spikes") from a plain roadblock via
   `GetNumSpikeStrips() > 0`.
 
@@ -435,13 +469,30 @@ Tags: **[verified]** by a test that ran here, **[headless]** by the synthetic wo
   another. An escape leaves roadblocks standing (their cars are retired by the cop manager's out-of-play rule: a roadblock car
   is never "in a chase", so only the settling and the window apply, `ai/population/cops.rs`); ending the chase by
   hand or by the arrest takes them away.
-- **Cars from cops out of view [headless].** A lottery roadblock first takes roaming cops (patrols and fleeing cops, not the
-  chase's) that have been out of view more than 5 s and are over 100 m from the player, the farthest first, and removes
-  them; the cars it still lacks are created (`roadblock/steal.rs`). The original asks its pool of inactive cars first;
-  the rewrite has no pool yet, so the order is reversed until the cop manager's pool lands.
+- **Cars for a lottery roadblock [headless].** Keep a reserve of model names for the chase. Retiring intact cops
+  return to it and a new cop of the same model uses up a matching entry. Check the current heat and loaded
+  models on each request. When short, draw from the full ground wave and prepare one car for the next manager
+  pass. If its model is still loading, keep the request until the model arrives or drops from the wave.
+  Use eligible roaming patrols and fleeing cops for any shortfall this pass, farthest first. A failed placement
+  consumes no cars. Spare cars stay in reserve. This models availability without simulating the PC vehicle cache,
+  its evictions or the load time of individual models. Console placement and heavy support remain immediate.
 - **Built since.** The dodged roadblocks reach the busted line, the pursuit statistics and the rap sheet's pursuit page;
   the cheat recruit adds one cop to evade. **Not built:** a roadblock marker on the map. The in-game minimap's constructor (`FUN_0059d500`) loads
   cop, racer, checkpoint and helicopter objects and **no** roadblock object, so the minimap has no roadblock blip. The
   `MMICON_ROADBLOCK_%d` pool belongs to the full-screen map's legend builder (`FUN_00531350`, listed in
   [../provenance/world-map-ghidra.md](../provenance/world-map-ghidra.md)); whether the map screen draws standing
   roadblocks was not examined. The pursuit board has a `PursuitAddsRoadblock` string (a HUD/tip hook) that was not traced.
+
+### Bounds at the ends of the roadblock walk
+
+The PC places an offset point at each node by multiplying the lateral
+offset by a quarter turn of the stored tangent's horizontal components.
+Keep those signed bytes divided by 127 without normalizing the horizontal
+projection. The end handle points into the curve. Reverse both directions
+and swap the ends on a reverse traversal. Curved handles still use the
+new endpoint chord, and the next segment takes the previous endpoints.
+
+Apply this to the dedicated road-position cursor. Synthetic roads with no
+packed tangent keep the geometric normal. Ordinary steering, traffic lane
+choice, route searches, layout counts and the strip safety margin do not
+change. See [endpoint evidence](../provenance/roadblock-bounds.md).

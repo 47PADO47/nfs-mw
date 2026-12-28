@@ -141,11 +141,13 @@ fn lens_gives_the_field_of_view_and_is_constant_for_a_fixed_lens() {
 }
 
 #[test]
-fn dutch_is_cut_to_a_whole_angle_unit() {
-    let tiny = track(vec![key_bytes(|e| put(e, 0x4C, &[0.002, -0.003]))], 1.0);
-    assert_eq!(tiny.sample(0.5).unwrap().roll, 0);
-    let large = track(vec![key_bytes(|e| put(e, 0x4C, &[100.0, 100.0]))], 1.0);
-    assert_eq!(large.sample(0.5).unwrap().roll, 100);
+fn dutch_is_interpolated_in_turns_then_truncated_to_angle_units() {
+    for (turns, angle) in [(0.032, 2097), (-0.05, 62260), (0.25, 16384), (-0.25, 49152), (1.0, 0)] {
+        let shot = track(vec![key_bytes(|e| put(e, 0x4C, &[turns, turns]))], 1.0);
+        assert_eq!(shot.sample(0.5).unwrap().roll, angle);
+    }
+    let shot = track(vec![key_bytes(|e| put(e, 0x4C, &[-0.125, 0.125]))], 1.0);
+    assert_eq!(shot.sample(0.5).unwrap().roll, 0);
 }
 
 #[test]
@@ -170,4 +172,33 @@ fn sim_speed_and_letterbox_are_percentages() {
         1.0,
     );
     assert_eq!(zero.sample(0.3).unwrap().sim_speed, 0.01, "never stops the world");
+}
+
+#[test]
+fn a_shot_runs_over_joined_keys_and_a_cut_starts_a_new_one() {
+    let key = |time: f32, from: f32, to: f32, space: u8| {
+        key_bytes(|e| {
+            put(e, 0x10, &[time]);
+            put(e, 0x1C, &[from, 0.0, 0.0, to, 0.0, 0.0]);
+            (e[4], e[8]) = (space, u8::from(space == 0));
+        })
+    };
+    let keys = vec![key(0.0, 0.0, 5.0, 3), key(0.25, 5.0, 8.0, 3), key(0.5, 8.0, 9.0, 0), key(0.75, 20.0, 30.0, 0)];
+    let track = track(keys, 4.0);
+    let shots = [0.1, 0.3, 0.6, 0.8].map(|t| track.sample(t).unwrap()).map(|s| (s.shot, s.keeps_orientation));
+    assert_eq!(shots, [(0, false), (0, false), (2, true), (3, true)], "another space and a jump of the eye are cuts");
+}
+
+#[test]
+fn a_linear_zoom_interpolates_angles_instead_of_millimetres() {
+    let t = track(
+        vec![key_bytes(|k| {
+            k[2] = 0;
+            put(k, 0x54, &[24.0, 100.0]);
+        })],
+        2.0,
+    );
+    let sample = t.sample(0.5).unwrap();
+    assert_eq!(sample.fov, (fov_of_lens(24.0) + fov_of_lens(100.0)) / 2);
+    assert_ne!(sample.fov, fov_of_lens(sample.lens));
 }

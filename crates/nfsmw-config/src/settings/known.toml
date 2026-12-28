@@ -1,0 +1,203 @@
+# What the game does by itself, what its older presets stand for, and the values of every quality choice, from Performance
+# to Ultra. A test writes this file from the game's own code, so do not edit it: docs/launcher.md.
+
+[off.ambient]
+ao = "off"
+
+[off.reflections]
+reflections = "off"
+
+[off.shadows]
+"appearance.lighting.contact_shadows" = false
+"appearance.lighting.sun_shadows" = false
+shadows = "off"
+
+[presets.high]
+car_shading = "glossy"
+collision_sparks = true
+post_aa = "fxaa"
+post_tonemap = "off"
+ray_tracing = "off"
+render_scale = 100
+skid_marks = true
+smoke_quality = "high"
+speed_trails = false
+tire_smoke = true
+upscaler = "fsr1"
+
+[presets.low]
+car_shading = "simple"
+collision_sparks = false
+post_aa = "off"
+post_tonemap = "off"
+ray_tracing = "off"
+render_scale = 75
+skid_marks = true
+smoke_quality = "standard"
+speed_trails = false
+tire_smoke = true
+upscaler = "bilinear"
+
+[presets.medium]
+car_shading = "glossy"
+collision_sparks = false
+post_aa = "fxaa"
+post_tonemap = "off"
+ray_tracing = "off"
+render_scale = 100
+skid_marks = true
+smoke_quality = "standard"
+speed_trails = false
+tire_smoke = true
+upscaler = "fsr1"
+
+[presets.ultra]
+car_shading = "glossy"
+collision_sparks = true
+post_aa = "taa"
+post_tonemap = "off"
+ray_tracing = "medium"
+render_scale = 100
+skid_marks = true
+smoke_quality = "high"
+speed_trails = false
+tire_smoke = true
+upscaler = "fsr1"
+
+[quality.ambient]
+ao = ["low", "medium", "high", "high"]
+
+[quality.car]
+"detail.car" = ["low", "high", "highest", "highest"]
+"detail.highest_player" = [false, true, true, true]
+
+[quality.effects]
+smoke_quality = ["standard", "high", "high", "high"]
+
+[quality.lamps]
+"appearance.lighting.local_light_distance" = [200.0, 250.0, 330.0, 400.0]
+"appearance.lighting.local_light_fog_count" = [16, 16, 32, 64]
+"appearance.lighting.local_light_fog_distance" = [200.0, 250.0, 400.0, 530.0]
+"appearance.lighting.local_light_fog_quality" = [2, 2, 2, 2]
+"appearance.lighting.local_light_limit" = [128, 128, 160, 192]
+"appearance.lighting.local_shadow_count" = [0, 8, 24, 48]
+"appearance.lighting.local_shadow_distance" = [80.0, 100.0, 160.0, 240.0]
+"appearance.lighting.local_shadow_resolution" = [1024, 1024, 1024, 2048]
+"appearance.lighting.local_traffic_limit" = [2, 4, 6, 8]
+"appearance.lighting.moving_spill_shadows" = [false, false, true, true]
+
+[quality.reflections]
+"appearance.lighting.ray_car_range" = [150.0, 250.0, 330.0, 330.0]
+"appearance.lighting.ray_texture_quality" = [1, 1, 2, 3]
+"appearance.lighting.road_reflection_range" = [200.0, 320.0, 400.0, 560.0]
+reflection_content = ["original", "restored", "restored", "restored"]
+reflection_cube_size = ["256", "512", "512", "1024"]
+reflection_distance = ["100m", "300m", "500m", "unlimited"]
+reflections = ["low", "medium", "high", "high"]
+road_reflection_resolution = ["original", "2x", "2x", "4x"]
+
+[quality.shadows]
+"appearance.lighting.contact_shadows" = [false, true, true, true]
+"appearance.lighting.dense_shadow_filter" = [false, false, true, true]
+"appearance.lighting.far_shadow_scale" = [1.75, 1.75, 1.75, 1.75]
+"appearance.lighting.far_shadows" = [false, false, false, true]
+"appearance.lighting.ray_shadow_range" = [100.0, 150.0, 210.0, 210.0]
+"appearance.lighting.ray_shadow_samples" = [2, 4, 4, 4]
+"appearance.lighting.ray_soft_shadows" = [true, true, true, true]
+"appearance.lighting.shadow_detail_resolution" = [1024, 2048, 4096, 4096]
+"appearance.lighting.shadow_distance" = [120.0, 200.0, 255.0, 255.0]
+"appearance.lighting.shadow_resolution" = [1024, 2048, 2048, 2048]
+"appearance.lighting.soft_shadows" = [false, true, true, true]
+"appearance.lighting.sun_shadows" = [true, true, true, true]
+"appearance.lighting.wide_shadow_detail" = [false, true, true, true]
+shadows = ["low", "medium", "high", "high"]
+
+[quality.surface]
+"appearance.lighting.parallax" = [true, true, true, true]
+"appearance.lighting.parallax_distance" = [40.0, 60.0, 120.0, 200.0]
+"appearance.lighting.parallax_steps" = [16, 16, 32, 64]
+"appearance.lighting.road_detail" = [true, true, true, true]
+"appearance.lighting.road_detail_distance" = [30.0, 40.0, 80.0, 120.0]
+texture_filtering = ["anisotropic-16x", "anisotropic-16x", "anisotropic-16x", "anisotropic-16x"]
+
+[quality.world]
+"detail.geometry_range" = ["1x", "1x", "1.5x", "2x"]
+"detail.highest_world" = [false, false, false, true]
+"detail.visibility_range" = ["1x", "1x", "1.5x", "2x"]
+"detail.world" = ["medium", "high", "maximum", "maximum"]
+
+[rays]
+"appearance.lighting.bounce_light" = [false, false, false, true]
+"appearance.lighting.ray_car_reflections" = [false, true, true, true]
+"appearance.lighting.ray_road_reflections" = [false, true, true, true]
+"appearance.lighting.ray_sun_shadows" = [false, false, true, true]
+ray_tracing = ["off", "high", "high", "high"]
+
+[usual]
+ao = "off"
+"appearance.display.mode" = "auto"
+"appearance.lighting.bounce_light" = false
+"appearance.lighting.contact_shadows" = false
+"appearance.lighting.dense_shadow_filter" = false
+"appearance.lighting.far_shadow_scale" = 3.0
+"appearance.lighting.far_shadows" = false
+"appearance.lighting.local_light_distance" = 160.0
+"appearance.lighting.local_light_fog_count" = 8
+"appearance.lighting.local_light_fog_distance" = 200.0
+"appearance.lighting.local_light_fog_quality" = 2
+"appearance.lighting.local_light_limit" = 128
+"appearance.lighting.local_shadow_count" = 8
+"appearance.lighting.local_shadow_distance" = 80.0
+"appearance.lighting.local_shadow_resolution" = 1024
+"appearance.lighting.local_traffic_limit" = 4
+"appearance.lighting.moving_spill_shadows" = false
+"appearance.lighting.parallax" = false
+"appearance.lighting.parallax_distance" = 40.0
+"appearance.lighting.parallax_steps" = 24
+"appearance.lighting.ray_car_range" = 320.0
+"appearance.lighting.ray_car_reflections" = false
+"appearance.lighting.ray_road_reflections" = true
+"appearance.lighting.ray_shadow_range" = 100.0
+"appearance.lighting.ray_shadow_samples" = 4
+"appearance.lighting.ray_soft_shadows" = false
+"appearance.lighting.ray_sun_shadows" = false
+"appearance.lighting.ray_texture_quality" = 1
+"appearance.lighting.road_detail" = false
+"appearance.lighting.road_detail_distance" = 30.0
+"appearance.lighting.road_reflection_range" = 320.0
+"appearance.lighting.shadow_detail_resolution" = 4096
+"appearance.lighting.shadow_distance" = 160.0
+"appearance.lighting.shadow_resolution" = 2048
+"appearance.lighting.soft_shadows" = true
+"appearance.lighting.sun_shadows" = false
+"appearance.lighting.wide_shadow_detail" = false
+"appearance.quality" = "high"
+"appearance.style" = "custom"
+backend = "auto"
+boot_to_menu = false
+car_shading = "glossy"
+"detail.car" = "highest"
+"detail.geometry_range" = "1x"
+"detail.highest_player" = false
+"detail.highest_world" = false
+"detail.visibility_range" = "1x"
+"detail.world" = "maximum"
+frame_generation = "off"
+max_fps = "unlocked"
+motion_blur = true
+post_aa = "off"
+ray_tracing = "off"
+reflection_content = "original"
+reflection_cube_size = "100%"
+reflection_distance = "unlimited"
+reflections = "medium"
+reflex = "on"
+resolution = "native"
+road_reflection_resolution = "original"
+shadows = "off"
+smoke_quality = "standard"
+texture_filtering = "anisotropic-8x"
+upscale_quality = "quality"
+upscaler = "fsr1"
+vsync = true
+window_mode = "windowed"

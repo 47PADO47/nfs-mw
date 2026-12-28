@@ -9,12 +9,13 @@
 //! - [`voice`]: the `(group, line)` selector of a call id.
 //! - [`bins`]: the messages each Blacklist bin sends, by moment ([`bin_messages`]).
 //!
-//! The slot table itself is part of [`crate::settings::CareerSettings`] (`sms`); a [`PhoneQueue`] is the runtime
-//! list that waits for a free moment.
+//! The slot table itself is part of [`crate::settings::CareerSettings`] (`sms`), and so is the list of
+//! messages that wait for a free moment. [`owed`] finds the messages a loaded career should have had.
 
 pub mod bins;
 pub mod ids;
 pub mod inbox;
+pub mod owed;
 pub mod queue;
 pub mod voice;
 
@@ -25,6 +26,6 @@ pub use ids::{
 };
 pub use inbox::{InboxTab, ListEntry, OpenEffect, tab_of};
 pub use queue::{
-    AddOutcome, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, PhoneQueue, process_cell_call,
+    AddOutcome, CellCallOutcome, CellCallRequest, FlushContext, FlushOutcome, Language, process_cell_call,
 };
 pub use voice::{VoiceTake, has_recorded_take, voice_take};

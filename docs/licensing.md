@@ -97,8 +97,8 @@ it in NOTICE.
 
 - [`deny.toml`](../deny.toml) allows only permissive licenses plus MPL-2.0; `cargo deny check licenses`
   runs in CI.
-- Before a binary release, generate third-party notices with `cargo about` from `Cargo.lock` and ship them
-  with the binary (planned).
+- [`tools/third_party_notices.py`](../tools/third_party_notices.py) collects the license texts of every linked
+  crate. The release workflow adds them to the NOTICE file in the download.
 
 ## Trademarks
 

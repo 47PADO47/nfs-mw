@@ -50,7 +50,7 @@ fn installed_heat_one_cop_damage_and_health_particles_render_on_native_gpu() {
         CarShading::Original,
         Vec3::new(1.0, 1.0, 2.0).normalize(),
     );
-    let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [Default::default(); 4] };
+    let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
     let eye = Vec3::new(6.5, 6.0, 3.5);
     let target = Vec3::Z * 0.8;
     let forward = (target - eye).normalize();

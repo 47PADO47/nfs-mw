@@ -1,66 +1,56 @@
-//! The free-roam extras (`[custom_hud] free_roam_extras`, on in the Advanced preset): the career's cash, the bounty and
-//! the distance along the GPS route, as one line under the radio card's zone. Each value shows only when the game has
-//! it: outside a career there is no cash or bounty, and without a route no distance. Drawn in the `BountyRow` slot,
-//! whose Original row belongs to the pursuit board; in a chase the bounty is the pursuit panel's.
+//! The free-roam extras (`[custom_hud] free_roam_extras`, on in the Advanced preset): the career's cash and the bounty, as
+//! one line under the route's (`map/cue.rs`, which says how far the route's end is). Each value shows only when the
+//! game has it: outside a career there is none. Drawn in the `BountyRow` slot, whose Original row belongs to the pursuit
+//! board; in a chase the bounty is the pursuit panel's.
 
 use blackbox_ui::{Component, DrawList, LayoutCx, Rect};
 
 use super::super::feed::{CustomFeed, CustomFeedCell};
-use super::super::layout::{Anchor, HudBox};
+use super::super::layout::Anchor;
+use super::super::map::cue;
 use super::super::memory::Frame;
 use super::super::mode::HudMode;
-use super::super::parts::{Drawn, Parts, left};
+use super::super::parts::{Drawn, Parts, edges, left};
 use super::super::text::{Label, size};
-use super::super::tokens::{Motion, keys};
-use super::super::words::{distance_long, grouped};
-use super::{BELOW_RADIO, EXTRAS_HEIGHT};
+use super::super::tokens::Motion;
+use super::super::words::grouped;
+use super::{EXTRAS_HEIGHT, GAP};
 use crate::hud::HudState;
 use crate::i18n::t;
-use crate::settings::SpeedUnits;
 
-/// The line's width at scale 1.
+/// The most room the line may take at scale 1, and the gap between its values.
 const WIDTH: f32 = 260.0;
+const VALUE_GAP: f32 = 12.0;
+/// The room at both ends of the line's panel.
+const PAD: f32 = 9.0;
+
+/// The cash's size at scale 1.
+const CASH_SIZE: f32 = 15.0;
 
 /// The values of the line, each present only when the game has it.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ExtrasLine {
     pub cash: Option<u32>,
     pub bounty: Option<u32>,
-    /// Metres along the GPS route to its end.
-    pub route_m: Option<f32>,
 }
 
 impl ExtrasLine {
     /// The line of `hud`.
     pub fn of(hud: &HudState) -> Self {
-        let route_m = hud.route.as_ref().zip(hud.context.player).and_then(|(route, at)| along_route(&route.path, at));
-        Self { cash: hud.cash, bounty: hud.career_bounty, route_m }
+        Self { cash: hud.cash, bounty: hud.career_bounty }
     }
 
-    /// The line's text, its values apart by wide spaces; `None` when there is no value.
-    pub fn text(&self, units: SpeedUnits) -> Option<String> {
-        let values: Vec<String> = [
-            self.cash.map(|cash| t!("hud-extras-cash", cash = grouped(cash))),
-            self.bounty.map(|bounty| t!("hud-extras-bounty", bounty = grouped(bounty))),
-            self.route_m.map(|metres| t!("hud-extras-route", distance = distance_long(metres, units))),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if values.is_empty() {
-            return None;
-        }
-        Some(values.join("   "))
+    pub fn is_empty(&self) -> bool {
+        self.cash.is_none() && self.bounty.is_none()
     }
 }
 
-/// Metres along `path` from the point of it nearest `at` to its end, plus the way from `at` to that point. `None` for
-/// an empty path.
-pub fn along_route(path: &[[f32; 2]], at: [f32; 2]) -> Option<f32> {
-    let length = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
-    let nearest = (0..path.len()).min_by(|&a, &b| length(path[a], at).total_cmp(&length(path[b], at)))?;
-    let rest: f32 = path[nearest..].windows(2).map(|pair| length(pair[0], pair[1])).sum();
-    Some(length(at, path[nearest]) + rest)
+/// How much of the top-left column the line takes on this frame, at scale 1.
+pub fn taken(feed: &CustomFeed) -> f32 {
+    match feed.settings.free_roam_extras && !ExtrasLine::of(&feed.hud).is_empty() {
+        true => EXTRAS_HEIGHT * feed.settings.text_size + GAP,
+        false => 0.0,
+    }
 }
 
 /// The Custom `BountyRow` component: the extras line in free roam.
@@ -88,20 +78,33 @@ impl Component for Extras {
     }
 }
 
-/// The line of the frame: in free roam, with the option on and a value to show.
+/// The line of the frame: in free roam, with the option on and a value to show. The cash is large, the bounty beside it.
 fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
-    if !feed.settings.free_roam_extras {
+    let line = ExtrasLine::of(&feed.hud);
+    if !feed.settings.free_roam_extras || line.is_empty() {
         return Drawn::default();
     }
     let fade = frame.opacity(|mode| mode == HudMode::FreeRoam, &Motion::for_settings(&feed.settings));
     if fade <= 0.0 {
         return Drawn::default();
     }
-    let Some(text) = ExtrasLine::of(&feed.hud).text(feed.units) else { return Drawn::default() };
-    let mut parts = Parts::new(cx, HudBox::new(feed.screen, feed.settings.scale), &feed.settings);
+    let mut parts = Parts::new(cx, feed.frame(), &feed.settings);
     parts.fade(fade);
-    let rect = parts.place(Anchor::TopLeft, (0.0, BELOW_RADIO), (WIDTH, EXTRAS_HEIGHT));
-    let label = Label::label(text, size::NOTIFICATION_LINE).colour(keys::TEXT_SECONDARY).justify(left());
-    parts.text(label, rect);
+    let size = (WIDTH, EXTRAS_HEIGHT * feed.settings.text_size);
+    let rect = parts.place(Anchor::TopLeft, (0.0, cue::taken(feed)), size);
+    let cash = line.cash.map(|cash| Label::stencil(t!("hud-extras-cash", cash = grouped(cash)), CASH_SIZE));
+    let bounty = line.bounty.map(|bounty| t!("hud-extras-bounty", bounty = grouped(bounty)).to_uppercase());
+    let bounty = bounty.map(|text| Label::heading(text, size::NOTIFICATION_LINE));
+    let labels: Vec<Label> = [cash, bounty].into_iter().flatten().map(|label| label.justify(left())).collect();
+    let gap = VALUE_GAP * parts.scale();
+    let length = labels.iter().map(|label| parts.width(label) + gap).sum::<f32>() - gap;
+    let pad = PAD * parts.scale();
+    parts.panel(edges(rect.min_x(), rect.min_y(), rect.min_x() + length + 2.0 * pad, rect.max_y()));
+    let mut x = rect.min_x() + pad;
+    for label in labels {
+        let width = parts.width(&label);
+        parts.text(label, edges(x, rect.min_y(), x + width, rect.max_y()));
+        x += width + gap;
+    }
     parts.finish()
 }

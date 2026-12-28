@@ -2,12 +2,14 @@
 
 use blackbox_feng::{ObjectRef, PackageId, Runtime};
 
-use super::HudState;
+use super::{HudState, RadarTarget};
 
 pub(super) const INIT: u32 = blackbox_feng::runtime::INIT_SCRIPT;
 pub(super) const HIDE: u32 = 0x0016_A259;
 pub(super) const APPEAR: u32 = 0x5079_C8F8;
 pub(super) const LEAVE: u32 = 0x0331_13AC;
+/// The orange of a speed camera, on the icon, the arrow and both rows of lights; [`INIT`] has the colour for a cop.
+pub(super) const CAMERA: u32 = 0xFA44_E387;
 
 pub(super) fn script(rt: &mut Runtime, object: Option<ObjectRef>, id: u32) {
     let Some(object) = object else { return };
@@ -55,6 +57,11 @@ impl Binding {
         self.dt += dt.max(0.0);
     }
 
+    /// Seconds into the cycle that starts with a click; 0 without a target.
+    pub fn beat(&self) -> f32 {
+        self.sweep.elapsed.unwrap_or_default()
+    }
+
     /// Hides the disc and the detector's layout for good (a world with no map). The rear-view mirror's own backing follows the
     /// mirror, as it does everywhere.
     pub fn hide(&mut self, rt: &mut Runtime, mirror: bool) {
@@ -87,13 +94,23 @@ impl Binding {
         }
         let target = state.radar.filter(|_| detecting);
         let dt = std::mem::take(&mut self.dt);
-        let reveal = self.sweep.update(target.map(|radar| radar.normalized_range()), dt);
+        let range = target.map(|radar| radar.normalized_range());
+        let reveal = self.sweep.update(range, dt);
+        if self.sweep.restarted
+            && let Some(range) = range
+        {
+            crate::audio::menu::request_radar_click(range);
+        }
+        let colour = match target.map(|radar| radar.target) {
+            Some(RadarTarget::Camera) => CAMERA,
+            Some(RadarTarget::Cop) | None => INIT,
+        };
         for &led in self.leds.iter().flatten() {
             rt.set_mask_uv(led, [0.0, 0.0, reveal, 1.0]);
-            script(rt, Some(led), INIT);
+            script(rt, Some(led), colour);
         }
-        script(rt, self.icon, INIT);
-        script(rt, self.direction, if target.is_some() { INIT } else { HIDE });
+        script(rt, self.icon, colour);
+        script(rt, self.direction, target.map_or(HIDE, |_| colour));
         if let Some(arrow) = self.direction {
             // Also supports a minimal HUD fixture without authored scripts.
             rt.set_hidden(arrow, target.is_none());
@@ -108,16 +125,19 @@ impl Binding {
 struct Sweep {
     elapsed: Option<f32>,
     amount: f32,
+    /// The last update began a new cycle: the detector clicks.
+    restarted: bool,
 }
 
 impl Default for Sweep {
     fn default() -> Self {
-        Self { elapsed: None, amount: 0.3 }
+        Self { elapsed: None, amount: 0.3, restarted: false }
     }
 }
 
 impl Sweep {
     fn update(&mut self, range: Option<f32>, dt: f32) -> f32 {
+        self.restarted = false;
         let Some(range) = range.filter(|range| *range > 0.0) else {
             self.elapsed = None;
             return 0.0;
@@ -128,6 +148,7 @@ impl Sweep {
         if elapsed > range.max(0.1) * 1.5 {
             self.elapsed = Some(0.0);
             self.amount = 0.3;
+            self.restarted = true;
         }
         self.amount
     }
@@ -154,6 +175,25 @@ mod tests {
         close(sweep.update(None, 5.0), 0.0);
         assert!(sweep.elapsed.is_none());
         close(sweep.update(Some(1.0), 5.0), 0.4);
+    }
+
+    #[test]
+    fn the_detector_clicks_at_each_restart_and_faster_when_the_target_is_near() {
+        let clicks = |range: f32| {
+            let mut sweep = Sweep::default();
+            sweep.update(Some(range), 1.0 / 60.0);
+            assert!(!sweep.restarted, "no click when the target appears");
+            (0..600).filter(|_| (sweep.update(Some(range), 1.0 / 60.0), sweep.restarted).1).count()
+        };
+        // Ten seconds: a cycle is 1.5 s at the edge of the range and 0.15 s close by; each restart waits for a frame.
+        assert_eq!(clicks(1.0), 6);
+        assert_eq!(clicks(0.01), 60);
+        let mut sweep = Sweep::default();
+        sweep.update(Some(0.01), 0.0);
+        sweep.update(Some(0.01), 1.0);
+        assert!(sweep.restarted);
+        sweep.update(None, 1.0);
+        assert!(!sweep.restarted, "no target, no click");
     }
 
     #[test]

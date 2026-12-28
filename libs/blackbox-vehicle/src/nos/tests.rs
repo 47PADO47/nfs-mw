@@ -152,3 +152,32 @@ fn matches_original_pc_nitrous_lifecycle_vectors() {
         }
     }
 }
+
+#[test]
+fn catch_up_changes_drain_and_refill_without_altering_boost_or_release() {
+    let spec = spec();
+    let mut regular = Nos::new(&spec);
+    let mut catching = regular;
+    for _ in 0..60 {
+        regular.update(&spec, &input(true, 100.0));
+        catching.update_with_catch_up(&spec, 0.5, &input(true, 100.0));
+    }
+    assert_eq!(catching.boost, regular.boost);
+    assert!((regular.capacity - 0.8).abs() < 1e-5);
+    assert!((catching.capacity - 0.85).abs() < 1e-5);
+    let remaining = catching.capacity;
+    for _ in 0..30 {
+        regular.update(&spec, &input(false, 100.0));
+        catching.update_with_catch_up(&spec, 0.5, &input(false, 100.0));
+        assert_eq!(catching.engaged, regular.engaged);
+        assert_eq!(catching.capacity, remaining);
+    }
+    catching.engaged = 0.0;
+    for _ in 0..15 {
+        catching.update_with_catch_up(&spec, 0.5, &input(false, 100.0));
+    }
+    assert!((catching.capacity - 0.925).abs() < 1e-5);
+    let prior = catching.capacity;
+    catching.update_with_catch_up(&spec, 0.5, &NosInput { can_recharge: false, ..input(false, 100.0) });
+    assert_eq!(catching.capacity, prior);
+}

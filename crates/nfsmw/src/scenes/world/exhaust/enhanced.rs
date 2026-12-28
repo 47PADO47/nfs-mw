@@ -4,7 +4,12 @@ use glam::{Mat4, Vec3};
 mod burst;
 mod burst_render;
 mod contact;
+mod dynamic;
+mod embers;
+mod fireball;
 mod motion;
+mod puffs;
+mod surge;
 
 #[cfg(test)]
 mod installed_tests;
@@ -17,6 +22,15 @@ pub(super) struct Enhanced {
     pub texture: Option<TextureHandle>,
     pub appearance: crate::garage::ExhaustSelection,
     motion: motion::Motion,
+    surge: surge::Surge,
+    burn: fireball::Burn,
+    puffs: puffs::Puffs,
+    /// What is left in the bottle, 0 to 1.
+    bottle: f32,
+    /// Too far away for smoke, sparks and contact with the road to be seen.
+    pub distant: bool,
+    /// Pressure of the latest burn, held while its last gas burns out.
+    burn_strength: f32,
     visual_motion: Option<motion::Motion>,
     visual_position: Option<Vec3>,
     visual_time: Option<f32>,
@@ -25,10 +39,13 @@ pub(super) struct Enhanced {
     preview: Option<std::time::Instant>,
     time: f32,
     nitrous: f32,
+    pressure: f32,
+    residual_load: f32,
     pub backfire_style: crate::settings::BackfireStyle,
     /// The car is a bike: its bursts are drawn at `BIKE_FLAME_SCALE` of their size.
     pub bike: bool,
     bursts: burst::Bursts,
+    sparks: embers::Sprays,
     visual_bursts: Option<burst::Bursts>,
     burst_preview: Option<(std::time::Instant, burst::Bursts)>,
     pose: Mat4,
@@ -44,8 +61,10 @@ impl Enhanced {
         if dt <= 0.0 {
             return;
         }
+        self.surge.present(dt);
+        self.sparks.present(dt, pose);
         match &mut self.visual_bursts {
-            Some(bursts) => bursts.advance(dt),
+            Some(bursts) => bursts.present(&self.bursts, dt),
             None => self.visual_bursts = Some(self.bursts.clone()),
         }
         let position = pose.transform_point3(Vec3::ZERO);
@@ -59,22 +78,21 @@ impl Enhanced {
         self.visual_position = Some(position);
         let motion = self.visual_motion.get_or_insert_with(Default::default);
         motion.step(dt, pose, velocity);
-        let rate = match self.was_burning {
-            true => (2.0 + (motion.speed / 45.0).min(1.5)) * f32::from(self.appearance.authored().flow) / 100.0,
-            false => 1.0,
-        };
+        let speed = motion.speed;
+        let shown = motion.velocity;
+        self.advance_fireball(dt, pose, shown);
+        let rate = self.flow_rate(speed);
         match &mut self.visual_time {
             Some(time) => *time += dt * rate,
             None => self.visual_time = Some(self.time),
         }
-        let target = f32::from(self.was_burning);
-        let response = match self.was_burning {
-            true => 45.0,
-            false => 25.0,
-        };
+        let response = self.pressure_response(dt);
         match &mut self.visual_strength {
-            Some(strength) => *strength += (target - *strength) * (1.0 - (-response * dt).exp()),
+            Some(strength) => *strength += (self.pressure - *strength) * response,
             None => self.visual_strength = Some(self.nitrous),
+        }
+        if self.was_burning {
+            self.burn_strength = self.visual_strength.unwrap_or(self.nitrous).max(self.burn_strength - 4.0 * dt);
         }
     }
 
@@ -124,6 +142,11 @@ impl Enhanced {
     /// at `trigger::BIKE_BACKFIRE_SCALE_OVER_SHIFT`).
     pub fn step_sized(&mut self, dt: f32, car: &super::CarState, event: Option<(crate::garage::BackfireEvent, f32)>) {
         self.bursts.advance(dt);
+        self.sparks.step(dt);
+        // Keep the heat from the loaded stroke when the pedal closes or the gearbox cuts torque.
+        self.residual_load = car.exhaust_load.max(self.residual_load * (-6.0 * dt).exp());
+        self.surge.step(dt, car.nitrous, self.was_burning, self.nitrous);
+        self.pressure = f32::from(car.nitrous) * (0.50 + 0.50 * car.exhaust_load);
         match car.nitrous {
             true => {
                 self.bursts.clear();
@@ -133,14 +156,16 @@ impl Enhanced {
             }
             false => {
                 if let Some((event, size)) = event {
+                    let size = size * (0.72 + 0.32 * self.residual_load);
                     self.bursts.trigger_sized(event, &self.backfire_style, size);
-                    if let Some(bursts) = &mut self.visual_bursts {
-                        bursts.trigger_sized(event, &self.backfire_style, size);
+                    if self.enabled && self.preview.is_none() {
+                        self.sparks.trigger(event, &self.backfire_style, car, self.residual_load);
                     }
                 }
             }
         }
         self.velocity = car.velocity;
+        self.bottle = car.bottle;
         self.motion.step(dt, car.to_world, car.velocity);
         if car.nitrous && !self.was_burning {
             self.ignition = self.ignition.wrapping_add(1);
@@ -149,27 +174,32 @@ impl Enhanced {
             self.seed = (hash >> 8) as f32 * (19.19 / 16_777_216.0);
         }
         self.was_burning = car.nitrous;
-        let flow_rate = match car.nitrous {
-            true => 2.0 + (car.velocity.length() / 45.0).min(1.5),
-            false => 1.0,
-        };
-        let flow = match car.nitrous {
-            true => f32::from(self.appearance.authored().flow) / 100.0,
-            false => 1.0,
-        };
-        self.time += dt * flow_rate * flow;
+        self.time += dt * self.flow_rate(car.velocity.length());
         self.pose = car.to_world;
-        let target = f32::from(car.nitrous);
-        let response = match car.nitrous {
+        self.nitrous += (self.pressure - self.nitrous) * self.pressure_response(dt);
+    }
+
+    fn pressure_response(&self, dt: f32) -> f32 {
+        let rate = match self.was_burning {
             true => 45.0,
             false => 25.0,
         };
-        self.nitrous += (target - self.nitrous) * (1.0 - (-response * dt).exp());
+        1.0 - (-rate * dt).exp()
+    }
+
+    fn flow_rate(&self, speed: f32) -> f32 {
+        // Keep the gas moving after lift-off. A stopped clock here freezes the last eddy.
+        let flow = f32::from(self.appearance.authored().flow) / 100.0;
+        (2.0 + (speed / 45.0).min(1.5)) * flow * (0.72 + 0.28 * self.pressure)
     }
 
     pub fn age(&mut self, dt: f32) {
         if dt > 0.0 {
             self.was_burning = false;
+            self.sparks.clear();
+            self.surge = Default::default();
+            self.pressure = 0.0;
+            self.residual_load = 0.0;
         }
         self.time += dt;
         self.nitrous *= (-25.0 * dt).exp();
@@ -183,9 +213,15 @@ impl Enhanced {
         self.visual_strength = None;
         self.preview = None;
         self.motion = motion::Motion::default();
+        self.surge = Default::default();
+        self.burn = Default::default();
+        self.puffs = Default::default();
         self.was_burning = false;
         self.nitrous = 0.0;
+        self.pressure = 0.0;
+        self.residual_load = 0.0;
         self.bursts.clear();
+        self.sparks.clear();
         self.visual_bursts = None;
         self.burst_preview = None;
     }
@@ -212,64 +248,66 @@ impl Enhanced {
         if self.burst_preview.is_some() && self.preview.is_none() {
             return self.burst_geometry(pipes, texture, motion, out);
         }
-        let blue = self.preview.is_some() || nitrous > 0.01;
-        if !blue {
+        if self.appearance.kind == crate::settings::FlameKind::Fireball {
+            if !self.was_burning && self.preview.is_none() {
+                self.burst_geometry(pipes, texture, motion, out);
+            }
+            self.fireballs(pipes, texture, out);
+            return true;
+        }
+        let surge = self.surge.phase().filter(|_| self.preview.is_none());
+        if self.preview.is_none() && nitrous <= 0.01 && surge.is_none() {
             return self.burst_geometry(pipes, texture, motion, out);
         }
         if !self.was_burning && self.preview.is_none() {
             self.burst_geometry(pipes, texture, motion, out);
         }
-        let strength = match (self.preview.is_some(), blue) {
-            (true, _) => 1.0,
-            (false, true) => nitrous,
-            _ => 0.0,
+        let strength = match self.preview.is_some() {
+            true => 1.0,
+            false => nitrous,
         };
         let time = self.preview.map_or(self.visual_time.unwrap_or(self.time) * 3.0, |started| {
             started.elapsed().as_secs_f32() * 3.0 * 2.0 * f32::from(self.appearance.authored().flow) / 100.0
         });
-        if strength <= 0.01 {
+        let settings = self.appearance.authored();
+        if settings.length == 0 || settings.width == 0 || settings.brightness == 0 || settings.density == 0 {
             return true;
         }
-        let authored = self.appearance.authored();
-        if blue && (authored.length == 0 || authored.width == 0 || authored.brightness == 0 || authored.density == 0) {
-            return true;
-        }
+        let speed_fraction = (speed / 70.0).clamp(0.0, 1.0);
+        let airflow_factor = speed_fraction * speed_fraction * (3.0 - 2.0 * speed_fraction);
+        let speed_stretch = 1.0 + 0.12 * airflow_factor;
+        let response_scale = f32::from(settings.response) / 100.0;
+        let pressure = (1.0 + (motion.stretch.max(0.92) - 1.0) * response_scale).clamp(0.85, 1.15);
+        let length = 0.78 * f32::from(settings.length) / 100.0 * speed_stretch * pressure;
+        let kick = match self.preview.is_some() {
+            true => 0.0,
+            false => self.surge.kick(),
+        };
+        let base_length = length * (0.24 + strength * 0.76) * (1.0 + 0.16 * kick);
+        // The installed marker emits along local +Z; THREE.Fire's flow axis is +Y.
+        let axis = Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        let width = 0.28 * f32::from(settings.width) / 100.0 * (0.78 + 0.22 * strength);
+        let lift = (0.17 * f32::from(settings.curl) / 100.0).min(0.32) / (1.0 + speed / 100.0);
         for (index, pipe) in pipes.iter().enumerate() {
-            let settings = &authored;
-            let speed_fraction = (speed / 70.0).clamp(0.0, 1.0);
-            let speed_stretch = 1.0 + 0.2 * speed_fraction * speed_fraction * (3.0 - 2.0 * speed_fraction);
-            let response_scale = f32::from(settings.response) / 100.0;
-            let pressure = (1.0 + (motion.stretch.max(0.92) - 1.0) * response_scale).clamp(0.85, 1.15);
-            let length = match blue {
-                true => 1.15 * f32::from(settings.length) / 100.0 * speed_stretch * pressure,
-                false => 0.32,
-            };
-            let plume_length = length * (0.35 + strength * 0.65);
-            // The installed marker emits along local +Z; THREE.Fire's flow axis is +Y.
-            let axis = Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
-            // Leave room around the visible flame for the shader's bending tip.
-            let width = match blue {
-                true => 0.32 * f32::from(settings.width) / 100.0,
-                false => 0.26,
-            };
+            // Different exhaust runners see a different pulse phase. Both
+            // harmonics use scaled presentation time, never per-frame noise.
+            let seed = self.seed + index as f32 * 7.17;
+            let phase = seed * 2.37;
+            let pulse = (time * 2.25 + phase).sin() * 0.65 + (time * 3.68 - phase * 0.7).sin() * 0.35;
+            let plume_length = base_length * (1.0 + 0.055 * pulse);
+            let upward = Vec3::Z * plume_length * lift;
             let jet = (self.pose * *pipe).transform_vector3(Vec3::Z).normalize_or_zero();
-            let upward = match blue {
-                true => {
-                    Vec3::Z * plume_length * (0.17 * f32::from(settings.curl) / 100.0).min(0.32) / (1.0 + speed / 100.0)
-                }
-                false => Vec3::ZERO,
-            };
             // Airflow is relative to each pipe, so side exits sweep rearward rather
             // than being rotated into a rear-exhaust shape at the nozzle.
-            let airflow = match blue && self.preview.is_none() {
+            let airflow = match self.preview.is_none() {
                 true => {
                     let wind = -motion.velocity.normalize_or_zero();
                     let crosswind = wind - jet * wind.dot(jet);
-                    crosswind * plume_length * 0.14 * response_scale * (speed_stretch - 1.0) / 0.2
+                    crosswind * plume_length * 0.14 * response_scale * airflow_factor
                 }
                 false => Vec3::ZERO,
             };
-            let response = match blue && self.preview.is_none() {
+            let response = match self.preview.is_none() {
                 true => {
                     // Older gas retains the previous jet direction. Taking the cross
                     // product per pipe also gives side exits the correct lag direction.
@@ -284,47 +322,47 @@ impl Enhanced {
             // Remove axial displacement so the nozzle pressure owns flame length.
             let force = upward + airflow + response;
             let bend = (force - jet * force.dot(jet)).clamp_length_max(plume_length * 0.65);
-            let proxy_width = width
-                * match blue {
-                    true => 1.5,
-                    false => 1.0,
-                }
-                + 2.0 * bend.length();
+            let proxy_width = width * 1.5 + 2.0 * bend.length();
             let radial_scale = proxy_width / width;
             let scale = Vec3::new(proxy_width, plume_length, proxy_width);
             let to_world = self.pose * *pipe * axis * Mat4::from_scale(scale) * Mat4::from_translation(Vec3::Y * 0.5);
-            let mut appearance = FlameAppearance::default();
-            if blue {
-                let tint = |rgb: [u8; 3], base: [f32; 3]| {
-                    Vec3::from_array(std::array::from_fn(|i| f32::from(rgb[i]) / base[i]))
-                };
-                appearance.root_tint = tint(settings.root, [80.0, 160.0, 255.0]);
-                appearance.tail_tint = tint(settings.tail, [255.0, 180.0, 80.0]);
-                let palette = |rgb: [u8; 3], baseline: [u8; 3]| {
-                    let color = Vec3::from_array(rgb.map(|v| f32::from(v) / 255.0));
-                    let reference = Vec3::from_array(baseline.map(|v| f32::from(v) / 255.0));
-                    color.extend((color.distance(reference) * 1.8).min(1.0)).to_array()
-                };
-                appearance.root_color = palette(settings.root, [80, 160, 255]);
-                appearance.tail_color = palette(settings.tail, [255, 180, 80]);
-                appearance.density = f32::from(settings.density) / 100.0;
-                appearance.radial_scale = radial_scale;
-                appearance.turbulence = f32::from(settings.turbulence) / 100.0;
-                appearance.bend = to_world.inverse().transform_vector3(bend);
-            }
-            out.push(FlameVolume {
+            let tint = |rgb: [u8; 3], base: [u8; 3]| {
+                Vec3::from_array(std::array::from_fn(|i| f32::from(rgb[i]) / f32::from(base[i])))
+            };
+            let palette = |rgb: [u8; 3], baseline: [u8; 3]| {
+                let color = Vec3::from_array(rgb.map(|v| f32::from(v) / 255.0));
+                let reference = Vec3::from_array(baseline.map(|v| f32::from(v) / 255.0));
+                color.extend((color.distance(reference) * 1.8).min(1.0)).to_array()
+            };
+            let defaults = crate::garage::ExhaustSelection::default();
+            let appearance = FlameAppearance {
+                root_tint: tint(settings.root, defaults.root),
+                tail_tint: tint(settings.tail, defaults.tail),
+                root_color: palette(settings.root, defaults.root),
+                tail_color: palette(settings.tail, defaults.tail),
+                density: f32::from(settings.density) / 100.0,
+                radial_scale,
+                turbulence: f32::from(settings.turbulence) / 100.0,
+                bend: to_world.inverse().transform_vector3(bend),
+                ..Default::default()
+            };
+            let brightness = f32::from(settings.brightness) / 100.0;
+            let volume = FlameVolume {
                 texture,
                 to_world,
                 time,
-                seed: self.seed + index as f32 * 7.17,
-                blue,
-                intensity: strength
-                    * match blue {
-                        true => 0.65 * f32::from(settings.brightness) / 100.0,
-                        false => 0.22,
-                    },
+                seed,
+                blue: true,
+                intensity: strength * 0.56 * brightness * (1.0 + 0.14 * kick + 0.064 * pulse),
                 appearance,
-            });
+            };
+            let gas = surge
+                .filter(|_| settings.turbulence > 0)
+                .map(|phase| self.surge.gas(&volume, phase, length, width, brightness));
+            if strength > 0.01 {
+                out.push(volume);
+            }
+            out.extend(gas.filter(|pocket| pocket.intensity > 0.01));
         }
         true
     }
@@ -335,8 +373,14 @@ impl Enhanced {
         layer: &mut blackbox_gfx::EffectLayer,
         start: usize,
     ) {
+        if self.distant {
+            return;
+        }
         for volume in &mut layer.flames[start..] {
             let (root, tail) = match volume.blue {
+                true if volume.appearance.fireball.is_some() => {
+                    (self.appearance.street.root, self.appearance.street.body)
+                }
                 true => (self.appearance.root, self.appearance.tail),
                 false => (self.backfire_style.root, self.backfire_style.tail),
             };

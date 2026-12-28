@@ -1,7 +1,5 @@
 //! The Bevy plugin: loads the HUD, copies the scene's state into it each frame, and presents it.
 
-use std::sync::Arc;
-
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::prelude::*;
 use bevy_time::Time;
@@ -11,29 +9,34 @@ use blackbox_ui::{ThemeId, UiTree};
 use game_install::GameDir;
 use nfsmw_career::regions::MapVariant;
 
-use super::MapPicture;
 use super::asi_skin::{self, AsiSkin};
 use super::bind::HudBinding;
 use super::blip_styles;
 use super::busted_overlay::{BustedOverlay, OVERLAY_PACKAGE};
+use super::custom_feed::{self, Sources};
 use super::event_tiles::{EventTiles, install_loader};
 use super::frame_cache::{FrameCache, TreeKey};
+use super::joined_map::JoinedMaps;
+use super::lan_layer::present_lan;
+use super::map_ink::InkedMaps;
+use super::map_mode::apply_map_mode;
 use super::map_source::{MapSource, resolve_stem};
-use super::message_card::{CARD_PACKAGE, MessageCard};
+use super::message_card::{CARD_PACKAGE, MessageCard, play_posts};
 use super::minimap::MinimapBinding;
 use super::notify::{HudNotifications, intense};
+use super::passage::Passage;
 use super::radio::RadioHud;
-use super::state::{HudState, MapPosition};
+use super::state::HudState;
 use super::trax::{self, TraxBinding};
 use super::viewport::{HudViewport, parameters};
 use super::withdrawn::Drawn;
 use crate::app::{FrameSet, Host};
 use crate::career::CareerHandle;
 use crate::gui::UiOutput;
-use crate::settings::{Settings, SpeedUnits};
+use crate::settings::{Settings, SpeedUnits, UiStyle};
 use crate::ui::present::Screen;
 use crate::ui::theme::original::FengSource;
-use crate::ui::theme::{ElementId, UiThemes, hud_layer, slot_layer};
+use crate::ui::theme::{ElementId, UiThemes, slot_layer};
 use crate::ui::{AssetsLoad, Catalog, Job, Presenter, SharedAssets, UiAssets, UiLoading};
 
 /// The package that is the in-game HUD, and the files that hold it.
@@ -62,8 +65,8 @@ struct Hud {
     map_variants: Vec<MapVariant>,
     /// The tiles of the running race's event, read on demand (`docs/specs/race-minimap.md`).
     event_tiles: EventTiles,
-    /// The picture of the map file the minimap shows, shared with the Custom map; rebuilt when the file changes.
-    map_picture: Option<Arc<MapPicture>>,
+    inked: InkedMaps,   // The maps redrawn for the Custom map (`hud/map_ink`).
+    joined: JoinedMaps, // Pictures of a world with Carbon's city in it (`hud/joined_map`).
     /// The original EA Trax chyron, when the install has it.
     trax: Option<TraxBinding>,
     /// The busted overlay, when the install has it (`busted_overlay.rs`).
@@ -86,14 +89,19 @@ struct DragHud {
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<super::RadioHud>().add_systems(Update, super::radio::update.in_set(FrameSet::SceneUpdate));
-        // The HUD is built on a background thread once the UI assets are read, so the window opens at once. Its
-        // systems wait for it (`ui/loading.rs`).
+        // The HUD loader and the UI loader run side by side (`ui/loading.rs`).
         let assets = crate::ui::ensure(app, &self.dir);
+        let custom = app.world().get_resource::<Settings>().is_some_and(|s| s.ui_style == UiStyle::Custom);
         let dir = self.dir.clone();
         app.world_mut().resource_mut::<UiLoading>().begin(LOAD);
         let (ready, shared) = (resource_exists::<Hud>, resource_exists::<SharedAssets>);
         app.insert_resource(AsiSkin::new(self.dir.clone()))
-            .insert_resource(PendingHud(Job::spawn("hud-load", move || load(&dir, &assets))))
+            .insert_resource(PendingHud(Job::spawn("hud-load", move || {
+                if custom {
+                    crate::ui::theme::custom::art::grit_image();
+                }
+                load(&dir, &assets)
+            })))
             .insert_non_send(self.career.clone())
             .insert_resource(self.initial.clone())
             .add_systems(Update, poll.in_set(FrameSet::Prepare).run_if(resource_exists::<PendingHud>))
@@ -116,10 +124,19 @@ impl Plugin for HudPlugin {
                     .run_if(ready)
                     .run_if(resource_exists::<crate::devtools::hud_scenarios::ActiveScenario>),
             )
+            .add_systems(
+                Update,
+                raise
+                    .in_set(FrameSet::SceneUpdate)
+                    .after(sync)
+                    .after(crate::devtools::hud_scenarios::apply)
+                    .run_if(ready),
+            )
             .init_resource::<HudNotifications>()
             .add_systems(Update, notify.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, super::notify::output.in_set(FrameSet::SceneUpdate).after(notify))
             .add_systems(Update, super::map_keys::apply.in_set(FrameSet::SceneUpdate).after(sync))
+            .add_systems(Update, super::player_rows::apply.in_set(FrameSet::SceneUpdate).after(sync))
             .add_systems(Update, present.in_set(FrameSet::Hud).in_set(super::HudPresent).run_if(ready).run_if(shared))
             .add_systems(Update, present_lan.in_set(FrameSet::Hud).after(present).run_if(ready).run_if(shared));
         super::split::install(app);
@@ -193,7 +210,8 @@ fn build(dir: &GameDir, assets: &UiAssets, catalog: &Catalog) -> Option<Hud> {
         viewport,
         map_variants,
         event_tiles,
-        map_picture: None,
+        inked: InkedMaps::default(),
+        joined: Default::default(),
         trax,
         overlay,
         card,
@@ -222,7 +240,7 @@ fn sync(
     host: NonSend<Host>,
     career: NonSend<CareerHandle>,
     settings: Res<Settings>,
-    assets: Res<SharedAssets>,
+    (assets, mut presenter): (Res<SharedAssets>, ResMut<Presenter>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut state: ResMut<HudState>,
     mut hud: ResMut<Hud>,
@@ -238,26 +256,38 @@ fn sync(
         state.visible = false;
     }
     // The unit is the player's setting, not the scene's: every HUD look reads it from here.
-    state.use_mph = settings.speed_units == SpeedUnits::Imperial;
+    state.apply_units(settings.speed_units == SpeedUnits::Imperial);
     // World-space markers project into the window the HUD is drawn over, in the presenter's logical pixels.
     if let (Some(camera), Ok(window)) = (state.camera.as_mut(), windows.single()) {
         camera.viewport = [window.width(), window.height()];
+        camera.bend = blackbox_gfx::LensBend::new(settings.film_effects().lens);
     }
     let hud = &mut *hud;
     hud.event_tiles.update(state.map_source.event(), &assets.0);
-    let stem = resolve_stem(
-        &state.map_source,
-        career.with(|c| c.stage()),
-        |v| hud.map_variants.contains(&v),
-        hud.event_tiles.ready_stem(),
-    );
-    if let Some(minimap) = hud.binding.minimap_mut() {
-        minimap.set_stem(stem);
-        if !hud.map_picture.as_ref().is_some_and(|picture| picture.stem() == minimap.stem()) {
-            hud.map_picture = Some(Arc::new(minimap.picture()));
-        }
+    let stage = career.with(|c| c.stage());
+    if state.visible && state.map_source == MapSource::Stage {
+        presenter.0.prepare_map(&assets.0, hud.joined.world_texture(stage));
     }
-    state.map_picture = hud.map_picture.clone();
+    let stem = resolve_stem(&state.map_source, stage, |v| hud.map_variants.contains(&v), hud.event_tiles.ready_stem());
+    if let Some(minimap) = hud.binding.minimap_mut() {
+        hud.joined.show(minimap, stem, &state, &assets.0);
+        state.map_picture =
+            match settings.ui_style == UiStyle::Custom && hud.inked.wanted(settings.hud_options.map_mode) {
+                true => {
+                    // A race's own tiles show less of the city and its route, which the Custom map draws itself.
+                    let stage = resolve_stem(&MapSource::Stage, stage, |v| hud.map_variants.contains(&v), None);
+                    hud.inked.show(minimap, stage, hud.joined.ready(), &assets.0)
+                }
+                false => None,
+            };
+    }
+    apply_map_mode(&mut state, &settings);
+}
+
+/// Puts the full-screen packages up and down as the frame's state asks: the message card and the busted overlay with its
+/// messages and its line.
+fn raise(state: Res<HudState>, mut hud: ResMut<Hud>) {
+    let hud = &mut *hud;
     if let Some(card) = hud.card.as_mut() {
         card.set_shown(&mut hud.runtime, state.message_card);
     }
@@ -269,10 +299,9 @@ fn sync(
             None => overlay.suspect_line(&mut hud.runtime, state.busted_summary.as_ref()),
         }
     }
-    apply_map_mode(&mut state, &settings);
 }
 
-/// Feeds the frame's HUD events to the notifications at the player's `[custom_hud] notifications` level, ages them, and
+/// Feeds the frame's HUD events to the notifications at the player's `[hud_extras] notifications` level, ages them, and
 /// takes the dismiss action.
 fn notify(
     state: Res<HudState>,
@@ -288,31 +317,9 @@ fn notify(
     }
 }
 
-/// The LAN session's feed, vote, countdown and spectator panel (`frontend/lan`). They are the session's, not the car's HUD:
-/// they show while the HUD is hidden (the front end, a spectator without a car, the HUD option off) and change every frame,
-/// so they are not cached with the HUD's layers.
-fn present_lan(
-    assets: Res<SharedAssets>,
-    themes: Res<UiThemes>,
-    time: Res<Time>,
-    mut presenter: ResMut<Presenter>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut out: ResMut<UiOutput>,
-) {
-    if themes.frame().lan().hud().is_none() {
-        return;
-    }
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-    let layer = slot_layer(&themes, ElementId::LanHud, time.elapsed_secs());
-    if !layer.nodes.is_empty() {
-        presenter.0.present(&layer, &assets.0, screen, &mut out);
-    }
-}
-
 /// Draws the HUD through the theme composer (`ui/theme/compose.rs`). Each frame the plugin stores each source's tree in
-/// the frame cell, with the transforms the presenter always got (the chyron placed, the HUD viewported, the busted
-/// overlay as it is). The layers are then composed from the active theme's slots and presented in order: the radio
-/// layer, the HUD, the busted overlay.
+/// the frame cell, transformed (the chyron placed, the HUD viewported, the busted overlay as it is). The layers are then
+/// composed from the active theme's slots and presented in order: the radio layer, the HUD, the busted overlay.
 #[allow(clippy::too_many_arguments)]
 fn present(
     mut hud: ResMut<Hud>,
@@ -327,7 +334,7 @@ fn present(
     mut asi: ResMut<AsiSkin>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut out: ResMut<UiOutput>,
-    mut drawn: Local<Drawn>,
+    (mut drawn, mut passage): (Local<Drawn>, Local<Passage>),
     (bindings, input): (Option<Res<crate::input::Bindings>>, Option<Res<crate::input::InputPresentation>>),
 ) {
     let _trace = blackbox_trace::scope("HUD: bind / animate / compose / present");
@@ -336,31 +343,58 @@ fn present(
     let routed =
         !themes.hud_is_static() && themes.provided_by(ElementId::Banner).is_some_and(|id| id != ThemeId::Original);
     super::set_cards_routed(routed);
-    // The message card is a full-screen package of its own: it alone runs and is drawn while it is up.
-    if let Some(card) = hud.card.as_ref().and_then(MessageCard::shown) {
+    let card_age = hud.card.as_mut().and_then(|card| card.advance(time.delta_secs()));
+    let sources = |screen: Screen| Sources {
+        state: &state,
+        settings: &settings,
+        notifications: &notifications,
+        time: &time,
+        screen,
+        bindings: bindings.as_deref(),
+        input: input.as_deref(),
+        card_age,
+        radar_beat: 0.0,
+        map_face: None,
+        total_bounty: None,
+    };
+    if !state.busted_overlay {
+        themes.custom().end_camera();
+    }
+    // The message card is a full-screen package of its own: it alone runs and is drawn while it is up. A scene that hides the
+    // HUD during an arrest keeps the busted overlay over the frame the same way.
+    let hidden = !state.visible || !settings.hud;
+    let card = hud.card.as_ref().and_then(MessageCard::shown).map(|card| (card, ElementId::Banner));
+    let overlay = hud.overlay.as_ref().and_then(BustedOverlay::shown).filter(|_| hidden);
+    // Under Custom the HUD fades as it goes and as it comes back.
+    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
+    let fades = themes.pages_leave();
+    if hidden || card.is_some() {
+        let on = (&mut *presenter, &*assets.0);
+        passage.draw_leaving((time.delta_secs(), fades), &hud.cache, on, screen, &mut out);
+    }
+    if let Some((package, slot)) = card.or_else(|| overlay.map(|overlay| (overlay, ElementId::BustedOverlay))) {
         drawn.shown();
         hud.runtime.update(time.delta_secs());
-        let _ = hud.runtime.take_outgoing();
-        let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-        presenter.0.present(&hud.runtime.tree(card), &assets.0, screen, &mut out);
+        play_posts(&mut hud.runtime);
+        let tree = match custom_feed::draws_alone(&themes, slot) {
+            true => {
+                custom_feed::fill(&themes, &sources(screen));
+                slot_layer(&themes, slot, time.elapsed_secs())
+            }
+            false => hud.runtime.tree(package),
+        };
+        presenter.0.present(&tree, &assets.0, screen, &mut out);
+        if slot == ElementId::BustedOverlay {
+            crate::parity::fe_dump::note_drawn("BUSTED_OVERLAY.fng", 1); // drawn (its object count is not taken)
+        }
         return;
     }
-    if !state.visible || !settings.hud {
-        // A scene hides the HUD, but an arrest keeps the busted overlay over the frame: it alone runs and is drawn.
-        if let Some(overlay) = hud.overlay.as_ref().and_then(BustedOverlay::shown) {
-            drawn.shown();
-            hud.runtime.update(time.delta_secs());
-            let _ = hud.runtime.take_outgoing();
-            let screen =
-                Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-            presenter.0.present(&hud.runtime.tree(overlay), &assets.0, screen, &mut out);
-            crate::parity::fe_dump::note_drawn("BUSTED_OVERLAY.fng", 1); // drawn (its object count is not taken)
-            return;
-        }
+    if hidden {
         drawn.hidden(&mut out, window.scale_factor());
         return;
     }
     drawn.shown();
+    passage.come(time.delta_secs(), fades);
     let hud = &mut *hud;
     // The RadioCard slot decides the radio look. The EA Trax chyron plays and is drawn only where the active theme
     // leaves that slot to Original; a theme that replaces it (Custom's card) gets no chyron.
@@ -376,8 +410,10 @@ fn present(
         None => (hud.package, &mut hud.binding, &hud.viewport),
     };
     binding.set_mirror_shown(settings.rear_view_mirror);
+    // The Custom look tells the infractions in its notices.
+    binding.set_infractions_told(static_hud || themes.provided_by(ElementId::Notifications) != Some(ThemeId::Custom));
     binding.advance_mirror_fade(time.delta_secs());
-    binding.advance_blips(time.delta_secs());
+    binding.advance_map(&settings, time.delta_secs());
     binding.apply(&mut hud.runtime, &state);
     if let Some(trax) = hud.trax.as_mut() {
         let song = chyron_shown.then(|| radio.song().zip(radio.serial())).flatten();
@@ -389,32 +425,16 @@ fn present(
     if let Some(trax) = hud.trax.as_ref() {
         trax.keep_text(&mut hud.runtime);
     }
-    let _ = hud.runtime.take_outgoing();
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
+    play_posts(&mut hud.runtime);
     let frame = themes.frame();
     // The card places itself from the HUD layout, so it takes the feed, not the viewport.
     themes.radio().set(&radio, screen, settings.hud_layout);
     // The Remastered cluster reads the drive state the same way.
     themes.drive().set(&state, screen);
-    // The Custom HUD reads one richer feed: the frame's state (cloned once here, shared after), the options and the
-    // clock. Nothing reads it under Original, so it is not filled there.
+    // The Custom HUD reads one richer feed: the frame's state, the options and the clock. Nothing reads it under Original,
+    // so it is not filled there.
     if !static_hud {
-        themes.custom().set(crate::ui::theme::custom::CustomFeed {
-            hud: std::sync::Arc::new(HudState::clone(&state)),
-            settings: settings.hud_options,
-            units: settings.speed_units,
-            transmission: settings.transmission,
-            elapsed_s: time.elapsed_secs(),
-            delta_s: time.delta_secs(),
-            screen,
-            // The notices and the feedback lane, their text in the current language. Motion reduction shows the
-            // bounty delta's sum at once instead of counting it up.
-            notifications: Some(notifications.view(settings.speed_units, !settings.hud_options.motion_reduction)),
-            interact: bindings.as_deref().map(|bindings| {
-                let device = input.as_deref().map(|input| input.device).unwrap_or_default();
-                crate::ui::prompts::for_action(bindings, crate::input::Action::Interact, device)
-            }),
-        });
+        custom_feed::fill_bound(&themes, sources(screen), binding);
     }
     // A tree is rebuilt only when its package changed since the frame it was built for, or the viewport moved; the
     // cell then keeps its generation and the composed layers below are reused as well.
@@ -455,7 +475,7 @@ fn present(
     let layers = hud.cache.layers(frame.generation(), static_hud, || {
         [
             slot_layer(&themes, ElementId::RadioCard, time_s),
-            if static_hud { UiTree::default() } else { hud_layer(&themes, time_s) },
+            if static_hud { UiTree::default() } else { super::player_rows::layer(&themes, &state, time_s) },
             slot_layer(&themes, ElementId::BustedOverlay, time_s),
         ]
     });
@@ -467,32 +487,14 @@ fn present(
     }
     // The skin's gauges go over the HUD and under the busted overlay.
     let skin_tree = skin_on.then(|| asi.frame(&assets.0, &state, screen, time.delta_secs())).flatten();
-    for layer in [Some(radio_layer), hud_tree, skin_tree.as_ref(), Some(busted_layer)].into_iter().flatten() {
+    let coming = [Some(radio_layer), hud_tree].map(|tree| passage.over(tree));
+    let [radio_layer, hud_tree] = [coming[0].as_ref().or(Some(radio_layer)), coming[1].as_ref().or(hud_tree)];
+    presenter.0.pace(passage.pictures());
+    for layer in [radio_layer, hud_tree, skin_tree.as_ref(), Some(busted_layer)].into_iter().flatten() {
         if layer.nodes.is_empty() {
             continue;
         }
         presenter.0.present(layer, &assets.0, screen, &mut out);
     }
-}
-
-fn apply_map_mode(state: &mut HudState, settings: &Settings) {
-    // The Custom map follows the car whatever the minimap setting says, so it keeps the place before the setting hides it.
-    state.map_car = state.minimap;
-    let orientation = settings.minimap_mode(map_context(state)).orientation();
-    state.minimap = state.minimap.zip(orientation).map(|(at, orientation)| MapPosition { orientation, ..at });
-}
-
-#[cfg(test)]
-#[path = "context_map_tests.rs"]
-mod context_map_tests;
-
-fn map_context(state: &HudState) -> crate::settings::MinimapContext {
-    if state.drag
-        || state.race.is_some()
-        || state.context.race_stage.is_some()
-        || !matches!(state.map_source, MapSource::Stage)
-    {
-        return crate::settings::MinimapContext::Race;
-    }
-    crate::settings::MinimapContext::FreeRoam
+    presenter.0.pace(None);
 }

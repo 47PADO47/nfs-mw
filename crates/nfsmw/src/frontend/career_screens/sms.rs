@@ -10,19 +10,23 @@
 //! (`Command::DeleteSms`), No keeps it. The message screen is in [`super::sms_message`]; the footers are drawn by
 //! `prompts/sms.rs`, which replaces both of the packages' own copies (keyboard and console).
 
-use std::sync::Mutex;
-
-use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_RIGHT};
+use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER};
 use blackbox_text::label_hash;
-use nfsmw_career::phone::{InboxTab, ListEntry, OpenEffect, from_label_for, subject_label_for};
-use nfsmw_career::settings::SmsInbox;
+use nfsmw_career::phone::{InboxTab, ListEntry};
 
-use crate::audio::cell_call;
+use super::sms_page;
+pub use super::sms_store::{delete, open_at};
+#[cfg(test)]
+use super::sms_store::{delete_message, mark_read, replay_id};
+use super::sms_store::{set_opened, subject, take_open_at};
 use crate::career::CareerHandle;
 use crate::frontend::confirm::Confirm;
 use crate::frontend::ids::{INIT_COMPLETE, INPUT_ENABLE, screen};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
-use crate::ui::Text;
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
+use crate::palmont::mail;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// The pad buttons of the message screen (`docs/specs/career-phone.md` 4.3, `docs/specs/story-flow-2.md` F-28): button 4
 /// replays the voice and button 5 deletes the message. The screen's init message (`INIT_COMPLETE`, `0x35F8620B`) is its
@@ -49,7 +53,7 @@ const STORY_TAB: u32 = 0x000F_3404;
 const TIPS_TAB: u32 = 0x000F_3420;
 const STORY_NEW: u32 = 0x000F_321F;
 const TIPS_NEW: u32 = 0x000F_337E;
-/// The tab marks start on `HIDE` (no alpha); `SHOW` brings them up.
+/// The tab marks start on `HIDE` (no alpha); `SHOW` brings them up in the package's blue.
 const SHOW: u32 = 0x001C_A7C0;
 const HIDE: u32 = 0x0016_A259;
 /// The package's own messages for its list: `LIST_IN` brings the tabs, the rows and the footer in (the message screen's
@@ -71,30 +75,6 @@ const TAB_IDLE: u32 = 0x7AB5_521A;
 const TAB_FRAME: u32 = 0x000F_45EE;
 const FRAME_AT_STORY: u32 = 0x001B_20C2;
 const FRAME_AT_TIPS: u32 = 0x001B_20C3;
-
-/// The message the list opened last: the message screen shows it.
-static OPENED: Mutex<Option<u32>> = Mutex::new(None);
-
-pub(super) fn opened() -> Option<u32> {
-    *OPENED.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn set_opened(id: u32) {
-    *OPENED.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
-}
-
-/// The message the next inbox opens at once (the delivery of a message while driving): the original pushes the inbox with
-/// that message's slot, and the inbox opens the message over itself (`docs/specs/fe-package-footer.md` section 4).
-static OPEN_AT: Mutex<Option<u32>> = Mutex::new(None);
-
-/// Makes the next inbox open message `id`.
-pub fn open_at(id: u32) {
-    *OPEN_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
-}
-
-fn take_open_at() -> Option<u32> {
-    OPEN_AT.lock().unwrap_or_else(|e| e.into_inner()).take()
-}
 
 /// The logic for `name` (lower case) when it is one of the inbox screens.
 pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
@@ -139,59 +119,9 @@ pub const fn other_tab(tab: InboxTab) -> InboxTab {
     }
 }
 
-/// The new-message icons beside the two tabs, `(story, tips)`: they mark unread messages in the tab the list is not on.
-pub const fn unread_marks(tab: InboxTab, story_unread: bool, tips_unread: bool) -> (bool, bool) {
-    match tab {
-        InboxTab::Story => (false, tips_unread),
-        InboxTab::Tips => (story_unread, false),
-    }
-}
-
-/// Marks message `id` read, as opening it does (state 4). Returns what the opening asks for (the voice of an unread
-/// story message), or `None` when the id is not in the list.
-pub fn mark_read(inbox: &mut SmsInbox, id: u32) -> Option<OpenEffect> {
-    inbox.open_message(id)
-}
-
-/// The id to replay for message `id`: a listed story message. Tips and unlisted messages replay nothing.
-pub fn replay_id(inbox: &SmsInbox, id: u32) -> Option<u32> {
-    inbox.replay(id).map(|_| id)
-}
-
-/// Deletes message `id` as the delete action does: its slot goes back to state 0. False for an id with no slot.
-pub fn delete_message(inbox: &mut SmsInbox, id: u32) -> bool {
-    inbox.delete(id)
-}
-
-/// Opens message `id` as the player does: it is marked read, and an unread story message asks for its voice.
-pub fn open_message(id: u32) {
-    let effect = CareerHandle::shared().with(|career| mark_read(&mut career.settings.sms, id)).flatten();
-    if effect.is_some_and(|effect| effect.play_voice.is_some()) {
-        cell_call::request(id);
-    }
-}
-
-/// Replays the voice of message `id`, cutting the line in progress. Only a listed story message replays.
-pub fn replay_voice(id: u32) {
-    let Some(id) = CareerHandle::shared().with(|career| replay_id(&career.settings.sms, id)).flatten() else {
-        return;
-    };
-    cell_call::replay(id);
-}
-
-/// Deletes message `id` from the career's inbox.
-pub fn delete(id: u32) {
-    CareerHandle::shared().with(|career| delete_message(&mut career.settings.sms, id));
-}
-
 /// The language table's text for `label`, or the original's default-string error text when no language has it.
 pub(super) fn lookup(label: &str) -> String {
     Text::Game(label_hash(label)).show()
-}
-
-/// The row's caption: the sender and the subject of message `id`.
-fn row_caption(id: u32) -> String {
-    format!("{}: {}", lookup(&from_label_for(id)), lookup(&subject_label_for(id)))
 }
 
 pub(super) fn show_object(cx: &mut Cx, guid: u32, shown: bool) {
@@ -206,14 +136,13 @@ pub(super) fn set_text(cx: &mut Cx, guid: u32, text: String) {
     }
 }
 
-/// Shows or hides a tab's new-message mark with its own scripts.
-fn show_mark(cx: &mut Cx, guid: u32, shown: bool) {
-    let Some(o) = cx.guid(guid) else { return };
-    let script = match shown {
-        true => SHOW,
-        false => HIDE,
-    };
-    cx.rt.run_script(o, script);
+/// The script of a tab's new-message mark: out without an unread message in the tab, bright on the selected tab.
+pub const fn mark_script(unread: bool, selected: bool) -> u32 {
+    match (unread, selected) {
+        (false, _) => HIDE,
+        (true, true) => TAB_SELECTED,
+        (true, false) => SHOW,
+    }
 }
 
 /// Fills one row of the list, or hides it when the page has no entry for it.
@@ -223,8 +152,7 @@ fn show_row(cx: &mut Cx, slot: usize, entry: Option<ListEntry>) {
         return;
     };
     show_object(cx, ROW_BUTTONS[slot], true);
-    let caption = row_caption(entry.id);
-    set_text(cx, ROW_TEXTS[slot], caption);
+    set_text(cx, ROW_TEXTS[slot], subject(entry.id));
     show_object(cx, ROW_NEW[slot], entry.unread);
 }
 
@@ -255,30 +183,41 @@ pub(super) fn leave(cx: &mut Cx, args: Args) {
 
 /// The inbox list of one tab, six rows at a time.
 pub struct InboxLogic {
+    palmont: mail::Inbox,
     args: Args,
     tab: InboxTab,
     /// The highlighted entry and the first entry of the page.
     at: usize,
     first: usize,
     entries: Vec<ListEntry>,
+    /// The message the other tab had the highlight on: the way back returns to it.
+    left_at: Option<u32>,
     /// A message opened from the list stands over it: the list is out and draws no hints.
     reading: bool,
+    /// The message's exit has already started the inbox fade.
+    returning: bool,
     moved: bool,
     /// The message the inbox opens once its package reports it is up (`INIT_COMPLETE`): the delivery while driving.
     open_on_init: Option<u32>,
+    /// The look in use draws the inbox itself (`sms_page.rs`).
+    listed: bool,
 }
 
 impl InboxLogic {
     fn new(args: Args) -> Self {
         Self {
+            palmont: mail::Inbox::default(),
             args,
             tab: InboxTab::Story,
             at: 0,
             first: 0,
             entries: Vec::new(),
+            left_at: None,
             reading: false,
+            returning: false,
             moved: false,
             open_on_init: None,
+            listed: false,
         }
     }
 
@@ -290,12 +229,14 @@ impl InboxLogic {
     }
 
     /// The career's inbox: the entries of the tab and whether each tab has an unread message.
-    fn read(&self) -> (Vec<ListEntry>, bool, bool) {
+    fn read(&mut self) -> (Vec<ListEntry>, bool, bool) {
         let tab = self.tab;
+        let (mut list, own_unread) = self.palmont.list(tab);
         CareerHandle::shared()
             .with(|career| {
                 let sms = &career.settings.sms;
-                (sms.list(tab), sms.has_unread(InboxTab::Story), sms.has_unread(InboxTab::Tips))
+                list.extend(sms.list(tab));
+                (list, sms.has_unread(InboxTab::Story), sms.has_unread(InboxTab::Tips) || own_unread)
             })
             .unwrap_or_default()
     }
@@ -316,9 +257,20 @@ impl InboxLogic {
         } else {
             cx.rt.set_focus(cx.package, ROW_BUTTONS[self.at - self.first]);
         }
-        let (story_mark, tips_mark) = unread_marks(self.tab, story_unread, tips_unread);
-        show_mark(cx, STORY_NEW, story_mark);
-        show_mark(cx, TIPS_NEW, tips_mark);
+        for (guid, tab, unread) in [(STORY_NEW, InboxTab::Story, story_unread), (TIPS_NEW, InboxTab::Tips, tips_unread)]
+        {
+            if let Some(mark) = cx.guid(guid) {
+                cx.rt.run_script(mark, mark_script(unread, tab == self.tab));
+            }
+        }
+        let rows = self.entries.len();
+        scroll_bar::refresh(cx, Span { window: ROWS, rows, first: self.first, selected: self.at });
+        if rows > ROWS
+            && let Some(handle) = cx.named("scrollbar_Handle")
+            && cx.rt.script_of(handle) != Some(SHOW)
+        {
+            cx.rt.run_script(handle, SHOW);
+        }
     }
 
     /// Puts the corner frame and the pulse on the selected tab, as the package's scripts for the two tabs do.
@@ -345,6 +297,18 @@ impl InboxLogic {
         let previous = self.at;
         (self.at, self.first) = moved(self.at, self.first, delta, self.entries.len());
         self.moved = self.at != previous;
+        self.refresh(cx);
+    }
+
+    /// Goes to the other tab, at the message it was left on.
+    fn switch_tab(&mut self, cx: &mut Cx) {
+        let here = self.focused(cx).map(|entry| entry.id);
+        let there = std::mem::replace(&mut self.left_at, here);
+        self.tab = other_tab(self.tab);
+        self.entries = self.read().0;
+        let at = self.entries.iter().position(|entry| Some(entry.id) == there).unwrap_or(0);
+        (self.at, self.first) = moved(at, 0, 0, self.entries.len());
+        self.show_tab(cx);
         self.refresh(cx);
     }
 
@@ -400,6 +364,7 @@ impl ScreenLogic for InboxLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Messages);
         let open = take_open_at();
         if let Some(id) = open {
             self.tab = match nfsmw_career::phone::is_story(id) {
@@ -427,7 +392,14 @@ impl ScreenLogic for InboxLogic {
     fn resume(&mut self, cx: &mut Cx) {
         self.refresh(cx);
         if self.reading {
-            self.list_in(cx);
+            // A normal exit broadcasts LIST_IN at the beginning of its 500 ms fade.
+            // Replaying it here sends a fully visible list back to zero. A direct
+            // pop (for instance after Delete) still needs both messages.
+            if std::mem::take(&mut self.returning) {
+                self.reading = false;
+            } else {
+                self.list_in(cx);
+            }
             // READ switched the buttons off.
             cx.rt.post_to_package(cx.package, INPUT_ENABLE);
         }
@@ -447,14 +419,11 @@ impl ScreenLogic for InboxLogic {
         }
         match message {
             PAD_BACK => leave(cx, self.args),
+            LIST_IN if self.reading => self.returning = true,
             ROW => self.open_focused(cx),
             DELETE => self.delete_focused(cx),
-            PAD_LEFT | PAD_RIGHT => {
-                self.tab = other_tab(self.tab);
-                (self.at, self.first) = (0, 0);
-                self.show_tab(cx);
-                self.refresh(cx);
-            }
+            PAD_LEFT | PAD_RIGHT => self.switch_tab(cx),
+            PAD_LTRIGGER | PAD_RTRIGGER if self.listed => self.switch_tab(cx),
             UP => self.move_highlight(cx, -1),
             DOWN => self.move_highlight(cx, 1),
             _ => {}
@@ -464,6 +433,7 @@ impl ScreenLogic for InboxLogic {
     /// A message deleted from the list (the question answered Yes) leaves it on the next frame.
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.moved = false;
+        self.listed = cx.screen_list_look(ListScreen::Messages);
         if self.read().0 != self.entries {
             self.refresh(cx);
         }
@@ -471,6 +441,42 @@ impl ScreenLogic for InboxLogic {
 
     fn scroll(&mut self, cx: &mut Cx, steps: i32) {
         self.move_highlight(cx, -steps);
+    }
+
+    fn covers_screens(&self) -> bool {
+        self.listed
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        // An inbox that opens a message by itself shows that message from its first frame on.
+        if let Some(id) = self.open_on_init {
+            return Some(sms_page::letter(id, 0));
+        }
+        Some(sms_page::inbox(self.tab, &self.entries, (self.at, self.first)))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        match (sms_page::picked(row), pick) {
+            (sms_page::Picked::Tab(tab), Pick::Press(..)) if tab != self.tab => self.switch_tab(cx),
+            (sms_page::Picked::Tab(_), _) => {}
+            (sms_page::Picked::Row(row), _) if row >= self.entries.len() => {}
+            (sms_page::Picked::Row(row), pick) => {
+                if row != self.at {
+                    (self.at, self.first) = moved(row, self.first, 0, self.entries.len());
+                    self.refresh(cx);
+                }
+                if matches!(pick, Pick::Press(..)) {
+                    cx.press_sound(|cx| self.open_focused(cx));
+                }
+            }
+        }
     }
 
     fn footer(&self) -> Footer {

@@ -240,8 +240,8 @@ impl Helicopter {
             hidden: target.hidden && self.tuning.hiding_spots,
             in_tunnel: target.in_tunnel,
         };
-        // Its own sight feeds the pursuit's (the caller reads `sight.visible()`); what it does follows the pursuit's.
-        self.sight.can_see(&look, || clear(player.position));
+        // Flight follows the shared pursuit. Only a due sight test can refresh this unit's contact.
+        self.sight.advance(dt, &look, || clear(player.position));
         let goal = match search.perp_in_sight {
             true => self.pursue(player),
             false => self.search(heights, search),

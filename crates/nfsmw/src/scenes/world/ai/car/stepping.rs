@@ -3,12 +3,11 @@
 
 use blackbox_collision::CollisionWorld;
 use blackbox_driver::{AiControls, DriveFlags, DriveRequest};
-use blackbox_roads::RandomSource;
+use blackbox_roads::{RandomSource, RoadNetwork, SegmentIndex};
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::super::trailer::Brakes;
-use super::super::{cop, racer, traffic};
-use super::{AiCar, Ctx, IDLE_SPEED, RECOVERY_SPEED, ROADBLOCK_GOAL, Role, SHOCK_TIME, shift};
+use super::{AiCar, Ctx, IDLE_SPEED, RACER_GOAL, RECOVERY_SPEED, ROADBLOCK_GOAL, Role, SHOCK_TIME, shift};
 use crate::scenes::world::drive::{DriveInput, Integration, StepStart, WorldGround};
 use crate::scenes::world::props::PropWorld;
 
@@ -33,7 +32,19 @@ impl AiCar {
         self.finish_body(&start, collision, props, surfaces);
         self.resolve_articulation();
         self.sim.integration().run(&start.car, &WorldGround { collision, surfaces }, Some(collision));
-        self.finish_step(&start, collision, props, surfaces);
+        self.finish_step(&start, (ctx.net, ctx.index, &[]), collision, props, surfaces, false);
+    }
+
+    /// The goal that selects how the body answers a hit by a player or a racer (`vehicle-collision-reactions.md`). A race
+    /// opponent keeps its racer goal; a person on a racer's car has no AI goal.
+    pub(super) fn collision_goal(&self) -> Option<u32> {
+        if self.roadblock && !self.is_wrecked() {
+            return Some(ROADBLOCK_GOAL);
+        }
+        if self.is_racer() && self.human_pedals().is_none() {
+            return Some(RACER_GOAL);
+        }
+        self.goal_drive().collision_goal
     }
 
     /// The start of [`Self::step`]: the think, the driver and the start of the body's step. `None` when the car does
@@ -48,29 +59,43 @@ impl AiCar {
             return None;
         }
         self.think_elapsed += self.step_delta;
-        self.sim.collision_goal =
-            if self.roadblock && !self.is_wrecked() { Some(ROADBLOCK_GOAL) } else { self.goal_drive().collision_goal };
+        self.sim.collision_goal = self.collision_goal();
         // Distant cars are drawn with their front wheels straight (`drive/sim/wheel_visuals.rs`).
         self.sim.set_steer_visible(self.damage_distance <= crate::scenes::world::drive::STEER_DRAW_DISTANCE);
-        let think_steps = match self.role {
-            Role::Traffic => traffic::THINK_STEPS,
-            Role::Cop(_) => cop::THINK_STEPS,
-            Role::Racer(_) => racer::RACER_THINK_STEPS,
-        };
+        let think_steps = self.think_steps();
         let human = self.human_pedals();
         let (cheat, steering_drag) = match &self.role {
             Role::Racer(racer) => (racer.cheat(), racer.steering_drag()),
             _ => (0.0, None),
         };
         self.sim.set_race_catch_up(cheat, steering_drag);
+        if let Role::Racer(racer) = &self.role {
+            self.sim.set_computer_drag(racer.drag && racer.human.is_none());
+        }
         let held = self.racer_held();
         self.sim.set_race_staging(held);
-        if human.is_none() && !self.is_wrecked() && (self.steps + self.stagger).is_multiple_of(think_steps) {
+        let parked = self.is_parked() && !self.is_wrecked();
+        if parked {
+            self.speed = 0.0;
+        }
+        if human.is_none() && !self.is_wrecked() && !parked && (self.steps + self.stagger).is_multiple_of(think_steps) {
             self.think(ctx, collision);
-            if matches!(self.role, Role::Cop(_)) {
+            if (self.is_patrol() || matches!(self.role, Role::Cop(_))) && !self.rival_unit {
                 self.queue_sight_task();
             }
         }
+        let destroyed = self.is_wrecked();
+        self.sim.set_parked(parked);
+        if !parked {
+            self.sim.set_destroyed_non_player(destroyed);
+        }
+        // Vehicle decisions read the previous pose. Police and racer controllers
+        // read this tick's speed after the body advances (ai-driver-control-pid.md).
+        let advanced = ((self.is_racer() || self.is_live_police()) && human.is_none()).then(|| {
+            let start = self.sim.begin_step_with_delta(self.step_delta, &DriveInput::default(), true, Some(props));
+            self.sim.begin_body(&start);
+            start
+        });
         let mut view = self.sim.driver_view();
         view.in_shock = self.shock > 0.0;
         // A held racer stages: its throttle controller holds the staging gas while the chassis holds the car
@@ -104,6 +129,7 @@ impl AiCar {
                     && self.sim.telemetry().has_nos;
             }
         }
+        self.mind_junction();
         if let Some(controls) = self.accident.controls(self.tractor, held) {
             self.controls = controls;
         }
@@ -114,6 +140,10 @@ impl AiCar {
             self.controls = AiControls::default();
         }
         if self.breaker_stop {
+            self.controls = AiControls { brake: 1.0, ..AiControls::default() };
+        }
+        if parked {
+            // The handbrake would let go of the front wheels, and the car creep down a slope.
             self.controls = AiControls { brake: 1.0, ..AiControls::default() };
         }
         if self.is_wrecked() {
@@ -135,13 +165,22 @@ impl AiCar {
                 ..DriveInput::default()
             },
         };
-        let destroyed = self.is_wrecked();
-        self.sim.set_destroyed_non_player(destroyed);
-        let car = self.sim.begin_step_with_delta(self.step_delta, &input, true, Some(props));
-        self.sim.begin_body(&car, Some(collision));
+        let car = match advanced {
+            Some(mut start) => {
+                start.set_driver_controls(&input);
+                start
+            }
+            None => {
+                let start = self.sim.begin_step_with_delta(self.step_delta, &input, true, Some(props));
+                self.sim.begin_body(&start);
+                start
+            }
+        };
         let brakes = Brakes { brake: self.controls.brake, handbrake: self.controls.handbrake > 0.5 };
-        let trailer =
-            self.trailer.as_mut().map(|trailer| trailer.begin_step(self.step_delta, brakes, collision, props));
+        let trailer = self.trailer.as_mut().map(|trailer| {
+            trailer.set_parked(parked);
+            trailer.begin_step(self.step_delta, brakes, props)
+        });
         Some(AiStep { car, trailer })
     }
 
@@ -176,9 +215,11 @@ impl AiCar {
     pub(in crate::scenes::world::ai) fn finish_step(
         &mut self,
         start: &AiStep,
+        roads: (&RoadNetwork, &SegmentIndex, &[blackbox_roads::ActiveBarrier]),
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
+        world_moment: bool,
     ) {
         let impact =
             self.sim.end_step(&start.car, &WorldGround { collision, surfaces }, Some((collision, &mut *props)));
@@ -190,16 +231,17 @@ impl AiCar {
         }
         self.previous = self.current;
         self.current = self.sim.pose();
+        self.check_racer_reset(roads, &WorldGround { collision, surfaces });
         let nitrous = self.sim.telemetry().nos_burning;
         self.tail_trails.step(self.current.transform(), nitrous, self.sim.velocity().length());
-        self.wreck_step(self.step_delta);
+        self.wreck_step(self.step_delta, world_moment);
         self.steps += 1;
         self.elapsed += self.step_delta;
         self.airborne = match self.sim.telemetry().wheels_on_ground == 0 {
             true => self.airborne + self.step_delta,
             false => 0.0,
         };
-        self.idle = match self.sim.telemetry().speed_mps.abs() < IDLE_SPEED && !self.waiting {
+        self.idle = match self.sim.telemetry().speed_mps.abs() < IDLE_SPEED && !self.manners.is_waiting() {
             true => self.idle + self.step_delta,
             false => 0.0,
         };

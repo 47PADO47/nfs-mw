@@ -15,7 +15,7 @@ use glam::Mat4;
 fn mixed_resolution_maps_route_all_layers_and_blend_continuously() {
     let _serial = test_support::serial();
     let Some(r) = test_support::headless((4, 1)) else { return };
-    let maps = Maps::new(&r.device, &r.shared.glossy.material, 8, 4, Some(16), None, None);
+    let maps = Maps::new(&r.device, &r.shared.glossy.material, 8, 4, Some(16), (None, None), None);
     let source = format!(
         "{}\n
         @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4<f32>{{

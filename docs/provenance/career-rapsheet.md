@@ -131,3 +131,13 @@ here only. Image base `0x00400000`; program `/speed.exe` (Black Edition PC v1.3)
 - Not established: the jump routine was not followed in the binary, so the behaviour on a marker away from any ground
   and the milestone and speed trap spawn points (same marker class, same pending-jump path) rest on that reading.
 
+
+## Ranking detail and vehicle database: scrolling
+
+- Two recordings of the unmodified PC game (Black Edition, a finished career) on 25 December 2026. Ranking detail, pursuit
+  length: opened at ranks 1 to 10 with the marker on the player's row; six presses of down gave first ranks 2, 3, 4, 5, 6, 6
+  and two presses of up 5 and 4. Vehicle database: three presses of down and three of up each moved the list one car.
+  Both arrows of the bar were equally bright on the first and on the last page. The switch key read "Lifetime" in the single pursuit view and
+  "Served Infractions" in the unserved view.
+- The names of row 10's cells and the title and switch objects were checked by hashing them against the installed packages.
+- Not run: a player ranked 7 or lower, so where the list opens then rests on the reading of the program.

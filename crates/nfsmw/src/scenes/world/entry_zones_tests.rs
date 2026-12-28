@@ -155,3 +155,23 @@ fn engage_position_replaces_grid_and_omits_races_without_an_entry() {
     assert!(zones.entered(Vec3::new(15.0, 20.0, 30.0)).is_some());
     assert!(zones.entered(Vec3::new(100.0, 10.0, 20.0)).is_none());
 }
+
+#[test]
+fn exit_markers_preserve_the_level_and_rotation_independently_of_the_prompt() {
+    let exit = Placement { position: stored([13.0, -22.0, 7.0]), heading_deg: -67.0 };
+    let mut places = Vec::new();
+    for kind in [ActivityKind::SafeHouse, ActivityKind::CarLot, ActivityKind::AutoShop] {
+        let mut place = marker(kind, Vec3::ZERO, 5.0);
+        place.respawn = Some(exit);
+        places.push(place);
+    }
+    let mut gameplay = data(Vec::new(), places);
+    gameplay.career_start = Some(exit);
+    let zones = EntryZones::from_data(&gameplay);
+    let start = zones.career_start.unwrap();
+    assert_eq!(start.position, Vec3::new(13.0, -22.0, 7.0));
+    assert_eq!(start.heading, (-67.0_f32).to_radians());
+    for place in &zones.zones {
+        assert_eq!(place.respawn, Some(start));
+    }
+}

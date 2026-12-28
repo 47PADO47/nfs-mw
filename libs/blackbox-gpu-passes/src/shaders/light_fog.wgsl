@@ -35,23 +35,22 @@ fn sample_cell(uv:vec2<f32>,slice:u32)->vec4<f32> {
 }
 // The half-resolution image covers ceil(size/2) pixels; both passes map its texels to uv the same way.
 fn half_size()->vec2<u32> { return (textureDimensions(depth)+vec2(1u))/2u; }
-@fragment fn fs_fog(@builtin(position) pixel:vec4<f32>)->@location(0) vec4<f32> {
-    let uv=clamp(pixel.xy/vec2<f32>(half_size()),vec2(0.0),vec2(0.999999));
-    let end=scene_distance(uv);
+// The light scattered towards the camera over the first `end` metres.
+fn fog_until(uv:vec2<f32>,end:f32)->vec3<f32> {
     let location=sqrt(end/params.options.w)*f32(params.grid.z);
     let slice=min(u32(location),params.grid.z-1u);
     let a=f32(slice)/f32(params.grid.z);
     let b=f32(slice+1u)/f32(params.grid.z);
     let fraction=clamp((end-params.options.w*a*a)/max(params.options.w*(b*b-a*a),0.00001),0.0,1.0);
-    var sample_uv=uv;
-    if params.temporal.z>0.0 {
-        let jitter=fract(52.9829189*fract(dot(pixel.xy,vec2(0.06711056,0.00583715))))-0.5;
-        sample_uv+=vec2(jitter,-jitter)*0.35/vec2<f32>(params.grid.xy);
-    }
     var before=vec4(0.0,0.0,0.0,1.0);
-    if slice>0u { before=sample_cell(sample_uv,slice-1u); }
+    if slice>0u { before=sample_cell(uv,slice-1u); }
+    return mix(before,sample_cell(uv,slice),fraction).rgb;
+}
+@fragment fn fs_fog(@builtin(position) pixel:vec4<f32>)->@location(0) vec4<f32> {
+    let uv=clamp(pixel.xy/vec2<f32>(half_size()),vec2(0.0),vec2(0.999999));
+    let end=scene_distance(uv);
     // Alpha carries the texel's scene distance to the composite; transmission is not needed there.
-    return vec4(mix(before,sample_cell(sample_uv,slice),fraction).rgb,end);
+    return vec4(fog_until(uv,end),end);
 }
 fn composite(pixel:vec4<f32>)->vec4<f32> {
     let size=vec2<f32>(textureDimensions(depth));
@@ -71,7 +70,8 @@ fn composite(pixel:vec4<f32>)->vec4<f32> {
         sum+=f.rgb*w; weight+=w;
     }}
     // Alpha never reaches the target (the blend keeps the destination's).
-    if weight<0.00001 { return vec4(0.0,0.0,0.0,1.0); }
+    // A twig or a railing that the half-resolution image missed: none of its texels are at this distance.
+    if weight<0.00001 { return vec4(fog_until(uv,distance),1.0); }
     return vec4(sum/weight,1.0);
 }
 @fragment fn fs_composite(@builtin(position) pixel:vec4<f32>)->@location(0) vec4<f32> { return composite(pixel); }

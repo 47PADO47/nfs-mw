@@ -4,8 +4,10 @@
 
 use nfsmw_data::car::customization::{Catalog, Category};
 
-/// Give each choice its name (the language's, when the choice has a label of the game; body kits and rims keep theirs), put
-/// the choices of each category in name order, and tell choices that share a name apart.
+/// Give each choice its name (the language's, when the choice has a label of the game; body kits and rims keep theirs) and
+/// tell choices that share a name apart. The order stays the catalogue's: the original's shop lists a category's parts in
+/// the order its part search returns them (`docs/specs/garage-part-order.md`), never by name. A mod car's choices keep the
+/// order of its manifest.
 pub(crate) fn arrange(catalog: &mut Catalog, language: &dyn Fn(u32) -> Option<String>) {
     for (index, choices) in catalog.choices.iter_mut().enumerate() {
         for choice in choices.iter_mut() {
@@ -20,7 +22,6 @@ pub(crate) fn arrange(catalog: &mut Catalog, language: &dyn Fn(u32) -> Option<St
                 choice.label.push_str(" (Carbon)");
             }
         }
-        choices.sort_by(|a, b| (&a.label, a.hash).cmp(&(&b.label, b.hash)));
         // Some installed variants share a localized name. Keep every identity selectable.
         let labels: Vec<_> = choices.iter().map(|p| p.label.clone()).collect();
         for (i, choice) in choices.iter_mut().enumerate() {
@@ -43,13 +44,18 @@ mod tests {
     }
 
     #[test]
-    fn a_mod_cars_liveries_are_listed_in_name_order() {
+    fn choices_keep_the_catalogue_order_not_name_order() {
+        // The original lists parts in search order (garage-part-order.md); a mod car's liveries keep the manifest's.
         let mut catalog = Catalog::default();
         let liveries = &mut catalog.choices[Category::Vinyl as usize];
         liveries.extend([choice(3, "Livery 3"), choice(1, "Livery 1"), choice(2, "Livery 2")]);
+        let hoods = &mut catalog.choices[Category::Hood as usize];
+        hoods.extend([choice(9, "Hood B"), choice(8, "Hood A")]);
         arrange(&mut catalog, &|_| None);
         let labels: Vec<_> = catalog.choices[Category::Vinyl as usize].iter().map(|c| c.label.as_str()).collect();
-        assert_eq!(labels, ["Livery 1", "Livery 2", "Livery 3"]);
+        assert_eq!(labels, ["Livery 3", "Livery 1", "Livery 2"]);
+        let hashes: Vec<_> = catalog.choices[Category::Hood as usize].iter().map(|c| c.hash).collect();
+        assert_eq!(hashes, [9, 8]);
     }
 
     #[test]

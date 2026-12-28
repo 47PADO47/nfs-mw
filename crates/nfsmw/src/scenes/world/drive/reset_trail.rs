@@ -31,6 +31,29 @@ pub struct Trail {
 }
 
 impl Trail {
+    /// Record the current road height only while all four wheels have support.
+    pub fn record_ground(
+        &mut self,
+        collision: &blackbox_collision::CollisionWorld,
+        position: Vec3,
+        heading: f32,
+        wheels: usize,
+    ) {
+        use crate::scenes::world::road;
+        if wheels >= 4
+            && let Some(road::Surface { height, .. }) = road::probe(collision, position.x, position.y, position.z + 1.5)
+            && (height - position.z).abs() < 1.5
+        {
+            self.record(Crumb { position: position.with_z(height), heading });
+        }
+    }
+
+    pub fn visit_positions(&self, mut visit: impl FnMut(Crumb)) {
+        for &point in &self.crumbs {
+            visit(point);
+        }
+    }
+
     /// Records `crumb` when the trail is empty or the car is at least 2 m from the newest place. The caller only offers a
     /// place while every wheel is on the ground over the world. Returns whether it was recorded.
     pub fn record(&mut self, crumb: Crumb) -> bool {
@@ -73,6 +96,10 @@ pub struct FlipTimer {
 }
 
 impl FlipTimer {
+    pub fn elapsed(self) -> f32 {
+        self.secs
+    }
+
     /// One step: `flipped` adds `dt`, anything else starts it again. True when the car has stayed flipped over 4 s.
     pub fn update(&mut self, flipped: bool, dt: f32) -> bool {
         self.secs = match flipped {
@@ -87,18 +114,10 @@ impl FlipTimer {
     }
 }
 
-/// Whether the car is flipped: not every wheel is on the ground and its up axis (`up_z`, the world-up component) is more
-/// than 60 degrees from world up. The original also asks for 60 degrees from the ground's normal; on the flat ground of a
-/// road the two agree.
-pub fn flipped(wheels_down: usize, up_z: f32) -> bool {
-    wheels_down < 4 && up_z < FLIPPED_UP
-}
-
-/// Whether the flip timer runs: the car is [`flipped`], and it is not a bike lying on its side with its rider off it. A fallen bike
-/// is on its side by design: its rider gets up, walks to it and stands it up (`docs/specs/ride6-rider-getup.md`); the flip reset
-/// would put the bike back on its path at 4 s and cut that short.
-pub fn flip_runs(wheels_down: usize, up_z: f32, rider_off: bool) -> bool {
-    flipped(wheels_down, up_z) && !rider_off
+/// World up and the road normal both matter. On a bank the car can lean with the road.
+/// A fallen bike waits for its rider to stand it up.
+pub fn flip_runs(wheels_down: usize, up: Vec3, normal: Vec3, rider_off: bool) -> bool {
+    !rider_off && wheels_down < 4 && up.y < FLIPPED_UP && up.dot(normal) < FLIPPED_UP
 }
 
 /// The car's reset state: its trail, its flip timer, its blink, the place a reset asked for and the manual resets the
@@ -168,9 +187,16 @@ mod tests {
     #[test]
     fn the_car_is_put_back_after_more_than_four_seconds_on_its_roof() {
         let mut timer = FlipTimer::default();
-        assert!(flipped(2, 0.2) && !flipped(4, 0.2) && !flipped(0, 0.9));
-        assert!(flip_runs(0, 0.0, false), "a bike on its side with its rider on it, or a car on its roof");
-        assert!(!flip_runs(0, 0.0, true), "a fallen bike waits for its rider instead");
+        assert!(flip_runs(0, Vec3::X, Vec3::Y, false));
+        assert!(!flip_runs(4, Vec3::NEG_Y, Vec3::Y, false));
+        assert!(!flip_runs(1, Vec3::Y, Vec3::X, false));
+        assert!(!flip_runs(0, Vec3::X, Vec3::Y, true), "a fallen bike waits for its rider");
+        let bank = Vec3::new(0.9, 0.4, 0.0).normalize();
+        assert!(!flip_runs(2, bank, bank, false), "leaning with the road");
+        assert!(flip_runs(2, bank, Vec3::Y, false));
+        let boundary = Vec3::new(0.5, 0.5, 0.5_f32.sqrt());
+        assert!(!flip_runs(0, boundary, Vec3::X, false));
+        assert!(!flip_runs(0, Vec3::X, boundary, false));
         for _ in 0..40 {
             assert!(!timer.update(true, 0.1));
         }

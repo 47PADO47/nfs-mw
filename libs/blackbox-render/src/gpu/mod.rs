@@ -5,6 +5,7 @@ mod activity;
 mod adapters;
 pub(crate) mod ao;
 mod backend_impl;
+mod bounce;
 mod capture;
 mod clip_variant;
 mod contact;
@@ -12,13 +13,16 @@ mod cull;
 #[cfg(test)]
 mod cull_tests;
 mod display;
+mod display_power;
 #[cfg(all(windows, feature = "streamline", streamline_sdk))]
 mod dlss;
 mod draw_list;
 mod draw_mask;
+mod dx12_compiler;
 #[cfg(test)]
 mod effect_shadow_tests;
 mod effects;
+mod errors;
 mod filtering;
 #[cfg(test)]
 mod flame_tests;
@@ -33,10 +37,12 @@ mod hdr_tests;
 mod headless_tests;
 mod init;
 mod instances;
+mod lamp_glare;
 #[cfg(test)]
 mod lean_tests;
 #[cfg(test)]
 mod light_fog_view_tests;
+mod memory_report;
 mod meshes;
 mod normal;
 mod output;
@@ -75,19 +81,26 @@ mod shadows;
 mod sized;
 mod sky;
 mod slots;
+mod spare_output;
 mod spatial_aa;
 mod sun_glare;
-mod surface;
+#[cfg(test)]
+mod sun_shaft_tests;
+pub(crate) mod surface;
+pub(crate) mod surface_layers;
 mod targets;
 mod temporal;
 #[cfg(test)]
 mod temporal_tests;
 #[cfg(test)]
 mod test_support;
+mod texture_resize;
 mod textures;
+mod thread_priority;
 mod timing;
 mod ui;
 mod upscale;
+mod variants;
 mod view_capture;
 #[cfg(test)]
 mod view_capture_tests;
@@ -97,6 +110,7 @@ mod world_light;
 mod world_material_tests;
 
 pub use adapters::available_apis;
+pub use errors::{on_out_of_memory, simulate_out_of_memory};
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
@@ -135,6 +149,8 @@ pub struct Renderer {
     planar_receivers: Vec<usize>,
     surface_water: blackbox_gfx::SurfaceWater,
     experiments: blackbox_gfx::RenderExperiments,
+    road_looks: [blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
+    sheltered_roads: Vec<blackbox_gfx::ShelteredRoad>,
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,
@@ -146,10 +162,14 @@ pub struct Renderer {
     effect_motion: Option<temporal::EffectMotion>,
     contact: Option<contact::Contact>,
     ray_shadows: Option<ray_shadows::RayShadows>,
+    bounce: Option<bounce::BounceLight>,
     cascade_resolve: Option<shadow_resolve::Resolve>,
+    lamp_glare: lamp_glare::Pass,
     sun_glare: Option<sun_glare::Pass>,
     sun_glare_state: Option<blackbox_gfx::SunGlare>,
     surfaces: Option<surface::Surfaces>,
+    /// The surfaces while the screen shows no camera view.
+    resting_surfaces: Option<surface::Surfaces>,
     reuse_prepass_depth: bool,
     timing: Option<timing::Timing>,
     performance: blackbox_gfx::FramePerformance,
@@ -160,15 +180,19 @@ pub struct Renderer {
     temporal: temporal::Temporal,
     shared: resources::Shared,
     pipelines: pipelines::Pipelines,
+    /// Builds the pipelines of the scene's shaders, on threads of its own for those that may wait.
+    builder: variants::Builder,
     /// Texture bind groups. Slot 0 is the white fallback.
     textures: slots::Slots<wgpu::BindGroup>,
     texture_views: std::collections::HashMap<usize, wgpu::TextureView>,
     texture_scrolls: std::collections::HashMap<usize, wgpu::Buffer>,
-    /// The values in `texture_scrolls`: UV offset and variation cell.
+    /// The values in `texture_scrolls`: UV offset and variation code.
     texture_params: std::collections::HashMap<usize, [f32; 4]>,
     meshes: slots::Slots<meshes::GpuMesh>,
     instances: instances::InstanceBuffer,
     effects: effects::Effects,
+    /// The falling rain, drawn over the upscaled picture.
+    rain: blackbox_gpu_passes::RainPass,
     /// Whose light-fog state the colour view being recorded uses; `None` draws no light fog (the GPU mirror).
     fog_view: Option<blackbox_gpu_passes::FogView>,
     /// Created by the first glossy call, so a renderer that never shades anything glossy pays nothing.
@@ -186,6 +210,8 @@ pub struct Renderer {
     pipeline_cache: Option<wgpu::PipelineCache>,
     /// The file `pipeline_cache` is saved to, when `RendererOptions::pipeline_cache_dir` gave a directory.
     pipeline_cache_path: Option<std::path::PathBuf>,
+    /// The save that runs beside the frames, if one was started.
+    pipeline_cache_save: Option<std::thread::JoinHandle<()>>,
     /// Frames drawn so far. The pipeline cache is saved once the first ones have built their pipelines.
     frames: u32,
     /// What the last [`Renderer::prewarm`] built for, so asking again with nothing changed does nothing.
@@ -197,6 +223,8 @@ pub struct Renderer {
     queued_captures: queued::QueuedCaptures,
     /// The window had no image for the last frame (minimised, resized): the next one acquires before recording.
     surface_missed: bool,
+    /// Where frames go while the display is off.
+    spare_output: Option<spare_output::SpareOutput>,
     /// The kept scene image a still frame shows again (`reuse.rs`).
     reuse: reuse::Reuse,
 }
@@ -340,6 +368,7 @@ impl Renderer {
                 || self.experiments.enhanced_wet_surfaces,
             hdr: self.post.effect_settings().needs_hdr() || self.post.display.is_some(),
             temporal,
+            motion_blur: self.post.has_motion_blur() && onscreen,
             surface_format: format,
             hdr_format: self.hdr_format,
         })
@@ -383,5 +412,14 @@ impl Renderer {
     /// Live meshes and textures (for stats overlays and leak checks).
     pub fn resource_counts(&self) -> (usize, usize) {
         (self.meshes.len(), self.textures.len())
+    }
+
+    fn resource_stats(&self) -> blackbox_gfx::RenderStats {
+        blackbox_gfx::RenderStats {
+            meshes: self.meshes.len(),
+            textures: self.textures.len(),
+            effect_capacities: self.effect_capacities(),
+            streak_capacity: self.streak_capacity(),
+        }
     }
 }

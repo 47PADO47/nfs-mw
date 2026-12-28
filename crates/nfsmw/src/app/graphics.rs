@@ -9,7 +9,7 @@ use blackbox_gfx::{GraphicsSettings, RenderBackend, Resolved};
 use log::Level;
 
 use super::host::Host;
-use crate::settings::Settings;
+use crate::settings::{Settings, UpscaleMode};
 
 /// The request the renderer last got, and what it made of it.
 #[derive(Default)]
@@ -27,7 +27,12 @@ impl Applied {
         if !world_camera {
             request.post.sun_glare = 0.0;
         }
-        self.apply_with(request, |request| renderer.apply_graphics(request))
+        crate::settings::settle_upscaling(&mut request, renderer.surface_size(), self.requested.as_ref());
+        self.apply_with(request, |request| {
+            // What is built for the request depends on these too.
+            renderer.set_render_experiments(settings.appearance.lighting);
+            renderer.apply_graphics(request)
+        })
     }
 
     fn apply_with(&mut self, request: GraphicsSettings, send: impl FnOnce(&GraphicsSettings) -> Resolved) -> bool {
@@ -66,9 +71,17 @@ fn change_lines(before: Option<&Resolved>, after: &Resolved) -> Vec<(Level, Stri
 
 /// Every frame, so the effects follow the menu, the console and the first frame after the renderer exists;
 /// a request the renderer already has costs one comparison.
-pub fn apply(mut host: NonSendMut<Host>, settings: Res<Settings>) {
+pub fn apply(mut host: NonSendMut<Host>, settings: Res<Settings>, mut told: Local<Option<String>>) {
     let _trace = blackbox_trace::scope("Settings: apply graphics");
     host.apply_graphics(&settings);
+    let is_auto =
+        settings.upscaler == UpscaleMode::Auto || settings.upscale_quality == crate::settings::UpscaleQuality::Auto;
+    if !is_auto || cfg!(test) {
+        return;
+    }
+    if let (Some(resolved), Some(config)) = (host.graphics.resolved(), Settings::config_path()) {
+        crate::settings::tell_launcher(&resolved.effective, &config, &mut told);
+    }
 }
 
 #[cfg(test)]

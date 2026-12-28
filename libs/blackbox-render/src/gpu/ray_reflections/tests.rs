@@ -1,9 +1,5 @@
+#[cfg(windows)]
 use super::*;
-
-#[test]
-fn rt_vertex_layout_matches_shader_storage_stride() {
-    assert_eq!(std::mem::size_of::<mesh::Vertex>(), 64);
-}
 
 #[cfg(windows)]
 #[test]

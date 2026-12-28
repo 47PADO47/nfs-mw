@@ -1,8 +1,10 @@
 //! The tire visual layer, consuming existing physics intensities (spec: tire-effects.md).
 
+mod body_rain;
 mod contacts;
 pub(super) mod cop_health;
 pub(in crate::scenes::world) mod entry_marks;
+pub(in crate::scenes::world) mod entry_rings;
 #[cfg(test)]
 mod ground_tests;
 mod marks;
@@ -10,17 +12,20 @@ mod marks_variant;
 mod profile;
 mod rain;
 pub(in crate::scenes::world) mod rain_splash;
+mod searchlight;
 mod smoke;
+pub(in crate::scenes::world) mod smoke_body;
 mod street_lamps;
 #[cfg(test)]
 mod tests;
 pub mod tint;
+mod windblown;
 mod world;
 
 use blackbox_gfx::EffectLayer;
 use glam::Vec3;
 
-pub use contacts::{Contact, is_loose_surface, project, slide_of};
+pub use contacts::{Contact, is_loose_surface, project, project_slide, slide_of};
 use marks::Marks;
 use marks_variant::MarksVariant;
 use profile::SmokeVariant;
@@ -67,6 +72,10 @@ impl TireEffects {
             self.variant.clear();
         }
         self.wet = wet;
+    }
+    /// The game's own smoke drifts along with the `wind`, metres a second. A variant's keeps its own way.
+    pub fn set_wind(&mut self, wind: glam::Vec3) {
+        self.smoke.wind = wind;
     }
     pub fn set_quality(&mut self, quality: crate::settings::SmokeQuality) {
         self.smoke.set_quality(quality);
@@ -172,17 +181,62 @@ impl TireEffects {
         }
     }
 
+    /// The player step already aged the shared marks. Other wheels only add geometry.
+    pub(in crate::scenes::world) fn actor_marks(&mut self, cars: impl Iterator<Item = (u32, [Option<Contact>; 4])>) {
+        if self.enabled[1] {
+            self.marks.sample_actors(cars, self.wet, self.mark_variant.profile());
+        }
+    }
+
+    pub(in crate::scenes::world) fn can_emit_smoke(&self) -> bool {
+        self.enabled[0] && !self.wet
+    }
+
+    /// The normal physics step or scene clock ages all puffs once, regardless of actor count.
+    pub(in crate::scenes::world) fn actor_smoke(
+        &mut self,
+        slot: usize,
+        contacts: [Option<Contact>; 4],
+        velocity: Vec3,
+        dt: f32,
+    ) {
+        self.scene_smoke(slot, contacts, velocity, dt, false);
+    }
+
+    pub(in crate::scenes::world) fn scene_smoke(
+        &mut self,
+        slot: usize,
+        contacts: [Option<Contact>; 4],
+        velocity: Vec3,
+        dt: f32,
+        haze: bool,
+    ) {
+        if self.can_emit_smoke() && dt.is_finite() && dt > 0.0 && velocity.is_finite() {
+            self.smoke.emit_car(slot, contacts, velocity, dt, haze);
+        }
+    }
+
     pub fn retain_sections(&mut self, loaded: impl Fn(u32) -> bool) {
         self.marks.retain_sections(loaded);
     }
 
-    pub fn build(&mut self, camera: Vec3, forward: Vec3) -> &mut EffectLayer {
+    /// The cars that keep the smoke out of themselves, for the steps until the next call.
+    pub(in crate::scenes::world) fn set_bodies(&mut self, bodies: impl Iterator<Item = smoke_body::SmokeBody>) {
+        self.smoke.set_bodies(bodies);
+    }
+
+    pub(in crate::scenes::world) fn build(
+        &mut self,
+        camera: Vec3,
+        forward: Vec3,
+        light: &smoke_body::SmokeLight,
+    ) -> &mut EffectLayer {
         self.layer.clear();
         self.layer.detailed_particles = self.smoke.quality == crate::settings::SmokeQuality::High;
         let variant = &self.mark_variant;
         self.marks.geometry(&mut self.layer.surfaces, |mark| variant.covers(mark));
         self.mark_variant.geometry(&self.marks, &mut self.layer);
-        self.smoke.geometry(camera, forward, &mut self.layer.particles);
+        self.smoke.geometry(camera, forward, light, &mut self.layer.particles);
         self.variant.geometry(camera, forward, self.tint, &mut self.layer);
         &mut self.layer
     }

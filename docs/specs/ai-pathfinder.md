@@ -121,16 +121,26 @@ pause) that points along the route to a destination marker.
   place a GPS-type, path-type, racing-lane navigator at the player's car, force the centre lane, and
   `find_path_now` to the target (no goal direction). Fails if the car cannot be placed or no path exists;
   on success state is **tracking** and the look-ahead distance is 20 m.
+- **Car placement:** start at the clamped projection onto the segment chord. Refine on the centre
+  curve in two passes, first in 1 m steps and then in 0.25 m steps, divided by segment length
+  (minimum 1 m). Each pass walks in only one direction. Walk backwards if the vector from the
+  current curve point to the car projects negatively onto the chord, forwards otherwise. Stop
+  before the first increase in squared distance or a step reaching or crossing either endpoint.
+  Use the resulting point for the usual weighted road search. The GPS travels at zero lateral offset.
+- **Searching:** compare the squared distances to the clamped projections on the route's straight
+  chords, using the winning chord fraction on its centre curve. Follow the route even if the car
+  faces away. Reverse the stored tangent if the next segment touches the start node or the previous
+  segment touches the end node. **[measured]** At the safehouse exit the car can face away from the
+  route while parked. The first look-ahead then goes back along the route towards the next segment.
 - **Update (every frame):** re-place the navigator at the car (centre lane, direction weight 1). If it is not
   on the path, state becomes **searching** and the navigator is placed on the closest point of the path
   instead; if that fails, raise a "GPS lost" event and go down. Look-ahead target =
   `clamp(speed along path × 3 s, 20, 80)` m; the stored look-ahead moves towards it at 10 m/s. Advance the
   navigator by the look-ahead; the arrow aims at that position. Within 30 m of the target raise "GPS finished"
   and go down. While searching, deviation = distance to the arrow point / max deviation; above the maximum, raise
-  "GPS lost".
-- **Drawing:** the arrow is placed in front of the camera at a fixed distance, below centre, turning with
-  `0.125…1.0` turns/s (more the larger the remaining angle), pulsing (scale 1 ± 0.1, rate 1.5 to 3.5 per second
-  by deviation) while searching, and fading its pulse out at 1.5 per second when tracking.
+  "GPS lost". "Speed along path" is the velocity's part along the route's direction at the car.
+- **Drawing:** in front of the camera, above the middle of the picture, flat in the world, a fifth of the model's size;
+  see [gps-route.md](gps-route.md), "Arrow".
 
 ## 8. Constants
 

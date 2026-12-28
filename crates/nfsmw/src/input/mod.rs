@@ -36,6 +36,7 @@ mod split;
 pub(crate) use snapshot::Snapshot;
 mod source;
 mod state;
+mod stick_clicks;
 mod systems;
 mod vk;
 mod weight_axis;

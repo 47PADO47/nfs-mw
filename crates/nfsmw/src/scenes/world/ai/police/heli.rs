@@ -8,11 +8,10 @@ use blackbox_pursuit::helicopter::control::{Flat, Heights};
 use blackbox_pursuit::helicopter::{Helicopter, Mode, SearchInput, Target};
 use glam::{Quat, Vec3};
 
-use super::helpers::{SheetFloor, horizontal, to_body};
+use super::super::cop::{THINK_STEPS, think_delta};
+use super::helpers::{horizontal, to_body};
 use super::{PlayerView, Police, Sensed};
 
-/// Inherited vehicle task rate 0.125: one AI update per eight simulation ticks.
-const THINK_PERIOD: f32 = super::super::cop::THINK_PERIOD;
 /// `SearchModeHeliSpawnChance` by heat level 1 to 10, percent: the chance, when the cool-down meter first shows, that the
 /// helicopter is forced as the next cop (spec section 2.1, [verified] in the install; zero elsewhere).
 pub(in crate::scenes::world::ai) const SEARCH_SPAWN_CHANCE: [f32; 10] =
@@ -114,7 +113,7 @@ impl Police {
         };
         let tank = heli.tuning.fuel_time.max(f32::EPSILON);
         Some(HeliStatus {
-            in_sight: heli.sight.visible(),
+            in_sight: self.helicopter_sees(),
             fuel_secs: heli.fuel.max(0.0),
             fuel_fraction: (heli.fuel / tank).clamp(0.0, 1.0),
             mode,
@@ -125,6 +124,11 @@ impl Police {
     /// The pursuit's last known place of the player, set by the world each frame; the search circles it.
     pub fn set_last_known(&mut self, at: Option<Vec3>) {
         self.heli_plan.last_known = at;
+    }
+
+    /// The place the search circles, physics space.
+    pub(in crate::scenes::world::ai) fn heli_last_known(&self) -> Option<Vec3> {
+        self.heli_plan.last_known
     }
 
     /// The helicopter's pose for the rotor sound: position, nose direction and velocity, physics space.
@@ -233,6 +237,7 @@ impl Police {
         player: &PlayerView,
         sensed: Sensed,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) {
         if self.heli.is_none() && pursuing && self.heli_plan.queued.is_some() {
             self.try_join(player);
@@ -258,24 +263,28 @@ impl Police {
         let line = |to: Vec3| clear(from, to + Vec3::Y);
         let body = to_body(player);
         let flat = Flat(body.position.y - 2.0);
-        let sheet = SheetFloor(self.heli_sheet.as_ref());
-        let heights: &dyn Heights = match self.heli_settings.heli_sheet && self.heli_sheet.is_some() {
-            true => &sheet,
+        let terrain = super::helpers::FlightTerrain { floor: &self.heli_floor, heli_section };
+        let heights: &dyn Heights = match self.heli_settings.heli_sheet && self.heli_floor.is_known() {
+            true => &terrain,
             false => &flat,
         };
         let target = Target { hidden: sensed.hidden_from_heli, in_tunnel: sensed.in_tunnel };
-        self.heli_clock += dt;
-        let perp_in_sight = self.is_perp_in_sight();
+        // A ground report can arrive between pursuit decisions. The shared
+        // seven-second sight grace alone cannot extend the flight.
+        let ground_contact = pursuing
+            && self.enhanced_police_limits()
+            && self.observation.ground_sight_age.is_some_and(|age| age <= 0.0);
         let mut gone = false;
-        while self.heli_clock >= THINK_PERIOD && !gone {
-            self.heli_clock -= THINK_PERIOD;
+        if self.heli_ticks == 0 {
+            self.heli_ticks = THINK_STEPS;
             let search = SearchInput {
-                perp_in_sight,
+                perp_in_sight: ground_contact || self.is_perp_in_sight(),
                 last_known: self.heli_plan.last_known.unwrap_or(body.position),
                 unit_random: sensed.unit_random,
             };
-            gone = heli.decide(THINK_PERIOD, &body, target, &line, heights, search);
+            gone = heli.decide(think_delta(dt), &body, target, &line, heights, search);
         }
+        self.heli_ticks -= 1;
         heli.integrate(dt, heights);
         gone |= heli.exit_finished(&body);
         if gone {
@@ -283,10 +292,19 @@ impl Police {
             self.heli_plan.quadrant = false;
             return;
         }
-        // The cop manager's out-of-play rule: out of the camera's view and far from the point ahead of the player, it is
-        // removed at once, without an exit flight, and counts as leaving the pursuit.
-        if heli.out_of_play(&body) {
-            log::info!("pursuit: the helicopter is out of play and leaves the pursuit");
+        // Keep the recycle latch current even when ground contact prevents removal.
+        let keep_assigned = ground_contact && !matches!(heli.mode, Mode::Exit(_));
+        if heli.out_of_play(&body) && !keep_assigned {
+            log::info!(
+                "pursuit: helicopter out of play at {:.1}s, mode {:?}, fuel {:.1}s, gap {:.0}m, speed {:.1}m/s, player {:.1}m/s, ground sight age {:?}",
+                heli.age,
+                heli.mode,
+                heli.fuel,
+                heli.body.position.distance(body.position),
+                heli.body.velocity.length(),
+                body.velocity.length(),
+                self.observation.ground_sight_age,
+            );
             self.heli_wait = self.heli_respawn_seconds(self.level().unwrap_or(1));
             self.heli_plan.quadrant = false;
             return;
@@ -323,10 +341,11 @@ impl Police {
                 body.forward.z.atan2(body.forward.x),
             ),
         };
+        self.heli_floor.clear_probes();
         self.heli = Some(Helicopter::spawn(position, heading, tuning));
         self.heli_plan.level = level;
         self.heli_plan.previous = None;
-        self.heli_clock = THINK_PERIOD;
+        self.heli_ticks = 0;
         self.heli_plan.forced = false;
         self.on_helicopter();
     }

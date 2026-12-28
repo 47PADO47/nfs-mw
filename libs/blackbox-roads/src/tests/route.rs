@@ -158,3 +158,34 @@ fn a_leg_hands_back_its_road_and_a_splice_replaces_it() {
     assert!((spliced.length - route.length).abs() < 1.0);
     assert_eq!(spliced.legs[1], route.legs[1]);
 }
+
+#[test]
+fn the_open_branch_through_a_shared_gate_carries_into_the_following_leg() {
+    // At z=150, the nearer of two parallel approaches is cut off by a wall behind it.
+    let mut net = chain_road();
+    let node = |x, z, segments| crate::RoadNode { position: Vec3::new(x, 0.0, z), profile: 0, segments };
+    net.nodes[1].segments.push(2);
+    net.nodes[2].segments.push(4);
+    net.nodes.push(node(8.0, 120.0, vec![2, 3]));
+    net.nodes.push(node(8.0, 180.0, vec![3, 4]));
+    net.nodes.push(node(0.0, 300.0, vec![5]));
+    net.nodes[2].segments.push(5);
+    net.segments.extend([
+        segment([1, 3], 21.5, 0),
+        segment([3, 4], 60.0, 0),
+        segment([4, 2], 21.5, 0),
+        segment([2, 5], 100.0, 0),
+    ]);
+    let index = SegmentIndex::build(&net);
+    let line =
+        crate::ActiveBarrier { a: glam::Vec2::new(120.0, -2.0), b: glam::Vec2::new(120.0, 2.0), drive_through: false };
+    let (route, sources) =
+        crate::build_route(&mut net, &index, goal(10.0), &[goal(150.0), goal(250.0)], (&[line], &[]), |leg, points| {
+            points.iter().any(|p| (p.z - [150.0, 250.0][leg]).abs() <= 1.0 && p.x.abs() < 10.0)
+        });
+    assert_eq!(sources, [crate::LegSource::Closed; 2]);
+    assert_eq!(route.window(0), [0, 2, 3, 4, 5]);
+    assert_eq!(route.leg_path(0).unwrap().goal.0, 3);
+    assert_eq!(route.leg_path(1).unwrap().segments.first(), Some(&3));
+    assert!(net.segments.iter().all(|s| !s.has(crate::flags::CROSSES_BARRIER)));
+}

@@ -50,7 +50,10 @@ impl WheelSetup {
         }
         match super::mods::stats(&car.type_name) {
             Some(stats) => Some(Self::from_layout(stats, layout.as_ref())),
-            None => Self::read(db, &car.base_model_name),
+            None => match super::mods::handling(&car.type_name) {
+                Some(like) => Self::like(db, like, layout.as_ref()),
+                None => Self::read(db, &car.base_model_name),
+            },
         }
     }
 
@@ -64,6 +67,24 @@ impl WheelSetup {
             skid_width: [front.width, front.width, rear.width, rear.width],
             ..Self::from_stats(stats)
         }
+    }
+
+    /// The setup of a mod car that drives like the installed car `like`: that car's, with each tyre where the mod's own model
+    /// has it when the car says so. The body kits that move the installed car's wheels are not the mod car's.
+    fn like(db: &Database, like: &str, layout: Option<&super::mods::wheel_layout::WheelLayout>) -> Option<Self> {
+        let mut setup = Self::read(db, like)?;
+        if let Some(layout) = layout {
+            let own = Self::from_layout(&Default::default(), Some(layout));
+            setup.tire_offsets = own.tire_offsets;
+            setup.skid_width = own.skid_width;
+            // The layout gives the hubs' height itself, not one below the raised front-end body.
+            setup.fe_compressions = own.fe_compressions;
+        }
+        // The wheel solid is the mod's own, turned round for the left side like every mod car's.
+        setup.spoke_count = 0;
+        setup.skid_width_kit_scale.clear();
+        setup.kit_wheel_offset = [Vec::new(), Vec::new()];
+        Some(setup)
     }
 
     /// The setup of a car with its own stats: the hubs sit at plus and minus half the wheelbase (the model is centred on

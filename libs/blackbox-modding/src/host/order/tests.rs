@@ -171,3 +171,23 @@ fn the_same_inputs_always_give_the_same_order() {
     assert_eq!(order_of(&build()), order_of(&build()));
     assert_eq!(order_of(&build()), ["a.z", "m.x", "b.y"]);
 }
+
+#[test]
+fn a_mod_is_refused_beside_one_it_clashes_with() {
+    let clash = "[conflicts]\n\"b.mod\" = \">=2\"";
+    let old = run(vec![cand(&mod_text("a.mod", "1.0.0", clash)), cand(&mod_text("b.mod", "1.0.0", ""))]);
+    assert_eq!(order_of(&old), ["a.mod", "b.mod"], "only the versions it names");
+    let new = run(vec![cand(&mod_text("a.mod", "1.0.0", clash)), cand(&mod_text("b.mod", "2.1.0", ""))]);
+    assert_eq!(order_of(&new), ["b.mod"]);
+    let why = RejectReason::Conflict { id: "b.mod".into(), version: "2.1.0".into() };
+    assert_eq!(reason_of(&new, "a.mod"), Some(why));
+}
+
+#[test]
+fn of_two_mods_that_clash_with_each_other_one_is_left() {
+    let both = run(vec![
+        cand(&mod_text("a.mod", "1.0.0", "[conflicts]\n\"b.mod\" = \"*\"")),
+        cand(&mod_text("b.mod", "1.0.0", "[conflicts]\n\"a.mod\" = \"*\"")),
+    ]);
+    assert_eq!(order_of(&both), ["b.mod"]);
+}

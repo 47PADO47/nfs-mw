@@ -43,11 +43,14 @@ pub(in crate::frontend) fn bio_continue() -> Command {
 }
 
 /// The rival bio opens in the Blacklist sequence: at stage 16 the first visit enters bin 15 with the full bin entry
-/// (`enter_first_bin`: the stage byte, the bin's milestones and speed traps). True when bin 15 was entered, which tells the
-/// bio that its Accept is the first visit's.
+/// (`enter_first_bin`: the stage byte, the bin's milestones and speed traps; then its garage awards). True when bin 15
+/// was entered, which tells the bio that its Accept is the first visit's.
 pub(in crate::frontend) fn enter_first_bin_on_open() -> bool {
     let entered = CareerHandle::shared().with(|career| {
-        enter_first_bin(&mut career.settings, &mut career.blacklist, &mut career.milestones, &mut career.traps)
+        let outcome =
+            enter_first_bin(&mut career.settings, &mut career.blacklist, &mut career.milestones, &mut career.traps);
+        career.award_bins(&outcome.bins_entered);
+        outcome
     });
     let Some(outcome) = entered else { return false };
     if outcome.bins_entered.is_empty() {
@@ -130,13 +133,21 @@ impl Frontend {
             StepAction::RapSheetMovie => self.sequence_movie(RAP_SHEET_MOVIE, stepper, host, env),
             StepAction::LeaveFrontEnd => self.start_from_safe_house(host, env),
             StepAction::RivalChallenge => {
-                self.sequence_screen(SAFE_HOUSE_RIVAL_CHALLENGE, safe_house_args(), stepper, host, env)
+                let defeated = self.career.with(|career| career.rival_beaten.take()).flatten();
+                let args = Args { sequence: true, rival: defeated.unwrap_or(stage), ..safe_house_args() };
+                self.sequence_screen(SAFE_HOUSE_RIVAL_CHALLENGE, args, stepper, host, env)
             }
             StepAction::RegionUnlock => {
                 self.sequence_screen(SAFEHOUSE_REGION_UNLOCK, safe_house_args(), stepper, host, env)
             }
-            StepAction::RivalBio => self.sequence_screen(SAFE_HOUSE_RIVAL_BIO, safe_house_args(), stepper, host, env),
-            StepAction::Markers => self.sequence_screen(SAFEHOUSE_MARKERS, safe_house_args(), stepper, host, env),
+            StepAction::RivalBio => {
+                let args = Args { sequence: true, rival: stage, ..safe_house_args() };
+                self.sequence_screen(SAFE_HOUSE_RIVAL_BIO, args, stepper, host, env)
+            }
+            StepAction::Markers => {
+                let args = Args { rival: stage.saturating_add(1), sequence: true, ..safe_house_args() };
+                self.sequence_screen(SAFEHOUSE_MARKERS, args, stepper, host, env)
+            }
             // The autosave (step 3) writes the profile with no screen.
             StepAction::AutosaveFlow => {
                 self.sequence_save();
@@ -189,6 +200,7 @@ impl Frontend {
     pub(super) fn open_safe_house(&mut self, host: &mut Host, env: &mut Env) {
         crate::parity::career_trace::record("handoff", serde_json::json!({"to": "safe_house"}));
         self.in_safe_house = true;
+        self.paused.set(false);
         self.latch = true;
         self.screens.clear();
         self.open_menu(MAIN_MENU_SUB, Args { safehouse: true, ..Args::default() }, host, env);

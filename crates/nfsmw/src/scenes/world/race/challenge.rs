@@ -202,16 +202,15 @@ impl WorldScene {
         let mut challenge = Challenge::new(stat, threshold, heat);
         if final_pursuit {
             challenge.final_run = Some(self.final_run_for(race, Place { spawn, speed })?);
+            // The previous run may already have opened the bridge road and routed to it.
+            self.switch_default_scenery_groups();
+            self.route_to(None);
         }
-        if let Some(drive) = self.players.lead_mut() {
-            drive.place_exactly(spawn, speed);
-        }
+        self.ready_race_start(spawn, speed, false, false);
         self.view = crate::scenes::world::View::Chase;
         let previous_traffic = self.traffic_manual;
-        crate::scenes::world::ai::configure_pursuit_context(
-            self,
-            super::police_context::context_of(race, options.career),
-        )?;
+        self.flush_race_traffic();
+        crate::scenes::world::ai::configure_pursuit_context(self, super::police_context::context_of(race, &options))?;
         if options.career {
             self.apply_career_environment(&race.story);
         }
@@ -225,13 +224,13 @@ impl WorldScene {
             name: race.name.clone(),
             kind: nfsmw_data::gameplay::RaceType::Challenge,
             options,
-            stage: Stage::Running,
+            stage: super::intro::challenge_stage(&race.story, options.career, final_pursuit),
             engine: None,
             plan: Vec::new(),
             setup: None,
-            heat_chase: None,
             previous_traffic,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: false,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,
@@ -239,6 +238,7 @@ impl WorldScene {
             log_clock: 0.0,
             banner: Banner::default(),
             launch_banner: Banner::default(),
+            next_toll: Default::default(),
             lap_mark: 0.0,
             result: None,
             report: None,
@@ -253,6 +253,7 @@ impl WorldScene {
             route: None,
             map_route: None,
             shortcuts: Vec::new(),
+            shortcut_seed: 0,
             restarted: false,
         });
         Ok(format!("{}: pursuit challenge, {label} at heat {heat}", race.name))
@@ -282,7 +283,7 @@ impl WorldScene {
         if let Some(run) = challenge.final_run.as_mut()
             && let Some((car, place)) = run.take_car()
         {
-            self.give_final_car(renderer, car, place);
+            self.give_final_car(renderer, car, place, session.options.career);
         }
         if !challenge.began {
             let standing = self.players.lead().is_some_and(|d| d.has_sim() && d.waiting_for_road().is_none());
@@ -290,13 +291,16 @@ impl WorldScene {
                 return true;
             }
             challenge.began = true;
-            match crate::scenes::world::ai::start_event_pursuit(self, renderer, challenge.heat) {
+            let opening = session.origin.race.params.challenge_cops.as_ref();
+            match crate::scenes::world::ai::start_challenge_pursuit(self, renderer, challenge.heat, opening) {
                 Ok(line) => log::info!("race: {line}"),
                 Err(why) => {
                     log::warn!("race {}: the chase did not start: {why}", session.name);
                     return false;
                 }
             }
+            // The Challenge camera starts once as the pre-race state hands over to the chase.
+            self.post_moment("fly_in_camera", None);
             return true;
         }
         let Some(traffic) = self.traffic.as_ref() else { return false };
@@ -349,7 +353,7 @@ impl WorldScene {
     /// The challenge is over: the career hears of a win, the chase is let go and the result shows.
     pub(super) fn finish_challenge(&mut self, session: &mut RaceSession, won: bool, secs: f32) {
         let place: u32 = if won { 1 } else { 2 };
-        session.result = Some(RaceResult { place, racers: 2, time: won.then_some(secs) });
+        session.result = Some(RaceResult { drag_loss: None, place, racers: 2, time: won.then_some(secs) });
         session.stage = Stage::Results { left: 3.0 };
         self.note_race_outcome(session);
         session.banner = Banner::default();
@@ -359,7 +363,9 @@ impl WorldScene {
         }
         // Only an escape with the value reached is notified; a lost challenge changes nothing in the career.
         if session.options.career && won {
-            self.career_race_finished(&session.event, 1, session.cash_value);
+            if !self.replaying_final_leg(&session.event) {
+                self.career_race_finished(&session.event, 1, session.cash_value);
+            }
             return;
         }
         if won {

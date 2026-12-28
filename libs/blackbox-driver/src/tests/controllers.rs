@@ -95,7 +95,6 @@ fn throttle_pid_reaches_full_gas_then_eases_off() {
         let out = pid.step(
             &ThrottleInput {
                 speed,
-                body_speed: speed.abs(),
                 want: 30.0,
                 reversing_gear: false,
                 staging: false,
@@ -148,6 +147,36 @@ fn the_driver_asks_for_reverse_when_the_target_is_behind() {
 }
 
 #[test]
+fn a_car_sliding_backwards_fast_shifts_to_reverse_at_once() {
+    // Spun round: nose along +z, travelling backwards at 20 m/s, target behind. The signed speed is -20, below
+    // the 15 m/s switch-over, so the reverse logic runs and selects reverse without braking down first.
+    let mut driver = Driver::new(ControllerKind::Pid, false);
+    let req = request(Vec3::new(0.0, 0.0, -40.0), 20.0, DriveFlags::FULL);
+    let mut v = view(-20.0);
+    v.speed = 20.0;
+    assert_eq!(v.signed_speed(), -20.0);
+    let out = driver.step(&v, &req, 1.0 / 60.0, 0.0);
+    assert_eq!(out.gear, Some(GearRequest::Reverse));
+    // The same speed forwards stays in its gear.
+    let mut forwards = Driver::new(ControllerKind::Pid, false);
+    let out = forwards.step(&view(20.0), &req, 1.0 / 60.0, 0.0);
+    assert_eq!(out.gear, None);
+}
+
+#[test]
+fn the_pedal_rules_read_the_signed_body_speed() {
+    // Sliding mostly sideways while drifting backwards: forward component -0.5 m/s, body speed 5 m/s. The signed
+    // speed is -5, so the rolling-backwards rule brakes instead of the speed controller pressing the gas.
+    let mut driver = Driver::new(ControllerKind::Pid, false);
+    let req = request(Vec3::new(0.0, 0.0, 40.0), 20.0, DriveFlags::SIMPLE);
+    let mut v = view(-0.5);
+    v.speed = 5.0;
+    v.planar_speed = 5.0;
+    let out = driver.step(&v, &req, 1.0 / 60.0, 0.0);
+    assert_eq!((out.gas, out.brake), (0.0, 1.0));
+}
+
+#[test]
 fn traffic_in_shock_coasts_in_neutral() {
     let mut driver = Driver::new(ControllerKind::Simple, false);
     let req = request(Vec3::new(0.0, 0.0, 30.0), 15.0, DriveFlags::SIMPLE);
@@ -178,14 +207,26 @@ fn a_stuck_car_is_noticed_after_three_seconds() {
 }
 
 #[test]
-fn a_car_sliding_along_a_wall_without_headway_is_stuck() {
+fn the_headway_detector_calls_a_car_sliding_along_a_wall_stuck() {
     // Nose-in against a wall, gas on, no forward speed, but sliding sideways at 4 m/s: 12 m from the anchor.
-    let mut detector = StuckDetector::default();
+    let mut detector = StuckDetector::with_headway();
     let mut stuck = false;
     for i in 0..40 {
         stuck |= detector.update(0.1, true, false, false, Vec3::new(0.4 * i as f32, 0.0, 0.0), 0.05);
     }
     assert!(stuck);
+}
+
+#[test]
+fn the_default_detector_only_tests_the_distance_from_the_anchor() {
+    // The original rule: a car that moved 3 m or more from the anchor in the window is not stuck, however little of
+    // that travel was along its heading (sliding or spinning sideways).
+    let mut detector = StuckDetector::default();
+    let mut stuck = false;
+    for i in 0..40 {
+        stuck |= detector.update(0.1, true, false, false, Vec3::new(0.4 * i as f32, 0.0, 0.0), 0.05);
+    }
+    assert!(!stuck);
 }
 
 #[test]
@@ -225,6 +266,21 @@ mod speed {
         // A 25 m radius at about 1 g of grip holds only a modest speed.
         assert!((8.0..20.0).contains(&bend), "{bend}");
         assert!(speed_limit_for(1.0 / 100.0, 1.0, 0.002, 80.0) > bend);
+    }
+
+    #[test]
+    fn straight_road_cap_is_finite_with_flat_or_declining_grip() {
+        for slope in [0.0, -0.01] {
+            assert_eq!(speed_limit_for(0.0, 1.0, slope, 80.0), 80.0);
+        }
+    }
+
+    #[test]
+    fn drag_preserves_more_low_skill_acceleration() {
+        let car = limits();
+        assert!((car.race_acceleration(10.0, 0.0, None, 0.0, true) - 8.2).abs() < 1e-5);
+        assert_eq!(car.race_acceleration(10.0, 0.0, None, 0.0, false), 6.5);
+        assert_eq!(car.race_acceleration(10.0, 1.0, None, 0.0, true), 10.0);
     }
 
     #[test]

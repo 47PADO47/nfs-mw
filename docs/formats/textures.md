@@ -75,6 +75,10 @@ A blob inflates to exactly `UncompressedSize` bytes laid out as:
 pixels (ImageSize bytes, all mips) | [palette] | TextureInfo (0x7C) | platform record (0x20)
 ```
 
+In Carbon (version 8) a blob is cut into blocks ([bchunk.md §2](bchunk.md#blocks-0x55441122)), and the record in the trailer has
+its name behind it, as in the plain packs: it is `0x59` bytes and as many more as its byte `0x58` says **[verified]** on its
+minimap tiles.
+
 The `NameHash` in the trailing `TextureInfo` equals the entry's hash. Checked on every texture of
 `CARS/BMWM3GTR/TEXTURES.BIN` and `CARS/TEXTURES.BIN` (475 textures). Where the palette sits in a compressed
 palettized texture is **[unconfirmed]** (no car texture is palettized).
@@ -190,6 +194,9 @@ animations (29 frames) and the global packs have 2. For example, `ANM_WATERA_` h
 Models reference the first frame's texture. At draw time the engine substitutes frame
 `(time × fps) mod count`. The Rust viewer does the same with `Renderer::redirect_texture`
 (`blackbox-tpk::read_texture_anims`).
+
+Carbon keeps its animations inside the texture pack instead **[verified]**: chunk `B3312004` with `33312001`, 44 bytes per
+animation (name at 0x08, frame count u8 at 0x1C, frames per second u8 at 0x1D), and `33312002`, 12 bytes per frame.
 
 
 ## Writing a pack

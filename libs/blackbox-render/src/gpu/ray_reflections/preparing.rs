@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blackbox_gfx::{MeshDesc, NormalMaterialDesc};
 
-use super::mesh::Mesh;
+use super::mesh::{Draft, Mesh};
 
 /// Meshes from this many vertices up are prepared on a worker.
 pub(super) const ASYNC_VERTICES: usize = 8192;
@@ -26,11 +26,10 @@ pub(super) fn prepare(
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
 ) -> Option<Mesh> {
-    let mut mesh = Mesh::new(desc, layers)?;
-    super::surfaces::apply(&mut mesh, desc, layers, surfaces);
-    super::shadow::classify(&mut mesh, desc, layers, surfaces);
-    mesh.partition_cutouts();
-    Some(mesh)
+    let mut draft = Draft::new(desc, layers)?;
+    super::surfaces::apply(&mut draft, desc, layers, surfaces);
+    super::shadow::classify(&mut draft, desc, layers, surfaces);
+    Some(draft.finish())
 }
 
 /// Meshes being prepared on workers.
@@ -143,6 +142,32 @@ mod tests {
     }
 
     #[test]
+    fn opaque_draws_match_full_classification_and_mixed_draws_still_split() {
+        let vertex = Vertex { position: [1.0; 3], normal: [0.0, 0.0, 1.0], color_bgra: [255; 4], uv: [0.5; 2] };
+        let mut desc = desc(&[vertex; 4], &[0, 1, 2, 2, 1, 3]);
+        desc.draws[0].index_count = 3;
+        desc.draws.push(DrawRange { first_index: 3, ..desc.draws[0] });
+        let layers = [Some(7), Some(9)];
+        let surfaces = [None, None];
+        let opaque = prepare(&desc, &layers, &surfaces).unwrap();
+        let mut reference = Draft::new(&desc, &layers).unwrap();
+        assert!(!reference.has_cutouts);
+        reference.has_cutouts = true;
+        super::super::shadow::classify(&mut reference, &desc, &layers, &surfaces);
+        let reference = reference.finish();
+        assert_eq!(opaque.cutouts, 0);
+        assert!(opaque.triangles.corners().eq(reference.triangles.corners()));
+        assert!(opaque.triangles.flags().eq(reference.triangles.flags()));
+        assert_eq!(opaque.vertices, reference.vertices);
+        desc.draws[1].blend = BlendMode::AlphaTest;
+        let mixed = prepare(&desc, &layers, &surfaces).unwrap();
+        assert_eq!(mixed.cutouts, 1);
+        assert_eq!(mixed.vertices.len(), 6, "two shared vertices need the cutout mode");
+        assert_eq!(mixed.triangles.corners().collect::<Vec<_>>(), [[4, 5, 3], [0, 1, 2]]);
+        assert!(!Draft::new(&desc, &[Some(7), None]).unwrap().has_cutouts);
+    }
+
+    #[test]
     fn a_worker_prepares_the_same_hit_data_as_the_calling_thread() {
         let vertex =
             Vertex { position: [1.0, 2.0, 3.0], normal: [0.0, 0.0, 1.0], color_bgra: [10, 20, 30, 255], uv: [0.5; 2] };
@@ -152,9 +177,10 @@ mod tests {
         preparing.spawn(3, &desc, vec![Some(7)], vec![None]);
         let done = wait(&mut preparing);
         let [(3, Some(there))] = done.as_slice() else { panic!("one result for mesh 3") };
-        assert_eq!(there.triangles, here.triangles);
+        assert!(there.triangles.corners().eq(here.triangles.corners()));
+        assert!(there.triangles.flags().eq(here.triangles.flags()));
         assert_eq!(there.textures, here.textures);
-        assert_eq!(bytemuck::cast_slice::<_, f32>(&there.vertices), bytemuck::cast_slice::<_, f32>(&here.vertices));
+        assert_eq!(there.vertices, here.vertices);
     }
 
     #[test]

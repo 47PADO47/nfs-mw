@@ -1,6 +1,7 @@
 //! Stock collision sprites and experimental vehicle streaks; see docs/specs/.
 
 mod body;
+pub(in crate::scenes::world) mod body_rain;
 pub(in crate::scenes::world) mod geometry;
 mod particle;
 mod pc_emitter;
@@ -12,7 +13,7 @@ pub(in crate::scenes::world) mod pc_sparks;
 mod pc_tests;
 mod sparks;
 mod spray;
-mod sweep;
+pub(in crate::scenes::world) mod sweep;
 #[cfg(test)]
 mod tests;
 mod trails;
@@ -37,6 +38,7 @@ pub fn streak_strength(speed: f32, nitrous: bool, tuning: &XenonEffects) -> f32 
 }
 
 pub struct VehicleEffects {
+    pub(in crate::scenes::world) body_rain: body_rain::BodyRain,
     water: water::WaterEffects,
     data: VisualEffectsData,
     sparks: Sparks,
@@ -53,6 +55,7 @@ impl VehicleEffects {
         let mut water = water::WaterEffects::new(data.tire_water.clone());
         water.scale = data.axle_scale;
         Self {
+            body_rain: Default::default(),
             water,
             data,
             sparks: Sparks::default(),
@@ -70,6 +73,10 @@ impl VehicleEffects {
     }
     pub fn set_surface_water(&mut self, water: Option<(blackbox_gfx::SurfaceWater, blackbox_gfx::RenderExperiments)>) {
         self.water.surface_water = water;
+    }
+    /// Dust, grass and leaves from the tires drift along with the `wind`, metres a second.
+    pub fn set_wind(&mut self, wind: Vec3) {
+        self.water.set_wind(wind);
     }
     pub fn set_rain(&mut self, wet: bool) {
         self.water.wet = wet;
@@ -121,6 +128,7 @@ impl VehicleEffects {
     }
 
     pub fn clear(&mut self) {
+        self.body_rain.clear();
         self.water.clear();
         self.sparks.clear();
         self.pc.clear();
@@ -153,7 +161,7 @@ impl VehicleEffects {
         self.trails.age(dt);
         if self.enabled[0] {
             match self.style {
-                crate::settings::SparkStyle::OriginalPc => {} // Source-owned contact manager emits stock groups.
+                crate::settings::SparkStyle::OriginalPc | crate::settings::SparkStyle::Enhanced => {} // Source-owned contact manager emits stock groups.
                 crate::settings::SparkStyle::RestoredExperimental => {
                     self.sparks.emit(contacts, &self.data.collision, velocity, &self.tuning, dt)
                 }
@@ -215,10 +223,11 @@ impl VehicleEffects {
         &self,
         forward: Vec3,
         textures: &std::collections::HashMap<u32, (blackbox_gfx::TextureHandle, blackbox_gfx::BlendMode)>,
-        out: &mut Vec<blackbox_gfx::TexturedEffect>,
+        quality: crate::settings::SmokeQuality,
+        layer: &mut blackbox_gfx::EffectLayer,
     ) {
-        self.pc.geometry(forward, textures, out);
-        self.water.geometry(forward, textures, out);
+        self.pc.geometry(forward, textures, &mut layer.textured);
+        self.water.geometry(forward, textures, quality, layer);
     }
 
     pub fn status(&self) -> String {

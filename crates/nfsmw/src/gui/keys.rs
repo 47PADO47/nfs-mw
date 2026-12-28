@@ -21,6 +21,7 @@ pub fn egui_key(code: KeyCode) -> Option<egui::Key> {
         KeyCode::Space => Key::Space,
         KeyCode::KeyA => Key::A,
         KeyCode::KeyC => Key::C,
+        KeyCode::KeyF => Key::F,
         KeyCode::KeyK => Key::K,
         KeyCode::KeyL => Key::L,
         KeyCode::KeyU => Key::U,

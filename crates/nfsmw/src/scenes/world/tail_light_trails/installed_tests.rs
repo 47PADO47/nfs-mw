@@ -79,6 +79,7 @@ fn installed_upgraded_elise_nitrous_input_drives_both_visuals() {
         world,
         state,
         car_light_flares::FlareView {
+            glare: 0.0,
             camera: lens.position,
             forward: lens.forward,
             fov_degrees: lens.fov_y_degrees,

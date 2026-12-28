@@ -9,16 +9,19 @@ mod camera_choice;
 mod camera_cycle;
 mod camera_original;
 mod camera_pose;
+pub(crate) mod car_damage;
 mod car_light_flares;
 mod car_lights;
 mod car_loader;
 mod career;
+pub(crate) use career::BinSnapshot;
 mod cargo;
 mod commands;
 mod dash_feed;
 mod day;
 pub(crate) use day::DayClock;
 mod detail;
+mod detector;
 #[cfg(test)]
 mod determinism_tests;
 pub(crate) mod drive;
@@ -40,11 +43,13 @@ mod frame;
 mod frame_systems;
 mod full_cycle;
 mod garage;
+mod lamp_sensor;
 mod mesh_animation;
 mod pursuit_look;
 pub(crate) use garage::career_preview_selection;
 pub(crate) use garage::catalog as garage_catalog;
 pub(crate) use garage::native_my_car_handle;
+mod city_weather;
 mod gps;
 mod ground;
 mod heli_wash;
@@ -58,20 +63,23 @@ mod hud_pursuit;
 mod installed_turn;
 mod keys;
 mod lighting;
+mod lightning;
 pub(crate) mod materials;
 mod mod_hooks;
 mod moment;
 mod moment_cams;
-mod moment_cams_world;
+pub mod moment_cams_world;
 mod moment_world;
 pub mod net;
 #[cfg(feature = "multiplayer")]
 pub mod net_client;
 mod nis;
 mod nitrous_screen;
+mod photo_flash;
 mod photo_shot;
 pub mod players;
 mod tail_light_trails;
+pub(crate) mod texture_stream;
 #[cfg(test)]
 pub(crate) use ai::{ArrestFixture, handbrake, open_arrest_fixture};
 use car_loader::load_car;
@@ -82,12 +90,14 @@ mod object_geometry;
 mod open;
 mod open_packs;
 pub use open::WorldLoad;
+pub use prepared::StartCars;
 mod damage_effects;
 mod environment_lights;
 mod impact_effects;
 mod local_lights;
 #[cfg(test)]
 mod performance_tests;
+mod prepared;
 #[cfg(test)]
 mod prologue_scene_tests;
 mod prop_effects;
@@ -98,6 +108,7 @@ mod race;
 mod race_course_run_tests;
 #[cfg(test)]
 mod race_restart_tests;
+mod racer_appearance;
 mod readiness;
 mod rear_view;
 mod reflections;
@@ -115,6 +126,7 @@ mod session_rules;
 mod status_line;
 pub(crate) use session_rules::{SessionRules, ViewSource};
 mod car_environment;
+mod carbon;
 mod shadow_feed;
 mod simulation;
 mod sky;
@@ -143,7 +155,6 @@ use anyhow::{Context, Result};
 use blackbox_gfx::{FrameParams, Instance, RenderBackend};
 use game_install::GameDir;
 use glam::Vec3;
-use nfsmw_data::car::CarModel;
 use nfsmw_data::car::physics::PhysicsData;
 use nfsmw_data::world::{DEFAULT_TRACK, PropCatalog, Streamer, WorldIndex, load_global_textures};
 
@@ -151,7 +162,7 @@ use crate::input::ActionState;
 use crate::settings::CameraMode;
 use crate::viewer::Scene;
 use crate::viewer::camera::{CameraCut, FlyCamera};
-use drive::{DriveScript, MarkerMeshes};
+use drive::MarkerMeshes;
 use residency::Residency;
 
 pub struct Options {
@@ -188,7 +199,6 @@ pub struct WorldScene {
     pursuit_trace: pursuit_trace::PursuitTrace,
     detail: detail::DetailState,
     garage: crate::garage::Model,
-    garage_parts: Option<nfsmw_data::car::customization::Inventory>,
     garage_open: bool,
     /// A tools overlay (F5, F8) is open; with the preference on, the world pauses as the testing pause does.
     overlay_open: bool,
@@ -218,7 +228,7 @@ pub struct WorldScene {
     /// Night amount, moonlight share and cloud block for `surface_light` (`sky.rs`).
     moonlight: [f32; 3],
     colour_treatment: Option<blackbox_gfx::ColourTreatment>,
-    time_of_day: Option<nfsmw_data::time_of_day::Presets>,
+    time_of_day: Option<nfsmw_data::time_of_day::LightingBanks>,
     atmosphere: lighting::Clouds,
     /// The seven original gameplay views, from the install's `camerainfo` data.
     camera_environment: camera_original::Environment,
@@ -232,17 +242,22 @@ pub struct WorldScene {
     reflection_scratch: reflections_visibility::Scratch,
     reflection_last: Option<reflections::CaptureStamp>,
     wet_road: wet_reflections::WetRoad,
+    storm: lightning::Storm,
+    race_sky: race::sky::RaceSky,
+    city_weather: city_weather::CityWeather,
+    /// How long the weather still moves while an open panel holds the world still, seconds.
+    weather_settling: f32,
     /// Seconds since the scene started, for texture animations.
     clock: f32,
     environment_lights: environment_lights::EnvironmentLights,
-    street_glows: Vec<(Vec3, f32, Vec3, Vec3, Vec3)>,
+    street_glows: Vec<local_lights::StreetGlow>,
     fixture_emission: local_lights::Emission,
     local_scratch: local_lights::Scratch,
+    searchlight: local_lights::searchlight::Searchlight,
     sun: sun::Sun,
     /// The day-night clock: the hour of day, the sun for it and the lights.
     day: day::DayClock,
     night_headlights_restore: Option<bool>,
-    cycle_lights_night: Option<bool>,
     /// The aspect ratio the physics camera uses (set by each frame).
     physics_aspect: f32,
     /// The aspect ratio of the last frame drawn (`frame.rs`), for the HUD's camera (`camera_choice.rs`).
@@ -253,7 +268,9 @@ pub struct WorldScene {
     physics_clock: drive::FixedClock,
     speedbreaker_clock: drive::SpeedbreakerClock,
     view: View,
-    pending_car: Option<open::PendingCar>,
+    pending_car: Option<start::PendingCar>,
+    /// Models read behind the loading screen for the cars this start puts on the road (`prepared.rs`).
+    prepared_cars: prepared::PreparedCars,
     /// The players' cars; the lead (player 1) is the only one outside co-op (`players/`, ADR 0010).
     players: players::Players,
     /// The world's car render keys, shared with the traffic models it uploads (keys.rs).
@@ -269,7 +286,7 @@ pub struct WorldScene {
     pub map_blips: Vec<crate::hud::MapBlip>,
     /// The races, their triggers and their opponents, when the install's gameplay data could be read.
     /// The icons of the race starts with the race each marks; which show is decided each frame (`hud.rs`).
-    race_starts: Vec<(String, crate::hud::MapBlip)>,
+    race_starts: Vec<(usize, crate::hud::MapBlip)>,
     gameplay: Option<std::sync::Arc<nfsmw_data::gameplay::GameplayData>>,
     /// The race being run, if any (`race/`).
     race: Option<race::RaceSession>,
@@ -405,6 +422,7 @@ const FLOWN_AWAY: f32 = 25.0;
 
 const CLEAR: [f32; 3] = [0.55, 0.63, 0.72];
 
+pub(crate) use race::base_skill;
 pub(crate) use race::scene_report::report_json as nis_report_json;
 /// The car `drive` picks when none was named.
 pub use race::{MAX_RACERS, RaceOptions, SplitSetup};

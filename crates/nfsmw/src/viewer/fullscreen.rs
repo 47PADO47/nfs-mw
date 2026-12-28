@@ -16,3 +16,11 @@ pub struct Fullscreen {
     /// A new frame to upload (RGBA8, `size`); `None` keeps the one on screen.
     pub rgba: Option<Vec<u8>>,
 }
+
+/// A sound a scene hands over to be played once (a movie's), and the linear gain it plays at.
+pub struct Clip {
+    pub pcm: ea_audio::Pcm,
+    pub gain: f32,
+    #[cfg(windows)]
+    pub(crate) surround: Option<crate::movie::Alternative>,
+}

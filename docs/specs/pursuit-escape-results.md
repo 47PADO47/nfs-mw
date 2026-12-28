@@ -111,6 +111,9 @@ and a value **[exe]**:
 - `frontend/rewards.rs` plays the rows, adds up the total, and on its exit opens the page (`Command::ShowPursuitResults`);
   `frontend/pursuit_results.rs` fills the page and turns it, `frontend/pursuit_pages.rs` draws the lines of section
   3.1, and the hint bar's key 2 reads the package's button (`frontend/prompts.rs`).
+- The Custom style draws the rewards and the statistics itself (`ui/theme/custom/menu/report.rs`): the rewards
+  are counted out one by one into their total with the package's sounds, in one to three seconds. A press during that ends
+  the count, the next one continues ([custom-hud/menus.md](custom-hud/menus.md) section 2.2).
 - `scenes/world/hud.rs` drops the end card of an escape in a career's free roam.
 
 ## 5. Open

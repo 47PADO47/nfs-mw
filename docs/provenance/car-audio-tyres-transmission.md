@@ -25,6 +25,11 @@ read as behavioral evidence, with no copied implementation or assets.
 - Original passive driving capture (2026-10-14): conditional skid/transmission
   player observations after quarantining reused pointers; no audible-equivalence
   claim. Private evidence remains outside the repository.
+- Original PC skid module inputs (2026-12-25, same executable, BMW M3 GTR and Golf
+  GTI driven by script): 21,070 forward-slip values recorded with the wheel slip and
+  speed of the same update. A dead zone of a fifth of the tyre model's own tolerated
+  slip (0.5 to 1.5 with speed, 71 in reverse) reproduces them within 2 of 1023; a
+  constant 0.5 is off by up to 40.
 - Matched PC car packets independently establish fractional factor scale:
   3,561 joined packets, understeer maximum0.636829 and oversteer maximum0.532310;
   direct truncation gives0 throughout. These packets are unaffected by the audio

@@ -5,10 +5,12 @@ use blackbox_gpu_passes::BindCache;
 use std::collections::HashMap;
 
 pub(super) const NAME: &str = "screen displacement";
+/// Numbers in a vertex.
+const FLOATS: usize = 13;
 struct DistortionPass {
     copy: Resolve,
-    view: wgpu::TextureView,
-    vertices: Vec<[f32; 10]>,
+    view: Option<wgpu::TextureView>,
+    vertices: Vec<[f32; FLOATS]>,
     buffer: wgpu::Buffer,
     capacity: usize,
     layout: wgpu::BindGroupLayout,
@@ -22,13 +24,13 @@ struct DistortionPass {
 fn buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(NAME),
-        size: (capacity * 40) as u64,
+        size: (capacity * FLOATS * 4) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
 }
 impl DistortionPass {
-    fn new(device: &wgpu::Device, view: &wgpu::TextureView, cache: Option<&wgpu::PipelineCache>) -> Self {
+    fn new(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -69,7 +71,7 @@ impl DistortionPass {
         });
         Self {
             copy: Resolve::new(device, cache),
-            view: view.clone(),
+            view: None,
             vertices: Vec::new(),
             buffer: buffer(device, 128),
             capacity: 128,
@@ -95,8 +97,10 @@ impl PostPass for DistortionPass {
     }
     fn set_distortion(&mut self, view: Option<&wgpu::TextureView>, regions: &[DistortionRegion]) {
         self.vertices.clear();
-        let Some(view) = view else { return };
-        self.view = view.clone();
+        self.view = view.cloned();
+        if self.view.is_none() {
+            return;
+        }
         for region in regions {
             let [x, y, w, h] = region.rect;
             if ![x, y, w, h, region.opacity, region.brightness].iter().all(|v| v.is_finite())
@@ -109,6 +113,8 @@ impl PostPass for DistortionPass {
             }
             let [a, b, c, d] = region.sample_transform;
             let [ux, uy, uw, uh] = region.uv_rect;
+            // A stretch of zero is no water: it is never below one.
+            let water = region.water.map_or([0.0; 3], |drop| [drop.shape, drop.stretch.max(1.0), drop.angle]);
             for [u, v] in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
                 self.vertices.push([
                     (x + w * u) * 2.0 - 1.0,
@@ -121,22 +127,16 @@ impl PostPass for DistortionPass {
                     d,
                     region.opacity,
                     region.brightness,
+                    water[0],
+                    water[1],
+                    water[2],
                 ]);
             }
         }
     }
-    fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
-        self.copy.encode(ctx, io, encoder);
-        if self.vertices.is_empty() {
-            return;
-        }
-        if self.vertices.len() > self.capacity {
-            self.capacity = self.vertices.len().next_power_of_two();
-            self.buffer = buffer(ctx.device, self.capacity);
-        }
-        ctx.queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&self.vertices));
-        let pipeline = self.pipelines.entry(io.output_format).or_insert_with(|| {
-            ctx.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    fn warm_distortion(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
+        self.pipelines.entry(format).or_insert_with(|| {
+            blackbox_gpu_passes::compile::render(device, &wgpu::RenderPipelineDescriptor {
                 label: Some(NAME),
                 layout: Some(&self.pipeline_layout),
                 vertex: wgpu::VertexState {
@@ -144,9 +144,9 @@ impl PostPass for DistortionPass {
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 40,
+                        array_stride: (FLOATS * 4) as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Float32x4,3=>Float32x2],
+                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Float32x4,3=>Float32x2,4=>Float32x3],
                     })],
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -154,7 +154,7 @@ impl PostPass for DistortionPass {
                     entry_point: Some("fs_main"),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: io.output_format,
+                        format,
                         blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -166,13 +166,27 @@ impl PostPass for DistortionPass {
                 cache: self.cache.as_ref(),
             })
         });
-        let group = self.groups.get_or_insert_with(io.input, &self.view, || {
+    }
+    fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
+        self.copy.encode(ctx, io, encoder);
+        if self.vertices.is_empty() {
+            return;
+        }
+        self.warm_distortion(ctx.device, io.output_format);
+        if self.vertices.len() > self.capacity {
+            self.capacity = self.vertices.len().next_power_of_two();
+            self.buffer = buffer(ctx.device, self.capacity);
+        }
+        ctx.queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&self.vertices));
+        let Some(view) = self.view.as_ref() else { return };
+        let pipeline = &self.pipelines[&io.output_format];
+        let group = self.groups.get_or_insert_with(io.input, view, || {
             ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(NAME),
                 layout: &self.layout,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(io.input) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&self.view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 ],
             })
@@ -197,6 +211,22 @@ impl PostPass for DistortionPass {
     }
 }
 impl PostChain {
+    /// A drop can arrive after a long dry spell. Build its pipeline without a drop texture or a draw.
+    /// The pass can write directly to the output, or to a scratch image before film or display mapping.
+    pub(in crate::gpu) fn warm_distortion(&mut self, device: &wgpu::Device, formats: &[wgpu::TextureFormat]) {
+        // Inserting even an inactive pass changes the chain signature and the lifetime of its
+        // scratch images. Keep the pass apart until the first real droplet needs it.
+        let pass = match self.passes.iter_mut().find(|pass| pass.name() == NAME) {
+            Some(pass) => pass,
+            None => self
+                .dormant_distortion
+                .get_or_insert_with(|| Box::new(DistortionPass::new(device, self.cache.as_ref()))),
+        };
+        for &format in formats {
+            pass.warm_distortion(device, format);
+        }
+    }
+
     pub(in crate::gpu) fn set_distortion(
         &mut self,
         device: &wgpu::Device,
@@ -212,8 +242,11 @@ impl PostChain {
             return;
         };
         if !self.has(NAME) {
-            let _trace = blackbox_trace::scope("Renderer CPU: lens distortion pass created");
-            self.insert(usize::MAX, Box::new(DistortionPass::new(device, view, self.cache.as_ref())));
+            let pass = self.dormant_distortion.take().unwrap_or_else(|| {
+                let _trace = blackbox_trace::scope("Renderer CPU: lens distortion pass created");
+                Box::new(DistortionPass::new(device, self.cache.as_ref()))
+            });
+            self.insert(usize::MAX, pass);
         }
         for pass in self.passes.iter_mut().filter(|pass| pass.name() == NAME) {
             pass.set_distortion(Some(view), regions);

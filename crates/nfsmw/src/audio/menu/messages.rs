@@ -13,6 +13,7 @@ pub(super) fn stock_trigger(message: u32) -> Option<i32> {
         0xE3FB_93BE | 0xF4B3_2D4D | 0xFABB_BF40 => 11,
         0x7D35_DA25 | 0x905F_B857 => 12,
         0xEE54_C987 => 13,
+        0x5C92_8AC2 => 14,
         0x6A95_F040 => 15,
         0x6A9A_A0EA => 16,
         0x65A0_3426 => 17,

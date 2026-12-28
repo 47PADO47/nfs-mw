@@ -12,7 +12,7 @@ modelled" rest on that search and on the specs named.
 |---|---|---|
 | **Drafting** indicator | Not simulated: the vehicle model has no slipstream force. | a drafting model in `blackbox-vehicle` exposing a strength |
 | **Drift score** and multiplier | Not a scored mechanic in NFS: Most Wanted: no race type scores drifts (`RaceType` in `nfsmw-data`). | a drift event type with its scoring rules |
-| **Engine temperature** | Not modelled. The original's drag HUD has a temperature gauge, but the rewrite's drive simulation computes none (see [architecture.md](../../architecture.md), "The HUD", hidden elements). | an engine thermal model |
+| **Engine temperature** outside a drag race | Modelled for a drag race only, where it is shown ([drag.md](drag.md)). | an engine thermal model |
 | **Brake temperature** | Not modelled. | a brake thermal model |
 | **Tyre temperature** | Not modelled. Tyre *condition* (punctured, blown) is shown ([modes.md](modes.md) section 4). | a tyre thermal model |
 | **Cooling-system damage** | Not modelled: damage is impact zones, punctures and the disabled flag (`blackbox-damage`, `blackbox-vehicle`). | a component damage model |

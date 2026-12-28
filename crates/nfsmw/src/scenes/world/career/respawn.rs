@@ -2,15 +2,15 @@
 //! the last safe house the player visited, else of the last zone of any kind. Free roam resumes there once the player
 //! leaves the safe house menu.
 //!
-//! The original loads a new world at the marker (`career-safehouse-2.md` section 9). The rewrite keeps the world and
-//! places the car on the road nearest the marker; the heading is the road's. With no zone visited in this world the car
-//! stays where it is. The keys a new world starts from are kept in the save by the front end (`career/zone_visits.rs`).
+//! Retain both the exit position and heading through streaming, including a return to a running world.
+//! See docs/specs/world-return-radio-and-rides.md.
 
 use glam::Vec3;
 
 use super::WorldScene;
 use crate::scenes::world::entry_zones::ZoneKind;
 use crate::scenes::world::players::tether;
+use crate::scenes::world::road::Spawn;
 
 /// How far behind the lead the guests are put after the lead's respawn, in metres (as a co-op guest joins).
 const GUEST_BEHIND_M: f32 = 12.0;
@@ -25,10 +25,10 @@ fn guest_spot(position: Vec3, heading: f32) -> Vec3 {
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(in crate::scenes::world) struct Respawns {
     /// The marker of the last visited zone of any kind (`+0x108`).
-    pub home: Option<Vec3>,
+    pub home: Option<Spawn>,
     /// The marker of the last visited safe house (`+0x10C`).
-    pub safe_house: Option<Vec3>,
-    /// A bust was paid: the car goes to the marker when the game runs again.
+    pub safe_house: Option<Spawn>,
+    /// Leaving a safe house or returning after a bust: the car goes to the marker when the game runs again.
     pub pending: bool,
     /// The lead was moved to a marker: the guests follow once the lead stands on the road.
     pub guests_behind: bool,
@@ -36,7 +36,7 @@ pub(in crate::scenes::world) struct Respawns {
 
 impl Respawns {
     /// The player engaged a zone whose respawn marker is `marker`.
-    pub fn visit(&mut self, kind: ZoneKind, marker: Option<Vec3>) {
+    pub fn visit(&mut self, kind: ZoneKind, marker: Option<Spawn>) {
         let Some(marker) = marker else { return };
         self.home = Some(marker);
         if kind == ZoneKind::SafeHouse {
@@ -45,7 +45,7 @@ impl Respawns {
     }
 
     /// Where a car released from the safe house menu starts: the safe house marker, else the last zone's.
-    pub fn target(&self) -> Option<Vec3> {
+    pub fn target(&self) -> Option<Spawn> {
         self.safe_house.or(self.home)
     }
 }
@@ -60,23 +60,27 @@ impl WorldScene {
     /// The world starts from the safe house menu that stood before it (Resume Career, the first visit): the car goes to the
     /// respawn marker of the safe house `zone` the player came to, else to the career's start point, which is the marker
     /// the original falls back to when no zone was visited (`career-safehouse-2.md` section 9.3).
-    pub fn start_at_safe_house(&mut self, zone: Option<&str>) {
+    pub fn start_at_safe_house(&mut self, zone: Option<&str>, last_house: Option<&str>) {
+        // Leaving a car lot loads a fresh world. Keep the house for a later bust.
+        if let Some(name) = last_house.filter(|name| Some(*name) != zone) {
+            self.career_visit_zone(ZoneKind::SafeHouse, name);
+        }
         let visited = zone.and_then(|name| self.entry.zones.zones.iter().find(|z| z.name == name));
         if let Some(zone) = visited {
-            self.career.respawn.visit(ZoneKind::SafeHouse, zone.respawn);
+            self.career.respawn.visit(zone.kind, zone.respawn);
         }
-        let Some(at) = visited.and_then(|zone| zone.respawn).or(self.entry.zones.career_start) else {
+        let Some(spawn) = visited.and_then(|zone| zone.respawn).or(self.entry.zones.career_start) else {
             return log::warn!("career: no safe house marker or start point, the car starts where the world puts it");
         };
-        // The car is put in the world when the scene is shown (`start_driving`), at the camera's place; it is already there
-        // when the world was shown before.
+        let at = spawn.position;
         (self.camera.position.x, self.camera.position.y) = (at.x, at.y);
         if let Some(drive) = self.players.lead_mut() {
-            drive.respawn_near([at.x, at.y], None);
+            drive.respawn_at(spawn);
+            self.career.respawn.guests_behind = true;
+            return;
         }
-        // A co-op guest follows the lead out of the safe house, behind it (`docs/specs/coop-career.md` section 6).
-        self.career.respawn.guests_behind = true;
-        log::info!("career: the world starts at the safe house marker ({:.0}, {:.0})", at.x, at.y);
+        // start_driving consumes the pending marker after it creates the driver.
+        self.career.pending_jump = Some(crate::career::JumpPoint { at, heading: Some(spawn.heading), chase: false });
     }
 
     /// The world starts with the car at a milestone's or a bounty place's spawn point from the rap sheet's pages
@@ -112,20 +116,24 @@ impl WorldScene {
         log::info!("career: the car jumps to ({:.0}, {:.0})", at[0], at[1]);
     }
 
-    /// The game runs again after a paid bust: the car goes to the respawn marker.
+    pub(in crate::scenes::world) fn return_from_safe_house(&mut self) {
+        self.career.respawn.pending = true;
+        self.restore_roaming_weather();
+    }
+
+    /// The game runs again after the safe house menu or a paid bust: the car goes to the respawn marker.
     pub(super) fn career_respawn(&mut self) {
         self.career_guests_behind_lead();
         if !std::mem::take(&mut self.career.respawn.pending) {
             return;
         }
-        let Some(at) = self.career.respawn.target() else {
-            log::info!("career: busted with no zone visited, the car stays where it is");
+        let Some(spawn) = self.career.respawn.target().or(self.entry.zones.career_start) else { return };
+        let Some(drive) = self.players.lead_mut() else {
+            self.career.respawn.pending = true;
             return;
         };
-        let Some(drive) = self.players.lead_mut() else { return };
-        drive.respawn_near([at.x, at.y], None);
+        drive.respawn_at(spawn);
         self.career.respawn.guests_behind = true;
-        log::info!("career: busted, the car goes back to the respawn marker at ({:.0}, {:.0})", at.x, at.y);
     }
 
     /// Once the lead stands on the road after a move to a marker, every guest is put 12 m behind it, facing the lead's
@@ -157,21 +165,25 @@ impl WorldScene {
 mod tests {
     use super::*;
 
+    fn marker(x: f32, y: f32, heading: f32) -> Spawn {
+        Spawn { position: Vec3::new(x, y, 4.0), heading }
+    }
+
     #[test]
     fn a_safe_house_marker_wins_over_the_last_zone() {
         let mut respawns = Respawns::default();
-        respawns.visit(ZoneKind::SafeHouse, Some(Vec3::new(1.0, 2.0, 0.0)));
-        respawns.visit(ZoneKind::CarLot, Some(Vec3::new(9.0, 9.0, 0.0)));
-        assert_eq!(respawns.home, Some(Vec3::new(9.0, 9.0, 0.0)));
-        assert_eq!(respawns.target(), Some(Vec3::new(1.0, 2.0, 0.0)));
+        respawns.visit(ZoneKind::SafeHouse, Some(marker(1.0, 2.0, 1.3)));
+        respawns.visit(ZoneKind::CarLot, Some(marker(9.0, 9.0, 1.3)));
+        assert_eq!(respawns.home, Some(marker(9.0, 9.0, 1.3)));
+        assert_eq!(respawns.target(), Some(marker(1.0, 2.0, 1.3)));
     }
 
     #[test]
     fn without_a_safe_house_the_last_zone_is_the_target() {
         let mut respawns = Respawns::default();
         assert_eq!(respawns.target(), None);
-        respawns.visit(ZoneKind::AutoShop, Some(Vec3::new(5.0, 6.0, 0.0)));
-        assert_eq!(respawns.target(), Some(Vec3::new(5.0, 6.0, 0.0)));
+        respawns.visit(ZoneKind::AutoShop, Some(marker(5.0, 6.0, 1.3)));
+        assert_eq!(respawns.target(), Some(marker(5.0, 6.0, 1.3)));
     }
 
     #[test]

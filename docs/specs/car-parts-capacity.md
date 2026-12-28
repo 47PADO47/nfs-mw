@@ -28,10 +28,10 @@ one model table, one name of the form `<FOLDER>_<KIND>` and no attributes (`car/
 
 | Car | Parts | Model tables | Strings |
 |---|---|---|---|
-| a car | body, front wheel, driver | 3 | 3 names |
-| a bike | the three above, rear wheel, fork, bars | 6 | 6 names |
+| a car | body, front wheel, driver, front and rear brake, the six scuffs (`DAMAGE0_*`) | 11 | 11 names |
+| a bike | body, front wheel, driver, rear wheel, fork, bars | 6 | 6 names |
 
-Measured on the stock database with 410 mod cars of six parts each: 516 type names, 3,003 model tables, 80,600 bytes of strings
+Measured on the stock database with 410 mod cars of six parts each (bikes): 516 type names, 3,003 model tables, 80,600 bytes of strings
 (about 132 bytes per bike, names of at most 27 + 12 characters padded to 4 bytes), 15,540 parts.
 
 ## 3. Which limit binds first

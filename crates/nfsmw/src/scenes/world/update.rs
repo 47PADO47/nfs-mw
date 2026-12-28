@@ -23,12 +23,12 @@ impl WorldScene {
             false => dt,
         };
         self.update_garage_camera(input, dt);
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         self.original_sky = super::sky::uses_original_sky(&options);
         let _span = bevy_log::info_span!("world::update").entered();
         let _trace = blackbox_trace::scope("World: update");
         self.select_cycle(options.full_day_night);
-        self.update_player_night_lights(&options);
+        self.update_player_night_lights(&options, dt);
         self.shadow_quality = renderer.graphics().shadows;
         self.detail.mirror_far = renderer.graphics().reflection_distance.mirror_far();
         // The bust's arrest scene starts before the NIS is advanced, so its first frame cuts and freezes the world.
@@ -38,6 +38,7 @@ impl WorldScene {
         self.update_nis_characters(renderer);
         self.update_nis_models(renderer);
         self.update_story_movie(input, dt);
+        self.interrupt_moments();
         self.update_coop_suspend();
         // The garage, a playing NIS scene and a playing story movie freeze the world: no input reaches it and no time
         // passes in it.
@@ -121,6 +122,7 @@ impl WorldScene {
         let extent = (1.0 + tan_y * tan_y * (1.0 + renderer.aspect_ratio().powi(2))).sqrt();
         self.residency.set_shadow_sun(self.sun.to_sun());
         self.residency.set_shadow_receiver_extent(extent, lens.position.truncate().distance(glam::Vec2::new(x, y)));
+        self.residency.set_view(renderer.surface_size()[1], tan_y);
         self.prepare_traffic_support();
         // Section overrides expire on reload only outside an active race (prop-lifetime.md).
         let racing = self.race.as_ref().is_some_and(|race| {
@@ -131,7 +133,13 @@ impl WorldScene {
         });
         self.residency.world_parts().1.set_streaming_reset_locked(racing);
         let centres = self.foci();
+        let route = self.nis_route();
+        self.residency.follow_route(&route);
+        self.residency.look_ahead(&centres, dt);
         self.residency.update_centres(renderer, &centres);
+        if self.residency.take_shared_change() {
+            super::ai::take_shared_props(self);
+        }
         drop(trace);
         let trace = blackbox_trace::scope("World: update / players and guests");
         self.prepare_drive();
@@ -162,6 +170,9 @@ impl WorldScene {
             (false, true) => self.update_simulation(renderer, input, dt),
             (false, false) => self.update_net_client(renderer, input, dt),
         };
+        if systems.world_simulation {
+            self.serve_asked_while_paused(renderer, camera_dt);
+        }
         let trace = blackbox_trace::scope("World: update / catch-up, races, entry, career");
         if systems.catch_up {
             {
@@ -208,8 +219,19 @@ impl WorldScene {
         let exposed = !(environment.tunnel || environment.overpass || environment.garage || environment.dynamic);
         // Scene weather eases while the gameplay simulation is held.
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
-        self.rain.update_view(weather_dt, lens.position, lens.forward, exposed);
-        self.wet_road.step_rain(weather_dt, self.rain.intensity());
+        self.step_city_weather(weather_dt);
+        self.city_weather.step_tunnel(environment.tunnel, camera_dt);
+        let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
+        let spray = self.traffic.as_ref().map_or(0.0, |traffic| traffic.lens_spray(lens.position, lens.forward));
+        self.rain.set_lens(renderer.aspect_ratio(), if options.enhanced_wet_surfaces { spray } else { 0.0 });
+        self.rain.set_car(self.players.lead().map_or(glam::Vec3::ZERO, |drive| {
+            drive.render_pose().transform().transform_vector3(glam::Vec3::X).normalize_or_zero() * drive.speed()
+        }));
+        self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
+        self.step_lightning(lens.forward, rain_dt);
+        self.wet_road.sheltered = !exposed;
+        self.wet_road.drainage = options.road_drainage && options.enhanced_wet_surfaces;
+        self.wet_road.step_rain(rain_dt, self.rain.intensity());
         let splash_rain = if exposed { self.rain.visible_intensity() } else { 0.0 };
         let splash_centre = self.players.lead().map_or(lens.position, |drive| drive.position());
         self.rain_splash.step(
@@ -218,7 +240,15 @@ impl WorldScene {
             splash_centre,
             super::effects::rain_splash::ground_query(self.residency.collision()),
         );
+        self.step_body_rain(options.enhanced_wet_surfaces, sim_dt);
+        self.step_windblown(lens.position, sim_dt);
         if let Some(traffic) = &mut self.traffic {
+            if sim_dt > 0.0
+                && systems.world_simulation
+                && let Some(player) = self.players.lead_mut()
+            {
+                traffic.step_tyre_marks(&lens, self.residency.collision(), &mut player.effects);
+            }
             traffic.step_rain(
                 self.physics.database(),
                 self.residency.collision(),
@@ -288,7 +318,13 @@ impl WorldScene {
             let pose = drive.pose().transform();
             drive.flames.advance_visual(sim_dt, pose);
             let style = self.tuning.tail_trail_style;
-            drive.tail_trails.advance_visual(sim_dt, pose, style.enabled && style.enhanced);
+            let lamp_frame = drive.lamp_frame();
+            drive.tail_trails.advance_visual(sim_dt, lamp_frame, style.enabled && style.enhanced);
+        }
+        let camera = self.gameplay_lens(self.physics_aspect).position;
+        if let Some(traffic) = self.traffic.as_mut() {
+            traffic.advance_flames(sim_dt);
+            traffic.advance_tail_trails(sim_dt, self.tuning.tail_trail_style, camera);
         }
         self.update_local_lights(renderer);
         self.upload_effects(renderer);
@@ -322,8 +358,8 @@ impl WorldScene {
     }
 
     /// Night headlights: the manual night preview forces them on and restores them after; the full cycle switches
-    /// them at dusk and dawn (`full_cycle::auto_lights`). Reads the cycle selected for this frame.
-    fn update_player_night_lights(&mut self, options: &blackbox_gfx::RenderExperiments) {
+    /// them at dusk and dawn with visibility hysteresis. Reads the cycle selected for this frame.
+    fn update_player_night_lights(&mut self, options: &blackbox_gfx::RenderExperiments, dt: f32) {
         if options.experimental_night
             && !options.full_day_night
             && self.night_headlights_restore.is_none()
@@ -338,15 +374,23 @@ impl WorldScene {
         {
             drive.headlights = previous;
         }
-        let night = self.sun.cycle().filter(|_| options.auto_player_lights).map(|c| c.night);
-        if night.is_none() {
-            self.cycle_lights_night = None;
+        let night = self.sun.cycle().map(|c| c.night);
+        let rain = self.rain.intensity();
+        let map = self.audio_environment.as_ref();
+        for drive in self.players.drives_mut() {
+            let at = glam::Vec3::from_array(space::to_physics(drive.position()));
+            if let Some(on) =
+                drive.lamp_sensor.update(night.filter(|_| options.auto_player_lights), rain, dt, 0.0, || {
+                    super::lamp_sensor::enclosed(map, at)
+                })
+            {
+                log::debug!(target: "vehicle_lighting", "{} automatic low beams {} at {:?}, night {:.2}, rain {:.2}", drive.car_name,on,drive.position(),night.unwrap_or_default(),rain);
+                drive.headlights = on;
+            }
+            drive.lamp_sensor.optics = self.garage.lighting.resolve(&drive.car_name);
         }
-        if let Some(on) = super::full_cycle::auto_lights(night, self.cycle_lights_night)
-            && let Some(drive) = self.players.lead_mut()
-        {
-            drive.headlights = on;
-            self.cycle_lights_night = Some(on);
+        if let Some(traffic) = &mut self.traffic {
+            traffic.update_running_lights(night, rain, dt, map);
         }
     }
 
@@ -354,6 +398,8 @@ impl WorldScene {
     /// previous one, so the next frame applies the current side of dusk to the new car.
     pub(super) fn reset_player_night_lights(&mut self) {
         self.night_headlights_restore = None;
-        self.cycle_lights_night = None;
+        if let Some(drive) = self.players.lead_mut() {
+            drive.lamp_sensor = Default::default();
+        }
     }
 }

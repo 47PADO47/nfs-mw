@@ -3,15 +3,29 @@
 
 use super::car_lot::{Key, Tab, items};
 use crate::career::CareerHandle;
-use crate::frontend::logic::Cx;
+use crate::frontend::logic::{Cx, Footer};
 
 pub(super) const FOOTER_GROUPS: [u32; 2] = [0xA5E3_45EF, 0xB66F_0FEC];
 pub(super) const FOOTER_POS2: u32 = 0x001B_20C3;
 
 /// The stock first-car layout moves Back off-screen and takes its place with Accept.
-pub(super) fn position_footer(cx: &mut Cx) {
+pub(super) fn open_package(cx: &mut Cx, first: bool) {
+    if !first {
+        cx.rt.post_to_package(cx.package, super::car_lot_look::LOT_MODE);
+        return;
+    }
+    cx.rt.post_to_package(cx.package, 0x3A12_D2F5);
     for group in FOOTER_GROUPS {
         cx.script(group, FOOTER_POS2);
+    }
+}
+
+/// The first purchase offers no way back, including in the package footer.
+pub(super) fn footer(first: bool, offered: bool) -> Footer {
+    match (first, offered) {
+        (true, offered) => Footer::FirstCar { offered },
+        (false, true) => Footer::CarSelect,
+        (false, false) => Footer::CarSelectLocked,
     }
 }
 

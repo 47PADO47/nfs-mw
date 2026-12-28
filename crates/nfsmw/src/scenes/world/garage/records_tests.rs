@@ -95,5 +95,31 @@ fn installed_unchanged_native_rear_wheel_and_custom_rgb_survive_updates() {
     let mut bad = saved.clone();
     let paint_index = tables.parts.parts().iter().position(|part| part.part_id == 76).unwrap();
     bad.set_part(slot::BODY, Some(paint_index as u16));
-    assert!(read(&bad, &tables, "COBALTSS", &model).is_err(), "native indices must match their slot");
+    let recovered = read(&bad, &tables, "COBALTSS", &model).unwrap();
+    assert_eq!(recovered.parts.parts[Category::Body as usize], None, "foreign paint must not become a body kit");
+    assert_eq!(
+        recovered.parts.vinyl_color_parts[0],
+        read(&saved, &tables, "COBALTSS", &model).unwrap().parts.vinyl_color_parts[0]
+    );
+}
+
+#[test]
+#[ignore = "requires installed career cars and part tables"]
+fn installed_impreza_ignores_foreign_parts_without_rewriting_the_save() {
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let tables = CarTables::load(&dir).unwrap();
+    let physics = PhysicsData::load(&dir).unwrap();
+    let mut model = super::super::catalog(&dir, &physics).unwrap();
+    let folder = "IMPREZAWRX";
+    let entry = model.cars.iter_mut().find(|e| e.folder == folder).unwrap();
+    entry.parts = Some(Catalog::load(&dir, folder).unwrap().into());
+    let mut record = CustomizationRecord::default();
+    let foreign = tables.parts.parts().iter().position(|p| p.part_id != LAYOUT.slots[23].part_id).unwrap();
+    record.set_part(23, Some(foreign as u16));
+    record.set_part(63, Some(i16::MAX as u16));
+    let before = record.clone();
+    let selection = read(&record, &tables, folder, &model).unwrap();
+    assert_eq!(selection.car, folder);
+    assert_eq!(record, before);
+    write(&record, &tables, &selection).unwrap();
 }

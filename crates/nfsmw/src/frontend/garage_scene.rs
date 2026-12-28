@@ -33,8 +33,6 @@ pub(super) struct GarageScene {
     save: bool,
     previews: jobs::Jobs<decode::Request, decode::Prepared>,
     rollback: Option<(Selection, Option<String>)>,
-    initial_fallback: Option<Selection>,
-    initial_warning: Option<String>,
 }
 
 impl GarageScene {
@@ -54,8 +52,6 @@ impl GarageScene {
             save,
             previews: jobs::Jobs::default(),
             rollback: None,
-            initial_fallback: None,
-            initial_warning: None,
         }
     }
 
@@ -77,7 +73,7 @@ mod preview_load;
 mod slots;
 #[path = "garage_unlocks.rs"]
 mod unlocks;
-pub(crate) use unlocks::validate_selection;
+pub(crate) use unlocks::{lock_blurb, quick_view, validate_selection};
 
 impl Scene for GarageScene {
     fn title(&self) -> String {
@@ -103,8 +99,6 @@ impl Scene for GarageScene {
         self.previews = jobs::Jobs::default();
         self.model.preview_loading = false;
         self.rollback = None;
-        self.initial_fallback = None;
-        self.initial_warning = None;
         self.rendered = None;
     }
 
@@ -152,8 +146,11 @@ impl Scene for GarageScene {
         stage: crate::garage::View,
         camera: &'static str,
     ) -> Result<()> {
+        if stage == crate::garage::View::EmptyCars {
+            self.clear_preview();
+        }
         let stage = match stage {
-            crate::garage::View::Cars => GarageStage::Cars,
+            crate::garage::View::Cars | crate::garage::View::EmptyCars => GarageStage::Cars,
             crate::garage::View::Customization => GarageStage::Customization,
             crate::garage::View::Backroom => GarageStage::Backroom,
         };
@@ -164,7 +161,8 @@ impl Scene for GarageScene {
 
     fn begin_garage(&mut self, _renderer: &mut dyn RenderBackend) -> Result<()> {
         ensure!(
-            self.rendered.is_some() || (!self.model.cars.is_empty() && self.model.preview_loading),
+            self.rendered.is_some()
+                || (!self.model.cars.is_empty() && (self.model.preview_loading || self.model.custom_slots.is_empty())),
             "{}",
             self.model
                 .message
@@ -203,7 +201,7 @@ impl Scene for GarageScene {
                 slot: self.model.custom_slot.clone(),
                 read_slot: false,
                 commit: true,
-                initial: false,
+                unavailable: None,
             },
         )
     }
@@ -249,6 +247,10 @@ impl Scene for GarageScene {
 
     fn radio_on_menus(&self) -> bool {
         true
+    }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.backdrop.menu_room()
     }
 }
 

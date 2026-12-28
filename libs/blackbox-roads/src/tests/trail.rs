@@ -37,6 +37,21 @@ fn the_trail_records_a_cookie_every_few_metres() {
 }
 
 #[test]
+fn traffic_keeps_its_progress_when_pushed_back_and_forgets_it_on_reset() {
+    let (net, mut nav) = cursor_ahead();
+    let start = nav.trail().unwrap().cookies()[0].centre;
+    let mut car = body(start + Vec3::Z * 15.0, Vec2::Y, 10.0);
+    let reached = nav.update_traffic_occlusion(&car, []).unwrap().current_index;
+    assert!(reached > 1);
+    car.position = start;
+    let pushed = nav.update_traffic_occlusion(&car, []).unwrap();
+    assert_eq!(pushed.current_index, reached);
+    assert_eq!(pushed.current.centre, nav.trail().unwrap().cookies()[reached].centre);
+    nav.reset_trail(&net);
+    assert_eq!(nav.update_traffic_occlusion(&car, []).unwrap().current_index, 0);
+}
+
+#[test]
 fn the_trail_is_a_ring() {
     let net = chain_road();
     let mut nav = RoadNav::traffic();

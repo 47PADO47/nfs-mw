@@ -30,24 +30,38 @@ impl AiCar {
         if let Role::Cop(cop) = &self.role {
             cop.hash_into(hash);
         }
+        if let Role::Racer(racer) = &self.role {
+            hash.f32(racer.reset.flip.elapsed());
+            racer.reset.trail.visit_positions(|crumb| {
+                hash.bool(true);
+                hash.vec3(crumb.position);
+                hash.f32(crumb.heading);
+            });
+            hash.bool(false);
+        }
         self.goal_drive().hash_into(hash);
         self.sight.hash_into(hash);
         hash.vec3(self.target);
         hash.f32(self.speed);
         hash.f32(self.avoidable_radius);
+        if let Some(target) = self.cruise.scripted_target {
+            hash.vec3(target);
+            hash.f32(self.cruise.street);
+        }
         hash.f32(self.controls.gas);
         hash.f32(self.controls.brake);
         hash.f32(self.controls.steer);
         hash.f32(self.controls.handbrake);
         hash.bool(self.controls.nos);
         hash.f32(self.airborne);
+        self.manners.hash_into(hash);
         self.nav.visit_state(&mut |word| hash.u32(word));
         hash.f32(self.idle);
         hash.f32(self.shock);
         hash.f32(self.offscreen);
         for flag in [
             self.blocked,
-            self.waiting,
+            self.manners.is_waiting(),
             self.patrol,
             self.searching,
             self.fleeing,

@@ -192,6 +192,7 @@ impl Emitter {
         }
         if let Some(module) = &mut self.engine {
             let params = engine_params(self.state, levels);
+            module.place(crate::audio::multichannel::Placement::Vehicle);
             if !module.update(&mut DelayedSampler(audio, Group::World, delay), dt, &params) {
                 self.engine = None;
             }

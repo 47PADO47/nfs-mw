@@ -1,6 +1,7 @@
 // `bias.x`: the colour pass's texture LOD bias. Cutouts the colour pass samples with that bias take it too, so
 // with a shared depth buffer the prepass never keeps a fragment the colour pass discards.
-struct Camera { matrix: mat4x4<f32>, bias: vec4<f32> };
+// `bias.yzw` is the camera position and `layers.x` the switches of the surface layers, for the surface colour.
+struct Camera { matrix: mat4x4<f32>, bias: vec4<f32>, layers: vec4<f32> };
 @group(0) @binding(0) var<uniform> camera: Camera;
 @group(1) @binding(0) var image: texture_2d<f32>;
 @group(1) @binding(1) var image_sampler: sampler;
@@ -34,37 +35,43 @@ fn encoded(n: vec3<f32>) -> vec4<f32> {
     if length(n) < 0.001 { return vec4<f32>(0.0); }
     return vec4<f32>(normalize(n) * 0.5 + 0.5, 1.0);
 }
-@fragment fn fs_opaque(in: Out) -> @location(0) vec4<f32> { return encoded(in.normal); }
+// surface output: begin
+// What a surface writes. While DLSS Ray Reconstruction runs, `surface_material.wgsl` replaces this block and adds a
+// second target.
+struct Surface { @location(0) normal: vec4<f32> };
+fn surface(normal: vec4<f32>, uv: vec2<f32>, world: vec3<f32>) -> Surface { return Surface(normal); }
+// surface output: end
+@fragment fn fs_opaque(in: Out) -> Surface { return surface(encoded(in.normal), in.uv, in.world); }
 fn biased(uv: vec2<f32>) -> f32 { return textureSampleBias(image, image_sampler, uv, camera.bias.x).a; }
-@fragment fn fs_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_cutout(in: Out) -> Surface {
     if biased(in.uv) * in.alpha < 0.5 { discard; }
-    return encoded(in.normal);
+    return surface(encoded(in.normal), in.uv, in.world);
 }
-@fragment fn fs_glossy_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_glossy_cutout(in: Out) -> Surface {
     // Match the glossy colour shader: vertex alpha is not the texture-alpha cutoff, and it takes no LOD bias.
     if textureSample(image, image_sampler, in.uv).a < 0.5 { discard; }
-    return encoded(in.normal);
+    return surface(encoded(in.normal), in.uv, in.world);
 }
-@fragment fn fs_window_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_window_cutout(in: Out) -> Surface {
     // Original windows cut on texture alpha alone, like glossy cutouts, but sample with the LOD bias.
     if biased(in.uv) < 0.5 { discard; }
-    return encoded(in.normal);
+    return surface(encoded(in.normal), in.uv, in.world);
 }
 
-@fragment fn fs_tree_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_tree_cutout(in: Out) -> Surface {
     // Leaf lighting normals are deliberately bent away from their card planes.
     // AO/contact rays need the visible geometric plane; evaluate before discard.
     let plane = -cross(dpdx(in.world), dpdy(in.world));
     if biased(in.uv) < 0.5 { discard; }
-    return encoded(plane);
+    return surface(encoded(plane), in.uv, in.world);
 }
 
-@fragment fn fs_prelit_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_prelit_cutout(in: Out) -> Surface {
     if 2.0 * biased(in.uv) * in.alpha <= 0.375 { discard; }
-    return encoded(in.normal);
+    return surface(encoded(in.normal), in.uv, in.world);
 }
 
-@fragment fn fs_world_cutout(in: Out) -> @location(0) vec4<f32> {
+@fragment fn fs_world_cutout(in: Out) -> Surface {
     if biased(in.uv) * in.alpha <= 0.375 { discard; }
-    return encoded(in.normal);
+    return surface(encoded(in.normal), in.uv, in.world);
 }

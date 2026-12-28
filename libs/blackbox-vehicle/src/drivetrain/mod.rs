@@ -14,7 +14,7 @@ mod wheels;
 
 pub use diff::calc_split;
 pub use gearbox::{ShiftPoints, ShiftPotential};
-pub use powertrain::{Powertrain, TickInput};
+pub use powertrain::{DragReadout, DragShift, DragWindow, Powertrain, TickInput};
 pub use spec::{GEAR_FIRST, GEAR_NEUTRAL, GEAR_REVERSE, TransmissionSpec};
 pub use split::split_drive_torque;
 pub use wheels::{DrivenAxles, driven_speeds, write_back};

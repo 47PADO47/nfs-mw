@@ -219,7 +219,7 @@ the tables above:
 - **Material names** (`00134C02`): one chunk per shading group, in order, NUL-terminated and padded to a multiple of 4
   (`BODY_CHROME`, `WINDOW_FRONT`, `DECAL1`, ...).
 
-Not written: the vertex layouts other than the 36-byte one, and `00134017` to `00134019` (normal smoothing, on 137 of
+Not written: the vertex layouts other than the 36-byte one and the 60-byte one of the tangent effects, and `00134017` to `00134019` (normal smoothing, on 137 of
 the 414 solids compared). Whether the game accepts a custom file that leaves them out is **[unconfirmed]**.
 
 ## Skinned vertices and bones
@@ -373,3 +373,10 @@ table that names the model, or at the code that binds a solid to a skeleton.
   use it.
 - The meaning of the u32 values 18 and 0x4181 in MeshInfoHeader.
 - The three bundles with no solids: where their characters come from.
+
+## NFS: Carbon (PC) **[verified]**
+
+The chunks are the same. Its shading groups are 144 bytes, vertex data is aligned to 16 bytes, vertices with a tangent are 52 bytes
+without a second UV, effect 26 stores the normal after the UV, effects 5 and 25 the UV, the colour and then the normal
+after the position, and vertex colours are R, G, B, A. The table is in
+[../specs/carbon-world.md](../specs/carbon-world.md#format-differences); the layout is `blackbox_solid::layout::CARBON`.

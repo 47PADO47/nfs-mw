@@ -157,7 +157,7 @@ compatibility choice; stock-PC runtime calibration remains a parity boundary.
 
 ## Camera-water size control [enhancement]
 
-Expose `rain_droplet_scale` in F8 Environment, persisted with graphics profiles.
+Expose `rain_droplet_scale` in F8 Sky, persisted with graphics profiles.
 Default to 0.5; 1.0 retains the reconstructed PC footprint, zero hides lens water
 without changing falling rain, wetness, spray or audio. Accept finite [0,2].
 Scale both destination dimensions and source sampling offsets about the same

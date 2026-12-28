@@ -1,17 +1,13 @@
 //! Original breaker moment recordings; separate from common FX_UVES and music filtering. The sting takes the shared
 //! moment stream like every moment (`scenery-effect-audio.md`).
+use super::super::moment_recordings::STREAM;
 use super::super::moment_stream::Owner;
-use super::super::radio::feeder::FileSource;
-use super::super::{Audio, Group, pcm, trace::Record, volume};
+use super::super::{Audio, Group, stream_levels, trace::Record, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
-use ea_audio::speech::SpeechIndex;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::{Tween, sound::PlaybackState};
-use nfsmw_data::sound::{MomentSound, moment_take};
 use std::time::Duration;
 
-const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
-const STREAM: &str = "SOUND/STREAMS/NISAudio.big";
 const OBJECT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
 
 pub(super) fn feed_position(mixer: &mut Mixer, view: super::super::AudioView) {
@@ -21,6 +17,14 @@ pub(super) fn feed_position(mixer: &mut Mixer, view: super::super::AudioView) {
     }
     let valid = view.car_position.is_finite() && view.camera_position.is_finite();
     mixer.set_input(InputKey::controller(0, 0, 2, 15), i32::from(valid));
+}
+
+/// The sting's moment while the pursuit music plays, or over the licensed songs.
+fn moment_key(interactive: bool) -> u32 {
+    blackbox_attrib::vlt_hash(match interactive {
+        true => "purs_break_start_music",
+        false => "purs_break_start_fx",
+    })
 }
 
 struct Recording {
@@ -63,7 +67,8 @@ impl Audio {
         self.speedbreaker.moment.voice.as_ref().is_some_and(|voice| voice.state() != PlaybackState::Stopped)
     }
 
-    /// Decode both mode branches during initial car setup, before activation can interrupt driving.
+    /// Takes the decoded recordings of both mode branches.
+    #[cfg(test)]
     pub(in crate::audio) fn prepare_breaker_moments(&mut self) {
         if self.output.is_none() {
             return;
@@ -135,10 +140,7 @@ impl Audio {
         let slot = usize::from(interactive);
         moment.selected = slot;
         self.prepare_breaker_recording(&mut moment, interactive);
-        let key = blackbox_attrib::vlt_hash(match interactive {
-            true => "purs_break_start_music",
-            false => "purs_break_start_fx",
-        });
+        let key = moment_key(interactive);
         let view = self.speedbreaker.view;
         let admitted = match moment.recordings[slot].is_some() {
             true => self.request_moment(Owner::Breaker, key, None, &view),
@@ -146,7 +148,7 @@ impl Audio {
         };
         if let (Some(recording), Some((rank, _))) = (&moment.recordings[slot], admitted) {
             let gain = self.breaker_moment_gain(recording);
-            match self.play(Group::Sfx, recording.sound.clone().volume(volume::decibels(gain))) {
+            match self.play_mapped(Group::World, recording.sound.clone().volume(volume::decibels(gain))) {
                 Ok(voice) => {
                     moment.voice = Some(voice);
                     self.moment_started(Owner::Breaker, key, rank, None);
@@ -172,28 +174,23 @@ impl Audio {
             .as_ref()
             .and_then(|mixer| mixer.volume(OBJECT, recording.volume_slot))
             .unwrap_or(recording.gain);
-        (((gain.clamp(0.0, 1.0) * 32767.0) as u32) >> 8).min(127) as f32 / 127.0
+        stream_levels::moment_gain(gain)
     }
 
     fn load_breaker_moment(&mut self, interactive: bool) -> Result<Recording, String> {
-        let db = self.database()?;
-        let definition = MomentSound::speedbreaker(&db, interactive).ok_or("Speedbreaker moment collection missing")?;
+        let moment = self.recordings.get(&self.dir, moment_key(interactive))?;
+        let definition = moment.definition;
         if definition.positioned {
             return Err("positioned breaker moment requires native spatial integration".into());
         }
-        let index = self.dir.read(INDEX).map_err(|e| e.to_string())?;
-        let (bank, take) = moment_take(&index, definition)?;
-        let parsed = SpeechIndex::parse(&index).map_err(|e| e.to_string())?;
-        let path = self.dir.resolve(STREAM).ok_or("NISAudio.big missing")?;
-        let file = FileSource::open(path).map_err(|e| e.to_string())?;
-        let decoded = parsed.banks()[bank].decode(&file, take).map_err(|e| e.to_string())?;
+        let take = moment.only()?;
         let map = crate::audio::mixer::mix_map(&self.dir).map_err(|e| format!("{e:#}"))?;
         let mut mixer = Mixer::new(map, &[1]);
         mixer.attach(OBJECT, true);
         feed_position(&mut mixer, self.speedbreaker.view);
         mixer.process(1.0 / 60.0);
         let gain = mixer.volume(OBJECT, definition.volume_slot).ok_or("moment volume output missing")?;
-        Ok(Recording { sound: pcm::sound(&decoded), gain, volume_slot: definition.volume_slot, bank, take })
+        Ok(Recording { sound: take.sound, gain, volume_slot: definition.volume_slot, bank: take.bank, take: take.take })
     }
 }
 

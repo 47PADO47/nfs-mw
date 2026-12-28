@@ -109,6 +109,37 @@ followed by the EA-XA stereo data. **The sum of the per-block sample counts equa
 `SCHl` in all 32 files.** Splitting the block into per-channel streams belongs to the audio decoder
 (`libs/ea-audio`), not the movie demuxer.
 
+## Optional Xbox 360 movies **[verified on USA disc and English NTSC PC data]**
+
+All 32 PC names have a matching WMV3 picture track on the USA disc. The extra console bumper
+has no PC slot. The five tutorials are 1024 × 576, and the remaining 27 files are 1280 × 720.
+Both have 16:9 canvases without the PC film padding. Fit the full frame inside the screen.
+The [launcher](../launcher.md) copies each WMV unchanged into a private mod under `files/XBOX_MOVIES`.
+The separate directory keeps the normal movie picker and language lookup unchanged.
+
+The PC VP6 header, frame rate, audio clock, volume, subtitle cues, skip and finish logic still govern playback.
+Only original-size English NTSC files with the measured frame counts qualify. A modded VP6 wins.
+On Windows a second worker checks the WMV size and SHA-256, then reads NV12 samples through the
+[Media Foundation source reader](https://learn.microsoft.com/en-us/windows/win32/medfound/processing-media-data-with-the-source-reader).
+The reader is loaded at runtime, so the game can start without the optional Windows components.
+The picture reader skips audio. For the 26 six-channel English mixes, a separate reader can supply
+signed 16-bit PCM at 44.1 kHz in Windows speaker order (left, right, centre, LFE, left and right surround).
+The five tutorials and the logo retain PC stereo. The movie surround option defaults to Automatic.
+Off, headphones, stereo, an incompatible speaker mask or a device change leave the PC mix in control.
+
+On Windows the shared output must have a 5.1 or 7.1 speaker layout. Keep the centre and subwoofer
+discrete. On 7.1 use the side pair for surrounds. Apply the difference in integrated loudness
+(EBU R128, PC stereo minus Windows-decoded 5.1, rounded to 0.1 dB) equally to all channels before
+the movie and master gains. Keep the PC soundtrack running as a clock and fallback. Fade across
+only once the output and the decoded samples are ready.
+
+WMV may omit repeated pictures. Convert each 100 ns timestamp to the nearest 30000/1001 frame.
+For example, the first two samples in the bounty tutorial are six frames apart. Matching by sample
+number shifts the rest of the film by five frames. The selection was checked by comparing luma at
+48 × 27 on the PC timeline across all 32 films, including PC pictures after the audio terminator.
+The VP6 decoder keeps its reference frames current. While a Windows sample is unavailable, the same
+PC frame is ready. This also covers shorter WMV tails and avoids waiting for a second decoder.
+
 ## Decoders and licensing
 
 | Option | Language | License | Notes |

@@ -69,3 +69,24 @@ roof stayed there, and a jump was seen.
 
 Tests: `drive::reset_trail` (the trail, the flip timer and the blink), `drive_input::reset_snap_tests`, and
 `drive::placement::tests::installed_player_reset_collision_grace_requires_a_successful_replacement`.
+
+## Physical race opponents
+
+Computer-driven racers record the same four grounded positions as the lead car. A reset requires a missing wheel contact,
+an up axis below 0.5 against both world up and the supporting surface normal, and more than four uninterrupted simulation
+seconds in that condition. The surface test applies to the lead car too, so a car banking with a steep road can stay on
+course. The rider exception still applies. Ordinary loss of speed and airborne time alone cannot cause a reset.
+
+A successful reset puts an opponent at rest on its oldest valid spot, grants collision grace, clears its reverse request
+and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. In a
+race, search the race roads and branches, excluding junction connectors, then use the race direction and the
+middle of the nearest lane that runs that way ([lane snapping](ai-road-network.md)), an oncoming lane only when
+there is no other. Reject a road deck more than 6 m above or below the recorded point before testing the ground.
+Keep the ground strictly less than 3.5 m above or below the point, however far away the race road is **[PC live]**
+(the original's own search moved recorded race positions up to 85 m). When that fails, use the
+recorded point and heading. Only a car without a race route uses the unrestricted surface search.
+Reject a move from the recorded point to the lane across any enabled track barrier, including drive-through
+lines. Test in map space before querying the ground. A nonparallel intersection at either endpoint counts.
+Parallel and collinear segments do not block the move. See [recovery](../provenance/racer-recovery.md).
+Never reuse the trail in an unloaded area.
+The reference for these rules is in [the race path notes](../provenance/race-play-path-parity.md).

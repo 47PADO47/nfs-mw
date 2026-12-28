@@ -99,6 +99,7 @@ fn fill_missing(found: [Option<View>; 7]) -> Option<[View; 7]> {
 /// Missing cars or unusable references retain the generic view as a host fallback.
 pub fn load_car(db: &Database, car: &str) -> Option<Views> {
     let mut views = load(db)?.views;
+    let car = crate::car::mods::handling_record(car);
     let Some(car) = db.collection("ecar", &car.to_ascii_lowercase()) else {
         return Some(Views { views });
     };

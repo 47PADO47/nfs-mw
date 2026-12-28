@@ -2,7 +2,7 @@ use blackbox_gfx::{EffectLayer, EffectVertex};
 use glam::Vec3;
 
 /// Camera-facing thin quad along a world-space segment; UV y runs head to tail.
-pub(super) fn streak(
+pub(in crate::scenes::world) fn streak(
     out: &mut Vec<EffectVertex>,
     head: Vec3,
     tail: Vec3,

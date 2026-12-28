@@ -14,6 +14,7 @@ pub use backfire::BackfireEvent;
 mod hosted_tests;
 #[cfg(test)]
 mod interaction_tests;
+mod lighting_ui;
 pub(crate) mod listing;
 mod menu;
 #[cfg(test)]
@@ -34,6 +35,7 @@ pub(crate) mod rider_gear;
 #[cfg(test)]
 mod tests;
 mod tuning;
+pub(crate) mod vehicle_lighting;
 mod view;
 
 use bevy_ecs::resource::Resource;
@@ -42,11 +44,14 @@ use crate::input::{MouseCapture, UiFocus};
 
 pub use menu::MenuEvent;
 pub(crate) use menu::can_confirm;
+pub(crate) use view::go_to;
 pub use view::show;
 
 /// Installed front-end platform displayed by a normal garage page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
+    /// The Add New Car tile, before opening the stock selector.
+    EmptyCars,
     Cars,
     Customization,
     Backroom,
@@ -135,6 +140,32 @@ impl GaugeSelection {
         }
         Ok(())
     }
+
+    /// `Catalog::drop_unavailable` for the gauges.
+    pub(crate) fn drop_unavailable(&mut self, catalog: &nfsmw_data::car::customization::Catalog) -> Option<String> {
+        let colors = self.colors();
+        for (index, part) in self.color_parts.iter_mut().enumerate() {
+            if catalog.validate_palette_color(3 + index, *part, colors[index]).is_err() {
+                *part = None;
+            }
+        }
+        if self.skin == 0 || catalog.gauge_skins.contains(&self.skin) {
+            return None;
+        }
+        Some(format!("gauges {}", std::mem::take(&mut self.skin)))
+    }
+
+    /// `customization::Selection::keep_dropped` for the gauges.
+    pub(crate) fn keep_dropped(&mut self, saved: &Self, fitted: &Self) {
+        if self.skin == 0 && fitted.skin == 0 {
+            self.skin = saved.skin;
+        }
+        for index in 0..self.color_parts.len() {
+            if self.colors()[index] == saved.colors()[index] && fitted.color_parts[index].is_none() {
+                self.color_parts[index] = self.color_parts[index].or(saved.color_parts[index]);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
@@ -153,8 +184,6 @@ pub struct Model {
     /// One-shot scene completion consumed by the native frontend controller.
     pub preview_update: PreviewUpdate,
     pub open_requested: bool,
-    /// The F6 garage asked for the vehicle panel (F11); the UI pass opens it.
-    pub vehicle_panel_requested: bool,
     /// Career shop limits the session to the selected owned vehicle.
     pub shop: bool,
     pub lock_car: bool,
@@ -171,6 +200,9 @@ pub struct Model {
     pub shop_heat: Option<(f32, f32)>,
     pub gauge_max_rpm: f32,
     pub gauge_has_turbo: bool,
+    /// Whether the HUD in use draws gauges of its own instead of the ones the car has: there is nothing to see of a new
+    /// set then ([`Self::lists_gauges`]).
+    pub gauges_hidden: bool,
     /// Persisted reward entitlement used by the original Ford GT performance-detail variant.
     pub castrol_unlocked: bool,
     /// The highest unlocked ordinary package for each category in My Cars; Junkman remains unchanged.
@@ -180,24 +212,35 @@ pub struct Model {
     pub custom_slot: Option<String>,
     pub custom_slots_enabled: bool,
     pub custom_slot_limit: usize,
+    /// Number of cars at the front of the catalogue that Add Car offers. Other entries can still load a save.
+    pub add_car_count: Option<usize>,
     pub pending_delete: bool,
     pub shop_error: Option<String>,
     pub selection_locked: bool,
+    /// The language label that explains the selection's lock (`CUSTOMIZATION_<category>_<level>`), shown in place of
+    /// `shop_error` when the install has it.
+    pub lock_blurb: Option<u32>,
+    /// The shop's unlock table (`docs/specs/garage-part-order.md`, "Unlock progress"): which choices the lists offer and
+    /// which are new. `None` lists every choice and marks none new.
+    pub unlocks: Option<nfsmw_career::economy::unlocks::View>,
     /// Focus for device-independent menu navigation.
     pub menu_row: usize,
     pub(super) menu_scroll: bool,
-    pub preview: bool,
+    /// The page of the F6 panel on show; the first two follow `category`.
+    pub page: usize,
     /// Cosmetic flame preview while the F6 world is frozen; never stored in a car preset.
     pub exhaust_preview: bool,
     pub backfire_preview: Option<BackfireEvent>,
     pub(super) exhaust_style_dirty: bool,
     /// Only a real garage session owns a config destination; standalone UI models remain side-effect free.
     pub(crate) exhaust_style_path: Option<std::path::PathBuf>,
+    pub(crate) lighting: vehicle_lighting::Overrides,
     pub category: Category,
     pub cars: Vec<Car>,
     pub applied: Selection,
+    /// What the driven car wears while `applied` is shown only on a showroom's car (`scenes/world/garage/driven.rs`).
+    pub(crate) worn: Option<Selection>,
     pub draft: Selection,
-    pub filter: String,
     pub message: Option<Result<String, String>>,
     pub preset_picker: crate::preset_store::Picker,
 }
@@ -210,9 +253,27 @@ pub enum PreviewUpdate {
     Failed,
 }
 
+/// Where [`Model::shop_marker_counts`] has the markers for a set of gauges.
+pub(crate) const GAUGE_MARKERS: usize = 13;
+
 impl Model {
+    pub fn add_cars(&self) -> impl Iterator<Item = &Car> {
+        self.cars.iter().filter(|car| car.category == Category::Racing).take(self.add_car_count.unwrap_or(usize::MAX))
+    }
+
     pub fn selected(&self) -> Option<&Car> {
         self.cars.iter().find(|car| car.folder == self.draft.car)
+    }
+
+    /// Whether the shop's lists, or the backroom's, have the gauges. A HUD with its own leaves them out, except where a
+    /// marker waits to be spent on them.
+    pub(crate) fn lists_gauges(&self, backroom: bool) -> bool {
+        !self.gauges_hidden || (backroom && self.shop_marker_counts[GAUGE_MARKERS] > 0)
+    }
+
+    /// The selection the driven car wears.
+    pub(crate) fn worn(&self) -> &Selection {
+        self.worn.as_ref().unwrap_or(&self.applied)
     }
 
     pub fn select(&mut self, car: String) {

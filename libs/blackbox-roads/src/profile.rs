@@ -100,6 +100,16 @@ impl RoadProfile {
         Self { middle: (self.zones.len() - usize::from(self.middle)) as u8, zones }
     }
 
+    /// Traffic admission counts as many zones as run this way, starting at the opposite edge.
+    /// On asymmetric profiles that count can differ from the actual lanes used for driving.
+    pub(crate) fn traffic_count(&self, forward: bool) -> usize {
+        let opposite = match forward {
+            true => &self.zones[..self.forward_lanes()],
+            false => &self.zones[self.forward_lanes()..],
+        };
+        opposite.iter().filter(|z| z.kind == zone::TRAFFIC).count()
+    }
+
     /// Indices of the zones of `kind` on one side, ordered from the centre line outwards.
     pub fn lanes_of(&self, kind: u8, right: bool) -> Vec<usize> {
         let middle = usize::from(self.middle);

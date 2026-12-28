@@ -11,10 +11,15 @@ impl GarageScene {
 
     pub(super) fn select_slot(&mut self, renderer: &mut dyn RenderBackend, id: &str) -> Result<()> {
         let slot = my_cars::slots()?.into_iter().find(|slot| slot.id == id).context("Custom car slot is missing")?;
-        let folder = my_cars::folder(&slot, &self.model).context("This slot's car is not installed")?.to_owned();
+        let Some(folder) = my_cars::folder(&slot, &self.model).map(str::to_owned) else {
+            return self.unavailable_slot(renderer, id, anyhow::anyhow!("This slot's car is not installed"));
+        };
         let known = self.model.cars.iter().find(|car| car.folder == folder).is_some_and(|car| car.parts.is_some());
         let selection = match known {
-            true => my_cars::load(&self.dir, &self.model, id, &folder)?,
+            true => match my_cars::load(&self.dir, &self.model, id, &folder) {
+                Ok(selection) => selection,
+                Err(error) => return self.unavailable_slot(renderer, id, error),
+            },
             false => Selection { car: folder, ..Default::default() },
         };
         self.request_preview(
@@ -24,7 +29,7 @@ impl GarageScene {
                 slot: Some(id.to_owned()),
                 read_slot: !known,
                 commit: true,
-                initial: self.initial_fallback.is_some(),
+                unavailable: None,
             },
         )
     }
@@ -45,7 +50,7 @@ impl GarageScene {
                 .find(|(slot, _)| slot == id)
                 .map(|(_, label)| label.as_str())
                 .unwrap_or(&label);
-            my_cars::save(id, selection, label)?;
+            my_cars::save(id, selection, label, &self.model)?;
             return self.refresh_slots();
         }
         let id = my_cars::create(selection, &label)?;
@@ -81,11 +86,8 @@ impl GarageScene {
         if let Some((id, _)) = self.model.custom_slots.first().cloned() {
             return self.select_slot(renderer, &id);
         }
-        let stock = Selection { car: self.model.draft.car.clone(), ..Selection::default() };
-        self.request_preview(
-            renderer,
-            decode::Request { selection: stock, slot: None, read_slot: false, commit: true, initial: false },
-        )
+        self.clear_preview();
+        Ok(())
     }
 }
 

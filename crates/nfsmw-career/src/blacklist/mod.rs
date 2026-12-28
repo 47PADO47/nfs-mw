@@ -145,30 +145,24 @@ impl Blacklist {
         }
     }
 
-    /// A race finish in career mode. `race` is the event id and `first` whether the local player placed first.
-    /// Records the race as completed (section 4.2), counts it for races won, counts a first-place boss race of an
-    /// unlocked rival, and re-checks a locked rival where section 2.6 calls for it.
-    ///
-    /// **Unconfirmed:** the finish sets the completed flag whatever the placing (section 4.2), but the gate is
-    /// re-checked only on a first place (section 2.6). A second-place win therefore counts towards races won and
-    /// can leave a bin locked until [`Blacklist::entering_gameplay`] runs. The spec does not say which the original
-    /// does.
+    /// Only first place counts toward a rival or completes a road event. The last challenge
+    /// series event has its own participation flag, independent of career race wins.
     pub fn race_finished(&mut self, race: &str, first: bool, flags: &mut Flags) -> Vec<u8> {
-        if first && race == FINAL_RACE_EVENT {
-            flags.insert(Flags::CAREER_COMPLETE);
-        }
         if race == CHALLENGE_SERIES_LAST_RACE {
             flags.insert(Flags::EVENT_19_8_69_DONE);
+        }
+        if !first {
+            return Vec::new();
+        }
+        if race == FINAL_RACE_EVENT {
+            flags.insert(Flags::CAREER_COMPLETE);
         }
         let bounty = self.bounty;
         let mut done = Vec::new();
         for record in self.bins.values_mut() {
             let counted = record.record_world_race(race);
-            let mut reached_done = counted && first && record.recheck(bounty);
-            if first {
-                reached_done |= record.record_boss_race(race);
-            }
-            if reached_done {
+            let completed = counted && record.recheck(bounty);
+            if completed || record.record_boss_race(race) {
                 done.push(record.def.number);
             }
         }

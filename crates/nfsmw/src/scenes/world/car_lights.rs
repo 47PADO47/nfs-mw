@@ -1,41 +1,39 @@
 //! Lamp marker roles. Player appearance uses the installed profiles in `car_light_flares`.
 use blackbox_hash::bstring_hash;
-use blackbox_render::EffectVertex;
 use glam::{Mat4, Vec3};
 use nfsmw_data::car::CarModel;
 
-use super::vehicle_effects::geometry;
+use crate::garage::vehicle_lighting::{Daytime, Optics};
 mod aperture;
 mod damage;
+mod indicators;
+#[cfg(test)]
+mod lamp_sheet;
 #[cfg(test)]
 mod mod_car_tests;
+mod truck_tails;
 use damage::marker_flags;
+pub use indicators::Indicator;
+#[cfg(test)]
+pub(in crate::scenes::world) use indicators::{Lens, Point};
 
 const HEAD_MARKERS: [&str; 3] = ["LEFT_HEADLIGHT", "CENTRE_HEADLIGHT", "RIGHT_HEADLIGHT"];
 const TAIL_MARKERS: [&str; 2] = ["LEFT_BRAKELIGHT", "RIGHT_BRAKELIGHT"];
 const CENTRE_MARKERS: [&str; 2] = ["BRAKELIGHT_CENTRE", "CENTRE_BRAKELIGHT"];
 /// `CENTRE_REVERSE` is an extension for a mod car whose reverse lamp sits on the centre plane (it has no damage bit).
 const REVERSE_MARKERS: [&str; 3] = ["LEFT_REVERSE", "RIGHT_REVERSE", "CENTRE_REVERSE"];
-const SIGNAL_MARKERS: [(&str, bool); 4] =
-    [("LEFT_HEADLIGHT", true), ("RIGHT_HEADLIGHT", false), ("LEFT_BRAKELIGHT", true), ("RIGHT_BRAKELIGHT", false)];
 /// The cop light bar: red lamps and blue lamps.
 const SIREN_RED: [&str; 1] = ["COPLIGHTRED"];
 const SIREN_BLUE: [&str; 1] = ["COPLIGHTBLUE"];
 /// Two markers closer than this (metres) are the same lamp, seen in two solids.
 const SAME_LAMP: f32 = 0.01;
-// Existing optional traffic signals; the player flare path does not use them.
-const SIGNAL_RADIUS: f32 = 0.3;
-const SIGNAL_BRIGHTNESS: f32 = 0.9;
-const SIGNAL_COLOUR: [f32; 4] = [1.0, 0.55, 0.05, 1.0];
-const SIGNAL_STEER: f32 = 0.3;
-const SIGNAL_PERIOD: f32 = 1.0 / 1.5;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Head,
+    Daytime,
     Tail,
     Reverse,
     CentreBrake,
-    Signal(bool),
     /// A cop light bar lamp: red (true) or blue.
     Siren(bool),
     SirenBright(bool),
@@ -69,10 +67,17 @@ pub struct LampState {
     pub steer: f32,
     /// The headlights are on.
     pub headlights: bool,
+    /// Enhanced cycle uses separate running and stop lamp levels.
+    pub adaptive: bool,
+    pub(crate) optics: Optics,
+    pub(crate) blend: Option<f32>,
+    pub(crate) separate: bool,
+    /// Front conspicuity lamps only, with no projected beam or rear running light.
+    pub daytime_running: bool,
     /// Optional enhanced optics; original flare profiles remain unchanged when false.
     pub enhanced: bool,
-    /// Turn signals are enabled (the `turn_signals` setting).
-    pub turn_signals: bool,
+    /// How bright the left and the right indicators are, 0 to 1; `None` for a side that does not signal.
+    pub indicators: [Option<f32>; 2],
     /// Simulated seconds, for the blinking.
     pub time: f32,
     /// Every lamp is dark whatever the rest says: the engine is off (`bb.engine`). Off for every car in the stock game.
@@ -80,6 +85,33 @@ pub struct LampState {
 }
 
 impl LampState {
+    pub(super) fn front_level(self) -> f32 {
+        let beam = self.beam_level();
+        let dimmed =
+            self.optics.daytime == Daytime::Dimmed || (self.optics.daytime == Daytime::Separate && !self.separate);
+        beam + f32::from(dimmed) * self.day_level() * 0.30
+    }
+
+    pub(super) fn tint_head(self, color: &mut [u8; 4]) {
+        for (channel, tint) in color.iter_mut().zip(self.optics.tint()) {
+            *channel = (f32::from(*channel) * tint.sqrt()).round() as u8;
+        }
+    }
+
+    pub(super) fn day_level(self) -> f32 {
+        if self.dark || !(self.daytime_running || self.blend.is_some()) {
+            return 0.0;
+        }
+        1.0 - self.beam_level()
+    }
+
+    pub(super) fn beam_level(self) -> f32 {
+        if self.dark {
+            return 0.0;
+        }
+        self.blend.unwrap_or(f32::from(self.headlights))
+    }
+
     /// The cached shared brake surfaces cannot remain ON when every original brake bit is broken.
     pub fn brake_surfaces_on(self) -> bool {
         self.brake > 0.0 && self.broken & 56 != 56 && !self.dark
@@ -89,16 +121,20 @@ impl LampState {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CarLights {
     lamps: Vec<Lamp>,
-    apertures: Vec<(Vec3, Vec3)>,
+    apertures: Vec<aperture::Aperture>,
+    dedicated_daytime: bool,
+    truck_flares: Option<Vec<Lamp>>,
+    indicators: Vec<Indicator>,
 }
 
 impl CarLights {
     /// The lamps of every placed solid of `model`.
     pub fn for_model(model: &CarModel) -> Self {
         let heads = HEAD_MARKERS.map(bstring_hash);
+        let daytime =
+            ["LEFT_DRL", "RIGHT_DRL", "LEFT_DAYTIME_RUNNING_LIGHT", "RIGHT_DAYTIME_RUNNING_LIGHT"].map(bstring_hash);
         let tails = TAIL_MARKERS.map(bstring_hash);
         let reverses = REVERSE_MARKERS.map(bstring_hash);
-        let signals = SIGNAL_MARKERS.map(|(name, left)| (bstring_hash(name), left));
         let centres = CENTRE_MARKERS.map(bstring_hash);
         let reds = SIREN_RED.map(bstring_hash);
         let blues = SIREN_BLUE.map(bstring_hash);
@@ -111,6 +147,9 @@ impl CarLights {
                 if heads.contains(&hash) {
                     kinds.push(Kind::Head);
                 }
+                if daytime.contains(&hash) {
+                    kinds.push(Kind::Daytime);
+                }
                 if tails.contains(&hash) {
                     kinds.push(Kind::Tail);
                 }
@@ -119,9 +158,6 @@ impl CarLights {
                 }
                 if centres.contains(&hash) {
                     kinds.push(Kind::CentreBrake);
-                }
-                if let Some(&(_, left)) = signals.iter().find(|(h, _)| *h == hash) {
-                    kinds.push(Kind::Signal(left));
                 }
                 if reds.contains(&hash) {
                     kinds.push(Kind::Siren(true));
@@ -151,84 +187,44 @@ impl CarLights {
             }
         }
         let apertures = aperture::collect(model, &lamps);
-        Self { lamps, apertures }
+        let dedicated_daytime = lamps.iter().any(|l| l.kind == Kind::Daytime);
+        let truck_flares = truck_tails::fit(model, &lamps);
+        let indicators = indicators::find(model, truck_flares.as_deref().unwrap_or(&lamps), model.driving_lods.traffic);
+        Self { lamps, apertures, dedicated_daytime, truck_flares, indicators }
+    }
+
+    pub(super) fn has_daytime(&self) -> bool {
+        self.dedicated_daytime
+    }
+
+    pub(super) fn has_truck_mounts(&self) -> bool {
+        self.truck_flares.is_some()
+    }
+
+    pub(super) fn flare_lamps(&self, adaptive: bool) -> &[Lamp] {
+        if adaptive && let Some(lamps) = &self.truck_flares {
+            return lamps;
+        }
+        &self.lamps
     }
 
     pub fn lamps(&self) -> &[Lamp] {
         &self.lamps
     }
 
-    /// Only the optional rewrite indicators use generic circles; native lamps use authored flares.
-    pub fn signal_glows(
-        &self,
-        to_world: Mat4,
-        state: LampState,
-        camera: Vec3,
-        forward: Vec3,
-        out: &mut Vec<EffectVertex>,
-    ) {
-        for lamp in self.lamps.iter().filter(|lamp| matches!(lamp.kind, Kind::Signal(_))) {
-            let Some((radius, colour, brightness)) = look(lamp.kind, state) else { continue };
-            geometry::glow(
-                out,
-                to_world.transform_point3(lamp.at),
-                radius,
-                geometry::color(colour, brightness),
-                camera,
-                forward,
-            );
-        }
+    /// The indicators, in the model's frame.
+    pub fn indicators(&self) -> &[Indicator] {
+        &self.indicators
     }
 
     #[cfg(test)]
     pub(in crate::scenes::world) fn new(lamps: Vec<Lamp>) -> Self {
-        Self { lamps, apertures: Vec::new() }
-    }
-}
-
-/// The optional indicator extension never substitutes for native head/brake/reverse/emergency lights.
-fn look(kind: Kind, state: LampState) -> Option<(f32, [f32; 4], f32)> {
-    let Kind::Signal(left) = kind else { return None };
-    if !state.turn_signals || state.dark {
-        return None;
-    }
-    let steer = if state.steer.is_nan() { 0.0 } else { state.steer.clamp(-1.0, 1.0) };
-    let held = if left { steer < -SIGNAL_STEER } else { steer > SIGNAL_STEER };
-    let on = (state.time.max(0.0) % SIGNAL_PERIOD) < SIGNAL_PERIOD / 2.0;
-    (held && on).then_some((SIGNAL_RADIUS, SIGNAL_COLOUR, SIGNAL_BRIGHTNESS))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn native_lamps_never_receive_the_optional_generic_indicator_glows() {
-        let state = LampState {
-            turn_signals: true,
-            steer: -1.0,
-            headlights: true,
-            brake: 1.0,
-            reverse: true,
-            time: 0.0,
-            ..Default::default()
-        };
-        let lights = CarLights::new(
-            [Kind::Head, Kind::Tail, Kind::CentreBrake, Kind::Reverse, Kind::Siren(true), Kind::Siren(false)]
-                .map(|kind| Lamp { direction: Vec3::X, at: Vec3::ZERO, kind, flags: 0 })
-                .to_vec(),
-        );
-        let mut out = Vec::new();
-        lights.signal_glows(Mat4::IDENTITY, state, -Vec3::X * 10.0, Vec3::X, &mut out);
-        assert!(out.is_empty(), "native lamps use installed flare and cop emitter profiles only");
+        let dedicated_daytime = lamps.iter().any(|l| l.kind == Kind::Daytime);
+        Self { lamps, apertures: Vec::new(), dedicated_daytime, truck_flares: None, indicators: Vec::new() }
     }
 
-    #[test]
-    fn optional_indicator_timing_and_direction_stay_independent_of_native_lamp_state() {
-        let state = LampState { turn_signals: true, steer: -1.0, ..Default::default() };
-        assert!(look(Kind::Signal(true), state).is_some());
-        assert!(look(Kind::Signal(false), state).is_none());
-        assert!(look(Kind::Signal(true), LampState { time: SIGNAL_PERIOD * 0.75, ..state }).is_none());
-        assert!(look(Kind::Signal(true), LampState { turn_signals: false, ..state }).is_none());
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn with_indicators(self, indicators: Vec<Indicator>) -> Self {
+        Self { indicators, ..self }
     }
 }

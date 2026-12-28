@@ -1,10 +1,14 @@
 //! Original cash and marker fields, separating the preview from the committed cart.
 
+mod facts;
+
 use super::{Page, Section};
 use crate::frontend::logic::Cx;
 use crate::garage::{Model, Selection, menu_rows::Row, pricing::Totals};
 use blackbox_feng::{PackageId, Runtime};
 use nfsmw_data::car::customization::Category as Part;
+
+pub(super) use facts::facts;
 
 #[derive(Default)]
 struct Frame {

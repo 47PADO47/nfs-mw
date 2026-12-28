@@ -1,24 +1,73 @@
 //! Bind the original choice status, performance descriptions, brands and stat strips.
 
 use blackbox_feng::fe_hash_upper;
+use blackbox_feng::ids::PAD_ACCEPT;
 use nfsmw_data::car::physics::performance::PackageDetails;
 
+use super::choices::marks::{self, Mark};
+use crate::audio::menu::{CueNote, request_cue};
 use crate::frontend::logic::Cx;
 use crate::garage::{Model, Selection, menu_rows::Row};
 use crate::ui::Text;
 
+/// Installed or in the cart, and locked or new. A refused Accept blinks the corresponding badge.
+const FITTED_MARK: u32 = 0xd058_2feb;
+const LOCK_MARK: u32 = 0xcffb_7033;
+const LOCK_SCRIPT: u32 = 0x5079_c8f8;
+const MARK_SCRIPT: u32 = 0x0280_164f;
+/// The front end's "wrong" sound.
+const WRONG: i32 = 7;
+
+/// Where a choice stands: a locked, carted or installed one refuses Accept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Standing {
+    pub installed: bool,
+    pub in_cart: bool,
+    pub locked: bool,
+}
+
+/// Blinks the mark that says why Accept does nothing, with the "wrong" sound. False for a choice that can be taken.
+pub(super) fn refuse(cx: &mut Cx, standing: Standing) -> bool {
+    let mark = match standing {
+        Standing { locked: true, .. } => LOCK_MARK,
+        Standing { installed: true, .. } | Standing { in_cart: true, .. } => FITTED_MARK,
+        _ => return false,
+    };
+    cx.script(mark, MARK_SCRIPT);
+    let note = CueNote {
+        screen: cx.name.to_string(),
+        message: PAD_ACCEPT,
+        source: "refused",
+        candidate: Some(WRONG),
+        gate: None,
+    };
+    request_cue(WRONG, note);
+    true
+}
+
 /// `option` is the underlying row index, before brand/group filtering.
-pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
+pub(super) fn standing(model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) -> Standing {
     let mut comparison = model.clone();
     comparison.draft = baseline.clone();
-    let installed = match row {
-        Row::Number(_) => {
-            [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == baseline.parts.decals[zone][6..8])
+    let same_finish = |other: &Selection| match row {
+        Row::Part(nfsmw_data::car::customization::Category::Paint) => {
+            model.draft.parts.finishes.body == other.parts.finishes.body && model.draft.color == other.color
         }
-        _ => row.options(&comparison).1 == option,
+        Row::Part(nfsmw_data::car::customization::Category::Vinyl) => {
+            model.draft.parts.finishes.vinyl == other.parts.finishes.vinyl
+        }
+        _ => true,
     };
+    let installed = same_finish(baseline)
+        && match row {
+            Row::Number(_) => {
+                [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == baseline.parts.decals[zone][6..8])
+            }
+            _ => row.options(&comparison).1 == option,
+        };
     comparison.draft = cart.clone();
     let in_cart = !installed
+        && same_finish(cart)
         && match row {
             Row::Number(_) => {
                 [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == cart.parts.decals[zone][6..8])
@@ -27,21 +76,23 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
         };
     let locked = model.selection_locked
         && (!matches!(row, Row::Number(_)) || model.draft.parts.decals[3][6..8].iter().all(Option::is_some));
-    status(cx, installed, in_cart, locked);
+    Standing { installed, in_cart, locked }
+}
 
-    let Some(car) = model.selected() else { return };
-    // A slot of the vehicle's own components is named by its components: the original's package texts are the 2005 cars'.
-    let own = crate::garage::menu_slots::label(model, row).is_some();
-    let details = match row {
-        Row::Performance(_) if own => None,
-        Row::Performance(category) => car.performance_details.packages[category as usize].get(option),
-        Row::Junkman(category) => Some(&car.performance_details.junkman[category as usize]),
-        _ => None,
-    };
-    if let Some(details) = details {
-        performance(cx, &reward_details(model, row, *details));
+/// `option` is the underlying row index, before brand/group filtering.
+pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
+    let Standing { installed, in_cart, locked } = standing(model, row, option, baseline, cart);
+    let new = !locked && marks::part(model, row, option) == Some(Mark::New);
+    status(cx, installed, in_cart, locked, new);
+
+    if model.selected().is_none() {
+        return;
     }
-    if own && matches!(row, Row::Performance(_)) {
+    let details = package(model, Some(row), Some(option));
+    if let Some(details) = &details {
+        performance(cx, details);
+    }
+    if matches!(row, Row::Performance(_)) && crate::garage::menu_slots::label(model, row).is_some() {
         no_package_texts(cx);
     }
     if let Some((labels, _)) = details.is_none().then(|| row.options(model)) {
@@ -50,37 +101,104 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
     comparison_bars(cx, model, baseline);
 }
 
-fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool) {
-    let status = cx.object(0xd058_2feb);
-    if let Some(object) = status {
-        cx.rt.set_hidden(object, !installed && !cart);
-        reveal_marker(cx, object, installed || cart);
-        if installed {
-            cx.rt.set_texture(object, 0x696a_e039);
+/// What the original says of the package `option` of a performance `row`. A slot of the vehicle's own components is named
+/// by its components: the original's package texts are the 2005 cars'.
+pub(super) fn package(model: &Model, row: Option<Row>, option: Option<usize>) -> Option<PackageDetails> {
+    let (row, car) = (row?, model.selected()?);
+    let details = match row {
+        Row::Performance(category) if crate::garage::menu_slots::label(model, row).is_none() => {
+            car.performance_details.packages[category as usize].get(option?)?
         }
-        if cart {
-            cx.rt.set_texture(object, 0x1a77_7e25);
-        }
-    }
-    if let Some(object) = cx.object(0xcffb_7033) {
-        cx.rt.set_hidden(object, !locked);
-        reveal_marker(cx, object, locked);
+        Row::Junkman(category) => &car.performance_details.junkman[category as usize],
+        _ => return None,
+    };
+    Some(reward_details(model, row, *details))
+}
+
+/// The lines of the package's description, as the language has them.
+pub(super) fn lines(model: &Model, row: Option<Row>, option: Option<usize>) -> Vec<String> {
+    let Some(details) = package(model, row, option) else { return Vec::new() };
+    details.descriptions.into_iter().filter(|text| *text != 0).filter_map(|text| Text::Game(text).resolve()).collect()
+}
+
+/// The car's bars with the shown parts, and as it is (`[top speed, handling, acceleration]`).
+pub(super) fn ratings(model: &Model, baseline: &Selection) -> Option<([f32; 3], [f32; 3])> {
+    let ratings = model.selected()?.performance_ratings?;
+    let as_it_is = match baseline.car == model.draft.car {
+        true => baseline.performance,
+        false => model.draft.performance,
+    };
+    Some((ratings.rating(model.draft.performance), ratings.rating(as_it_is)))
+}
+
+/// The status markers of the focused choice: installed or in the cart on one marker, locked or new on the other
+/// (`docs/specs/garage-part-order.md`, "Unlock progress"). A new choice can also be installed.
+fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
+    fitted(cx, installed, cart);
+    if let Some(object) = cx.object(LOCK_MARK) {
+        cx.rt.set_hidden(object, !locked && !new);
+        reveal_marker(cx, object, (locked || new).then_some(if locked { LOCK_SCRIPT } else { MARK_SCRIPT }));
         if locked {
             cx.rt.set_texture(object, 0xf057_4bb2);
+        } else if new {
+            cx.rt.set_texture(object, 0xcffb_7033);
         }
     }
 }
 
-fn reveal_marker(cx: &mut Cx, object: blackbox_feng::ObjectRef, shown: bool) {
-    let key = format!("garage:marker:{:?}:{}", object.package, object.index);
-    let previous = cx.memory.insert(key, usize::from(shown));
-    if !shown {
-        return;
+/// The installed or cart marker of the focused entry.
+pub(super) fn fitted(cx: &mut Cx, installed: bool, cart: bool) {
+    let Some(object) = cx.object(FITTED_MARK) else { return };
+    cx.rt.set_hidden(object, !installed && !cart);
+    reveal_marker(cx, object, (installed || cart).then_some(MARK_SCRIPT));
+    if installed {
+        cx.rt.set_texture(object, 0x696a_e039);
     }
-    // These native markers initialize with a zero-alpha/zero-scale hide script.
-    // Clearing set_hidden alone does not make them visible. Replay the authored reveal once.
-    if previous != Some(1) || cx.rt.script_of(object) == Some(0x7ab7_0d67) {
-        cx.rt.run_script(object, 0x0280_164f);
+    if cart {
+        cx.rt.set_texture(object, 0x1a77_7e25);
+    }
+}
+
+/// The marker of the focused category: a lock or NEW, or nothing.
+pub(super) fn category_mark(cx: &mut Cx, mark: Option<Mark>, picked: usize) {
+    let Some(object) = cx.object(LOCK_MARK) else { return };
+    cx.rt.set_hidden(object, mark.is_none());
+    let key = format!("garage:category-mark:{:?}:{}", object.package, object.index);
+    let texture = match mark {
+        Some(Mark::Locked) => 0xf057_4bb2,
+        Some(Mark::New) => 0xcffb_7033,
+        None => {
+            cx.memory.remove(&key);
+            return;
+        }
+    };
+    cx.rt.set_texture(object, texture);
+    let script = if mark == Some(Mark::New)
+        && cx
+            .rt
+            .package(object.package)
+            .is_some_and(|p| p.objects[object.index].scripts.iter().any(|s| s.id == MARK_SCRIPT))
+    {
+        MARK_SCRIPT
+    } else {
+        LOCK_SCRIPT
+    };
+    if cx.memory.insert(key, picked) != Some(picked) || cx.rt.script_of(object) != Some(script) {
+        cx.rt.run_script(object, script);
+    }
+}
+
+fn reveal_marker(cx: &mut Cx, object: blackbox_feng::ObjectRef, script: Option<u32>) {
+    let key = format!("garage:marker:{:?}:{}", object.package, object.index);
+    let Some(script) = script else {
+        cx.memory.remove(&key);
+        return;
+    };
+    // A resumed package replays INIT. Leave the refusal blink alone on subsequent frames.
+    if cx.memory.insert(key, script as usize) != Some(script as usize)
+        || !matches!(cx.rt.script_of(object), Some(LOCK_SCRIPT | MARK_SCRIPT))
+    {
+        cx.rt.run_script(object, script);
     }
 }
 
@@ -96,10 +214,11 @@ pub(super) fn color_status(
 ) {
     let installed = color_matches(row, candidate, candidate_hash, baseline);
     let in_cart = !installed && color_matches(row, candidate, candidate_hash, cart);
-    status(cx, installed, in_cart, model.selection_locked);
+    status(cx, installed, in_cart, model.selection_locked, false);
 }
 
-fn color_matches(row: Row, rgb: [u8; 3], hash: Option<u32>, selection: &Selection) -> bool {
+/// Whether `selection` has the colour `rgb` (the palette's entry `hash`) in `row`.
+pub(super) fn color_matches(row: Row, rgb: [u8; 3], hash: Option<u32>, selection: &Selection) -> bool {
     let selected_hash = match row {
         Row::Color(index @ 2..=4) => selection.parts.vinyl_color_parts[index - 2],
         Row::Color(index @ 5..=7) => selection.gauges.color_parts[index - 5],
@@ -176,14 +295,7 @@ pub(super) fn bars(cx: &mut Cx, model: &Model) {
 }
 
 pub(super) fn comparison_bars(cx: &mut Cx, model: &Model, baseline: &Selection) {
-    let ratings = model.selected().and_then(|car| car.performance_ratings);
-    let selected = ratings.map(|ratings| ratings.rating(model.draft.performance));
-    let installed = ratings.map(|ratings| {
-        ratings.rating(match baseline.car == model.draft.car {
-            true => baseline.performance,
-            false => model.draft.performance,
-        })
-    });
+    let (selected, installed) = ratings(model, baseline).unzip();
     crate::frontend::stat_bars::apply(cx.rt, cx.package, selected, installed);
 }
 

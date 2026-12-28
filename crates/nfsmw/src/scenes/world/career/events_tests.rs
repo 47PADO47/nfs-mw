@@ -53,6 +53,18 @@ fn a_locked_rival_keeps_its_boss_race_locked_while_the_free_races_open() {
 }
 
 #[test]
+fn a_win_removes_only_the_finished_road_event_before_the_gate_opens() {
+    let mut bl = blacklist(2);
+    bl.enter_bin(15);
+    let mut flags = Flags::default();
+    bl.race_finished("15.1.1", false, &mut flags);
+    assert_eq!(race_entry(&bl, "15.1.1"), RaceEntry::Open);
+    bl.race_finished("15.1.1", true, &mut flags);
+    assert_eq!(race_entry(&bl, "15.1.1"), RaceEntry::Locked);
+    assert_eq!(race_entry(&bl, "15.5.1"), RaceEntry::Locked);
+}
+
+#[test]
 fn winning_the_gate_race_opens_the_rival() {
     let mut bl = blacklist(1);
     bl.enter_bin(15);
@@ -63,12 +75,12 @@ fn winning_the_gate_race_opens_the_rival() {
 }
 
 #[test]
-fn a_done_bin_keeps_its_boss_race_open_and_hands_the_walk_down() {
+fn a_done_bin_removes_its_rival_from_the_road_and_hands_the_walk_down() {
     let mut bl = blacklist(0);
     bl.enter_bin(15);
     let mut flags = Flags::default();
     assert_eq!(bl.race_finished("15.5.1", true, &mut flags), vec![15], "boss race won, bin 15 done");
-    assert_eq!(race_entry(&bl, "15.5.1"), RaceEntry::Open, "replayable once done");
+    assert_eq!(race_entry(&bl, "15.5.1"), RaceEntry::Locked, "replays use the Blacklist page");
     assert_eq!(race_entry(&bl, "14.1.1"), RaceEntry::Open, "bin 14 entered after bin 15 is done");
     assert_eq!(race_entry(&bl, "13.1.1"), RaceEntry::Locked, "bin 13 not reached yet");
 }
@@ -89,4 +101,25 @@ fn a_boss_race_is_told_apart_from_a_free_race() {
     assert!(is_boss_race(&bl, "15.5.1"));
     assert!(!is_boss_race(&bl, "15.1.1"), "a free race is not a boss race");
     assert!(!is_boss_race(&bl, "99.5.1"), "an unknown race is not a boss race");
+}
+
+#[test]
+fn the_script_of_a_bin_watches_the_races_only_while_its_rival_is_locked() {
+    let mut bl = blacklist(1);
+    bl.enter_bin(15);
+    assert_eq!(locked_bin(&bl), Some(15));
+    let mut flags = Flags::default();
+    bl.race_finished("15.1.1", true, &mut flags);
+    assert_eq!(locked_bin(&bl), None, "the rival is open");
+}
+
+#[test]
+fn the_last_rival_replay_guard_is_limited_to_already_won_legs() {
+    let bl = blacklist(0);
+    assert!(!final_leg_won(&bl, "1.5.1", false));
+    assert!(final_leg_won(&bl, "1.5.1", true));
+    assert!(!final_leg_won(&bl, "1.1.1", true));
+    assert!(!final_leg_won(&bl, "15.5.1", true));
+    assert!(!final_leg_won(&bl, "1.8.1", false));
+    assert!(final_leg_won(&bl, "1.8.1", true));
 }

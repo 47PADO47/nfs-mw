@@ -49,6 +49,11 @@ impl Occlusion {
     pub fn occluded(&self) -> bool {
         self.road != 0 || self.avoidable != 0
     }
+
+    /// The curvature calculation projects velocity toward the adjusted aim point.
+    pub fn speed_along_aim(&self, car: &Body) -> f32 {
+        xz(car.velocity).dot(xz(self.position - car.position).normalize_or_zero())
+    }
 }
 
 /// Finds the steering target of `car` on `trail`, with the cursor at `cursor` heading along `cursor_forward` and
@@ -73,8 +78,8 @@ pub fn update_occluded_position(
     };
 
     // Locate the car: the last cookie it has passed, and the first one far enough ahead to start the sweep.
-    let (mut current, mut look, mut n) = (0, LOOK_MIN, cookies.len());
-    for (i, c) in cookies.iter().enumerate() {
+    let (mut current, mut look, mut n) = (trail.current_index, LOOK_MIN, cookies.len());
+    for (i, c) in cookies.iter().enumerate().skip(current) {
         let dot = c.forward.dot(car2 - xz(c.centre));
         if dot >= 0.0 {
             current = i;
@@ -91,18 +96,6 @@ pub fn update_occluded_position(
     let lateral = blended.lateral(car2);
     let out_of_bounds = vehicle_half_width + (lateral - blended.right_offset).max(blended.left_offset - lateral);
 
-    // Cut holes for the other cars in a local copy of the cookies the sweep starts at.
-    let start = n.min(cookies.len() - 1).max(current);
-    let mut local: Vec<Cookie> = cookies[start..].to_vec();
-    let neighbours = super::neighbours::nearby(car, cursor, avoidables);
-    let drift = Drift {
-        offset: lateral,
-        lateral_speed: xz(car.velocity).dot(blended.right_axis()),
-        heading: xz(cursor_forward).normalize_or_zero(),
-    };
-    let blocker = punch_avoidables(&mut local, car, neighbours, traffic, vehicle_half_width, drift);
-    let sweep = sweep(&local, car2, cursor);
-
     let mut out = Occlusion {
         current: blended,
         current_index: current,
@@ -116,19 +109,34 @@ pub fn update_occluded_position(
         trail_speed: 0.0,
         closing_speed: 0.0,
     };
+    if n == cookies.len() {
+        return Some(out);
+    }
+
+    // Cut holes for the other cars in a local copy of the cookies the sweep starts at.
+    let mut local = cookies[n..].to_vec();
+    let neighbours = super::neighbours::nearby(car, cursor, avoidables);
+    let drift = Drift {
+        offset: lateral,
+        lateral_speed: xz(car.velocity).dot(blended.right_axis()),
+        heading: xz(cursor_forward).normalize_or_zero(),
+    };
+    let blocker = punch_avoidables(&mut local, car, neighbours, traffic, vehicle_half_width, drift);
+    let sweep = sweep(&local, car2, cursor);
+
     let Some((side, apex, cookie)) = sweep else { return Some(out) };
     let flags = local[cookie].flags;
     match flags & CUT != 0 {
         true => out.avoidable = side,
         false => out.road = side,
     }
-    out.from_behind = flags & CUT_BEHIND != 0;
-    out.apex = Vec3::new(apex.x, cursor.y, apex.y);
-    out.apex_width = local[cookie].width();
-    if let Some(b) = blocker {
-        out.trail_speed = b.trail_speed;
-        let toward = (apex - car2).try_normalize().unwrap_or(Vec2::Y);
-        out.closing_speed = xz(car.velocity).dot(toward) - b.trail_speed;
+    out.from_behind = out.avoidable != 0 && flags & CUT_BEHIND != 0;
+    out.apex = Vec3::new(apex.x, local[cookie].centre.y, apex.y);
+    out.apex_width = local[cookie].width().abs();
+    if out.avoidable != 0 {
+        out.trail_speed = blocker.map_or(0.0, |b| b.trail_speed);
+        let toward = (apex - car2).normalize_or_zero();
+        out.closing_speed = xz(car.velocity).dot(toward) - out.trail_speed;
     }
     out.position = aim_point(car2, apex, xz(cursor), &out, car);
     Some(out)
@@ -137,8 +145,16 @@ pub fn update_occluded_position(
 /// The trail interpolated between cookie `current` and the next at the car.
 fn blend(cookies: &[Cookie], current: usize, car: Vec2) -> Cookie {
     let a = cookies[current];
-    let Some(b) = cookies.get(current + 1) else { return a };
     let dot_a = a.forward.dot(car - xz(a.centre)).max(0.0);
+    let Some(b) = cookies.get(current + 1) else {
+        let step = a.forward * dot_a;
+        return Cookie {
+            centre: a.centre + Vec3::new(step.x, 0.0, step.y),
+            left: a.left + step,
+            right: a.right + step,
+            ..a
+        };
+    };
     let dot_b = a.forward.dot(car - xz(b.centre)).abs();
     // How far the car is from `a` towards `b`.
     let t = match dot_a + dot_b > 1e-6 {
@@ -146,15 +162,29 @@ fn blend(cookies: &[Cookie], current: usize, car: Vec2) -> Cookie {
         false => 0.0,
     }
     .clamp(0.0, 1.0);
-    let mix = |x: f32, y: f32| x + (y - x) * t;
     let mut c = a;
     c.centre = a.centre.lerp(b.centre, t);
     c.left = a.left.lerp(b.left, t);
     c.right = a.right.lerp(b.right, t);
     c.forward = a.forward.lerp(b.forward, t).try_normalize().unwrap_or(a.forward);
-    c.left_offset = mix(a.left_offset, b.left_offset);
-    c.right_offset = mix(a.right_offset, b.right_offset);
+    // The scalar bounds use the opposite weight from the points (trail spec §4).
+    c.left_offset = a.left_offset + (b.left_offset - a.left_offset) * (1.0 - t);
+    c.right_offset = a.right_offset + (b.right_offset - a.right_offset) * (1.0 - t);
     c
+}
+
+impl Trail {
+    /// The road beside `car`: the trail between the last section it has passed and the next one, which carries the
+    /// height of the road there. `None` for an empty trail.
+    pub fn beside(&self, car: Vec3) -> Option<Cookie> {
+        let car = xz(car);
+        let past = |cookie: &Cookie| cookie.forward.dot(car - xz(cookie.centre));
+        let sections = self.cookies.iter().enumerate().skip(self.current_index);
+        let near = sections.take_while(|(_, cookie)| past(cookie) >= -LOOK_MIN);
+        let passed = near.filter(|(_, cookie)| past(cookie) >= 0.0).last().map(|(index, _)| index);
+        let current = passed.unwrap_or(self.current_index);
+        (current < self.cookies.len()).then(|| blend(&self.cookies, current, car))
+    }
 }
 
 /// The visibility sweep ("string pulling" through the corridor). Returns the side the view is blocked
@@ -164,18 +194,7 @@ fn sweep(cookies: &[Cookie], car: Vec2, cursor: Vec3) -> Option<(i8, Vec2, usize
     let first = cookies.first()?;
     let (mut left, mut right) = (first.left - car, first.right - car);
     let (mut left_apex, mut right_apex) = ((first.left, 0), (first.right, 0));
-    let mut blocked: Option<(i8, Vec2, usize)> = None;
-    let mut test = |centre: Vec2, left: Vec2, right: Vec2, left_apex: (Vec2, usize), right_apex: (Vec2, usize)| {
-        let to = centre - car;
-        let result = match () {
-            _ if cross(left, to) > 0.0 => Some((-1, left_apex.0, left_apex.1)),
-            _ if cross(right, to) < 0.0 => Some((1, right_apex.0, right_apex.1)),
-            _ => None,
-        };
-        if result.is_some() {
-            blocked = result;
-        }
-    };
+    let mut blocked = None;
     for (k, c) in cookies.iter().enumerate().skip(1) {
         let (to_left, to_right) = (c.left - car, c.right - car);
         if cross(left, to_left) < 0.0 {
@@ -184,14 +203,25 @@ fn sweep(cookies: &[Cookie], car: Vec2, cursor: Vec3) -> Option<(i8, Vec2, usize
         if cross(right, to_right) > 0.0 {
             (right, right_apex) = (to_right, (c.right, k));
         }
-        test(xz(c.centre), left, right, left_apex, right_apex);
+        let to = xz(c.centre) - car;
+        if cross(left, to) > 0.0 {
+            blocked = Some((-1, left_apex.0, left_apex.1));
+        } else if cross(right, to) < 0.0 {
+            blocked = Some((1, right_apex.0, right_apex.1));
+        }
         if cross(left, right) > 0.0 {
-            break;
+            return blocked;
         }
     }
-    // The cursor itself is the last point that has to be visible.
-    test(xz(cursor), left, right, left_apex, right_apex);
-    blocked
+    // A visible cursor supersedes an earlier centre outside the shrinking corridor.
+    let to = xz(cursor) - car;
+    if cross(left, to) > 0.0 {
+        Some((-1, left_apex.0, left_apex.1))
+    } else if cross(right, to) < 0.0 {
+        Some((1, right_apex.0, right_apex.1))
+    } else {
+        None
+    }
 }
 
 /// The point to steer at when the view is blocked: the cursor reflected through the apex, projected on the
@@ -201,11 +231,11 @@ fn aim_point(car: Vec2, apex: Vec2, cursor: Vec2, o: &Occlusion, body: &Body) ->
     let cursor_to_apex = (apex - cursor).try_normalize().unwrap_or(Vec2::NEG_Y);
     let bisector = (car_to_apex + cursor_to_apex).try_normalize().unwrap_or(cursor_to_apex);
     let desired = apex + cursor_to_apex * (car - apex).length();
-    let mut length = (desired - apex).dot(bisector);
-    let width = o.apex_width.max(0.1);
+    let width = o.apex_width;
+    let mut length = (desired - apex).dot(bisector).min(width);
     if o.avoidable != 0 {
-        let own = xz(body.velocity).dot((apex - car).try_normalize().unwrap_or(Vec2::Y)).abs().max(1e-3);
-        let ratio = (o.closing_speed / (2.0 * own)).clamp(0.0, 1.0);
+        let span = 2.0 * xz(body.velocity).dot(car_to_apex);
+        let ratio = if span > 1e-6 { (o.closing_speed / span).clamp(0.0, 1.0) } else { 0.0 };
         length = (length * 2.0 * ratio).min(width);
     }
     let p = apex + bisector * length.clamp(0.0, width);

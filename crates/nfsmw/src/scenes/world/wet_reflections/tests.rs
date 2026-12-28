@@ -100,3 +100,17 @@ fn pooled_water_drains_before_dampness_and_pause_holds_both() {
     road.override_amount = None;
     assert_eq!(road.water(), after);
 }
+
+#[test]
+fn drainage_leaves_pools_after_rain_then_clears_them() {
+    let mut wet = WetRoad::default();
+    wet.drainage = true;
+    wet.override_amount = None;
+    run(&mut wet, 60, 80, true);
+    run(&mut wet, 60, 15, false);
+    let surface = wet.water();
+    assert!(surface.pooling > 0.55 && surface.dampness < surface.pooling);
+    assert_eq!(surface.rain, 0.0);
+    run(&mut wet, 60, 210, false);
+    assert_eq!((wet.amount(), wet.water().pooling), (0.0, 0.0));
+}

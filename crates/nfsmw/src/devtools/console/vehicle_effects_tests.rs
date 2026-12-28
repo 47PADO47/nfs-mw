@@ -133,7 +133,7 @@ fn vehicle_effects_parsed_commands_apply_immediately_and_invalid_input_is_atomic
     assert_eq!(seen.lock().unwrap().styles.last(), Some(&SparkStyle::RestoredExperimental));
     assert!(exec::set_live(&mut settings, &mut host, "spark_style", "better").is_err());
     assert_eq!(settings.spark_style, SparkStyle::RestoredExperimental);
-    exec::set_live(&mut settings, &mut host, "spark_style", "original-pc").unwrap();
+    exec::set_live(&mut settings, &mut host, "spark_style", "enhanced").unwrap();
     for key in ["collision_sparks", "speed_trails"] {
         assert!(exec::set_live(&mut settings, &mut host, key, "maybe").is_err());
         assert!(parse::parse(&format!("{key} on extra")).is_err());

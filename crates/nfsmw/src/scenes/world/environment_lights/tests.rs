@@ -78,7 +78,13 @@ pub(super) fn fixture() -> (EnvironmentLights, HashMap<u32, (TextureHandle, Blen
         visible: vec![Instance::new(mesh, Mat4::IDENTITY)],
     };
     let textures = HashMap::from([(1, (TextureHandle::from_raw(1), BlendMode::Additive))]);
-    let view = FlareView { camera: Vec3::new(10.0, 0.0, 0.0), forward: Vec3::NEG_X, fov_degrees: 70.0, height: 720 };
+    let view = FlareView {
+        glare: 0.0,
+        camera: Vec3::new(10.0, 0.0, 0.0),
+        forward: Vec3::NEG_X,
+        fov_degrees: 70.0,
+        height: 720,
+    };
     (lights, textures, view)
 }
 

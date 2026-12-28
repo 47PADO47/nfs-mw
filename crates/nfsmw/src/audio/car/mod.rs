@@ -54,8 +54,12 @@ pub struct CarSoundTick {
 /// A collision the physics reported since the last frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CarEvent {
+    /// Physical endpoints shared by both callbacks. Prop and vehicle IDs occupy distinct ranges.
+    pub(crate) body_pair: Option<[u64; 2]>,
     pub sound_profile: u32,
     pub vehicle: Option<contact::ContactVehicle>,
+    /// Sound identity of the other body in an object contact.
+    pub(crate) other_body: Option<u64>,
     pub audio_zone: Option<nfsmw_data::sound::CollisionZone>,
     pub kind: EventKind,
     /// The `simsurface` hash of the surface involved.
@@ -167,9 +171,7 @@ impl Audio {
             self.preload_car_sounds(&state.car, state.upgrades);
         }
         if state.is_some() {
-            self.prepare_breaker_moments();
-            self.prepare_explosion();
-            self.prepare_thunder();
+            self.preload_moments();
         }
         self.update_speedbreaker(state.is_some_and(|state| state.view.speedbreaker), dt);
         self.update_thunder(state.map(|state| state.view), dt);
@@ -295,7 +297,7 @@ impl Audio {
         name: &str,
         upgrades: SoundUpgrades,
     ) -> Result<(CarSound, Option<super::EngineVoice>, f32), String> {
-        if nfsmw_data::car::mods::is_mod_car(name) {
+        if nfsmw_data::car::mods::has_own_sound(name) {
             let sound = self.sound_set(name, upgrades)?;
             self.preload_sound_set(&sound);
             return Ok((sound, None, 0.0));

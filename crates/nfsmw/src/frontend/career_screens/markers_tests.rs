@@ -56,18 +56,14 @@ fn a_part_takes_precedence_over_a_kind_as_it_does_when_granted() {
 
 #[test]
 fn the_cards_are_in_category_order_and_only_the_first_three_are_shuffled() {
-    let queue = [cash(10), pink_slip("BL05"), kind(0x11), part(2), cash(20), cash(30)];
+    let queue = [part(1), cash(10), pink_slip("BL05"), part(11), kind(0x11), part(14)];
     for seed in 0..40 {
         let cards = cards_of(&queue, seed);
-        assert_eq!(cards.len(), 6, "every routable reward is a card");
-        let head: Vec<Category> = cards[..3].iter().map(|card| category_of(&card.reward).unwrap()).collect();
-        let mut sorted_head = head.clone();
-        sorted_head.sort();
-        assert_eq!(sorted_head, [Category::Parts, Category::Escape, Category::PinkSlip], "seed {seed}");
-        // Past the head the order is unchanged: the three cash bonuses, in the queue's order.
-        assert_eq!(cards[3].reward.value, 10, "seed {seed}");
-        assert_eq!(cards[4].reward.value, 20, "seed {seed}");
-        assert_eq!(cards[5].reward.value, 30, "seed {seed}");
+        assert_eq!(cards.len(), 6);
+        let mut head: Vec<_> = cards[..3].iter().map(|card| card.reward.kind.unwrap()).collect();
+        head.sort();
+        assert_eq!(head, [0x11, 0x12, 0x13]);
+        assert_eq!(cards[3..].iter().map(|c| c.reward.part.unwrap()).collect::<Vec<_>>(), [14, 11, 1]);
     }
 }
 
@@ -143,6 +139,7 @@ fn with_no_cards_continue_is_offered_at_once() {
 #[test]
 fn each_kind_has_its_label_key() {
     assert_eq!(label_key(&part(1)), Some("MARKER_NAME_BRAKES"));
+    assert_eq!(label_key(&part(4)), Some("MARKER_NAME_SUPERCHARGER"));
     assert_eq!(label_key(&part(15)), Some("CB_MARKERS_DECAL"));
     assert_eq!(label_key(&part(16)), Some("CB_MARKERS_PAINT"));
     assert_eq!(label_key(&part(17)), None);
@@ -157,4 +154,15 @@ fn make_takes_only_the_markers_screen() {
     let own = screen::SAFEHOUSE_MARKERS.to_ascii_lowercase();
     assert!(make(&own, Args::default()).is_some());
     assert!(make("safehouseregionunlock.fng", Args::default()).is_none());
+}
+
+#[test]
+fn an_unavailable_reward_leaves_a_pick_and_a_short_deck_can_finish() {
+    let mut deck = Deck::new(cards_of(&[pink_slip("missing"), cash(100)], 1));
+    let index = deck.cards().iter().position(|c| c.reward.kind == Some(KIND_PINK_SLIP)).unwrap();
+    assert!(deck.reveal(index).is_some());
+    deck.discard_revealed(index);
+    assert!(deck.can_pick());
+    assert_eq!(deck.reveal(0), Some(cash(100)));
+    assert!(deck.can_continue());
 }

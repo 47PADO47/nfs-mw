@@ -8,6 +8,8 @@
 //! sets stay loaded and tiles stream independently.
 
 mod assets;
+pub mod carbon;
+mod coarse;
 pub mod emitter_placements;
 pub mod explosion_fx;
 pub mod finish_fx;
@@ -18,6 +20,7 @@ pub mod lights;
 pub mod mesh_animation;
 pub mod moment;
 pub mod object_fx;
+mod picture;
 mod props;
 pub mod scene_cars;
 mod section;
@@ -25,8 +28,10 @@ pub mod sequences;
 mod streamer;
 
 pub use assets::SharedAssets;
+pub use coarse::{FinerLevels, MayCoarsen};
 pub use globals::{GLOBAL_TEXTURE_FILES, GlobalTextures, load_global_textures};
 pub use index::WorldIndex;
+pub use picture::{Picture, read_pictures};
 pub use props::{LocalBox, PropCatalog, PropDynamics, PropKind, PropShape, boxes as prop_boxes};
 pub use section::{SectionData, load_section, parse_section, solid_upload_bytes, texture_upload_bytes};
 pub use streamer::{Prepare, SectionReader, Streamer, StreamerEvent};

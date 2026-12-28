@@ -43,6 +43,11 @@ tutorial is the request's; the exe's own table was not traced.
 the original keeps them in `cFrontendDatabase` (`RaceMode`, `TheQuickRaceSettings[i]`). They live for the session; nothing is
 saved to the config file (the old `quick_race` config key and its four rows are gone with the old Quick Race screens).
 
+**[exe]** On first entry per race type, use the [profile's selected car](../formats/career-save.md)
+at file offset `0xF466` plus four times the original race type. A zeroed host profile has no choice yet.
+Match an owned car or custom car by its actual stable handle, including duplicate vehicles. Keep separate
+choices per mode during the session and forget them on alias changes. This reader leaves the profile bytes intact.
+
 ## 3. The track list (`Track_Select.fng`)
 
 - **Title** the mode's `<mode> track select`; the kind line is the mode's name and icon; the counter is `n/total` (the package's
@@ -53,7 +58,8 @@ saved to the config file (the old `quick_race` config key and its four rows are 
   challenge series' tollbooth trials (bin 19) are not custom races.
 - **Region** (`RegionFilterBits`): 0 College `0xA6850651`, 1 Coastal `0xA5C20E7D`, 2 City `0x8663FAEF`, 3 All Regions `0x632DD19B`
   **[decomp]**, the default being All **[verified]**. The shoulder buttons step with wrap-around (keys `Page Up` and `Page Down`, or
-  a click on the arrows beside the label).
+  a click on the arrows beside the label). A player with NFS: Carbon has Palmont between City and All Regions
+  ([races in Palmont](carbon-races.md)) **[ours]**.
 - **Left and right** step through the tracks with wrap-around; the track name is the label `TRACKNAME_<id>` or the event id.
 - **Length** `%.1f` of the stored `RaceLength` in KMs or Miles (the Speed units setting) **[decomp]**, as the Quick Play brief does.
 - **Record** **[exe]** (`FUN_007AADE0`): the sprint, drag and tollbooth show `Best Time:` with the best finish time (`m:ss.cc`); the
@@ -80,6 +86,12 @@ saved to the config file (the old `quick_race` config key and its four rows are 
 - **Accept** on an open track stores it for the mode and plays the package's leave script (`EVENT_HANDLER` forward); on
   `EXIT_COMPLETE` the options open. **Back** clears the pick and returns to the mode select.
 
+**In the Custom look [ours]** (`track_select/page.rs`, `MenuStyle::Tracks`) the tracks are a list with the regions over it.
+Up and Down step through the tracks, Left and Right through the regions, and the pointer picks either. The map of the
+selected track stands on a tall sheet beside the list with the view moving as above, its name, length and record over the
+foot of the map. A locked track has a padlock on its row and over its dimmed map, and says what opens it. A region without a
+race of the kind says so. Accept opens the options at once, since there is no package to fade out.
+
 ## 4. The options (`Track_Options.fng`)
 
 The rows run on the settings list widget; their values are `custom_race/settings.rs`. Rows per mode, in the exe's order **[exe]**
@@ -88,15 +100,16 @@ tollbooth; widget classes by their vtables):
 
 | Mode | Rows |
 |---|---|
-| Circuit | Laps, Traffic Level, Opponents, Difficulty, Catch Up, Heat Level |
-| Sprint, Speedtrap | Traffic Level, Opponents, Difficulty, Catch Up, Heat Level |
-| Drag | Opponents, Difficulty, Catch Up, Heat Level |
-| Lap Knockout | Opponents, Laps (greyed out, equal to the opponents), Traffic Level, Difficulty, Catch Up, Heat Level |
-| Tollbooth | Traffic Level, Heat Level |
+| Circuit | Laps, Traffic Level, Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Sprint, Speedtrap | Traffic Level, Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Drag | Opponents, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Lap Knockout | Opponents, Laps (greyed out, equal to the opponents), Traffic Level, Difficulty, Catch Up, Heat Level, Time of Day, Weather |
+| Tollbooth | Traffic Level, Heat Level, Time of Day, Weather |
 
 A Track Direction row comes first when the race can be reversed **[exe]**; no race of this install can (`racestartReverse` is 0
 in all of them, `gameplay-races.md`), so it never shows. **Heat Level** is not in the exe's setup: it is in the install's
-screenshot of the circuit options **[verified]** and is added at the end of every mode **[ours]**.
+screenshot of the circuit options **[verified]** and is added at the end of every mode **[ours]**. **Time of Day** and **Weather** follow it **[ours]**. The stock rules leave the
+three out.
 
 | Row | Values | Default | Source |
 |---|---|---|---|
@@ -106,6 +119,8 @@ screenshot of the circuit options **[verified]** and is added at the end of ever
 | Traffic Level | None, Minimum, Moderate, Maximum (`0x8CDC3937`, `0x73C615A3`, `0xA2CCA838`, `0x61D1C5A5`) | Minimum | **[decomp]** |
 | Catch Up | On / Off | On | **[decomp]** |
 | Heat Level | None, Minimum, Moderate, Maximum | Minimum | **[verified]** default |
+| Time of Day | Default, Dawn, Day, Noon, Sunset, Night | Default | **[ours]** |
+| Weather | Default and every kind that stays ([weather-modes.md](../weather-modes.md)): Clear, Cloudy, Overcast, Light Rain, Heavy Rain, Storm, Fog, After the Rain, Windy | Default | **[ours]** |
 
 The titles are the labels `Laps 0x48494E83`, `Traffic Level 0xEB9DFC09`, `Opponents 0x3384A679`, `Difficulty 0x4D156786`,
 `Catch Up 0x8B8E913A`, `Heat Level 0x251A34F8`. **Defaults** (key `1`, `PAD_BUTTON5`) asks `Are you sure you want to reset to
@@ -113,26 +128,44 @@ defaults?` (`0x8AEF5AE8`, Yes/No) and puts the current mode's rows back. The kno
 
 **What the race gets** (`RaceOptions`): the circuit's and the knockout's laps; the opponents, the difficulty (33, 66 or 100) and
 the catch-up switch for the modes that have the row; the traffic as `FillCustomRace` writes it, 0, 10, 30 or 50 **[exe]** (`ai-traffic-spawning.md`).
-**Heat Level** (`race/heat.rs`) **[ours]**: None gives no cops and calls off any chase still on (a pursuit race keeps its own
-police). Minimum, Moderate and Maximum start a chase at heat 1, 3 and 5 of the install's cop tables: the same wave the free-roam
-`pursuit <heat>` command starts (cop counts, car types, roadblocks, spikes and the helicopter as that heat has them). The chase
-starts at the green light, once the GO is given and the player's car stands on the road, so the countdown runs without cops.
-The car carries the same heat into any later chase of the race (`set_carried_heat`). The chase is of the player's car: the AI
-racers are traffic to the cops. The chase ends at the line and the cops are given up there (`finish_race`).
-**A bust** ends the race as the player's last place with no time, as a pursuit challenge's bust loses it: no cash, no career
-result and no record. The arrest and the infractions screen play as in free roam. An escape only ends the chase (the cops lock
-out as the model says) and the race goes on to the line. The default, Minimum, therefore puts cops in a custom race where it
-did not before. The console `race start <race> heat=0..3` sets the level. The split-screen race has no Heat Level and no cops
-([split-screen.md](split-screen.md)).
+**Heat Level** (`race/heat.rs`) **[ours]**: the original's quick race has no police at all. Here the row says how strong the
+police are that may join, and they follow the rules of a career race with police ([ai-pursuit-context.md](ai-pursuit-context.md)),
+through the same code. None gives no cops and calls off any chase still on (a pursuit race keeps its own police). With Minimum,
+Moderate and Maximum every racer has at least heat 1, 3 or 5, which picks the cars and their number from the race's heat table,
+also on a track whose own data has no police. What follows from the career's rules:
+
+- Nobody waits at the grid. The race starts from a menu, so the cops are locked out for 60 seconds, the countdown included, on a
+  restart too. In the last seconds the dispatcher reports the race, which lets them in.
+- Two patrols then drive the roads. They appear out of sight, as any patrol, and must see a racer before they chase: at 65 mph or
+  more, after a hit, or during the report's time (at heat 4 and above being seen is enough).
+- An opponent can be the one they chase and bust ([rival-pursuits.md](rival-pursuits.md)); a busted opponent is out of the race.
+- Inside the race the chase's statistics stand still: no backup wave, roadblock, spike strip or helicopter.
+- The end of the race does not end a chase. A bust gives the race up: after the arrest the menu offers Restart and Quit to
+  Quick Race Menu, nothing is paid and there is no result.
+
+**Time of Day and Weather** (`race/sky.rs`) **[ours]** hold for the one race and its restarts. Default asks for nothing: the race
+has the time and the weather of the world, as before the rows existed.
+
+- The race starts at the hour the World panel has for that name (6, 9, 12, 18 or 22) and the clock runs on from there. A restart
+  starts at that hour again.
+- The weather is there from the start and stays to the end, also for a player whose own weather is Continuous.
+- What the panels hold by hand (clouds, rain, wet road) makes room for a chosen weather.
+- Night needs the full day and night with its lamps. A race that asks for it has them, whatever the settings say.
+- The settings are not written. When the race ends, the world has its own clock, weather and held values again.
+- Like the other rows, each mode remembers its choice until the game is closed. The split-screen page has neither row.
+
+The console `race start <race> heat=0..3 time=night weather=storm` sets them too. The split-screen race and the stock rules have no Heat Level and no
+cops ([split-screen.md](split-screen.md)). A race of Palmont started from this screen follows the same rules.
 
 **A race of sixteen [ours].** A race holds at most `MAX_RACERS` (16) racers, the player included, so 15 opponents at most. The
 ordinary custom grid varies the player's physical slot while keeping racer ID zero as the human. Scripted career starts and
 authored forced positions keep their placement. See [race-play-path-parity.md](race-play-path-parity.md) for evidence limits.
-The grid (`race/grid.rs` `grid_slot`) keeps two columns 3.5 m apart and a row 7.5 m behind the last, so 16 racers take eight rows
+A single player with up to six opponents uses the [road grid](ai-racers-route.md#3-the-grid) for the slots
+the intro does not cover. The extended grid and fallback keep two columns 3.5 m apart and a row 7.5 m behind
+the last, so 16 racers take eight rows
 and reach 52.5 m behind the start line; every slot is behind the line and no two overlap (a unit test). A racer whose slot has no
 road under it is left off the grid and logged (`race: X could not be put on the grid`). The names come from the install's
-`RACERNAME` pool (150 names), so 15 names never repeat. The cars of a racer whose character names none come from the stock pool
-(`stock_car`), and characters repeat when the race has more opponents than the race lists. The HUD board keeps four rows: the three
+`RACERNAME` pool (150 names), so 15 names never repeat. Generic opponents use [player-matched cars](career-racer-matching.md) where available, and characters repeat when the race has more opponents than the race lists. The HUD board keeps four rows: the three
 best and the player's own when the player is placed lower (`hud/leaders.rs`). The results standings keep ten rows: the best nine and the
 player's when the player is placed lower (`frontend/post_race/pages.rs`). The traffic budget does not count the racers (`ai/policy.rs`),
 so the traffic of a race is the traffic setting's, whatever the number of racers.
@@ -147,12 +180,19 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 - **Lists** (`FE_CAR_FILTER_LIST_*`): Stock, Career, My Cars, Bonus, Preset (and a Debug list, not offered) **[decomp]**. **Stock**
   is every car of the catalogue with a folder and readable physics; **Career** the cars the loaded profile owns (empty with none
   loaded); **My Cars** the quick race garage: the profile's car records with the quick race flag `0x4` ([career-car-lot.md](career-car-lot.md)
-  section 7; empty when none is loaded or none was saved, since this build has no editor that makes them); **Bonus** the rivals'
+  section 7) and the slots this build's own editor saved; **Bonus** the rivals'
   cars `BL2` to `BL15` and `BONUS_C6R`, `BONUS_SL65`, `BONUS_GT2`, `CASTROLGT`; **Preset** the career-start M3 GTR
   (`M3GTRCAREERSTART`). Up and down change the list with wrap-around, in that order; the original's own scroll skips Preset
-  **[decomp]**, ours includes it **[ours]**. An empty list shows the package's "No cars in list." panel (messages `0xD9420CD5` and
+  **[decomp]**, ours includes it **[ours]**. An empty list hides the car and cancels its pending preview **[exe]**. It shows the package's "No cars in list." panel (messages `0xD9420CD5` and
   `0x7C4583DC`, sentence `0x58BBED2A`; My Cars says to add cars from My Cars in the main menu, `0x0DA87B01`) **[decomp]**.
-- **First car:** the Preset list's M3 GTR, `1/1` **[verified]**; afterwards the car chosen last.
+- **First car [exe]:** a fresh selection or the special default ride opens Stock. A screenshot of the Preset
+  list at `1/1` establishes that list's contents only. Stock uses the [stable order and unlock sort](career-car-lot.md#12-the-order-of-the-lots-list).
+  Select the remembered entry when present, otherwise the head of the list.
+  **[observed]** With no alias the stock PC selector opens on the Lexus IS 300 at 1/32. **[ours]** A remembered selection
+  whose vehicle disappeared falls back to the career-start preset. See [ride selection](../provenance/menu-ride-selection.md).
+- **Car name [exe, observed]:** the logos replace the name strings. Hide and blank every copy of the
+  car name and its shadow in the selector, including the duplicate that holds the debug caption.
+  Apply the same rule to the other car selectors. See [header evidence](../provenance/menu-ride-selection.md#car-name-objects).
 - **List header:** the label and picture of the list (Stock `0xD9D6B954`/`0x3A541F7F`, Bonus `0xD8A058F7`/`0xBE5AD8A2`, Preset
   `0x0D8500C3`/`0x03704F3D`) **[decomp]**; the counter, the manufacturer logo (`0x3E01AD1D`) and the model-name picture
   (`0xB05DD708`) as the Quick Play brief ([quick-play.md](quick-play.md) section 4); the three bars as the car lot's.
@@ -169,7 +209,12 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 - **Keys:** left and right the cars, up and down the lists, Accept, Back (to the options), `3` Showcase (`PAD_BUTTON0`).
 - **Accept** plays the package's leave (message `0x2E76EDFB`); on `EXIT_COMPLETE` the race starts after the transmission question.
   Back sends `0x93E8A57C` and returns to the options.
-- **The backdrop** shows the picked car (`ScreenLogic::look`), with its preset.
+- **A saved car is itself everywhere** (`saved_cars.rs`) **[exe]**: a Career or My Cars car is shown, rated and raced with its own
+  parts, paint, upgrades and tuning, not as the catalogue's car. The original builds the shown car and its bars from the car's own
+  record and hands that record to the race. Two owned cars of one model are two entries, remembered by their slot. A career car's
+  setup is read from the loaded career, with this build's extension of it, and is never written into My Cars.
+- **A Bonus or Preset car** has the upgrades of its own `presetride` record in its bars and in the race **[exe + installed data]**.
+- **The backdrop** and the Showcase show the picked car (`ScreenLogic::look`), with its preset or its saved setup.
 
 ## 6. The Showcase (`Showcase.fng`)
 
@@ -177,7 +222,8 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 manufacturer logo and the model picture (the rival block of the career's Showcase stays hidden). The backdrop camera turns round
 the car with the arrow keys, tilts, and zooms with `9` and `0` (`Look::Showcase`, `scene.rs`); footer: `Back`, `9 0 Zoom`,
 arrows `View Car` **[verified]** (screenshot 5). The shoulder buttons zoom on a pad. Accept or Back returns to the car select with
-the same car **[decomp]**. The rates and limits of the camera are ours.
+the same car **[decomp]**. The camera, its rates and limits
+are those of the garage's Showcase ([menu-backdrop-looks.md](menu-backdrop-looks.md) section 4.4).
 
 ## 7. Transmission and start
 
@@ -186,13 +232,13 @@ focused, the choice stored as the transmission setting, as the challenge series 
 race asks **[decomp]**: `UIQRCarSelect` starts a drag at once with the stored setting, and skips the question for any race when
 the player option `TransmissionPromptOn` (default on) is off; the exe's own car select could not be read to confirm it
 (provenance, dead ends), but the manual shifting spec records the same rule. The race starts through the
-loading screen (`Command::StartCustomRace`): the car (folder and preset, `CAR:PRESET` to the world's loader), the options above,
+loading screen (`Command::StartCustomRace`): the car (folder and preset, `CAR:PRESET` to the world's loader, or folder and
+saved slot, put on the car once the world stands), the options above,
 no career, and the pause menu's Quit goes to the Quick Race menu.
 
 ## 8. Open
 
-- Heat Level's exact meaning in the exe: the screenshot shows the row, the exe's setup does not; the police are those of free roam
-  at the heat the level gives.
+- Heat Level's meaning in the reference screenshot: it shows the row, the exe's setup and its quick race have none.
 - Nothing in this build awards the Castrol GT (`SetAwardedCastrolGT`, the original's easter egg); a profile that has the flag opens it.
 - Split Screen is the same screens with a flag in the session state (`custom_race/split.rs`): [split-screen.md](split-screen.md) section 2.
 
@@ -211,3 +257,13 @@ Quick Play clear the flag again, as the original sets one player for them **[dec
   answer (a drag race asks nobody and uses the transmission setting). Player 2's Accept starts the race (`Command::StartSplitRace`).
   The custom race's own picked car is untouched.
 
+
+### Reverse events and recorded unlocks
+
+Use the event's actual identifier for lookups, including a reverse suffix. The owner
+of a free race is the bin listing its collection key in WorldRaces. BossRaces does
+the same for a duel. The first number of the name is only a fallback for loose
+collections without a bin. Use the owner for sorting and lock text. In a loaded
+profile honour the quick-race flag 0x04 for that precise event. A career-only 0x08
+does not by itself open a custom event. Preserve initial unlocks and progress-based
+availability for saves without a complete score table, including the last completed bin.

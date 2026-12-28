@@ -1,6 +1,6 @@
 //! Short, unshadowed spill of flashing emergency light bars onto the road and the cars around them. An artistic
 //! enhancement: the light only reads the bar's lamps and the flash level its flares already show
-//! (`car_light_flares::intensity::samples`), so light and flare pulse together. Values are untuned by eye.
+//! (`car_light_flares::intensity::samples`), so light and flare pulse together.
 use super::super::car_light_flares::intensity;
 use super::super::car_lights::{CarLights, Kind, LampState};
 use blackbox_gfx::LocalLight;
@@ -115,6 +115,11 @@ pub(super) fn emit(lamps: &CarLights, transform: Mat4, state: LampState, strengt
         }
         if level <= DARK {
             continue;
+        }
+        // White markers on the roof and bumpers can all peak on the same frame.
+        // Keep their broad spill below the coloured pulses on a dark street.
+        if colour == SirenColour::White && state.adaptive {
+            level *= 1.0 - 0.65 * state.beam_level().clamp(0.0, 1.0);
         }
         out.push(LocalLight {
             position: (transform.transform_point3(sum / weight) + up * LIFT).to_array(),

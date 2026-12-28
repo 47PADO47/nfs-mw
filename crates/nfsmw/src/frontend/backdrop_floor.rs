@@ -6,10 +6,6 @@ use blackbox_gfx::{PlanarReflectionScene, ReflectionQuality, RenderBackend};
 use glam::{Mat4, Vec3};
 
 impl MenuScene {
-    pub(super) fn update_floor_reflection(&mut self, renderer: &mut dyn RenderBackend) {
-        self.update_floor_reflection_from(renderer, None);
-    }
-
     pub(super) fn update_floor_reflection_from(
         &mut self,
         renderer: &mut dyn RenderBackend,
@@ -34,7 +30,7 @@ impl MenuScene {
         let size = [((edge as f32 * width as f32 / height as f32).round() as u32).max(1), edge.max(1)];
         let aspect = width as f32 / height as f32;
         let (frame, parts) = self.car.as_ref().expect("car checked above").snapshot(aspect);
-        let camera = camera.or_else(|| self.rig.pose().filter(|_| self.look.camera_intro().is_some()));
+        let camera = camera.or_else(|| self.rig.pose_in(aspect).filter(|_| self.look.camera_intro().is_some()));
         let frame = reflected_frame(frame, camera, aspect);
         let car: Vec<_> = parts.iter().filter(|part| matches!(car_part(part), Part::Car)).copied().collect();
         renderer.set_planar_reflection_scene(Some(PlanarReflectionScene {

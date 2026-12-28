@@ -16,7 +16,7 @@ pub(super) fn upload_parts(
         CarMaterials::upload_with_background_policy(renderer, model, shading, to_sun, background_actor)
     };
     let _trace = blackbox_trace::scope("Car upload: solids");
-    let (parts, meshes) = upload_solids(renderer, model, swaps, &materials, None, background_actor);
+    let (parts, meshes) = upload_solids(renderer, model, swaps, &materials, None);
     (parts, meshes, materials)
 }
 
@@ -28,7 +28,6 @@ pub(super) fn upload_solids(
     swaps: &TextureSwaps,
     materials: &CarMaterials,
     damage: Option<(&HashSet<u32>, &HashSet<u32>)>,
-    background_actor: bool,
 ) -> (Vec<Part>, Vec<(u32, MeshHandle)>) {
     let mut cache: HashMap<(u32, bool, u8), Option<MeshHandle>> = HashMap::new();
     // Independent headlight, brake, reverse and cosmetic NOS bits. Equivalent material states share a mesh.
@@ -36,7 +35,7 @@ pub(super) fn upload_solids(
         let head = state & 1 != 0;
         let brake = state & 2 != 0;
         let current = swaps.clone().with_visual_lamp_state(head, brake, state & 8 != 0, &model.textures);
-        let current = match !background_actor && materials.enhanced_lamps() {
+        let current = match materials.enhanced_lamps() {
             true => current.with_running_tail_surfaces(head, brake, &model.textures),
             false => current,
         };
@@ -73,6 +72,14 @@ pub(super) fn upload_solids(
                 _ => Vec::new(),
             };
             let lamp_material = materials.enhanced_lamps_for(&solid.name);
+            // Running and braking share ON art, but use different emission levels.
+            let running = |state: usize| state & 3 == 1;
+            let rear_lens = lamp_material
+                && solid
+                    .groups
+                    .iter()
+                    .filter_map(|g| g.diffuse_texture(solid))
+                    .any(|h| variants[1].lamp_is_on(h) && TextureSwaps::is_brake_lamp(h));
             let relevant = solid.groups.iter().filter_map(|g| g.diffuse_texture(solid)).fold(0, |mask, hash| {
                 let head = variants[0].resolve_for(hash, p.left_brake) != variants[1].resolve_for(hash, p.left_brake)
                     || (lamp_material && variants[0].lamp_is_on(hash) != variants[1].lamp_is_on(hash));
@@ -85,9 +92,13 @@ pub(super) fn upload_solids(
                     || (lamp_material && variants[0].lamp_is_on(hash) != variants[8].lamp_is_on(hash));
                 mask | u8::from(head) | (u8::from(brake) << 1) | (u8::from(reverse) << 2) | (u8::from(rear) << 3)
             });
+            let relevant = relevant | (u8::from(rear_lens) * 3);
             let lamps: [_; 16] = std::array::from_fn(|state| {
                 let canonical = (0..state)
                     .find(|&other| {
+                        if rear_lens && running(state) != running(other) {
+                            return false;
+                        }
                         solid.groups.iter().filter_map(|g| g.diffuse_texture(solid)).all(|hash| {
                             variants[state].resolve_for(hash, p.left_brake)
                                 == variants[other].resolve_for(hash, p.left_brake)
@@ -105,7 +116,8 @@ pub(super) fn upload_solids(
                             &pane_swaps
                         }
                     };
-                    let lookup = materials.for_solid(swaps, p.left_brake, &solid.name, p.slot);
+                    let mut lookup = materials.for_solid(swaps, p.left_brake, &solid.name, p.slot);
+                    lookup.running = rear_lens && running(state);
                     upload_solid(renderer, solid, &lookup, Shading::Lit)
                 })
             });
@@ -122,4 +134,12 @@ pub(super) fn upload_solids(
         &format!("{} meshes of {} solids, {vertices} vertices", uploaded.len(), distinct.len()),
     );
     (parts, cache.into_iter().filter_map(|((solid, _, _), mesh)| mesh.map(|m| (solid, m))).collect())
+}
+
+#[cfg(test)]
+impl super::CarRig {
+    /// The meshes the rig draws now: another set after each upload.
+    pub fn test_meshes(&self) -> Vec<MeshHandle> {
+        self.appearance.borrow().meshes.iter().map(|(_, mesh)| *mesh).collect()
+    }
 }

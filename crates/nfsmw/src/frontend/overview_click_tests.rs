@@ -22,10 +22,10 @@ fn overview_binds_four_sheet_icons_and_never_restores_the_car_placeholder() {
     use blackbox_feng::{NodeKind, fe_hash_upper};
     let _career = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut h) = overview(13) else { return };
-    let textures = ["MAIN_ICON_REP_SHEET", "MILESTONE_MAIN", "MAIN_ICON_BOUNTY", "MAIN_ICON_RIVALBIO"];
+    let textures = ["RACE_EVENTS", "MILESTONE_MAIN", "MAIN_ICON_BOUNTY", "MAIN_ICON_RIVALBIO"];
     let dir = GameDir::open(PathBuf::from(std::env::var_os("NFSMW_GAME_DIR").unwrap())).unwrap();
     let assets = crate::ui::UiAssets::load(&dir).unwrap();
-    for texture in textures {
+    for texture in textures.into_iter().chain(["RIVAL_RACE"]) {
         assert!(assets.texture(fe_hash_upper(texture)).is_some(), "the selected installation supplies {texture}");
     }
     for selected in 0..textures.len() {

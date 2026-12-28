@@ -1,5 +1,5 @@
 //! The bloom pass (`shaders/bloom.wgsl`): bright areas go down a chain of half-size images and back
-//! up, and the result is added to the scene.
+//! up, and that light is spread over the scene without adding any.
 
 use super::filter::{Blend, Draw, Filter, Params, bloom_wgsl};
 use super::{PassContext, PassIo, PostPass};
@@ -8,10 +8,6 @@ use crate::gpu::sized::SizedPair;
 
 /// The most half-size images in the chain.
 const MAX_LEVELS: usize = 6;
-/// The soft knee starts this share of the threshold below it.
-const KNEE: f32 = 0.5;
-/// Scales the user's intensity: the up-sampled levels add up, so 1.0 would be much too strong.
-const INTENSITY_SCALE: f32 = 0.25;
 
 /// The sizes of the half-size images for a scene image of `size`: each is half the previous one
 /// (at least one pixel), starting at half the scene, ending at [`MAX_LEVELS`] images or when an
@@ -33,13 +29,9 @@ pub(super) fn mip_sizes(size: (u32, u32)) -> Vec<(u32, u32)> {
     sizes
 }
 
-/// The parameter block: `a` = (threshold, knee, intensity).
-pub(super) fn params(settings: &PostSettings) -> Params {
-    let threshold = settings.bloom_threshold;
-    Params {
-        a: [threshold, threshold * KNEE, settings.bloom_intensity * INTENSITY_SCALE, 0.0],
-        b: [0.0, settings.physical_bloom, 0.0, 0.0],
-    }
+/// The parameter block: `a` = (strength, share of one level, exposure of the fused tone mapping, 0).
+pub(super) fn params(strength: f32, levels: usize, exposure: Option<f32>) -> Params {
+    Params { a: [strength, 1.0 / levels.max(1) as f32, exposure.unwrap_or(0.0), 0.0], b: [0.0; 4] }
 }
 
 struct Level {
@@ -77,7 +69,7 @@ impl Chain {
 
 pub(super) struct BloomPass {
     filter: Filter,
-    params: Params,
+    strength: f32,
     /// The exposure of the tone mapping run as part of the composite draw, when the next pass was fused in.
     tonemap: Option<f32>,
     /// One chain per scene size and format, so a frame at each view size keeps its own.
@@ -87,13 +79,17 @@ pub(super) struct BloomPass {
 impl BloomPass {
     pub(super) fn new(device: &wgpu::Device, settings: &PostSettings, cache: Option<&wgpu::PipelineCache>) -> Self {
         let filter = Filter::new(device, "bloom", &bloom_wgsl()).with_pipeline_cache(cache.cloned());
-        Self { filter, params: params(settings), tonemap: None, chain: SizedPair::new() }
+        Self { filter, strength: settings.physical_bloom, tonemap: None, chain: SizedPair::new() }
     }
 }
 
 impl PostPass for BloomPass {
     fn name(&self) -> &'static str {
         "bloom"
+    }
+
+    fn set_bloom(&mut self, settings: &PostSettings) {
+        self.strength = settings.physical_bloom;
     }
 
     fn absorb_tonemap(&mut self, exposure: Option<f32>) -> bool {
@@ -103,13 +99,9 @@ impl PostPass for BloomPass {
 
     fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
         let format = ctx.scene.color_format;
-        let Self { filter, params, tonemap, chain } = self;
-        // The fused composite reads its exposure from `b.x`; no other stage reads `b`.
-        let mut block = *params;
-        block.b[0] = tonemap.unwrap_or(0.0);
+        let Self { filter, strength, tonemap, chain } = self;
         let chain = chain.get_or_make((io.input_size, format), || Chain::new(ctx.device, io.input_size, format));
-        block.b[3] = 1.0 / chain.levels.len().max(1) as f32;
-        filter.set_params(ctx.queue, &block);
+        filter.set_params(ctx.queue, &params(*strength, chain.levels.len(), *tonemap));
         let levels = &chain.levels;
         let mut draw = |entry, src, target: &wgpu::TextureView, blend| {
             let draw = Draw { entry, src, src2: src, target, format, blend };
@@ -122,9 +114,8 @@ impl PostPass for BloomPass {
         for pair in levels.windows(2) {
             draw("fs_down", &pair[0].view, &pair[1].view, Blend::Replace);
         }
-        let upsample = if params.b[1] > 0.0 { "fs_physical_up" } else { "fs_up" };
         for pair in levels.windows(2).rev() {
-            draw(upsample, &pair[1].view, &pair[0].view, Blend::Add);
+            draw("fs_up", &pair[1].view, &pair[0].view, Blend::Add);
         }
         let composite = Draw {
             entry: match tonemap {

@@ -8,6 +8,14 @@ options-window-mode = Window Mode
 options-window-windowed = Windowed
 options-window-borderless = Borderless
 options-window-exclusive = Exclusive
+options-resolution = Resolution
+options-resolution-native = Monitor
+options-monitor = Monitor
+options-monitor-current = Current
+options-monitor-primary = Primary
+# NVIDIA Reflex, which shortens the time from a press to the picture.
+options-reflex = NVIDIA Reflex
+options-reflex-boost = On + Boost
 options-frame-limit = Frame Limit
 options-frame-limit-unlocked = Unlocked
 # $fps is the frame limit (30, 60, 144).
@@ -15,8 +23,11 @@ options-frame-limit-fps = { $fps } FPS
 options-performance-overlay = Performance Overlay
 options-metrics-basic = Basic
 options-metrics-advanced = Advanced
-# The row that opens the F8 graphics lab, and what it shows.
+# The row that opens the second graphics page, which has this name too, and what it shows.
 options-advanced-graphics = Advanced Graphics
+options-open = Open
+# The row that opens the F8 graphics panel with every single value, and what it shows.
+options-all-graphics = All Graphics Settings
 options-open-f8 = Open F8
 
 ## Renderer
@@ -25,11 +36,23 @@ options-renderer = Renderer (After Restart)
 options-graphics-api = Graphics API (After Restart)
 options-ray-tracing = Ray Tracing
 options-frame-generation = Frame Generation
+# NVIDIA's name for the part of DLSS that cleans up traced light.
+options-ray-reconstruction = Ray Reconstruction
+options-ray-reflections = RT Reflections
+options-ray-shadows = RT Shadows
+options-bounce-light = RT Global Illumination
+options-ray-textures = RT Texture Quality
+options-rays-reflections = Reflections
+options-rays-shadows = Reflections and Shadows
+options-rays-everything = Everything
+# A choice that waits for the next start. $value is the choice.
+options-after-restart = { $value } (Restart)
 
 ## Resolution and upscaling
 
 options-render-scale = Render Scale
 options-upscaler = Upscaler
+options-dlss-model = DLSS Model
 options-upscaler-bilinear = Bilinear
 options-sharpening = Sharpening
 options-upscale-quality = Upscale Quality
@@ -43,34 +66,58 @@ options-upscale-ultra-performance = Ultra Performance
 ## Post-processing
 
 options-anti-aliasing = Anti-Aliasing
-options-motion-blur = Motion Blur (High Speed)
+options-motion-blur = Motion Blur
 options-motion-blur-strength = Motion Blur Strength
+# A choice of Motion Blur, beside Off and Original.
+options-blur-modern = Modern
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
 options-tonemap = SDR Tone Mapping
-options-bloom = Bloom
 
 ## Style and quality
 
-options-hdr = HDR Output (Auto / On / Off)
+options-hdr = HDR
+options-hdr-brightness = HDR Paper White
 options-visual-style = Visual Style
 options-style-original-pc = Original PC (incomplete)
-options-overall-quality = Overall Quality
-options-graphics-preset = Graphics Preset
-options-visual-treatment = Visual Treatment (Experimental)
+options-overall-quality = Graphics Preset
+# The preset with something set by hand. $preset is its name.
+options-preset-changed = { $preset }, changed
+options-graphics-preset = Legacy Preset
+options-treatment-strength = Visual Treatment Strength
+options-night-brightness = Night Brightness
+options-bloom = Bloom
+options-vignette = Vignette
+options-surface-wear = Surface Wear
+options-rain-on-lens = Lens Droplet Size
 options-treatment-subtle = Subtle
 options-treatment-reference = Reference (mod)
+options-look-subtle = MW subtle
+options-look-untouched = Untouched
+options-look-natural = Natural
+options-look-modern = Modern
+options-look-film = Film
 # A treatment strength set from the console or the config file. $percent is a whole number.
 options-treatment-custom = Custom ({ $percent }%)
 
 ## Detail
+
+options-draw-distance = Draw Distance
+# The draw distance without a limit.
+options-draw-full = Full
+options-soft-shadows = Soft Shadows (PCSS)
+options-contact-shadows = Contact Shadows
+options-wet-roads = Enhanced Wet Roads
+options-road-reflections = Road Reflections
+options-sun-shafts = Sun Shafts
+options-lit-fog = Volumetric Fog
 
 # $level is the world detail (Low, Maximum).
 options-world-detail-value = { $level } (Textures: next world load)
 options-car-geometry-low = Low (adaptive)
 options-car-geometry-high = High (adaptive)
 options-car-geometry-highest = Always highest
-options-traffic-range-preset = Traffic Range Preset
+options-traffic-range-preset = Traffic Range
 options-traffic-reference = Reference
 options-traffic-extended = Extended
 options-filtering-trilinear = Trilinear
@@ -101,6 +148,10 @@ options-ao-comparison-split = Split Screen
 ## Reflections and car shading
 
 options-reflection-quality = Reflection Quality
+options-lamp-quality = Local Light Quality
+options-surface-quality = Surface Quality
+options-world-quality = World Quality
+options-car-quality = Car Quality
 options-car-shading = Car Shading
 options-car-shading-simple = Simple
 options-car-shading-shadowless = Original PC (shadowless)
@@ -108,9 +159,6 @@ options-car-shading-shadowless = Original PC (shadowless)
 options-car-shading-fallback = Custom shader fallback
 options-car-reflections = Car Reflections
 options-reflections-static-sky = Static Sky
-options-road-reflections-world = World
-options-road-reflections-vehicles = World + vehicles
-options-road-reflections-blurred = World + vehicles + blur
 options-cube-size = Car Cubemap Resolution (Per Face)
 options-pow2-cube = Power-of-Two Cube Size
 options-vehicle-brightness = Vehicle Reflection Brightness
@@ -133,12 +181,9 @@ options-smoke-color = Smoke Color
 options-skid-marks = Skid Marks
 options-collision-sparks = Collision Sparks
 options-sparks-restored = Restored (Experimental)
-options-speed-trails = Speed Trails (Experimental)
+options-speed-trails = Speed Trails
+options-tail-trails = Nitrous Light Trails
 options-speed-trail-style = Speed Trail Style
 options-speed-trails-streaks = Speed Streaks
 options-speed-trails-car = Car Only
 options-exhaust-flames = Exhaust Flames
-options-custom-fonts = Custom Fonts
-options-hd-fonts = HD Fonts
-options-hd-cursor = HD Cursor
-options-hd-movies = HD Movies

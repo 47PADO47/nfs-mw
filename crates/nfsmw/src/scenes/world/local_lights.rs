@@ -7,21 +7,31 @@ mod lantern_review;
 #[cfg(test)]
 mod night_review;
 #[cfg(test)]
+mod optics_review;
+#[cfg(test)]
 mod tests;
 use blackbox_gfx::{InstanceKey, LocalLight, RenderBackend};
 use glam::Vec3;
 use std::collections::HashMap;
 
+pub(super) mod carbon;
 mod catalog;
+pub(super) mod city;
+mod exhaust;
 mod fixtures;
 pub(super) mod lantern;
 mod light_bars;
 mod profile;
+pub(super) mod roadside;
+#[cfg(test)]
+mod roadside_tests;
+pub(super) mod searchlight;
 mod selection;
 mod spill_shadows;
 mod taillights;
 pub(super) use fixtures::{Fixture, FixturePlace};
 pub(super) use light_bars::{LightBar, siren_colour};
+pub(super) use selection::StreetGlow;
 use selection::{Candidate, Switches};
 
 /// Glass emission power by owning placement.
@@ -37,15 +47,82 @@ pub(super) struct Scratch {
     candidates: Vec<Candidate>,
     owners: Vec<InstanceKey>,
     drawn: Vec<(InstanceKey, blackbox_gfx::MeshHandle)>,
+    /// The flash of a photo that was taken (`photo_flash.rs`). It comes before every other light.
+    pub(super) flash: Option<LocalLight>,
+}
+
+/// A low beam follows the vehicle pitch. The enhanced cycle aims it slightly below the lamp axis.
+pub(super) fn headlight(
+    transform: glam::Mat4,
+    lamp: &super::car_lights::Lamp,
+    strength: f32,
+    optics: Option<crate::garage::vehicle_lighting::Optics>,
+) -> LocalLight {
+    let axis = transform.transform_vector3(lamp.direction).normalize_or_zero();
+    let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
+    let mut direction = axis;
+    let mut upper = up;
+    let mut range = 45.0;
+    let mut outer_cos = 0.80;
+    let mut inner_cos = 0.94;
+    let mut colour = Vec3::new(1.0, 0.96, 0.86) * 1.3;
+    if let Some(p) = optics {
+        direction = (axis - 0.035 * up).normalize_or_zero();
+        // Centre the 0.10..0.30 plane fade just below horizontal, with a soft 2.3-degree edge.
+        upper = up * 5.0 + axis * 0.26;
+        range = p.reach;
+        outer_cos = p.spread.to_radians().cos();
+        inner_cos = (p.spread * 0.43).to_radians().cos();
+        colour = Vec3::from_array(p.tint()) * p.brightness;
+    }
+    LocalLight {
+        position: (transform.transform_point3(lamp.at) + axis * 0.16).to_array(),
+        direction: direction.to_array(),
+        upper_plane: Some(blackbox_gfx::BeamCutoff {
+            normal: upper.to_array(),
+            asymmetric_projector: optics.is_some_and(|p| p.projector == Some(true)),
+            long_throw: false,
+        }),
+        casts_shadow: true,
+        shadow_exclude: None,
+        range,
+        outer_cos,
+        inner_cos,
+        color: (colour * strength).to_array(),
+    }
+}
+
+/// Start with the installed lamp position and the garage optics. Only the player's
+/// pair gets the extra throw and user adjustment. Apply both in the car's frame.
+fn player_beam(
+    transform: glam::Mat4,
+    lamp: &super::car_lights::Lamp,
+    level: f32,
+    optics: Option<crate::garage::vehicle_lighting::Optics>,
+    options: &blackbox_gfx::RenderExperiments,
+) -> LocalLight {
+    let mut beam = headlight(transform, lamp, level * options.local_headlight_strength, optics);
+    let axis = transform.transform_vector3(lamp.direction).normalize_or_zero();
+    let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
+    let lift = options.local_player_beam_lift.to_radians();
+    beam.range *= options.local_player_beam_reach;
+    beam.direction = (axis + up * (lift - 0.035).tan()).normalize_or_zero().to_array();
+    if let Some(plane) = &mut beam.upper_plane {
+        // The shader's fade spans 0.10..0.30. Widen it to about 3.6 degrees
+        // around the original 0.69-degree dip, then raise both edges together.
+        plane.normal = (up * 3.2 + axis * (0.20 + 3.2 * (0.012 - lift).tan())).to_array();
+        plane.long_throw = true;
+    }
+    beam
 }
 
 impl WorldScene {
     pub(super) fn update_local_lights(&mut self, renderer: &mut dyn RenderBackend) {
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         self.street_glows.clear();
         self.fixture_emission.clear();
         let mut scratch = std::mem::take(&mut self.local_scratch);
-        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn } = &mut scratch;
+        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn, .. } = &mut scratch;
         lights.clear();
         tail.clear();
         traffic.clear();
@@ -55,21 +132,14 @@ impl WorldScene {
             && let Some(drive) = self.players.lead()
         {
             let (lamps, _, transform, state) = drive.lamp_source();
-            if state.headlights && !state.dark {
+            let optics = match options.full_day_night {
+                true => Some(state.optics),
+                false => self.garage.lighting.custom(&drive.car_name),
+            };
+            if state.beam_level() > 0.0 && options.local_headlight_strength > 0.0 {
                 for lamp in lamps.lamps().iter().filter(|l| l.kind == Kind::Head && l.flags & state.broken == 0).take(2)
                 {
-                    let direction = transform.transform_vector3(lamp.direction).normalize_or_zero();
-                    lights.push(LocalLight {
-                        position: (transform.transform_point3(lamp.at) + direction * 0.16).to_array(),
-                        direction: direction.to_array(),
-                        casts_shadow: true,
-                        shadow_exclude: None,
-                        upper_plane: Some(transform.transform_vector3(Vec3::Z).normalize_or_zero().to_array()),
-                        range: 45.0,
-                        outer_cos: 0.80,
-                        inner_cos: 0.94,
-                        color: (Vec3::new(1.0, 0.96, 0.86) * options.local_headlight_strength * 1.3).to_array(),
-                    });
+                    lights.push(player_beam(transform, lamp, state.beam_level(), optics, &options));
                 }
             }
         }
@@ -83,22 +153,23 @@ impl WorldScene {
             true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
             false => 1.0,
         };
+        lights.extend(self.searchlight_beam(&options, traffic_strength));
         if options.local_traffic_headlights
-            && traffic_strength > 0.0
+            && options.local_traffic_headlight_strength > 0.0
             && let Some(cars) = &self.traffic
         {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
             let available_cars = selection::remaining_slots(options.local_light_limit, lights.len() + tail.len()) / 2;
             cars.local_headlights(
                 camera,
-                options.local_headlight_strength * traffic_strength,
+                options.local_traffic_headlight_strength,
                 options.local_traffic_limit.min(available_cars as u32),
                 traffic,
             );
             let priority = traffic.len().min(4);
             lights.extend(traffic.drain(..priority));
         }
-        // Light bars fade with night as traffic beams do.
+        // Light bars and the searchlight fade with night as traffic beams do.
         if options.local_emergency_lights
             && traffic_strength > 0.0
             && let Some(cars) = &self.traffic
@@ -120,10 +191,7 @@ impl WorldScene {
                 options.local_shadow_count,
             );
         }
-        let street_night = match options.full_day_night {
-            true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
-            false => f32::from(u8::from(options.experimental_night)),
-        };
+        let street_night = self.street_night(&options);
         let switches = Switches {
             lamps: options.local_lamps,
             street: options.local_street_lights && street_night > 0.0 && options.local_street_strength > 0.0,
@@ -136,6 +204,18 @@ impl WorldScene {
         if switches.any() {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
             self.scan_fixtures(camera, &switches, selection::glow_distance(options.local_light_distance), candidates);
+            if options.street_optics {
+                for fixture in candidates.iter_mut().filter(|c| c.street) {
+                    if fixture.glow.style != city::Style::Road {
+                        continue;
+                    }
+                    let tint = street_tint(fixture.glow.x, fixture.glow.y);
+                    // Broader pools overlap as the car passes between fixtures.
+                    fixture.light.color = (Vec3::from_array(fixture.light.color) * tint * 1.16).to_array();
+                    fixture.light.outer_cos = 0.22;
+                    fixture.light.inner_cos = 0.69;
+                }
+            }
             selection::sort(candidates);
             // The main view of the last frame says which LOD each lantern shows.
             selection::resolve_drawn_glass(candidates, &self.visible, owners, drawn);
@@ -149,13 +229,29 @@ impl WorldScene {
         lights.append(bars);
         let remaining = selection::remaining_slots(options.local_light_limit, lights.len());
         lights.extend(tail.drain(..).take(remaining));
-        renderer.set_local_lights(lights.as_slice());
+        // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
+    }
+
+    /// The helicopter's searchlight this frame. `night` is 0 by day.
+    fn searchlight_beam(&mut self, options: &blackbox_gfx::RenderExperiments, night: f32) -> Option<LocalLight> {
+        let dark = options.full_day_night || options.experimental_night;
+        let strength = match options.heli_searchlight && dark {
+            true => options.heli_searchlight_strength * night,
+            false => 0.0,
+        };
+        let car = self.players.lead().map(|drive| drive.pose().position);
+        let sight = car.zip(self.traffic.as_ref()).and_then(|(car, traffic)| traffic.searchlight_sight(car));
+        let covered =
+            |at| strength > 0.0 && self.car_environment.covered(self.residency.collision(), at + Vec3::Z * 0.5);
+        self.searchlight.cover(self.searchlight.aim().is_some_and(covered));
+        self.searchlight.update(sight, self.clock, strength)
     }
 
     /// The admitted fixtures of the drawn tiles within `distance` of `camera`, recording street glass emission.
     fn scan_fixtures(&mut self, camera: Vec3, switches: &Switches, distance: f32, out: &mut Vec<Candidate>) {
         let props = self.residency.props();
+        let cross_on = roadside::cross_on(&self.residency.shared.anims, self.clock);
         for (placed, place) in self.residency.fixture_placements() {
             if !self.scenery_groups.admits(placed.group) {
                 continue;
@@ -166,14 +262,21 @@ impl WorldScene {
                 if !selection::admits(fixture, switches, || props.fixture_powered(placed.prop_id), up) {
                     continue;
                 }
+                if !roadside::lit(fixture, transform, &self.environment_lights.blink, cross_on) {
+                    continue;
+                }
                 if fixture.street {
-                    self.fixture_emission.insert(placed.key, switches.emission());
+                    self.fixture_emission.insert(placed.key, switches.emission() * fixture.style.emission());
+                }
+                if fixture.style == city::Style::Sign {
+                    continue;
                 }
                 let lods = placed.lods.iter().enumerate().filter(|(_, mesh)| mesh.is_some());
                 let all = lods.fold(0u8, |mask, (slot, _)| mask | 1 << slot);
                 let glass = place.glass_lods != 0 && place.glass_lods & all == all;
-                let fixture = Fixture { glass, ..*fixture };
-                let mut candidate = selection::candidate(&fixture, transform, placed.key, index, camera, switches);
+                let mut candidate = selection::candidate(fixture, transform, placed.key, index, camera, switches);
+                roadside::shape(fixture.style, &mut candidate.light);
+                candidate.glass = glass;
                 if !glass && place.glass_lods != 0 {
                     for (slot, mesh) in placed.lods.iter().enumerate() {
                         candidate.glass_meshes[slot] = mesh.filter(|_| place.glass_lods & (1 << slot) != 0);
@@ -203,6 +306,25 @@ pub(super) fn set_instance_emission<S: std::hash::BuildHasher>(
         }
         if let Some(&power) = power.get(&instance.owner_key) {
             instance.emission = power;
+        }
+    }
+}
+
+/// Lens dimensions in metres keep the fixtures of a street the same colour as the camera moves.
+pub(super) fn street_tint(x: Vec3, y: Vec3) -> Vec3 {
+    let span = x.length().max(y.length());
+    if span < 0.01 {
+        return Vec3::new(1.34, 0.83, 0.41);
+    }
+    let cool = ((span - 0.24) / 0.18).clamp(0.0, 1.0);
+    Vec3::new(1.28, 0.92, 0.62).lerp(Vec3::new(0.79, 1.05, 1.49), cool)
+}
+
+impl WorldScene {
+    pub(super) fn street_night(&self, options: &blackbox_gfx::RenderExperiments) -> f32 {
+        match options.full_day_night {
+            true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
+            false => f32::from(u8::from(options.experimental_night)),
         }
     }
 }

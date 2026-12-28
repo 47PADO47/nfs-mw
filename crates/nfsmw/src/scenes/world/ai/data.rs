@@ -17,6 +17,7 @@ fn pattern_of(p: &TrafficPattern) -> Pattern {
     Pattern {
         name: p.name.clone(),
         cruise: Cruise::traffic(p.speed_street_mph * MPH, p.speed_highway_mph * MPH),
+        spawn_time: p.spawn_time,
         rules: p
             .vehicles
             .iter()
@@ -60,6 +61,7 @@ impl TrafficWorld {
         self.police.set_tunnel_zones(of_kind(super::police::TUNNEL_ZONE));
         self.set_speech_zones(zones.iter().flat_map(|z| z.zones.iter().cloned()).collect());
         self.cops.set_no_spawn_zones(of_kind(super::cop_manager::NO_COP_SPAWN_ZONE));
+        self.cops.set_pursuit_start_zones(of_kind(super::cop_manager::PURSUIT_START_ZONE));
         self.cops.start_session();
         self.load_911_data(db);
         self.backup_rows = nfsmw_data::pursuit::backup_rows(db);

@@ -72,13 +72,20 @@ fn the_prompt_labels_are_yes_and_no() {
 }
 
 #[test]
-fn a_page_holds_eight_rows_and_the_selection_picks_it() {
-    let aliases: Vec<String> = (0..12).map(|i| format!("A{i}")).collect();
-    assert_eq!(page_rows(&aliases, 0).len(), ROWS);
-    assert_eq!(ROWS, 8);
-    assert_eq!(page_start(7), 0);
-    assert_eq!(page_start(8), 8);
-    assert_eq!(page_rows(&aliases, 8), names(&["A8", "A9", "A10", "A11"]));
+fn profile_selection_moves_the_window_one_row_at_each_edge() {
+    let mut list = AliasListLogic::new(Args::default(), ListMode::Load);
+    list.aliases = (0..12).map(|i| format!("A{i}")).collect();
+    for selected in 1usize..12 {
+        assert!(list.step(true));
+        assert_eq!((list.first, list.selected), (selected.saturating_sub(7), selected));
+    }
+    assert!(!list.step(true));
+    assert_eq!(list.first, 4);
+    for selected in (0usize..11).rev() {
+        assert!(list.step(false));
+        assert_eq!((list.first, list.selected), (selected.min(4), selected));
+    }
+    assert!(!list.step(false));
 }
 
 #[test]

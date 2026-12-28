@@ -8,7 +8,7 @@ use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use super::aems::{DelayedSampler, EffectModule};
 use super::{Audio, Group};
 
-const BANK: &str = "IG_GLOBAL/FX_Misc_MB.abk";
+pub(super) const BANK: &str = "IG_GLOBAL/FX_Misc_MB.abk";
 const OBJECT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 4 };
 const TICK: f64 = 1.0 / 60.0;
 const MAX_TICKS: usize = 240;
@@ -61,6 +61,9 @@ impl Audio {
             if self.trace.enabled() {
                 self.trace.note("common_event", &format!("{event:?}"));
             }
+            if event == CommonEvent::VisualPulse {
+                self.duck_for_visual_pulse();
+            }
             playback.trigger(self, event);
         }
         playback.update(self, dt);
@@ -86,9 +89,6 @@ impl CommonPlayback {
             counts[0] = 1;
             let mut mixer = Mixer::new(map, &counts);
             mixer.attach(OBJECT, true);
-            for index in 0..4 {
-                mixer.set_input(InputKey::controller(0, 0, 0, index), 0);
-            }
             self.mixer = Some(mixer);
         }
         let slot = event.slot();
@@ -117,6 +117,7 @@ impl CommonPlayback {
         if dt.is_finite() && dt > 0.0 {
             self.debt += f64::from(dt);
         }
+        audio.options().publish(mixer);
         let mut ticks = 0;
         while self.debt + 1e-9 >= TICK && ticks < MAX_TICKS {
             self.debt = (self.debt - TICK).max(0.0);

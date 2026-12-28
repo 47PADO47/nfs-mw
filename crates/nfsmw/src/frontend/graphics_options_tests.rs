@@ -197,14 +197,14 @@ fn feature_presets_apply_independently_and_persist_as_custom_overall() {
     let mut changed = Partial::default();
     assert_eq!(GraphicsSetting::Quality.data(&s), Data::Text("High".into()));
     assert!(GraphicsSetting::ReflectionPreset.step(&mut s, &mut changed, false));
-    assert_eq!(GraphicsSetting::ReflectionPreset.data(&s), Data::Text("Balanced".into()));
+    assert_eq!(GraphicsSetting::ReflectionPreset.data(&s), Data::Text("Medium".into()));
     assert_eq!(GraphicsSetting::ShadowPreset.data(&s), Data::Text("High".into()));
-    assert_eq!(GraphicsSetting::Quality.data(&s), Data::Text("Custom".into()));
+    assert_eq!(GraphicsSetting::Quality.data(&s), Data::Text("High, changed".into()));
     let text = crate::settings::write::merge("", &changed).unwrap();
     let loaded = Settings::from(crate::settings::file::parse(&text, "menu feature preset"));
-    assert_eq!(GraphicsSetting::ReflectionPreset.data(&loaded), Data::Text("Balanced".into()));
+    assert_eq!(GraphicsSetting::ReflectionPreset.data(&loaded), Data::Text("Medium".into()));
     assert_eq!(loaded.reflection_cube_size, crate::settings::ReflectionSize::Fixed(512));
     assert!(GraphicsSetting::ShadowPreset.step(&mut s, &mut changed, false));
-    assert_eq!(GraphicsSetting::ShadowPreset.data(&s), Data::Text("Balanced".into()));
-    assert_eq!(GraphicsSetting::ReflectionPreset.data(&s), Data::Text("Balanced".into()));
+    assert_eq!(GraphicsSetting::ShadowPreset.data(&s), Data::Text("Medium".into()));
+    assert_eq!(GraphicsSetting::ReflectionPreset.data(&s), Data::Text("Medium".into()));
 }

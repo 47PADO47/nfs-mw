@@ -1,5 +1,6 @@
 use super::pursuit::HeatBounds;
 use super::*;
+use blackbox_pursuit::rules::SpeedLimits;
 
 fn parsed(text: &str) -> ExtraOptions {
     ExtraOptions::parse(text).options
@@ -68,7 +69,10 @@ fn the_reckless_driving_limit_is_read() {
 }
 
 #[test]
-fn the_excessive_speeding_limit_has_no_infraction_yet_so_it_stays_unsupported() {
-    let parsed = ExtraOptions::parse("[Pursuit]\nExcessiveSpeedingLimit = 80.5\n");
-    assert_eq!(parsed.unsupported, vec!["Pursuit.ExcessiveSpeedingLimit".to_owned()]);
+fn the_three_speeding_limits_default_to_the_games() {
+    let game = SpeedLimits::default();
+    assert_eq!(parsed("").speed_limits(), game);
+    let excessive = ExtraOptions::parse("[Pursuit]\nExcessiveSpeedingLimit = 75\n");
+    assert!(excessive.unsupported.is_empty());
+    assert_eq!(excessive.options.speed_limits(), SpeedLimits { speeding: 75.0, ..game });
 }

@@ -13,6 +13,7 @@ use bevy_time::{Real, Time};
 use super::snapshot::Snapshot;
 use super::split::{self, SplitInput};
 use super::state::{ActionState, Bindings};
+use super::stick_clicks::StickClick;
 use super::{Action, InputPresentation, bindings::Source};
 
 /// Whether the cursor is captured for mouse look. The window code sets it; the input layer reads it.
@@ -42,6 +43,15 @@ impl Plugin for InputLayerPlugin {
 /// Pixels per line, for devices that scroll in pixels.
 const PIXELS_PER_LINE: f32 = 60.0;
 
+/// What the controllers did in the frames before this one.
+#[derive(Default)]
+pub(crate) struct Before {
+    held: HashSet<GamepadButton>,
+    logged_axes: HashMap<GamepadAxis, f32>,
+    /// Of the first and the second player.
+    clicks: [StickClick; 2],
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_actions(
     keys: Res<ButtonInput<KeyCode>>,
@@ -58,8 +68,7 @@ pub(crate) fn update_actions(
     mut state: ResMut<ActionState>,
     mut presentation: ResMut<InputPresentation>,
     mut split: ResMut<SplitInput>,
-    mut held: Local<HashSet<GamepadButton>>,
-    mut logged_axes: Local<HashMap<GamepadAxis, f32>>,
+    mut before: Local<Before>,
 ) {
     let _trace = blackbox_trace::scope("Input: resolve actions");
     presentation.sample_pads(&pads, &bindings);
@@ -99,21 +108,22 @@ pub(crate) fn update_actions(
     for (_, pad) in pads.iter().filter(|(e, _)| Some(*e) == first_pad) {
         fill_pad(&mut snapshot, pad);
     }
+    before.clicks[0].step(&mut snapshot.pad_buttons, time.delta_secs());
     split.start_press = split::start_press(
         &keys.get_just_pressed().copied().collect(),
         pads.iter().map(|(entity, pad)| (entity, pad.get_just_pressed().copied().collect())),
     );
-    for code in newly_pressed_unnamed(&snapshot.pad_buttons, &held) {
+    for code in newly_pressed_unnamed(&snapshot.pad_buttons, &before.held) {
         log::info!(
             "gamepad button {code} pressed (a button without a name: `paddle_up = {code}` or `paddle_down = {code}` in the config file binds it to a gear shift)"
         );
     }
-    for (axis, value) in moved_wheel_axes(&snapshot.pad_axes, &mut logged_axes) {
+    for (axis, value) in moved_wheel_axes(&snapshot.pad_axes, &mut before.logged_axes) {
         log::info!(
             "gamepad axis {axis:?} is at {value:.2} (a steering wheel's pedal: `bind throttle pedal:{axis:?}`, or `pedal_inv:{axis:?}` when it reads high while released; the brake and the clutch the same way)"
         );
     }
-    *held = snapshot.pad_buttons.clone();
+    before.held = snapshot.pad_buttons.clone();
     if split.devices().is_none() {
         state.update(&bindings, &snapshot, focus.0);
         // A tools panel leaves the free camera the keyboard and the mouse; split screen has no free camera.
@@ -127,6 +137,7 @@ pub(crate) fn update_actions(
     for (_, pad) in pads.iter().filter(|(e, _)| Some(*e) == split.pad_of(1)) {
         fill_pad(&mut second, pad);
     }
+    before.clicks[1].step(&mut second.pad_buttons, time.delta_secs());
     split.update_second(&second);
     let connected: HashSet<Entity> = pads.iter().map(|(entity, _)| entity).collect();
     if split.pad_just_lost(&connected) {

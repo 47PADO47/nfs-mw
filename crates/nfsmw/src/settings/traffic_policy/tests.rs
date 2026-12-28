@@ -80,3 +80,18 @@ fn population_presets_round_trip_and_preserve_range_density_and_patrols() {
     assert_eq!(settings.traffic, 7);
     assert_eq!(settings.traffic_policy.sanitized().common_rate_percent, 200);
 }
+
+#[test]
+fn a_race_takes_the_reference_ranges_and_keeps_the_density_and_population_tuning() {
+    let open_world = TrafficPolicy {
+        custom: true,
+        density_percent: 40,
+        common_fill: true,
+        common_rate_percent: 150,
+        ..TrafficPolicy::extended()
+    };
+    let race = open_world.in_race();
+    assert_eq!(race.range_only(), TrafficPolicy { custom: true, ..TrafficPolicy::default() });
+    assert_eq!((race.density_percent, race.common_fill, race.common_rate_percent), (40, true, 150));
+    assert_eq!(TrafficPolicy::default().in_race(), TrafficPolicy::default());
+}

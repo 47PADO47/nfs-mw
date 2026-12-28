@@ -29,7 +29,7 @@ pub use clock::{Clock, ClockEvent, Phase};
 pub use course::{Course, Event, Progress, Trap};
 pub use gate::{Gate, Sphere};
 pub use knockout::knockout_due;
-pub use points::{KMH_TO_MS, SpeedTraps, overtime_loss};
+pub use points::{KMH_TO_MS, SpeedTraps};
 pub use race::{Outcome, Race, RaceConfig, RaceEvent, Racer};
 pub use ranking::Standing;
 pub use stats::{QUARTER_MILE, RacerStats, SIXTY_MPH, STAGE_PERCENTS, StageMark};

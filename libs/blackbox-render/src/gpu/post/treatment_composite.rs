@@ -16,7 +16,7 @@ pub(super) struct Parameters {
     strengths: [f32; 4],
     black_curve: [f32; 4],
     colour_curve: [f32; 4],
-    /// `x` is the exposure of the fused tone mapping, `y` what the graded colour is multiplied by.
+    /// `x` is the exposure of the fused tone mapping, `y` the brightness, `z` the fused vignette.
     tonemap: [f32; 4],
 }
 
@@ -164,6 +164,12 @@ impl Composite {
         self.params.tonemap[0] = exposure.unwrap_or(0.0);
     }
 
+    /// Only the plain treatment entry point includes the optional vignette.
+    pub(super) fn set_vignette(&mut self, intensity: f32) -> bool {
+        self.params.tonemap[2] = intensity;
+        self.tonemap.is_none()
+    }
+
     pub(super) fn draw(
         &mut self,
         ctx: &PassContext<'_>,
@@ -192,31 +198,34 @@ impl Composite {
             false => "fs_main",
         };
         let pipeline = self.pipelines.entry((io.output_format, fused)).or_insert_with(|| {
-            ctx.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("colour treatment"),
-                layout: Some(&self.pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &self.shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
+            blackbox_gpu_passes::compile::render(
+                ctx.device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some("colour treatment"),
+                    layout: Some(&self.pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &self.shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &self.shader,
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: io.output_format,
+                            blend: None,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: self.cache.as_ref(),
                 },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &self.shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: io.output_format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: self.cache.as_ref(),
-            })
+            )
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("colour treatment composite"),

@@ -2,7 +2,10 @@
 
 use super::{Goal, Leg, Route, RouteStep};
 use crate::closest_segment;
-use crate::{LaneType, NavKind, NodeInd, PathState, PathType, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex};
+use crate::{
+    Located, NodeInd, PathRequest, PathState, PathType, RoadNetwork, SegmentFilter, SegmentIndex, centre_line,
+    find_path,
+};
 
 /// The road of one leg: its segments in order, where on the first one it starts and where on the last one its goal is
 /// (stored-direction parameters).
@@ -11,6 +14,14 @@ pub struct LegPath {
     pub segments: Vec<u16>,
     pub from_t: f32,
     pub goal: (u16, f32),
+}
+
+impl LegPath {
+    /// Each segment of the leg with the end of it the leg heads to.
+    pub fn headings<'a>(&'a self, net: &'a RoadNetwork) -> impl Iterator<Item = (u16, NodeInd)> + 'a {
+        let at = move |i| heading(net, &self.segments, i, self.from_t, self.goal.1);
+        self.segments.iter().enumerate().map(move |(i, &segment)| (segment, at(i)))
+    }
 }
 
 /// Searches the road from `from` to `to` for `path_type`, starting the way `from` faces and arriving the way `to`
@@ -22,19 +33,59 @@ pub fn build_leg(
     to: Goal,
     path_type: PathType,
 ) -> Option<LegPath> {
-    // The plain distance, as for a path's goal: a goal is on its road, and the edge distance of a weighted search does
-    // not tell the segment ending short of the point from the one under it.
-    // A route search keeps its two ends off the roads the barrier lines close: where a gate stands just past a fork, the
-    // nearest connector can be the closed one (`docs/specs/ai-racers-route.md` section 2).
-    let filter = SegmentFilter { open: path_type == PathType::RaceRoute, ..SegmentFilter::default() };
-    let start = closest_segment(net, index, from.position, from.forward, 0.0, filter)?;
-    let mut nav = RoadNav::new(NavKind::Direction, LaneType::Racing, filter);
-    nav.init_at_segment(net, start.segment, start.t, from.position, from.forward, true);
-    if nav.find_path_to(net, index, to.position, Some(to.forward), path_type) != PathState::Full {
-        return None;
+    let race = path_type == PathType::RaceRoute;
+    let filter = SegmentFilter { open: race, no_decision: race, ..SegmentFilter::default() };
+    let start = closest_segment(net, index, from.position, from.forward, if race { 1.0 } else { 0.0 }, filter)?;
+    let end = closest_segment(net, index, to.position, to.forward, 0.0, filter)?;
+    between(net, (from, start), (to, end), path_type)
+}
+
+/// As for path navigation, require the goal to be entered in its authored direction.
+pub(super) fn between(
+    net: &RoadNetwork,
+    (from, start): (Goal, Located),
+    (to, end): (Goal, Located),
+    path_type: PathType,
+) -> Option<LegPath> {
+    let node = |hit: Located, heading: glam::Vec3| {
+        let tangent = centre_line(net, hit.segment, 1).tangent(hit.t);
+        net.segment(hit.segment).nodes[usize::from(heading.dot(tangent) >= 0.0)]
+    };
+    let path = find_path(
+        net,
+        &PathRequest {
+            segment: start.segment,
+            node: node(start, from.forward),
+            may_turn_round: path_type != PathType::RaceRoute,
+            goal_segment: end.segment,
+            goal_node: Some(node(end, to.forward)),
+            goal_position: to.position,
+            path_type,
+        },
+    );
+    (path.state == PathState::Full && !path.segments.is_empty()).then_some(LegPath {
+        segments: path.segments,
+        from_t: start.t,
+        goal: (end.segment, end.t),
+    })
+}
+
+impl Route {
+    /// Search an alternative with the original leg's two crossings fixed. An
+    /// adjacent connector at the same gate can lead down a different street.
+    pub fn reroute_leg(&self, net: &RoadNetwork, index: usize) -> Option<LegPath> {
+        let leg = self.legs.get(index)?;
+        let first = self.steps.get(leg.steps.clone())?.first()?;
+        let from_t = if first.node_ind == 1 { first.from_t } else { 1.0 - first.from_t };
+        let locate = |(segment, t)| Located { segment, t, point: centre_line(net, segment, 1).position(t) };
+        let from = locate((first.segment, from_t));
+        let to = locate(leg.goal?);
+        let filter = SegmentFilter { open: true, ..Default::default() };
+        if !filter.allows(net.segment(from.segment)) || !filter.allows(net.segment(to.segment)) {
+            return None;
+        }
+        between(net, (leg.from, from), (leg.to, to), PathType::RaceRoute)
     }
-    let goal = nav.goal?;
-    Some(LegPath { segments: nav.path, from_t: start.t, goal })
 }
 
 /// Puts a route together leg by leg.

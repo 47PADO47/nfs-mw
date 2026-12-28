@@ -2,7 +2,7 @@
 
 use blackbox_gfx::RenderBackend;
 
-use super::{Focus, LampMeshes, load_requested};
+use super::{Focus, JunctionRules, LampMeshes, load_requested};
 use crate::scenes::world::{View, WorldScene};
 use crate::settings::TrafficSettings;
 
@@ -71,9 +71,29 @@ impl WorldScene {
         }
     }
 
+    /// The traffic policy now. A race runs with the original's ranges, whatever the open world is set to
+    /// (`docs/specs/traffic-presets.md`, "Races").
+    fn traffic_rules(&self) -> crate::settings::TrafficPolicy {
+        match self.race.is_some() {
+            true => self.traffic_setting.policy.in_race(),
+            false => self.traffic_setting.policy,
+        }
+    }
+
+    /// The junction manners of the traffic now. The original has none, so its races, chases and scenes run without them
+    /// (`docs/specs/traffic-signals.md`).
+    fn junction_rules(&self) -> JunctionRules {
+        let chased = self.traffic.as_ref().is_some_and(|traffic| traffic.is_pursuing());
+        JunctionRules {
+            lights: self.traffic_setting.lights,
+            indicators: self.tuning.turn_signals,
+            free: self.race.is_none() && !chased && !self.cutscene_playing(),
+        }
+    }
+
     pub(in crate::scenes::world) fn prepare_traffic_support(&mut self) {
         let focus = self.traffic_focus();
-        let policy = self.traffic_setting.policy.sanitized();
+        let policy = self.traffic_rules().sanitized();
         let density = self.race.as_ref().map_or(100, |session| session.traffic_context().0);
         let range = match self.traffic_wanted() > 0 && policy.density_percent > 0 && density > 0 {
             true => policy.spawn_max as f32 + focus.speed.abs().min(200.0) + 100.0,
@@ -92,14 +112,23 @@ impl WorldScene {
         let guests = self.guest_traffic_views();
         let blocking_models = self.rules.blocking_models;
         let (density, pattern) = self.race.as_ref().map_or((100, None), |session| session.traffic_context());
+        let held = self.race.as_ref().is_some_and(|session| session.holds_traffic());
+        let (policy, junctions) = (self.traffic_rules(), self.junction_rules());
         let Some(traffic) = self.traffic.as_mut() else { return };
+        if self.race.is_none() {
+            traffic.set_race_roads(None, []);
+        }
         traffic.set_guests(guests);
         traffic.set_pursuit_options(self.traffic_setting.pursuit);
         traffic.configure(wanted, share);
         traffic.bar_cops(barred);
-        traffic.set_policy(self.traffic_setting.policy);
+        traffic.set_policy(policy);
+        let density = match held {
+            true => 0,
+            false => density,
+        };
         traffic.set_event_traffic(density, pattern);
-        traffic.set_lights(self.traffic_setting.lights);
+        traffic.set_junction_rules(junctions);
         // The models the manager asks for are read on the loader's worker. A warm-up run (`traffic warmup`) waits for
         // them in the frame they are asked for, so it sees the same cars every time; a playing scene does not wait, unless
         // a session's rules make the server's model choice independent of the loader's timing (`session_rules.rs`).

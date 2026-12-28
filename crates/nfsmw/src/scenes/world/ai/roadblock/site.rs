@@ -3,8 +3,8 @@
 //! occupancy and on-road checks that follow in `build.rs` are the rewrite's.
 
 use blackbox_pursuit::roadblock::Road;
-use blackbox_roads::{LaneType, NavKind, PathType, RoadNav, SegmentFilter, closest_segment, flags};
-use glam::{Vec2, Vec3};
+use blackbox_roads::{PathType, RoadNav, flags};
+use glam::Vec3;
 
 use crate::scenes::world::ai::TrafficWorld;
 
@@ -27,7 +27,9 @@ pub struct Site {
     pub centre: Vec3,
     /// The road's direction there (unit, horizontal).
     pub forward: Vec3,
-    /// The edges at their own heights, the target and the road's direction with its climb, as the layout placer reads them.
+    /// The navigator bounds used to choose, centre and stretch the layout.
+    pub corridor: Road,
+    /// Full road edges for checking pavement clearance and keeping strips off the kerb.
     pub road: Road,
     /// The road's width plus one metre (`cr_width`).
     pub cr_width: f32,
@@ -37,15 +39,9 @@ impl TrafficWorld {
     /// Finds the site ahead of a target at `target` heading `heading` (physics space). `Err` names the check that
     /// refused it; the request stays latched and tries again on the next run, from where the target is then.
     pub(super) fn roadblock_site(&mut self, target: Vec3, heading: Vec3) -> Result<Site, String> {
-        let mut nav =
-            RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter { cop: true, ..SegmentFilter::default() });
-        let found = closest_segment(&self.network, &self.index, target, heading, 0.0, nav.filter)
-            .ok_or("there is no cop road under the target")?;
+        let mut nav = RoadNav::from_road_position(&self.network, &self.index, target, heading)
+            .ok_or("there is no road under the target")?;
         nav.path_type = PathType::Cop;
-        nav.init_at_segment(&self.network, found.segment, found.t, target, heading, false);
-        nav.half_width = 0.0;
-        nav.preserve_offset_at(&self.network, target);
-        nav.enable_trail(&self.network);
         nav.advance(&self.network, AHEAD, Vec3::ZERO, &mut self.rng.roadblock);
         if nav.dead_end || nav.position.distance(target) < MIN_DISTANCE {
             return Err("the road ends before a roadblock site".into());
@@ -65,11 +61,12 @@ impl TrafficWorld {
             return Err("the road has no lane profile".into());
         }
         let forward = nav.forward.with_y(0.0).normalize_or_zero();
-        // The edges keep the road's own heights there, and the layout's depth follows the road's climb (spec 2.4).
-        let [left, right] = nav.road_edges(&self.network);
+        // The manager measures the fresh navigator's bounds, including the car clearance on each spline.
+        let [left, right] = nav.corridor_edges(&self.network);
         let climb = nav.forward.try_normalize().unwrap_or(forward);
-        let road = Road { left, right, target, forward: climb };
-        let cr_width = Vec2::new(left.x - right.x, left.z - right.z).length() + 1.0;
-        Ok(Site { centre: nav.position, forward, road, cr_width })
+        let corridor = Road { left, right, target, forward: climb };
+        let [left, right] = nav.road_edges(&self.network);
+        let road = Road { left, right, ..corridor };
+        Ok(Site { centre: nav.position, forward, road, corridor, cr_width: corridor.layout_width() })
     }
 }

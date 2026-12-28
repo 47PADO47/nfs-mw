@@ -16,7 +16,7 @@ use super::AudioView;
 use super::Group;
 use super::aems::{DelayedSampler, EffectModule};
 
-const BANK: &str = "IG_GLOBAL/SIREN_MB.abk";
+pub(super) const BANK: &str = "IG_GLOBAL/SIREN_MB.abk";
 const CLASS: &str = "SIREN";
 
 /// Where each slot's siren is and how it moves, when its voice is on.
@@ -73,8 +73,8 @@ pub(in crate::audio) struct Slot {
 
 impl Audio {
     /// Plays the sirens of `frame`, heard from `view`. `None` stops them all.
-    pub fn update_sirens(&mut self, frame: Option<SirenFrame>, mut view: AudioView) {
-        view.speedbreaker_mix = self.speedbreaker.snapshot();
+    pub fn update_sirens(&mut self, frame: Option<SirenFrame>, view: AudioView) {
+        let view = self.mix_view(view);
         let mut sirens = std::mem::take(&mut self.sirens);
         sirens.update(self, frame, view);
         self.sirens = sirens;
@@ -156,6 +156,7 @@ impl Slot {
             let levels = mixer.levels(index);
             let metres = view.distances(position)[1] as f32 / 100.0;
             let words = params::class_words(levels.volume, levels.pitch, levels.azimuth, metres, kind);
+            module.place(crate::audio::multichannel::Placement::Siren);
             if !module.update(&mut DelayedSampler(audio, Group::World, 0.0), frame.dt, &words) {
                 attached.module = None;
             }

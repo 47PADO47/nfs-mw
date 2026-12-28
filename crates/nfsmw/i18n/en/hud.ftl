@@ -32,11 +32,6 @@ hud-entry-race = Race
 hud-entry-interior = Interior
 hud-entry-go-in = Press Enter to go in
 hud-entry-leave = Press Enter to leave
-hud-entry-entering-auto-shop = Entering auto shop
-hud-entry-entering-safe-house = Entering safe house
-hud-entry-entering-car-lot = Entering car lot
-hud-entry-entering-race = Entering race
-hud-entry-not-built = Not built yet
 hud-entry-race-locked = Race locked
 hud-entry-not-open = Not open yet
 
@@ -57,10 +52,6 @@ hud-cluster-mph = MPH
 # The gear box: reverse and neutral (forward gears are their number).
 hud-cluster-gear-reverse = R
 hud-cluster-gear-neutral = N
-hud-cluster-nitrous = N2O
-# The speed breaker.
-hud-cluster-speedbreaker = SB
-hud-cluster-boost = BOOST
 # The advanced row. $rpm is whole rpm; $psi and $g are numbers with one decimal; $load is a whole percentage.
 hud-cluster-rpm = { $rpm } rpm
 hud-cluster-psi = { $psi } psi
@@ -69,52 +60,52 @@ hud-cluster-lateral-g = { $g } g
 
 ## The Custom HUD's notifications (hud/notify/catalog.rs)
 
-# $level is the chase's new heat level, a whole number.
-hud-notify-heat-up = Heat level { $level }
+# An infraction new to the chase, in the game's own words
+hud-notify-infraction = { $name }
+# Under the newest one: how many different ones the chase has so far
+hud-notify-infraction-count = Infractions: { $count }
 hud-notify-roadblock = Roadblock reported
 hud-notify-roadblock-detail = Dispatch has a roadblock up
 hud-notify-helicopter = Helicopter tracking you
 hud-notify-contact-lost = Visual contact lost
 hud-notify-contact-lost-detail = Stay out of sight
-hud-notify-cooldown = Cooldown
-hud-notify-cooldown-detail = Stay hidden to get away
-hud-notify-escaped = Escaped
 hud-notify-busted = Busted
-# $number is the checkpoint just passed and $total the checkpoints of a lap.
-hud-notify-checkpoint = Checkpoint { $number }/{ $total }
 hud-notify-wrong-way = Wrong way
 hud-notify-wrong-way-detail = Back to the start
 # $lap is the lap just begun and $laps the laps of the race.
 hud-notify-lap = Lap { $lap }/{ $laps }
-# $place is the player's place written as an ordinal (2nd, 3rd).
-hud-notify-position = Position { $place }
 hud-notify-near-miss = Near miss
 # $speed is the speed in whole units, $unit the game's word for them (KM/H, MPH).
-hud-notify-speed-trap = Speed trap { $speed } { $unit }
-hud-notify-speed-trap-slow = Speed trap: too slow
 # $bounty is the milestone the bounty passed.
 hud-notify-bounty = Bounty { $bounty }
-hud-notify-tire = Tyre punctured
+hud-notify-tire = Tire punctured
 hud-notify-heavy-damage = Heavy damage
 hud-notify-vehicle-critical = Vehicle disabled
 
-## The Custom map's turn-cue chip (ui/theme/custom/map/chip.rs): the distance to the next turn.
+## The Custom map's route line (ui/theme/custom/map/cue.rs): the distance to the next turn, and to the end.
 
 hud-map-distance-metres = { $n } m
 hud-map-distance-feet = { $n } ft
 hud-map-distance-miles = { $n } mi
+hud-map-waypoint = WAYPOINT  { $distance }
+
 ## The Custom HUD's contextual layouts (ui/theme/custom: free_roam, race, pursuit, condition, words). Headings are
 ## shown in capitals.
+
+# The caption while the player roams the city.
+hud-mode-free-roam = Free roam
 
 # What Interact does on the entry card, after the key that does it.
 hud-entry-action-go-in = Go in
 hud-entry-action-leave = Leave
+# A message has just arrived on the phone, over the key that opens the inbox and what it does.
+hud-letter = New message
+hud-letter-read = Read
 # The heading of a discovery chip for a place that is not a race.
 hud-discovery-nearby = Nearby
 # The free-roam extras line: $cash and $bounty are whole numbers with digit grouping, $distance a distance with its unit.
 hud-extras-cash = ${ $cash }
 hud-extras-bounty = Bounty { $bounty }
-hud-extras-route = GPS { $distance }
 # Distances: $value is a number, already rounded.
 hud-distance-m = { $value } m
 hud-distance-km = { $value } km
@@ -133,12 +124,18 @@ hud-race-type-race = Race
 hud-gap-ahead = { $seconds } s AHEAD
 hud-gap-behind = { $seconds } s BEHIND
 hud-gap-level = LEVEL
+# The gap's size alone, on the rival's row of the leaderboard.
+hud-gap-size = { $seconds } s
 # The race strip's headings.
-hud-strip-position = Pos
 hud-strip-lap = Lap
 hud-strip-final-lap = Final lap
 # A checkpoint race's gate.
 hud-strip-checkpoint = CP
+hud-strip-remaining = To go
+hud-strip-points = Speed
+hud-strip-time = Time left
+hud-strip-clock = Time
+hud-strip-complete = Complete
 # The race intro card.
 hud-intro-laps = { $laps ->
     [one] { $laps } lap
@@ -149,31 +146,33 @@ hud-intro-opponents = { $n ->
    *[other] { $n } opponents
 }
 # The pursuit panel's status, a word beside its icon.
-hud-pursuit-status-active = Active
-hud-pursuit-status-search = Search
+hud-pursuit-status-active = Pursuit
+hud-pursuit-status-search = Searching
 hud-pursuit-status-cooldown = Cooldown
 hud-pursuit-heat = Heat
 # The bounty the chase has earned so far; $bounty is a whole number with digit grouping.
 hud-pursuit-bounty-earned = +{ $bounty } bounty
+hud-pursuit-bounty-total = Total { $bounty }
 # Where the police last saw the player, $secs whole seconds ago.
 hud-pursuit-last-seen = Last seen { $secs } s ago
 # $cost is a whole number with digit grouping.
 hud-pursuit-cost = Cost { $cost }
-# The cop cars that joined the chase and those wrecked.
-hud-pursuit-units = Units { $engaged } / { $wrecked } wrecked
+# The heading of the panel's count of the cops still to evade in this wave, as the original counts them; Damaged and Wrecked stand beside it.
+hud-pursuit-to-evade = To evade
+hud-pursuit-bounty-label = Bounty
+# The heading of the time until the backup the police called is there, which stands right after it.
+hud-pursuit-backup-label = Backup in
+# In its place for a moment once the backup is there.
+hud-pursuit-backup-arrived = Backup arrived
+# Under the count of the milestones done, such as 1/4.
+hud-pursuit-goals-done = Done
+# A milestone the chase has just reached; its name stands beside it.
+hud-pursuit-goal-reached = Reached
 hud-pursuit-hiding = Hiding
 hud-pursuit-escaped-card = Escaped
 hud-pursuit-busted-card = Busted
-# The vehicle condition chip.
-hud-condition-damaged = Damaged
-hud-condition-disabled = Vehicle disabled
-hud-condition-tire-blown = Tyre blown
-hud-condition-tire-punctured = Tyre punctured
-hud-condition-heavy-damage = Heavy damage
-hud-wheel-front-left = Front left
-hud-wheel-front-right = Front right
-hud-wheel-rear-left = Rear left
-hud-wheel-rear-right = Rear right
+# The small line of the card that shows the speed a camera measured.
+hud-camera-title = Speed camera
 # The count badge of a notice or a chip that repeats: $count is how many times it came.
 hud-notify-count = ×{ $count }
 # The feedback lane's bounty chip: $amount is the bounty gained, already written with the language's digit grouping.

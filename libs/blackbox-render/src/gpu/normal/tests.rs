@@ -96,6 +96,8 @@ fn fixture(case: usize) -> Fixture {
             f.light = [0.2, 0.1, 0.974_679_4];
             f.power = 4.0;
         }
+        21 => f.tangent = [f32::NAN, f32::NAN, f32::NAN, 0.0],
+        22 => f.tangent = [0.0; 4],
         _ => {}
     }
     f
@@ -127,6 +129,8 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
             specular,
             roughness: f.roughness,
             uv_offset: f.uv_offset,
+            surface: Default::default(),
+            road: Default::default(),
         })
         .expect("native normal-mapped materials");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
@@ -162,6 +166,8 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
         to_sun: Vec3::Z,
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
+        fog: 0.0,
+        bank: Default::default(),
     });
     let frame = FrameParams {
         // D3D9 samples integer pixel centers. Shift this 64px fixture by half a pixel
@@ -241,14 +247,14 @@ fn authored_normal_mapping_matches_independent_pc_shader_pixels() {
         ("blue specular colour", [42, 77, 189], [42, 77, 170]),
         ("full vertex alpha", [170, 109, 133], [131, 99, 130]),
         ("tilted highlight", [138, 101, 131], [102, 92, 128]),
+        ("nonfinite tangent", [3, 26, 86], [3, 26, 86]),
+        ("finite zero tangent", [170, 109, 133], [170, 109, 133]),
     ];
     for (index, (label, center, right)) in expected.into_iter().enumerate() {
         let image = capture(&mut renderer, &fixture(index), BlendMode::Opaque);
         assert!(
-            renderer.normal.as_ref().unwrap().pipelines.values().any(|faces| {
-                !faces.is_empty() && faces.iter().all(|set| set.len() == super::super::pipelines::BLEND_ORDER.len())
-            }),
-            "normal material pipelines remain resident for every blend mode"
+            renderer.normal.as_ref().unwrap().pipelines.values().any(|table| table.count() == 1),
+            "one normal pipeline serves draws that are alike"
         );
         assert_rgb(&image, 32, center, label);
         assert_rgb(&image, 48, right, label);

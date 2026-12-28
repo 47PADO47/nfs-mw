@@ -1,21 +1,22 @@
 //! Shadow-only eligibility and alpha rules alongside the shared reflection geometry.
-use super::{Scene, mesh::Mesh};
+use super::{FastMap, Scene, mesh::Draft};
 use blackbox_gfx::{
     BlendMode, FrameParams, Instance, MeshDesc, NormalMaterialDesc, NormalModel, RenderExperiments, Shading,
 };
-use std::collections::HashMap;
-
-type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 /// A vertex no draw has used yet in [`classify`].
 const UNSEEN: u8 = u8::MAX;
 
 pub(super) fn classify(
-    mesh: &mut Mesh,
+    mesh: &mut Draft,
     desc: &MeshDesc<'_>,
     layers: &[Option<u32>],
     surfaces: &[Option<NormalMaterialDesc>],
 ) {
+    // New vertices already have mode zero. Without cutouts no corner can need a different mode or a copy.
+    if !mesh.has_cutouts {
+        return;
+    }
     // The mode each source vertex was first used with, by index: every triangle corner looks it up, so a table instead
     // of a map. Copies made below are appended past its end and never looked up.
     let mut first = vec![UNSEEN; mesh.vertices.len()];
@@ -32,7 +33,10 @@ pub(super) fn classify(
         let mode: u8 = match (draw.blend, draw.shading) {
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
-            (BlendMode::AlphaTest, Shading::World | Shading::WorldDistant | Shading::WorldNoFog) => 5,
+            (
+                BlendMode::AlphaTest,
+                Shading::World | Shading::WorldFoliage | Shading::WorldDistant | Shading::WorldNoFog,
+            ) => 5,
             (BlendMode::AlphaTest, Shading::WorldNormal(_))
                 if surface.is_some_and(|s| s.model == NormalModel::Reflective) =>
             {
@@ -50,12 +54,12 @@ pub(super) fn classify(
                     *previous = mode;
                 }
                 if *previous == mode {
-                    mesh.vertices[original as usize].normal[3] = f32::from(mode);
+                    mesh.vertices[original as usize].set_shadow_mode(mode);
                     continue;
                 }
                 *index = *copies.entry((original, mode)).or_insert_with(|| {
                     let mut vertex = mesh.vertices[original as usize];
-                    vertex.normal[3] = f32::from(mode);
+                    vertex.set_shadow_mode(mode);
                     let id = mesh.vertices.len() as u32;
                     mesh.vertices.push(vertex);
                     id

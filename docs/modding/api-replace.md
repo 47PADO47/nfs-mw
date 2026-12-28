@@ -29,7 +29,9 @@ value_label = "NFS Most Wanted 2012"
 priority = 0                      # -1000..1000: who wins when two chosen sets replace the same thing
 fit = "stand"                     # default fit of the models: height | row | stand | exact (below)
 always = false                    # true: no option, applies whenever the mod is loaded (a mod's own fixes, never another game's content)
+when = "style = Slim"             # optional; applies only while this holds for a setting the mod declares (docs/specs/mod-requirements.md)
 source_game = "nfsmw"             # optional; a set made for a game this host has no reader for is refused
+city = "palmont"                  # optional: rockport | palmont; the models are replaced in that city only (One city, below)
 
 [files]                           # paths under the mod's files/, ending .BIN (the install's formats)
 geometry = "REPLACE/LAMPS/GEOMETRY.BIN"   # the new solids (as a car's GEOMETRY.BIN); write them with blackbox_solid::write_geometry_pack
@@ -50,6 +52,7 @@ fit = "stand"                     # optional: this entry's fit
 [[texture]]                       # replace a texture of the game ...
 target = "ROAD_ASPHALT_01"        # by name, or target_hash = 0x...
 file = "REPLACE/ROAD.png"         # .png, .dds or .bin under files/; or texture = "NAME" (a texture of [files].textures)
+# alpha = "paint"                # a road strip whose alpha is its paint mask (docs/specs/road-surface-detail.md)
 
 [[texture]]                       # ... or add a new one the set's models use
 name = "NEWLAMP_GLASS"
@@ -81,6 +84,14 @@ earlier mod already provides is refused. A target is replaced once per set.
 
 A model that cannot be fitted within the limits is **not used**: the solid keeps the game's own (a rule, not an error; nothing is
 logged). In a world-space copy every fit is cut into stretches like `row`/`height`.
+
+### One city
+
+Palmont (Need for Speed Carbon's city, joined to Rockport) uses many models by the same name as Rockport. A set with `city = "palmont"`
+replaces them in Palmont only, `city = "rockport"` in Rockport only: what stands there, and the pieces it breaks into. In its city it goes
+before a set that holds everywhere, whatever the priorities; between two sets for the same city the priority decides. Such a set can add
+textures and models, but not replace a texture of the game, because a texture is one picture for the whole world: give the new model a
+texture of its own. A mod that is only for Palmont also says `[requires] features = ["palmont"]`.
 
 ### Clearance
 
@@ -146,6 +157,14 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
 - **When.** A file is read and decoded the first time a section holding the texture loads, on a loader thread, once for all sections. The
   file may be a [lazy file](api-content.md#lazy-files): a mod can make a texture from another game's file by byte range at that moment.
   A file that cannot be read is logged once and the game's texture stays.
+  Big pictures get their finest levels only near the camera ([texture streaming](../texture-streaming.md)). DDS files and plain packs in
+  DXT formats cost the least memory, because those levels stay in the file.
+- **Prepared pictures.** Compressing a PNG takes much longer than reading the result, so the texture it becomes is kept in the player's
+  cache folder (`cache/pictures`, next to the driver's compiled pipelines) and later starts read that. The entry belongs to the bytes of
+  the file, `format`, `max_size` and the version of the code that prepares it: change any and the picture is prepared again. There is
+  nothing for a mod to do, and the folder may be deleted at any time. It holds 512 MB at most; the textures unused the longest go first.
+  A damaged entry is made again, and with a full or read-only disk the game prepares the pictures at each start. DDS files and packs in
+  DXT formats need no preparing and are not kept there.
 - **At start.** The sets the saved choices make take effect when the install is handed to the mods (`Mods::set_install`), before any scene
   loads the world: the shared sets and the global textures are rewritten once, when they load, so a set that took effect in the first frame
   would miss what loads before it (found by running a texture set offscreen: with the saved choice only published in the first frame the
@@ -160,8 +179,26 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
   redirect, or, when the world opened with the set on, redirects to the game's own texture, which was kept when the set first replaced it
   (`replace::original`; only the textures a set replaced, once each). Before this was built (found in playing: the Road textures option
   turned on in the menus, the asphalt unchanged), a change reached the tiles but not the shared textures until the process was restarted.
-- **Limits.** The **models** of the shared sets and the **global textures** (`InGameA`) were replaced when they loaded and follow at the
-  next start of the game, not at the next drive.
+  The **models** of the shared sets (most props) are read again with the replacements now in effect, on the loader threads; only the ones
+  that came back different are uploaded, then the tiles that draw them are streamed again. The old models are freed after that. A
+  multiplayer session keeps its models until it ends.
+- **Limits.** The **global textures** (`InGameA`), the sky and the shapes of the activity markers were made when the world opened and follow
+  at the next start of the game, not at the next drive.
+
+### Texture variation
+
+While the player has **Texture variation** on (F8, Materials), a tiled wall of a mod can be varied like the game's own
+(`docs/specs/texture-variation.md`). The diffuse texture asks for it with the end of its name; a host without the feature reads it as
+any other name.
+
+| End of the name | Meaning |
+|---|---|
+| `~U24` | slides along u; the offset changes over about 2.4 m (tenths of a metre, 5 to 77). Take nine tenths of a repeat |
+| `~V60S4` | slides along v over 6 m, by quarters of the picture (2 to 15 equal panels), so joints meet |
+| `~U40P` | one panel: only its large stains move, over 4 m |
+
+The offsets are fixed in the world, so use it for things that stand still: on a prop that gets knocked away the picture would swim.
+Stored names are cut at 23 characters; the ending must fit.
 
 ## Options, choice and conflicts
 

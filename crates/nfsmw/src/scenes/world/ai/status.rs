@@ -1,5 +1,6 @@
 //! The traffic status command's text output.
 use super::{Focus, TrafficWorld};
+use crate::traffic_requests::Stay;
 
 impl TrafficWorld {
     /// One line per car for the `traffic status` command.
@@ -14,7 +15,9 @@ impl TrafficWorld {
             self.policy.density_percent,
             self.population_slots(focus)
         ));
-        for car in self.cars.iter().take(12) {
+        // The cars put there by name come first.
+        let (asked, others): (Vec<_>, Vec<_>) = self.cars.iter().partition(|car| car.stay() != Stay::Traffic);
+        for car in asked.into_iter().chain(others).take(12) {
             let p = car.position();
             let c = car.controls();
             lines.push(format!(

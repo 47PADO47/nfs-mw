@@ -2,16 +2,17 @@
 
 use blackbox_gfx::RenderBackend;
 use blackbox_vehicle::performance::Performance;
+use nfsmw_data::gameplay::ChallengeCops;
 use nfsmw_data::pursuit::{ground_cops, wave_names};
 
+use super::manners::Signal;
 use super::models::{load_cop_models, load_helicopter_model};
 use super::traffic_events::{Sighting, starts_pursuit};
 use crate::modding::cop_rows::{with_heat_overrides, without_models};
 use crate::scenes::world::WorldScene;
 
 pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str =
-        "usage: traffic <count>|off|status|cars|spawn <car> [metres] [oncoming]|sirens|warmup <seconds>";
+    const USAGE: &str = "usage: traffic <count>|off|status|cars|spawn <car> [metres] [parked] [oncoming] [colour]|hold [off]|remove [all]|sirens|warmup <seconds>";
     let focus = scene.traffic_focus();
     if scene.traffic.is_none() {
         return Err("this track has no road network".into());
@@ -41,7 +42,8 @@ pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[
             let traffic = scene.traffic.as_ref().ok_or(USAGE)?;
             Ok(traffic.mod_traffic_status())
         }
-        ["spawn", car, rest @ ..] => spawn_car(scene, focus, car, rest),
+        ["spawn", car, rest @ ..] => super::asked::spawn_car(scene, focus, car, rest),
+        ["hold" | "remove", ..] => super::asked::change_asked(scene.traffic.as_mut().ok_or(USAGE)?, args),
         [count] => {
             let count: usize = count.parse().map_err(|_| format!("{count:?} is not a number ({USAGE})"))?;
             // Until the traffic setting changes, this count replaces it.
@@ -50,37 +52,6 @@ pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[
         }
         _ => Err(USAGE.into()),
     }
-}
-
-/// `traffic spawn <car> [metres] [oncoming]`: asks for the traffic car `car` (a mod's traffic car, or the `pvehicle` of one of the
-/// game's) that many metres ahead of the player, 30 by default, heading the way the player faces or, with `oncoming`, towards
-/// the player. It is placed on the nearest lane that can take a car as soon as its model is loaded (a few seconds the first
-/// time), whatever the traffic density is.
-fn spawn_car(scene: &mut WorldScene, focus: super::Focus, car: &str, rest: &[&str]) -> Result<String, String> {
-    let mut metres = 30.0_f32;
-    let mut oncoming = false;
-    for word in rest {
-        if *word == "oncoming" {
-            oncoming = true;
-            continue;
-        }
-        metres = word.parse().map_err(|_| format!("{word:?} is not a distance in metres, or `oncoming`"))?;
-    }
-    if !metres.is_finite() || metres.abs() > 1000.0 {
-        return Err("the distance is from -1000 to 1000 metres".into());
-    }
-    not_placing(scene)?;
-    let cars = nfsmw_data::car::list(&scene.dir);
-    let name = nfsmw_data::car::pick_folder(&cars, car).unwrap_or(car).to_owned();
-    let at = [focus.position[0] + focus.heading.cos() * metres, focus.position[1] + focus.heading.sin() * metres];
-    let turn = match oncoming {
-        true => std::f32::consts::PI,
-        false => 0.0,
-    };
-    if !crate::traffic_requests::push(&name, at, focus.heading + turn) {
-        return Err("too many cars are waiting to be placed".into());
-    }
-    Ok(format!("{name} is asked for {metres:.0} m ahead; it is placed when its model is loaded"))
 }
 
 /// `pursuit <heat>|off|status|911|heli`: cops chase the player with the wave of that heat level; `heli` sends the helicopter
@@ -187,7 +158,7 @@ fn queue_cop(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, name: &st
 
 /// An error while the driven car still waits for its place on the road: a distance ahead of it means nothing yet (an
 /// `--exec` line runs on the first frame; `wait ready` before it holds it until the car is placed).
-fn not_placing(scene: &WorldScene) -> Result<(), String> {
+pub(super) fn not_placing(scene: &WorldScene) -> Result<(), String> {
     if scene.players.lead().is_some_and(|drive| drive.waiting_for_road().is_some()) {
         return Err("the car is not on the road yet (put `wait ready` before this line)".into());
     }
@@ -242,7 +213,8 @@ fn load_wave_models(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, na
 }
 
 /// The speeding trigger (`docs/specs/traffic-sound-events.md` §3.3): while no chase is on, a patrol cop that sees the
-/// player starts one when the player is over the speeding line, has hit traffic lately, or the heat is high enough.
+/// player starts one when the player is over the speeding line, has hit traffic lately, or the heat is high enough. In free roam
+/// a pursuit start zone brings a chase by itself (`docs/specs/ai-pursuit.md` 1.2).
 pub(in crate::scenes::world) fn speeding_pursuit(scene: &mut WorldScene, renderer: &mut dyn RenderBackend) {
     let Some(traffic) = scene.traffic.as_ref() else { return };
     if traffic.is_pursuing() || traffic.cops.new_pursuits_suppressed() {
@@ -258,16 +230,19 @@ pub(in crate::scenes::world) fn speeding_pursuit(scene: &mut WorldScene, rendere
     let sight = Sighting { player_speed: drive.speed().abs(), ..traffic.sighting(heat) };
     let scripted =
         traffic.requested_chase_ready(scene.traffic_focus(), scene.residency.collision(), &scene.physics.surfaces);
-    if !scripted && !starts_pursuit(&traffic.events(), &sight) {
+    let zone = scene.race.is_none()
+        && traffic.cops.starts_chase(crate::scenes::world::space::to_physics(drive.position()).into());
+    if !scripted && !zone && !starts_pursuit(&traffic.events(), &sight) {
         return;
     }
     let player = drive.ai_performance();
     match begin_pursuit(scene, renderer, heat, player, false) {
         Ok(line) => log::info!(
             "{}: {line}",
-            match scripted {
-                true => "scripted cop",
-                false => "patrol offence",
+            match (scripted, zone) {
+                (true, _) => "scripted cop",
+                (_, true) => "pursuit start zone",
+                _ => "patrol offence",
             }
         ),
         Err(e) => log::warn!("speeding: no chase: {e}"),
@@ -285,7 +260,9 @@ pub(in crate::scenes::world) fn configure_pursuit_context(
     }
     let db = scene.physics.database();
     let table = context.table();
-    let rows = with_heat_overrides(table.rows(db).ok_or("the pursuit escalation table is incomplete")?);
+    let installed = table.rows(db).ok_or("the pursuit escalation table is incomplete")?;
+    traffic.set_patrol_levels(installed.clone());
+    let rows = with_heat_overrides(installed);
     let backups = table.backups(db).ok_or("the pursuit backup table is incomplete")?;
     let formations = table.formations(db).ok_or("the pursuit formation table is incomplete")?;
     let tuning = table.tuning(db).ok_or("the pursuit level tuning table is incomplete")?;
@@ -314,6 +291,26 @@ pub(in crate::scenes::world) fn start_event_pursuit(
     begin_pursuit(scene, renderer, heat, player, false)
 }
 
+/// Load the opening car ahead of the rest of the wave. The challenge owns
+/// the marker list even while its race session is out of the scene for a tick.
+pub(in crate::scenes::world) fn start_challenge_pursuit(
+    scene: &mut WorldScene,
+    renderer: &mut dyn RenderBackend,
+    heat: u32,
+    opening: Option<&ChallengeCops>,
+) -> Result<String, String> {
+    let opening = opening.filter(|cops| {
+        let Err(error) = load_cop_models(scene, renderer, std::slice::from_ref(&cops.model)) else { return true };
+        log::warn!("pursuit: cannot load challenge car {}: {error}", cops.model);
+        false
+    });
+    let line = start_event_pursuit(scene, renderer, heat)?;
+    if let (Some(traffic), Some(cops)) = (scene.traffic.as_mut(), opening) {
+        traffic.queue_challenge_cops(cops);
+    }
+    Ok(line)
+}
+
 /// The mid-size police car of the scripted chase of `16.2.1` (`docs/specs/story-flow.md` section 2.4, F-15).
 const SCRIPTED_COP: &str = "copmidsize";
 /// The heat the scripted chase runs at: the first level, as the prologue's cops are the lightest the game has.
@@ -323,7 +320,8 @@ const SCRIPTED_HEAT: u32 = 1;
 /// each point, to join it. They are placed on a later run of the cop manager, when nothing overlaps the spot.
 pub(in crate::scenes::world) fn scripted_cops(scene: &mut WorldScene, renderer: &mut dyn RenderBackend) {
     use super::cop_manager::requests::Role;
-    let patrols = scene.take_sprint_patrols();
+    let mut patrols = scene.take_sprint_patrols();
+    patrols.append(&mut scene.career.scripted_patrols);
     if !patrols.is_empty() {
         if let Some(traffic) = scene.traffic.as_mut() {
             traffic.bar_cops(false);
@@ -367,12 +365,18 @@ pub(in crate::scenes::world) fn scripted_cops(scene: &mut WorldScene, renderer: 
 }
 
 /// `signals [props]`: the traffic lights of the signalled approaches, matched to the real traffic-light props of the map
-/// or not. An approach with no matched prop shows no light.
+/// or not. An approach with no matched prop shows no light. `hold` keeps the indicators of the cars that drive now lit.
 pub(in crate::scenes::world) fn signals_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str = "usage: signals [props | force red|amber|green|off]";
+    const USAGE: &str = "usage: signals [props | near <x> <y> | force red|amber|green|off | hold left|right|both|off]";
     let traffic = scene.traffic.as_mut().ok_or("this track has no road network")?;
     match args {
         [] | ["props"] => Ok(traffic.signal_props_status()),
+        ["near", x, y] => {
+            let number = |text: &str| text.parse::<f32>().map_err(|_| USAGE.to_owned());
+            let status = traffic.junction_status(glam::Vec2::new(number(x)?, number(y)?));
+            log::info!("signals near: {status}");
+            Ok(status)
+        }
         ["force", colour] => {
             let light = match *colour {
                 "red" => Some(blackbox_roads::Light::Red),
@@ -383,6 +387,17 @@ pub(in crate::scenes::world) fn signals_command(scene: &mut WorldScene, args: &[
             };
             traffic.force_signal(light);
             Ok(format!("signal lamps: {colour}"))
+        }
+        ["hold", side] => {
+            let signal = match *side {
+                "left" => Some(Signal::Left),
+                "right" => Some(Signal::Right),
+                "both" => Some(Signal::Hazard),
+                "off" => None,
+                _ => return Err(USAGE.into()),
+            };
+            traffic.hold_indicators(signal);
+            Ok(format!("indicators of the cars here: {side}"))
         }
         _ => Err(USAGE.into()),
     }

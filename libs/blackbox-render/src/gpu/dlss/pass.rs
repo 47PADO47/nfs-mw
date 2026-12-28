@@ -1,15 +1,26 @@
-//! DLSS Super Resolution/DLAA before bloom, colour grading and the full-resolution UI.
+//! DLSS Super Resolution/DLAA, or Ray Reconstruction when the frame brings its guides, before bloom, colour grading
+//! and the full-resolution UI.
 use super::super::post::resolve::Resolve;
 use super::super::post::{Extent, PassContext, PassIo, PostPass};
 use super::native;
+use super::reconstruction::Guides;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(in crate::gpu) struct DlssPass {
     device: wgpu::Device,
     mode: u32,
     output: Option<wgpu::TextureView>,
     copy: Resolve,
-    failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    failed: Arc<AtomicBool>,
+    reconstruction_failed: Arc<AtomicBool>,
     size: (u32, u32),
+    /// Made by the first frame that Ray Reconstruction draws.
+    guides: Option<Guides>,
+    /// The last frame went through Ray Reconstruction; `None` before the first one.
+    reconstructed: Option<bool>,
+    /// The Ray Reconstruction model of the last frame.
+    preset: u32,
 }
 
 impl DlssPass {
@@ -17,22 +28,65 @@ impl DlssPass {
         device: &wgpu::Device,
         quality: blackbox_gfx::UpscaleQuality,
         cache: Option<&wgpu::PipelineCache>,
-        failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        runtime: &super::Runtime,
     ) -> Self {
         Self {
             device: device.clone(),
             mode: super::mode(quality),
             output: None,
             copy: Resolve::new(device, cache),
-            failed,
+            failed: runtime.failed.clone(),
+            reconstruction_failed: runtime.reconstruction_failed.clone(),
             size: (0, 0),
+            guides: None,
+            reconstructed: None,
+            preset: 0,
         }
+    }
+
+    /// Free the SDK resources of the feature that drew last.
+    fn release(&mut self) {
+        if let Some(reconstructed) = self.reconstructed.take() {
+            native::release(&self.device, reconstructed);
+        }
+    }
+
+    /// Denoise and upscale with Ray Reconstruction. `false` when the frame has no guides or the SDK refused.
+    fn reconstruct(
+        &mut self,
+        ctx: &PassContext<'_>,
+        io: &PassIo<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        motion: &wgpu::TextureView,
+        result: &wgpu::TextureView,
+    ) -> bool {
+        let (Some(frame), Some(surfaces)) = (ctx.temporal, ctx.guides) else { return false };
+        let Some(material) = &surfaces.material else { return false };
+        if self.reconstruction_failed.load(Ordering::Acquire) {
+            return false;
+        }
+        // A new model starts without the history of the previous one.
+        if self.reconstructed == Some(false) || self.preset != ctx.reconstruction_preset {
+            self.release();
+        }
+        let guides = self.guides.get_or_insert_with(|| Guides::new(ctx.device));
+        let [normals, diffuse, specular] = guides.encode(ctx, encoder, surfaces, material, frame);
+        let views = [io.input, &ctx.scene.depth_view, motion, result, normals, diffuse, specular];
+        (self.reconstructed, self.preset) = (Some(true), ctx.reconstruction_preset);
+        let mode = (self.mode, self.preset);
+        let evaluated = native::evaluate(ctx.device, ctx.queue, encoder, &views, frame, mode, ctx.prefix);
+        if let Err(error) = evaluated {
+            log::error!("DLSS Ray Reconstruction disabled: {error}");
+            self.reconstruction_failed.store(true, Ordering::Release);
+            return false;
+        }
+        true
     }
 }
 
 impl Drop for DlssPass {
     fn drop(&mut self) {
-        native::release(&self.device);
+        self.release();
     }
 }
 
@@ -47,13 +101,17 @@ impl PostPass for DlssPass {
         let (Some(frame), Some(motion)) = (ctx.temporal, ctx.scene.motion.as_ref()) else {
             return self.copy.encode(ctx, io, encoder);
         };
-        if self.failed.load(std::sync::atomic::Ordering::Acquire) {
+        if self.failed.load(Ordering::Acquire) {
+            return self.copy.encode(ctx, io, encoder);
+        }
+        if ctx.warming {
+            if ctx.guides.is_some() {
+                self.guides.get_or_insert_with(|| Guides::new(ctx.device));
+            }
             return self.copy.encode(ctx, io, encoder);
         }
         if self.size != io.output_size {
-            if self.output.is_some() {
-                native::release(ctx.device);
-            }
+            self.release();
             let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("DLSS output"),
                 size: wgpu::Extent3d { width: io.output_size.0, height: io.output_size.1, depth_or_array_layers: 1 },
@@ -67,24 +125,24 @@ impl PostPass for DlssPass {
             self.output = Some(texture.create_view(&Default::default()));
             self.size = io.output_size;
         }
-        let result = self.output.as_ref().expect("output created above");
-        if let Err(error) = native::evaluate(
-            ctx.device,
-            ctx.queue,
-            encoder,
-            [io.input, &ctx.scene.depth_view, &motion.view, result],
-            frame,
-            (self.mode, ctx.dlss_model),
-            ctx.prefix,
-        ) {
-            log::error!("DLSS disabled for this pass: {error}");
-            self.failed.store(true, std::sync::atomic::Ordering::Release);
-            return self.copy.encode(ctx, io, encoder);
+        let result = self.output.clone().expect("output created above");
+        if !self.reconstruct(ctx, io, encoder, &motion.view, &result) {
+            if self.reconstructed == Some(true) {
+                self.release();
+            }
+            self.reconstructed = Some(false);
+            let views = [io.input, &ctx.scene.depth_view, &motion.view, &result];
+            let mode = (self.mode, ctx.dlss_model);
+            if let Err(error) = native::evaluate(ctx.device, ctx.queue, encoder, &views, frame, mode, ctx.prefix) {
+                log::error!("DLSS disabled for this pass: {error}");
+                self.failed.store(true, Ordering::Release);
+                return self.copy.encode(ctx, io, encoder);
+            }
         }
         self.copy.encode(
             ctx,
             &PassIo {
-                input: result,
+                input: &result,
                 input_size: io.output_size,
                 output: io.output,
                 output_format: io.output_format,

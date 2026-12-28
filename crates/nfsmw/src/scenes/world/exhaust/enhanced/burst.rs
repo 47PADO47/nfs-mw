@@ -29,7 +29,7 @@ pub(super) struct Frame {
     pub turbulence: f32,
 }
 
-fn random(mut seed: u32) -> f32 {
+pub(super) fn random(mut seed: u32) -> f32 {
     seed = (seed ^ (seed >> 16)).wrapping_mul(0x85eb_ca6b);
     seed = (seed ^ (seed >> 13)).wrapping_mul(0xc2b2_ae35);
     ((seed ^ (seed >> 16)) >> 8) as f32 / 16_777_216.0
@@ -70,6 +70,17 @@ impl Bursts {
             amplitude: 1.0 + (random(seed ^ 17) - 0.5) * 0.4 * variation,
             size,
         });
+    }
+
+    /// On a new event the physics list already includes the time since ignition.
+    /// Between events, animate smoothly even on frames without a physics tick.
+    pub fn present(&mut self, physics: &Self, dt: f32) {
+        if self.serial != physics.serial {
+            self.serial = physics.serial;
+            self.live.clone_from(&physics.live);
+            return;
+        }
+        self.advance(dt);
     }
 
     pub fn advance(&mut self, dt: f32) {

@@ -21,6 +21,9 @@ appears even with the performance overlay off. Capture data stays in a bounded
 message. Normal shutdown saves an active capture; forced termination cannot.
 File export runs on a worker after recording stops. Only shutdown waits for it.
 
+A start is over before there is a console to ask for a trace: set `NFSMW_TRACE_START=<seconds>` (1 to 400) to record from
+the first moment of the process. Each `Pipeline` note then names a pipeline that was built and what it cost.
+
 Files go in the active profile's log directory, under `traces/trace-*.json`.
 F8 Diagnostics and the console show the full saved path. Open that JSON file in
 [Perfetto](https://ui.perfetto.dev); opening the viewer does not upload the file.
@@ -97,6 +100,24 @@ cargo build --release -p nfsmw --no-default-features --features renderer-bevy,fs
 
 The allocator is set in `crates/nfsmw/src/main.rs` with `#[global_allocator]`. It needs a C compiler (it builds
 the mimalloc C sources), so a target without one builds with the feature left out.
+
+A Windows GNU build also needs `crates/nfsmw/src/allocator.rs`. mimalloc registers its start and thread-exit hooks in a
+way only MSVC understands. Without them it never reuses the free memory of threads that ended, and the committed memory
+of the game grows by about half a gigabyte with every world load.
+
+mimalloc has no thread of its own to give freed memory back to the system: whichever thread allocates once a second has
+passed does all of it, which was nearly always the frame thread. `crates/nfsmw/src/memory_purge.rs` does it on a thread
+that draws nothing, once a second. With `MIMALLOC_PURGE_DELAY` in the environment mimalloc keeps its own way (its
+default is 1000 ms; -1 gives nothing back), for comparing the two. A trace shows the work as
+"Memory: give back freed pages".
+
+## Memory over a session
+
+The trace's health history (one sample a second, the last ten minutes) holds the process memory counters and, on
+Vulkan, what the renderer's GPU allocator holds, with its largest labels. The allocator's part is renewed every five
+seconds, on the history's own thread: the walk over every allocation takes about 2 ms.
+`NFSMW_HEALTH_LOG=<file>` writes every sample to a JSON-lines file as well, for long unattended runs. Compare the same place in the game before and after several
+world loads: commit peaks for a moment while a world uploads.
 
 The buffer grows on demand up to four million events, enough for longer high-FPS
 captures. A full capture can occupy several hundred MiB before JSON export.

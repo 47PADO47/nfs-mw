@@ -7,6 +7,7 @@ use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::roadblock::request::Ask;
 use blackbox_pursuit::roadblock::standing::{self, Car};
 use blackbox_pursuit::support::Strategy;
+use blackbox_roads::RandomSource;
 use glam::Vec3;
 use nfsmw_data::car::physics::SurfaceTable;
 
@@ -15,9 +16,6 @@ use super::state::HeavyRequest;
 use crate::scenes::world::ai::{PlayerView, TrafficWorld};
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::space;
-
-/// The cop manager runs its roadblock logic this often, seconds.
-const RUN_PERIOD: f32 = 2.0 * crate::scenes::world::drive::STEP;
 
 impl TrafficWorld {
     /// Advances the roadblocks by `dt` seconds of simulated time. `props` is the prop world (the sawhorses live there).
@@ -31,7 +29,6 @@ impl TrafficWorld {
     ) {
         let target = Vec3::from_array(space::to_physics(view.position));
         let pursuing = self.is_pursuing();
-        self.roadblocks.dispatcher.tick(dt);
         if self.police.take_roadblock_request() {
             let level = self.police.level().unwrap_or(1);
             let big_suv = self.police.big_suv_chance(level, Strategy::HeavyRoadblock);
@@ -39,10 +36,8 @@ impl TrafficWorld {
             self.roadblocks.dispatcher.heavy_chosen();
         }
         self.roadblocks.age_heavy(dt);
-        self.roadblocks_watch(dt, target, pursuing);
-        self.roadblocks.clock += dt;
-        if self.roadblocks.clock >= RUN_PERIOD {
-            self.roadblocks.clock = 0.0;
+        self.roadblocks_watch(target, pursuing);
+        if self.cops.dispatch_due() {
             self.roadblocks_release();
             if pursuing && !self.cops.new_pursuits_suppressed() {
                 self.roadblocks_request(view, collision, props, surfaces);
@@ -56,53 +51,51 @@ impl TrafficWorld {
     fn roadblock_cars(&self, id: u32) -> Vec<Car> {
         self.cars
             .iter()
-            .filter(|car| car.roadblock_group() == Some(id) && !car.is_wrecked())
+            .filter(|car| car.roadblock_group() == Some(id) && !car.is_wrecked() && car.sight_active())
             .map(|car| Car { id: car.key() as usize, position: car.physics_position() })
             .collect()
     }
 
-    /// The smallest 3-D distance from a live car of the chase (a cop of the pursuit that is neither a roadblock car nor
-    /// fleeing) to `target`; [`f32::MAX`] with none.
-    fn chase_min_distance(&self, target: Vec3) -> f32 {
-        self.cars
-            .iter()
-            .filter(|car| car.is_cop() && !car.is_roadblock() && !car.is_fleeing())
-            .map(|car| car.physics_position().distance(target))
-            .fold(f32::MAX, f32::min)
-    }
-
-    /// Every frame: the roadblock's damage counts, the dodge, the distance to the target and the cheat timer.
-    fn roadblocks_watch(&mut self, dt: f32, target: Vec3, pursuing: bool) {
-        let cooling = self.police.cooldown_status() == blackbox_pursuit::CooldownStatus::CoolDown;
-        let hidden = self.hidden_from_cars();
-        let chase_min = self.chase_min_distance(target);
-        let mut sees = false;
-        let mut recruit = Vec::new();
+    /// Damage and passing a block are independent of whether the target is hidden.
+    fn roadblocks_watch(&mut self, target: Vec3, pursuing: bool) {
         for index in 0..self.roadblocks.list.len() {
             let id = self.roadblocks.list[index].id;
-            let (damaged, wrecked) = self.cars.iter().filter(|car| car.roadblock_group() == Some(id)).fold(
-                (0, 0),
-                |(damaged, wrecked), car| {
-                    (damaged + u32::from(car.cop_damage() > 0.0), wrecked + u32::from(car.is_wrecked()))
-                },
-            );
-            let cars = self.roadblock_cars(id);
-            let reach = standing::reach(cars.iter().copied(), target);
+            let wrecked =
+                self.cars.iter().filter(|car| car.roadblock_group() == Some(id) && car.is_wrecked()).count() as u32;
             let block = &mut self.roadblocks.list[index];
-            block.standing.damaged = block.standing.damaged.max(damaged);
             block.standing.destroyed = block.standing.destroyed.max(wrecked);
             if !pursuing {
                 continue;
             }
-            // A roadblock sees the player within 60 m, and only when it is nearer than the chase, unless a hiding spot
-            // hides it from cars.
-            sees |= !hidden && standing::sees_target(reach.min, chase_min);
             if let Some(dodged) = block.standing.dodge(target) {
                 self.roadblocks.stats.dodged += 1;
                 self.note_speech(crate::audio::WorldEvent::RoadblockDodged);
                 self.roadblocks.stats.spike_strips_dodged += dodged.spike_strips;
                 log::info!("roadblock {id}: dodged ({} spike strips)", dodged.spike_strips);
             }
+        }
+    }
+
+    /// Sample on the pursuit task, before the world aggregates sightings.
+    pub(in crate::scenes::world::ai) fn sample_roadblocks(&mut self, dt: f32, target: Vec3) {
+        self.roadblocks.sees_player = false;
+        if self.roadblocks.list.is_empty() || self.hidden_from_cars() {
+            return;
+        }
+        let cooling = self.police.cooldown_status() == blackbox_pursuit::CooldownStatus::CoolDown;
+        let chase_min = self
+            .cars
+            .iter()
+            .filter(|car| car.is_cop() && !car.is_roadblock() && car.sight_active())
+            .map(|car| car.physics_position().distance(target))
+            .chain(self.police.helicopter_motion().map(|(pos, _, _)| pos.distance(target)))
+            .fold(f32::MAX, f32::min);
+        let mut sees = false;
+        let mut recruit = Vec::new();
+        for index in 0..self.roadblocks.list.len() {
+            let id = self.roadblocks.list[index].id;
+            let reach = standing::reach(self.roadblock_cars(id), target);
+            sees |= standing::sees_target(reach.min, chase_min);
             let block = &mut self.roadblocks.list[index];
             block.standing.watch(dt, reach.min_xz, target, cooling);
             if block.standing.is_cheating() && block.recruited == 0 {
@@ -208,8 +201,9 @@ impl TrafficWorld {
             in_sight: self.police.is_perp_in_sight(),
             last_known_distance: last_known,
         };
-        let rolls = [self.rng_unit(), self.rng_unit()];
-        if !self.roadblocks.dispatcher.poll(&ask, &self.police.roadblock_odds(level), rolls) {
+        let odds = self.police.roadblock_odds(level);
+        let rng = &mut self.rng.roadblock;
+        if !self.roadblocks.dispatcher.poll_with(&ask, &odds, || [rng.next_f32(), rng.next_f32()]) {
             return;
         }
         match self.build_roadblock(Cause::Lottery, view, collision, props, surfaces) {
@@ -219,11 +213,5 @@ impl TrafficWorld {
             }
             Err(e) => log::debug!("roadblock request waits: {e}"),
         }
-    }
-
-    /// A uniform number in `0..1` from the world's generator.
-    fn rng_unit(&mut self) -> f32 {
-        use blackbox_roads::RandomSource;
-        self.rng.roadblock.next_f32()
     }
 }

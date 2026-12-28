@@ -1,11 +1,11 @@
 use blackbox_vehicle::air_control::AirAxes;
 
-use super::terrain::TerrainQuery;
+use super::terrain::{BodyGround, refresh_ground_reference};
 use super::*;
 
 mod air;
 
-/// What the start of a step leaves for the rest of it: the library's input and the terrain query.
+/// What the start of a step leaves for the rest of it: the library's input and what the car can meet.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::scenes::world) struct StepStart {
     pub(super) input: InputState,
@@ -15,14 +15,19 @@ pub(in crate::scenes::world) struct StepStart {
     /// the player's.
     pub(super) air: Option<AirAxes>,
     pub(super) delta: f32,
-    /// `None` without a collision world: the car then only meets the road.
-    pub(super) terrain: Option<TerrainQuery>,
+    /// Whether there is a collision world; without it the car only meets the road.
+    pub(super) has_world: bool,
 }
 
 impl StepStart {
+    /// Set a computer driver's pedals and steering once body advance has updated its speed.
+    pub(in crate::scenes::world) fn set_driver_controls(&mut self, input: &DriveInput) {
+        self.input = input.to_vehicle();
+    }
+
     /// Whether the step has a collision world, so the body's terrain caches prepare the wheels' ground.
     pub(super) fn prepared(&self) -> bool {
-        self.terrain.is_some()
+        self.has_world
     }
 }
 
@@ -58,13 +63,13 @@ impl CarSim {
         let collision = world.as_ref().map(|(collision, _)| *collision);
         let start =
             self.begin_step_with_delta(dt, input, collision.is_some(), world.as_mut().map(|(_, props)| &mut **props));
-        self.begin_body(&start, collision);
+        self.begin_body(&start);
         self.finish_body(&start, ground, world.as_mut().map(|(collision, props)| (*collision, &mut **props)));
         self.integration().run(&start, ground, collision);
         self.end_step(&start, ground, world)
     }
 
-    /// The start of a step, up to the integration: the input, the terrain query and the explosions that push the body.
+    /// The start of a step, up to the integration: the input and the explosions that push the body.
     /// `props` is `None` without a collision world.
     pub(in crate::scenes::world) fn begin_step_with_delta(
         &mut self,
@@ -74,14 +79,19 @@ impl CarSim {
         props: Option<&mut PropWorld>,
     ) -> StepStart {
         if !dt.is_finite() || dt <= 0.0 {
-            return StepStart { input: input.to_vehicle(), weight: input.weight, air: None, delta: dt, terrain: None };
+            return StepStart {
+                input: input.to_vehicle(),
+                weight: input.weight,
+                air: None,
+                delta: dt,
+                has_world: false,
+            };
         }
         self.step_delta = dt;
         self.pull_bike();
         self.pending_body_impact = Impact::default();
+        self.memo.drag_crash = false;
         self.reset_collision.advance(dt);
-        // Taken before explosions: they can wake a sleeping body. Body begin refreshes this captured query.
-        let terrain = has_world.then(|| self.terrain_query());
         self.before_velocity = self.vehicle.body().linear_velocity;
         let weight = input.weight;
         let air = crate::scenes::world::bike_assist::air_control(self.collision_role.player, input.air);
@@ -96,7 +106,7 @@ impl CarSim {
                 self.vehicle.tire_damage.puncture(wheel);
             }
         }
-        StepStart { input, weight, air, delta: dt, terrain }
+        StepStart { input, weight, air, delta: dt, has_world }
     }
 
     /// Resolves world contacts and body drag after the shared pair pass, before driving response.
@@ -117,30 +127,67 @@ impl CarSim {
                     .map(|g| BodyGeometryFrame { geometry: &g.body, previous: self.previous_contact_pose });
                 // The original prunes object pairs before its end-frame world collision callback.
                 let mut objects = Impact::default();
-                props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut objects, || self.reset_collision.admit());
+                props.collide_vehicle_admitted(
+                    &mut self.vehicle,
+                    frame,
+                    &mut objects,
+                    self.sound_identity,
+                    self.collision_role.player,
+                    || self.reset_collision.admit(),
+                );
+                let terrain = self.terrain_query();
+                refresh_ground_reference(&mut self.vehicle, &mut self.ground_reference, collision, terrain);
                 let wall_exclusion = self.terrain_exclusion();
+                // A car meets the barriers with its own shapes; the outline probes are for bikes and bodies without shapes.
+                let volumes = frame.filter(|_| self.ride.is_none()).map(|frame| walls::BodyVolumes {
+                    frame,
+                    collision,
+                    exclusion: wall_exclusion,
+                });
+                let probes = walls::world_cast_with_mask(collision, wall_exclusion);
                 let mut impact = walls::resolve_into(
                     &mut self.vehicle,
                     self.previous_contact_pose.0,
-                    &walls::world_cast_with_mask(collision, wall_exclusion),
+                    if volumes.is_some() { &|_, _| None } else { &probes },
                     &walls::world_props(props),
                     &self.walls,
                     &|surface| ground.world_friction(surface),
                     self.collision_role.player,
                     &mut self.wall_scratch,
                 );
+                if let Some(volumes) = volumes {
+                    walls::resolve_volumes(
+                        &mut self.vehicle,
+                        &volumes,
+                        &self.walls,
+                        &|surface| ground.world_friction(surface),
+                        self.collision_role.player,
+                        &mut impact,
+                    );
+                }
                 impact.impulse = impact.impulse.max(objects.impulse);
                 impact.contacts.extend(objects.contacts);
                 impact.damage.splice(0..0, objects.damage);
+                impact.drag_crash |= objects.drag_crash;
                 impact.sounds.extend(objects.sounds);
                 impact.effects.extend(objects.effects);
                 impact
             }
-            None => Impact::default(),
+            None => {
+                self.vehicle.ground_reference = None;
+                Impact::default()
+            }
         };
         match self.ride.as_deref_mut() {
             Some(ride) => ride.finish_body(&mut self.vehicle, start.delta, ground),
-            None => self.vehicle.finish_body_step(start.delta, ground),
+            None => {
+                let prepared = start.prepared().then(|| BodyGround::new(ground, &self.ground_reference));
+                let ground = prepared.as_ref().map_or(ground, |prepared| prepared as &dyn Ground);
+                match self.collision_role.player {
+                    true => self.vehicle.finish_body_step(start.delta, ground),
+                    false => self.vehicle.finish_ai_body_step(start.delta, ground),
+                }
+            }
         }
     }
 
@@ -168,6 +215,7 @@ impl CarSim {
         impact.sounds.extend(self.vehicle.body_contacts().iter().filter(|c| c.impulse_delta_v > 0.0).map(|c| {
             let bottom = self.wheels_down() > 2 && rotation.y_axis.dot(c.normal) > 0.2;
             crate::audio::CarContact {
+                body_pair: None,
                 sound_profile: 0,
                 vehicle: None,
                 audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(rotation.transpose() * c.normal)),
@@ -185,6 +233,23 @@ impl CarSim {
         }));
         self.append_ground_damage(&mut impact.damage);
         self.queue_ground_effects();
+        self.queue_body_effects(&impact);
+        match self.ride.as_deref_mut() {
+            Some(ride) => ride.advance(start.delta),
+            None => self.advance_wheel_visuals(start.delta),
+        }
+        let body = self.vehicle.body();
+        self.memo.record(&input, &impact, self.before_velocity, body.linear_velocity, body.mass());
+        self.queue_non_player_sounds(&impact);
+        self.advance_lamps(input.brake, start.delta);
+        self.apply_air_control(start.air);
+        impact
+    }
+}
+
+impl CarSim {
+    /// Damage and visible effects share the contact even when animation drives the car.
+    pub(super) fn queue_body_effects(&mut self, impact: &Impact) {
         for &raw in &impact.effects {
             self.queue_effect(raw);
         }
@@ -196,15 +261,5 @@ impl CarSim {
                 events.hit(hit);
             }
         }
-        match self.ride.as_deref_mut() {
-            Some(ride) => ride.advance(start.delta),
-            None => self.advance_wheel_visuals(start.delta),
-        }
-        let body = self.vehicle.body();
-        self.memo.record(&input, &impact, self.before_velocity, body.linear_velocity, body.mass());
-        self.queue_non_player_sounds(&impact);
-        self.advance_lamps(input.brake, start.delta);
-        self.apply_air_control(start.air);
-        impact
     }
 }

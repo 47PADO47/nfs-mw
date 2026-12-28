@@ -12,8 +12,10 @@ struct ShadowData {
     ambient: vec4<f32>, environment: vec4<f32>, world: vec4<f32>, debug: vec4<f32>,
     projected: vec4<f32>, resolutions: vec4<f32>, cloud: vec4<f32>,
     world_light: array<vec4<f32>, 9>,
-    local_matrices: array<mat4x4<f32>,16>, local_positions: array<vec4<f32>,128>,
-    local_directions: array<vec4<f32>,128>, local_colors: array<vec4<f32>,128>, local_uppers: array<vec4<f32>,128>, local_weights: array<vec4<f32>,4>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,256>,
+    // 256 lights, 64 of them shadowed, and 32x32 cells of 256 light bits (`shadows/local.rs`).
+    local_matrices: array<mat4x4<f32>,64>, local_positions: array<vec4<f32>,256>,
+    local_directions: array<vec4<f32>,256>, local_colors: array<vec4<f32>,256>, local_uppers: array<vec4<f32>,256>,
+    local_weights: array<vec4<f32>,16>, local_layers: array<vec4<u32>,16>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
     // Car paint at night: reflection level, light strength, RT lamp lighting, lamp radius (`shadows/local.rs`).
     car_night: vec4<f32>,
 };
@@ -24,6 +26,24 @@ struct ShadowData {
 @group(SHADOW_GROUP) @binding(5) var ambient_map: texture_2d<f32>;
 @group(SHADOW_GROUP) @binding(6) var detail_shadow_map: texture_depth_2d_array;
 @group(SHADOW_GROUP) @binding(7) var cloud_shadow_map: texture_2d<f32>;
+// The light the surroundings send to each pixel of the main view, as a factor on the authored ambient light
+// (`gpu/bounce/mod.rs`). A single empty pixel while the feature is off.
+@group(SHADOW_GROUP) @binding(9) var bounce_map: texture_2d<f32>;
+// The switches of `texture_variation.wgsl` and `surface_layers.wgsl` (the depth prepass has its own).
+fn tile_varies(code: f32) -> bool { return code > 0.0 && shadow_data.debug.y > 0.5; }
+fn layer_switches() -> f32 { return shadow_data.debug.w; }
+var<private> bounced: vec3<f32> = vec3<f32>(1.0);
+// What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
+// amount would darken corners twice; they miss only detail smaller than their pixels.
+const AO_BESIDE_BOUNCE = 0.4;
+// Take the pixel's bounce light into `world_environment` and `bounced`, and return the ambient occlusion to use with it.
+// Only for the main view.
+fn take_bounce_light(pixel: vec2<f32>, ao: f32) -> f32 {
+    let factor = textureLoad(bounce_map, min(vec2<u32>(pixel), textureDimensions(bounce_map) - 1u), 0);
+    if factor.a <= 0.5 { return ao; }
+    bounced = factor.rgb;
+    return mix(1.0, ao, AO_BESIDE_BOUNCE);
+}
 
 // The reference plane is z=0. Project elevated receivers along the same sun ray.
 fn cloud_visibility(world: vec3<f32>) -> f32 {
@@ -48,14 +68,14 @@ fn cloud_visibility(world: vec3<f32>) -> f32 {
 // Low-frequency sky colour and direction, normalized to the authored ambient energy.
 // Keep baked occlusion and AO; this global field does not know local sky visibility.
 fn world_environment(normal: vec3<f32>) -> vec3<f32> {
-    if shadow_data.world.w <= 0.0 { return vec3(1.0); }
+    if shadow_data.world.w <= 0.0 { return bounced; }
     let n = normal / max(length(normal), 1e-6);
     let basis = array<f32,9>(0.282095,0.488603*n.y,0.488603*n.z,0.488603*n.x,
         1.092548*n.x*n.y,1.092548*n.y*n.z,0.315392*(3.0*n.z*n.z-1.0),
         1.092548*n.x*n.z,0.546274*(n.x*n.x-n.y*n.y));
     var irradiance = vec3(0.0);
     for (var i=0u; i<9u; i++) { irradiance += shadow_data.world_light[i].xyz*basis[i]; }
-    return mix(vec3(1.0),clamp(irradiance,vec3(0.45),vec3(1.65)),shadow_data.world.w);
+    return bounced*mix(vec3(1.0),clamp(irradiance,vec3(0.45),vec3(1.65)),shadow_data.world.w);
 }
 
 fn shadow_size(cascade: u32) -> f32 {
@@ -280,6 +300,27 @@ fn sun_sample(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     return sample;
 }
 
+// Whether a near cascade may lack the foliage that shadows this point: its map holds only the cutouts that shadow the
+// view's own slice (`shadows/slice.rs`). debug.z is the cosine of the widest cone inside the view, zero when no caster
+// is left out.
+fn beside_slice(world: vec3<f32>, cascade: u32) -> bool {
+    if shadow_data.debug.z <= 0.0 || cascade > 1u { return false; }
+    let offset = world - shadow_data.camera.xyz;
+    let depth = dot(offset, shadow_data.forward.xyz);
+    var start = 0.0;
+    if cascade == 1u { start = shadow_data.splits.x * 0.65; }
+    return depth < start || depth > shadow_data.splits[cascade] || depth < length(offset) * shadow_data.debug.z;
+}
+
+// The third cascade's shadow, which leaves no caster out. The near map keeps every opaque caster, so this only adds
+// foliage: a wide bias keeps the coarse map from shadowing the surfaces it holds itself.
+fn whole_map_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
+    let clip = shadow_data.matrices[2] * vec4<f32>(world + normal * shadow_data.texels.z * 1.5, 1.0);
+    let uv = vec2<f32>(clip.x, -clip.y) * 0.5 + vec2<f32>(0.5);
+    if any(uv < vec2<f32>(0.01)) || any(uv > vec2<f32>(0.99)) || clip.z < 0.0 || clip.z > 1.0 { return 1.0; }
+    return shadow_compare(uv, 2u, clip.z - 0.5 / shadow_data.depth_spans.z);
+}
+
 // Capture coordinates are unrelated to main-view screen masks. Reuse only current atlas depth.
 // Behind-camera receivers select by atlas containment instead of camera-forward depth.
 fn capture_sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
@@ -292,7 +333,9 @@ fn capture_sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
         let position = clip.xyz / clip.w;
         let uv = vec2<f32>(position.x, -position.y) * 0.5 + vec2<f32>(0.5);
         if any(uv < vec2<f32>(0.01)) || any(uv > vec2<f32>(0.99)) || position.z < 0.0 || position.z > 1.0 { continue; }
-        return shadow_compare(uv, i, position.z - 0.0001);
+        let near = shadow_compare(uv, i, position.z - 0.0001);
+        if near > 0.0 && beside_slice(world, i) { return min(near, whole_map_visibility(world, n)); }
+        return near;
     }
     return 1.0;
 }

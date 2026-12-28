@@ -79,7 +79,7 @@ The optional file follows normal overlay priority. Without it the manager uses t
 | Command | Does |
 |---|---|
 | `traffic cars` | Lists the traffic cars mods added: id, class, weight, limit, speed factor, patterns, and whether the model is loaded |
-| `traffic spawn <car> [metres] [oncoming]` | Asks for the traffic car `car` (a mod's id, any case, or a `pvehicle` name of the game's) that many metres ahead of the player (30), heading the way the player faces, or towards the player with `oncoming`. It is placed on the nearest lane that can take a car when its model is loaded, at any density |
+| `traffic spawn <car> [metres] [parked] [oncoming] [colour]` | Asks for the traffic car `car` (a mod's id, any case, or a `pvehicle` name of the game's) that many metres ahead of the player (30), heading the way the player faces, or towards the player with `oncoming`. It is placed on the nearest lane that can take a car when its model is loaded, at any density |
 | `garage` (devtools) | Lists the folders with a section `mod traffic cars` |
 
 ## `bb.traffic` (1.0)

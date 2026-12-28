@@ -1,0 +1,45 @@
+# The races on the streets of Palmont (docs/specs/palmont-progress.md): who is raced and what a win pays.
+
+[pay]
+# Cash for a win outside a duel: the first on a race, and every one after it.
+first_win = 4000
+win = 1500
+# How much more everything pays for every rival the player has beaten in the career: 0.1 is a tenth.
+growth = 0.1
+
+[race]
+# A race started on the street in Palmont. `skill` is how well its drivers drive, 0 to 1: the first number against a career
+# whose racers have no skill yet, the second against one whose racers have all of it. It follows the Blacklist and the bonus
+# the career gives for clear wins. A duel has its own.
+opponents = 4
+skill = [0.05, 0.91]
+
+# The races against one driver, in order. A duel waits at the start of `race` when `wins` races have been won in Palmont and
+# every duel before it is won. Careers store the `id` of a duel they have won, so an `id` never changes.
+
+[[duel]]
+id = "pruitt"
+wins = 2
+race = "palmont.4.2.2"
+car = "MUSTANGGT"
+skill = [0.10, 0.94]
+heat = 0
+cash = 8000
+
+[[duel]]
+id = "brandt"
+wins = 4
+race = "palmont.3.3.1"
+car = "GALLARDO"
+skill = [0.15, 0.97]
+heat = 1
+cash = 14000
+
+[[duel]]
+id = "salazar"
+wins = 6
+race = "palmont.2.1.1"
+car = "RX7"
+skill = [0.20, 1.0]
+heat = 2
+cash = 22000

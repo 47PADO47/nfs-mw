@@ -26,6 +26,7 @@ use crate::settings::CarShading;
 mod air;
 mod arrest;
 pub(in crate::scenes::world::ai) mod arrest_fixture;
+mod bail;
 mod budget;
 mod call_911;
 mod cinematic;
@@ -58,6 +59,9 @@ mod parallel;
 mod parked_police;
 mod patrol_join;
 mod placement;
+mod race_patrol;
+mod race_rivals;
+mod race_spawn;
 mod recycling;
 mod roadblock;
 mod roadblock_ground;
@@ -71,6 +75,8 @@ mod state_hash;
 mod support_lifecycle;
 mod support_placement;
 mod target_road;
+mod traffic_race_budget;
+mod traffic_race_population;
 mod visibility;
 
 /// The frames the model is still loading for, and the length of each frame in simulated seconds.
@@ -84,6 +90,7 @@ fn straight_road(half: f32) -> RoadNetwork {
     RoadNetwork {
         nodes: vec![node(-half), node(half)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 2.0 * half,
             road: Some(0),
@@ -94,6 +101,14 @@ fn straight_road(half: f32) -> RoadNetwork {
         profiles: vec![RoadProfile { middle: 1, zones: vec![lane(2.0), lane(2.0)] }],
         roads: vec![Road { scale: 1.0, speech_id: 0 }],
     }
+}
+
+/// Four 3.25 m lanes give a 9 m layout width after the navigator's clearance and the extra metre.
+fn roadblock_road() -> RoadNetwork {
+    let mut road = straight_road(1000.0);
+    let zones = [4.875, 1.625, 1.625, 4.875].map(|offset| Zone { kind: zone::TRAFFIC, width: 3.25, offset });
+    road.profiles[0] = RoadProfile { middle: 2, zones: zones.to_vec() };
+    road
 }
 
 /// The road of the wave tests: 140 m long.
@@ -210,8 +225,11 @@ fn cop_model(renderer: &mut NullBackend, name: &str, player: Performance) -> Cop
     };
     let model = CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: name.into(),
+        finishes: Default::default(),
+        vinyl: None,
         window_tint_material: None,
         car_type: None,
         solids: HashMap::new(),

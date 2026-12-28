@@ -63,7 +63,7 @@ impl ModLamps {
             Kind::Tail | Kind::CentreBrake => lamps.covers(Lit::Tail) || lamps.covers(Lit::Brake),
             Kind::Reverse => lamps.covers(Lit::Reverse),
             Kind::Siren(_) | Kind::SirenBright(_) | Kind::SirenWhite | Kind::SirenOrange => !lamps.bars.is_empty(),
-            Kind::Signal(_) => false,
+            Kind::Daytime => false,
         }
     }
 
@@ -76,7 +76,7 @@ impl ModLamps {
         out: &mut Vec<TexturedEffect>,
     ) {
         let Some(lamps) = self.lamps else { return };
-        let FlareView { camera, forward, fov_degrees, height } = view;
+        let FlareView { camera, forward, fov_degrees, height, .. } = view;
         if focal_scale(height, fov_degrees).is_none() {
             return;
         }
@@ -89,15 +89,15 @@ impl ModLamps {
                     .flares
                     .iter()
                     .filter(|flare| flare.look.sprite == *name)
-                    .map(|flare| (&flare.look, flare_level(flare, state), false))
+                    .map(|flare| (&flare.look, flare_level(flare, state), false, matches!(flare.lit, Lit::Head)))
                     .chain(
                         lamps
                             .bars
                             .iter()
                             .filter(|bar| bar.look.sprite == *name)
-                            .map(|bar| (&bar.look, bar_level(bar, state), true)),
+                            .map(|bar| (&bar.look, bar_level(bar, state), true, false)),
                     );
-                for (look, level, omni) in sprites {
+                for (look, level, omni, head) in sprites {
                     let at = world.transform_point3(Vec3::from(look.position));
                     let to_eye = camera - at;
                     let distance = to_eye.length();
@@ -111,7 +111,10 @@ impl ModLamps {
                             .normalize_or_zero()
                             .dot(to_eye.normalize_or_zero()),
                     };
-                    let Some((radius, color)) = appearance(look, level, facing, distance) else { continue };
+                    let Some((radius, mut color)) = appearance(look, level, facing, distance) else { continue };
+                    if head && state.adaptive {
+                        state.tint_head(&mut color);
+                    }
                     let at = at + to_eye.normalize_or_zero() * look.z_bias;
                     let (x, y) = (right * radius, up * radius);
                     EffectLayer::particle_quad(
@@ -140,8 +143,8 @@ fn flare_level(flare: &Flare, state: LampState) -> f32 {
         Side::Centre => bits[2],
     };
     let (level, bit) = match flare.lit {
-        Lit::Head => (f32::from(u8::from(state.headlights)), side(HEAD_BITS)),
-        Lit::Tail => (f32::from(u8::from(state.headlights)), side(BRAKE_BITS)),
+        Lit::Head => (state.front_level(), side(HEAD_BITS)),
+        Lit::Tail => (state.beam_level() * if state.adaptive { 0.35 } else { 1.0 }, side(BRAKE_BITS)),
         Lit::Brake => (f32::from(u8::from(state.brake > 0.0)), side(BRAKE_BITS)),
         Lit::Reverse => (f32::from(u8::from(state.reverse)), side(REVERSE_BITS)),
         Lit::Always => (1.0, 0),

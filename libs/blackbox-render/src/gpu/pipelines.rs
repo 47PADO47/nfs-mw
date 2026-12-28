@@ -1,19 +1,19 @@
-//! The scene pipelines, one per target format × blend mode × shading model, built when first needed,
-//! and the vertex layouts.
+//! The scene pipelines, one per target format × blend mode × shading model (`variants.rs` builds them), and the vertex
+//! layouts.
 
 use std::collections::HashMap;
 
 /// Pipeline tables are looked up per draw bucket: a fast hash, as the keys are small and not attacker-chosen.
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
-use super::cull::{FACES, Face};
-use super::draw_list::{instance_store, instance_view};
+use super::cull::Face;
+use super::draw_list::{drawn_here, instance_store, instance_view};
 use super::glossy::Layouts;
 use super::instances::INSTANCE_LAYOUT;
-use super::parallel;
 use super::resources::{DEPTH_FORMAT, Shared};
 use super::targets::write_mask;
-use crate::{BlendMode, GlossyMaterialHandle, Shading, Vertex};
+use super::variants::{self, Builder, Kind, SLOTS, Variants, When};
+use crate::{BlendMode, DrawRange, GlossyMaterialHandle, Shading, Vertex};
 
 /// Draw order: opaque and alpha-tested first, blended last.
 pub(super) const BLEND_ORDER: [BlendMode; 6] = [
@@ -24,17 +24,19 @@ pub(super) const BLEND_ORDER: [BlendMode; 6] = [
     BlendMode::Subtractive,
     BlendMode::Additive,
 ];
-pub(super) const SHADINGS: [Shading; 12] = [
+pub(super) const SHADINGS: [Shading; 14] = [
     Shading::Lit,
     Shading::Prelit,
     Shading::Sky,
     Shading::World,
+    Shading::WorldFoliage,
     Shading::WorldEmissive,
     Shading::WorldDistant,
     Shading::PrelitDistant,
     Shading::Tree,
     Shading::WorldNoFog,
     Shading::WorldPrelit,
+    Shading::WorldMarker,
     Shading::Character,
     // Last: the glossy screen draw finds its bucket at the end.
     Shading::Glossy(GlossyMaterialHandle::ANY),
@@ -47,38 +49,113 @@ pub(super) struct Pipelines {
     glossy_layouts: Layouts,
     globals_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
-    /// Per target format, depth test and clip plane (`(format, depth_prepared, clip)`), indexed by
-    /// `index(blend, shading, face)`. A format gets its pipelines the first time a scene is drawn into it, a glossy
-    /// pipeline only once glossy shading is in use, and the culling variants only once a single-sided draw exists.
-    /// The depth-prepared set holds only the draws [`equal_depth`] allows; the rest use the plain set. The clip sets
-    /// exist only once a planar capture (or the prewarm for one) asks for them.
-    sets: FastMap<(wgpu::TextureFormat, bool, bool), Vec<Option<wgpu::RenderPipeline>>>,
-    /// The `(format, glossy, culled, clip)` requests of [`Self::use_format`] that left nothing missing, so a repeated
-    /// request (every view of a frame makes one) returns without walking the sets.
-    complete: Vec<(wgpu::TextureFormat, bool, bool, bool)>,
-    /// Draws discard fragments behind the view's clip plane (a planar capture): the pipelines of the clip sets are
-    /// picked and built from [`Self::use_format`] on. The main view leaves it off, keeping early depth testing.
+    /// The scene shader's tables, by `index(blend, shading, face)`. A format gets its own the first time a scene is
+    /// drawn into it.
+    sets: FastMap<(wgpu::TextureFormat, Set), Variants>,
+    /// The glossy shader's tables per format and clip plane, by [`variants::slot`].
+    glossy_sets: FastMap<(wgpu::TextureFormat, bool), Variants>,
+    /// Draws discard fragments behind the view's clip plane (a planar capture). The main view leaves it off, keeping
+    /// early depth testing.
     clip: bool,
-    /// A mesh with a single-sided draw was created: the culling variants are built from then on.
-    culled: bool,
     format: wgpu::TextureFormat,
-    /// Used by every pipeline built later, as the pipelines are created per format and draw state.
+    maker: Maker,
+}
+
+/// The variants of the scene shader's pipelines for one format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Set {
+    Plain,
+    /// For the draws [`equal_depth`] allows, in a pass whose depth the camera prepass already filled: `Equal` with no
+    /// depth write. The rest use the plain set.
+    Prepared,
+    /// Discards fragments behind the view's clip plane.
+    Clip,
+}
+
+impl Set {
+    /// Which slots of the table hold a pipeline.
+    fn valid(self) -> fn(usize) -> bool {
+        match self {
+            Self::Plain | Self::Clip => |i| {
+                let (blend_face, shading) = split(i);
+                variants::used_slot(blend_face) && !matches!(shading, Shading::Glossy(_))
+            },
+            Self::Prepared => |i| {
+                let (blend_face, shading) = split(i);
+                equal_depth(variants::key(blend_face).0, shading)
+            },
+        }
+    }
+}
+
+/// A shader module and the pipeline layout it is used with.
+#[derive(Clone)]
+struct Module {
+    shader: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+}
+
+/// What every pipeline is made with.
+#[derive(Clone)]
+struct Maker {
+    device: wgpu::Device,
     cache: Option<wgpu::PipelineCache>,
     /// The scene shader reads its instances from the instance store (bind group 3) through a slot per instance.
     /// The glossy shader keeps reading matrices.
     store: bool,
 }
 
-/// A shader module and the pipeline layout it is used with.
-struct Module {
-    shader: wgpu::ShaderModule,
-    layout: wgpu::PipelineLayout,
+pub(super) fn index(blend: BlendMode, shading: Shading, face: Face) -> usize {
+    let s = SHADINGS.iter().position(|&m| m.same_pipeline(shading)).unwrap_or(0);
+    variants::slot(blend, face) * SHADINGS.len() + s
 }
 
-fn index(blend: BlendMode, shading: Shading, face: Face) -> usize {
-    let b = BLEND_ORDER.iter().position(|&m| m == blend).unwrap_or(0);
-    let s = SHADINGS.iter().position(|&m| m.same_pipeline(shading)).unwrap_or(0);
-    (face.index() * BLEND_ORDER.len() + b) * SHADINGS.len() + s
+/// The blend mode and face slot, and the shading, of an [`index`].
+fn split(index: usize) -> (usize, Shading) {
+    (index / SHADINGS.len(), SHADINGS[index % SHADINGS.len()])
+}
+
+/// Tell `builder` which pipelines a mesh with this draw takes. `original`: the world's own materials are drawn.
+pub(super) fn mark(builder: &mut Builder, draw: &DrawRange, original: bool) {
+    // A single-sided draw keeps the other faces once a mirror is involved, and any mesh may be seen in one.
+    let faces: &[Face] = match draw.two_sided {
+        true => &[Face::Both],
+        false => &[Face::Front, Face::Back],
+    };
+    for &face in faces {
+        let slot = variants::slot(draw.blend, face);
+        match draw.shading {
+            Shading::Glossy(_) => builder.mark(Kind::Glossy, slot),
+            Shading::WorldNormal(_) if original => builder.mark(Kind::Normal, slot),
+            Shading::WorldWindow(_) if original => builder.mark(Kind::Window, slot),
+            _ => {
+                for shading in SHADINGS.into_iter().filter(|&s| drawn_here(draw, s, false, original)) {
+                    builder.mark(Kind::Scene, index(draw.blend, shading, face));
+                }
+            }
+        }
+    }
+}
+
+/// Mark what the menus' room, the city and every car draw with, before the first of them is loaded: a start without cached
+/// shaders then builds those in one go instead of one round for each thing that arrives.
+pub(super) fn mark_usual(builder: &mut Builder) {
+    use BlendMode::{Additive, AlphaBlend, AlphaTest, Opaque};
+    for blend in [Opaque, AlphaTest, AlphaBlend, Additive] {
+        for shading in [Shading::Prelit, Shading::World] {
+            builder.mark(Kind::Scene, index(blend, shading, Face::Both));
+        }
+    }
+    for (blend, face) in [
+        (Opaque, Face::Both),
+        (Opaque, Face::Front),
+        (Opaque, Face::Back),
+        (AlphaTest, Face::Both),
+        (AlphaBlend, Face::Front),
+        (AlphaBlend, Face::Back),
+    ] {
+        builder.mark(Kind::Glossy, variants::slot(blend, face));
+    }
 }
 
 /// Whether a draw may read the screen-space sun masks: only the draws the depth prepass covers (opaque and alpha-tested)
@@ -88,7 +165,7 @@ pub(super) fn reads_screen_shadow_mask(blend: BlendMode) -> bool {
 }
 
 /// Pipelines in one set: every blend mode and shading, for every face setting.
-const SET_LEN: usize = FACES.len() * BLEND_ORDER.len() * SHADINGS.len();
+const SET_LEN: usize = SLOTS * SHADINGS.len();
 
 /// Whether an opaque lit draw can test `Equal` against the camera prepass's depth. The prepass draws every opaque
 /// draw at the same clip position (`@invariant` in both shaders, the same model and view-projection), so a visible
@@ -125,7 +202,8 @@ pub(super) const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Unorm8x4, 3 => Float32x2];
 
 impl Pipelines {
-    /// The pipelines for scenes drawn into `format`, except the glossy ones (see [`Self::use_format`]).
+    /// The shader and layout of the pipelines. None is built yet: the settings that come next decide which format the
+    /// scene is drawn into (see [`Self::use_format`]).
     pub(super) fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
@@ -137,10 +215,12 @@ impl Pipelines {
             label: Some("scene shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}",
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     instance_view::instance_source(include_str!("../shaders/scene.wgsl"), store.then_some(3)),
                     include_str!("../shaders/world_surface.wgsl"),
-                    crate::shadow_receiver_source("2")
+                    crate::shadow_receiver_source("2"),
+                    crate::texture_variation_source(2, crate::LAYER_BINDING)
                 )
                 .into(),
             ),
@@ -156,91 +236,64 @@ impl Pipelines {
             ][..3 + usize::from(store)],
             immediate_size: 0,
         });
-        let mut pipelines = Self {
+        Self {
             scene: Module { shader, layout },
             glossy: None,
             glossy_layouts: shared.glossy.clone(),
             globals_layout: shared.bindings.globals_layout.clone(),
             texture_layout: shared.bindings.texture_layout.clone(),
             sets: FastMap::default(),
-            complete: Vec::new(),
-            culled: false,
+            glossy_sets: FastMap::default(),
             clip: false,
             format,
-            cache: cache.cloned(),
-            store,
-        };
-        pipelines.use_format(device, format, false);
-        pipelines
+            maker: Maker { device: device.clone(), cache: cache.cloned(), store },
+        }
     }
 
-    /// Draw into `format` from now on, building what is missing for it: its pipelines the first time, the glossy
-    /// ones the first time `glossy` is set, and the culling variants once [`Self::enable_culling`] was called.
-    /// Everything built stays for later switches.
-    pub(super) fn use_format(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, glossy: bool) {
+    /// Draw into `format` from now on, with tables of its own from the first time on: the scene shader's, and the glossy
+    /// shader's the first time `glossy` is set. `builder` builds them. Everything stays for later switches.
+    pub(super) fn use_format(&mut self, builder: &mut Builder, format: wgpu::TextureFormat, glossy: bool) {
         self.format = format;
-        let request = (format, glossy, self.culled, self.clip);
-        if self.complete.contains(&request) {
+        // The game's clipped views hold a car over a floor, and only some of its menus have one.
+        let when = if self.clip { When::Later } else { When::Now };
+        // A clipped capture never has a camera prepass, so it needs no depth-prepared set.
+        let sets: &[Set] = if self.clip { &[Set::Clip] } else { &[Set::Plain, Set::Prepared] };
+        for &set in sets {
+            self.sets.entry((format, set)).or_insert_with(|| {
+                let (maker, module) = (self.maker.clone(), self.scene.clone());
+                builder.table((Kind::Scene, when), (SET_LEN, set.valid()), move |i| {
+                    let (blend_face, shading) = split(i);
+                    let (blend, face) = variants::key(blend_face);
+                    maker.make(&module, format, (blend, shading, face), set)
+                })
+            });
+        }
+        if !glossy || self.glossy_sets.contains_key(&(format, self.clip)) {
             return;
         }
-        if glossy && self.glossy.is_none() {
-            self.glossy = Some(self.glossy_module(device));
-        }
-        let faces = match self.culled {
-            true => &FACES[..],
-            false => &FACES[..1],
+        let module = match &self.glossy {
+            Some(module) => module.clone(),
+            None => self.glossy.insert(self.glossy_module()).clone(),
         };
-        for prepared in [false, true] {
-            self.sets.entry((format, prepared, self.clip)).or_insert_with(|| vec![None; SET_LEN]);
-        }
-        let clip = self.clip;
-        let missing: Vec<(BlendMode, Shading, Face, bool)> = [false, true]
-            .into_iter()
-            .flat_map(|prepared| faces.iter().map(move |&f| (f, prepared)))
-            .flat_map(|(f, prepared)| {
-                BLEND_ORDER.iter().flat_map(move |&b| SHADINGS.iter().map(move |&s| (b, s, f, prepared)))
-            })
-            .filter(|&(blend, shading, face, prepared)| {
-                let wanted = match prepared {
-                    // A clipped capture never has a camera prepass, so it needs no depth-prepared set.
-                    true => !clip && equal_depth(blend, shading),
-                    false => glossy || !matches!(shading, Shading::Glossy(_)),
-                };
-                wanted && self.sets[&(format, prepared, clip)][index(blend, shading, face)].is_none()
-            })
-            .collect();
-        // The variants are independent, and a cold driver cache spends up to half a second on each: build them
-        // all at once.
-        let built = parallel::build(&missing, |&(blend, shading, face, prepared)| {
-            self.make(device, format, (blend, shading, face), (prepared, clip))
+        let (maker, set) = (self.maker.clone(), if self.clip { Set::Clip } else { Set::Plain });
+        let table = builder.table((Kind::Glossy, when), (SLOTS, variants::used_slot), move |slot| {
+            let (blend, face) = variants::key(slot);
+            maker.make(&module, format, (blend, Shading::Glossy(GlossyMaterialHandle::ANY), face), set)
         });
-        for ((blend, shading, face, prepared), pipeline) in missing.into_iter().zip(built) {
-            let Some(set) = self.sets.get_mut(&(format, prepared, clip)) else { continue };
-            set[index(blend, shading, face)] = Some(pipeline);
-        }
-        self.complete.push(request);
+        self.glossy_sets.insert((format, self.clip), table);
     }
 
-    /// Pick (and from the next [`Self::use_format`] on, build) the variants that discard fragments behind the clip
-    /// plane. Only a planar-reflection capture sets it: the discard would disable early depth for the main view.
+    /// Pick the variants that discard fragments behind the clip plane. Only a planar-reflection capture sets it: the
+    /// discard would disable early depth for the main view.
     pub(super) fn use_clip(&mut self, clip: bool) {
         self.clip = clip;
     }
 
-    /// Build the culling variants from the next [`Self::use_format`] on: a single-sided draw exists.
-    pub(super) fn enable_culling(&mut self) {
-        self.culled = true;
-    }
-
-    /// Whether [`Self::enable_culling`] was called.
-    pub(super) fn culled(&self) -> bool {
-        self.culled
-    }
-
-    /// How many plain pipelines exist for `format` (the depth-prepared variants are not counted).
+    /// How many plain and glossy pipelines exist for `format` (the depth-prepared variants are not counted).
     #[cfg(test)]
     pub(super) fn count(&self, format: wgpu::TextureFormat) -> usize {
-        self.sets.get(&(format, false, false)).map_or(0, |set| set.iter().flatten().count())
+        self.sets.get(&(format, Set::Plain)).map_or(0, Variants::count)
+            + self.glossy_sets.get(&(format, false)).map_or(0, Variants::count)
     }
 
     /// Whether the glossy shader has been compiled.
@@ -249,11 +302,18 @@ impl Pipelines {
         self.glossy.is_some()
     }
 
-    fn glossy_module(&self, device: &wgpu::Device) -> Module {
+    fn glossy_module(&self) -> Module {
+        let device = &self.maker.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("glossy shader"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", super::glossy::SHADER, crate::shadow_receiver_source("3")).into(),
+                format!(
+                    "{}\n{}\n{}",
+                    super::glossy::SHADER,
+                    crate::shadow_receiver_source("3"),
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL
+                )
+                .into(),
             ),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -269,15 +329,36 @@ impl Pipelines {
         Module { shader, layout }
     }
 
-    /// `prepared` builds the depth-prepared variant: `Equal` with no depth write. Only [`equal_depth`] draws
-    /// may be built that way, and only in a pass whose depth the camera prepass already filled. `clip` builds the
-    /// variant that discards fragments behind the view's clip plane.
+    /// The pipeline for the current format, or `None` for glossy shading before it is in use. With
+    /// `depth_prepared` (the camera prepass filled this pass's depth) an [`equal_depth`] draw takes its
+    /// depth-prepared variant; every other draw keeps the plain one.
+    pub(super) fn get(
+        &self,
+        blend: BlendMode,
+        shading: Shading,
+        depth_prepared: bool,
+        face: Face,
+    ) -> Option<&wgpu::RenderPipeline> {
+        if matches!(shading, Shading::Glossy(_)) {
+            return Some(self.glossy_sets.get(&(self.format, self.clip))?.get(variants::slot(blend, face)));
+        }
+        let set = match self.clip {
+            true => Set::Clip,
+            false if depth_prepared && equal_depth(blend, shading) => Set::Prepared,
+            false => Set::Plain,
+        };
+        Some(self.sets.get(&(self.format, set))?.get(index(blend, shading, face)))
+    }
+}
+
+impl Maker {
+    /// The pipeline of one blend mode, shading and face setting. `module` is the shader's of that shading.
     fn make(
         &self,
-        device: &wgpu::Device,
+        module: &Module,
         format: wgpu::TextureFormat,
         (blend_mode, shading, face): (BlendMode, Shading, Face),
-        (prepared, clip): (bool, bool),
+        set: Set,
     ) -> wgpu::RenderPipeline {
         let vertex_layout = wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -293,110 +374,88 @@ impl Pipelines {
             BlendMode::Subtractive => ("fs_blend", Some(SUBTRACTIVE), false),
             BlendMode::Additive => ("fs_blend", Some(ADDITIVE), false),
         };
-        let label = match (prepared, clip) {
-            (true, true) => format!("{blend_mode:?} {shading:?} {face:?} {format:?} depth prepared clipped"),
-            (true, false) => format!("{blend_mode:?} {shading:?} {face:?} {format:?} depth prepared"),
-            (false, true) => format!("{blend_mode:?} {shading:?} {face:?} {format:?} clipped"),
-            (false, false) => format!("{blend_mode:?} {shading:?} {face:?} {format:?}"),
+        let label = match set {
+            Set::Plain => format!("{blend_mode:?} {shading:?} {face:?} {format:?}"),
+            Set::Prepared => format!("{blend_mode:?} {shading:?} {face:?} {format:?} depth prepared"),
+            Set::Clip => format!("{blend_mode:?} {shading:?} {face:?} {format:?} clipped"),
         };
         // The prepass wrote this depth with the same clip position, so the draw keeps it: no write needed.
-        let (depth_compare, depth_write) = match prepared {
-            true => (wgpu::CompareFunction::Equal, false),
-            false => (wgpu::CompareFunction::GreaterEqual, depth_write),
+        let (depth_compare, depth_write) = match set {
+            Set::Prepared => (wgpu::CompareFunction::Equal, false),
+            Set::Plain | Set::Clip => (wgpu::CompareFunction::GreaterEqual, depth_write),
         };
         let prelit = !matches!(shading, Shading::Lit | Shading::Character | Shading::Glossy(_));
         let world_kind = match shading {
-            Shading::World | Shading::WorldDistant | Shading::WorldEmissive => 1.0,
+            Shading::World
+            | Shading::WorldMarker
+            | Shading::WorldFoliage
+            | Shading::WorldDistant
+            | Shading::WorldEmissive => 1.0,
             Shading::Tree => 2.0,
             Shading::WorldPrelit => 3.0,
             Shading::WorldNoFog => 4.0,
             _ => 0.0,
         };
-        let clip_plane = f64::from(u8::from(clip));
+        // Light painted on a see-through card: nothing but its emission shows.
+        let glow_card = shading == Shading::WorldEmissive && blend_mode == BlendMode::Additive;
+        let clip_plane = f64::from(u8::from(set == Set::Clip));
         let screen_mask = f64::from(u8::from(reads_screen_shadow_mask(blend_mode)));
         let constants = [
             ("MASKED_EMISSIVE", f64::from(u8::from(shading == Shading::WorldEmissive))),
+            ("GLOW_CARD", f64::from(u8::from(glow_card))),
             ("PRELIT", f64::from(u8::from(prelit))),
             ("CHARACTER", f64::from(u8::from(shading == Shading::Character))),
             ("FOG", f64::from(u8::from(shading != Shading::Sky))),
             ("WORLD_KIND", world_kind),
+            ("WORLD_MARKER", f64::from(u8::from(shading == Shading::WorldMarker))),
+            ("LEAVES", f64::from(u8::from(matches!(shading, Shading::Tree | Shading::WorldFoliage)))),
             ("DISTANT_SCENERY", f64::from(u8::from(matches!(shading, Shading::WorldDistant | Shading::PrelitDistant)))),
             ("NIGHT_OPAQUE", f64::from(u8::from(blend_mode == BlendMode::Opaque))),
+            ("FOG_SHARE", f64::from(u8::from(!matches!(blend_mode, BlendMode::Additive | BlendMode::Subtractive)))),
             ("CLIP_PLANE", clip_plane),
             ("SCREEN_SHADOW_MASK", screen_mask),
         ];
         // The glossy shader has its own module and layout, and only the clip and screen mask overrides.
         let glossy_constants = [("CLIP_PLANE", clip_plane), ("SCREEN_SHADOW_MASK", screen_mask)];
-        let glossy = self.glossy.as_ref().filter(|_| matches!(shading, Shading::Glossy(_)));
-        let (module, constants, instances): (_, &[(&str, f64)], _) = match glossy {
-            Some(glossy) => (glossy, &glossy_constants, INSTANCE_LAYOUT),
-            None => (&self.scene, &constants, instance_view::instance_layout(self.store)),
+        let (constants, instances): (&[(&str, f64)], _) = match shading {
+            Shading::Glossy(_) => (&glossy_constants, INSTANCE_LAYOUT),
+            _ => (&constants, instance_view::instance_layout(self.store)),
         };
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(&label),
-            layout: Some(&module.layout),
-            vertex: wgpu::VertexState {
-                module: &module.shader,
-                entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
-                buffers: &[Some(vertex_layout), Some(instances)],
+        blackbox_gpu_passes::compile::render(
+            &self.device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some(&label),
+                layout: Some(&module.layout),
+                vertex: wgpu::VertexState {
+                    module: &module.shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
+                    buffers: &[Some(vertex_layout), Some(instances)],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: face.cull_mode(),
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(depth_write),
+                    // Reverse Z: near = 1, far = 0. A prepared draw passes only where the prepass depth is its own.
+                    depth_compare: Some(depth_compare),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module.shader,
+                    entry_point: Some(entry),
+                    compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
+                    targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
+                }),
+                multiview_mask: None,
+                cache: self.cache.as_ref(),
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                cull_mode: face.cull_mode(),
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(depth_write),
-                // Reverse Z: near = 1, far = 0. A prepared draw passes only where the prepass depth is its own.
-                depth_compare: Some(depth_compare),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module.shader,
-                entry_point: Some(entry),
-                compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
-                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
-            }),
-            multiview_mask: None,
-            cache: self.cache.as_ref(),
-        })
-    }
-
-    /// The pipeline for the current format, or `None` for glossy shading before it is in use. With
-    /// `depth_prepared` (the camera prepass filled this pass's depth) an [`equal_depth`] draw takes its
-    /// depth-prepared variant; every other draw keeps the plain one. A culling `face` whose variant is not built
-    /// yet (before [`Self::enable_culling`]) takes the two-sided pipeline, which draws a superset.
-    pub(super) fn get(
-        &self,
-        blend: BlendMode,
-        shading: Shading,
-        depth_prepared: bool,
-        face: Face,
-    ) -> Option<&wgpu::RenderPipeline> {
-        self.get_face(blend, shading, depth_prepared, face)
-            .or_else(|| self.get_face(blend, shading, depth_prepared, Face::Both))
-    }
-
-    fn get_face(
-        &self,
-        blend: BlendMode,
-        shading: Shading,
-        depth_prepared: bool,
-        face: Face,
-    ) -> Option<&wgpu::RenderPipeline> {
-        let i = index(blend, shading, face);
-        match depth_prepared {
-            true => self.slot(true, i).or_else(|| self.slot(false, i)),
-            false => self.slot(false, i),
-        }
-    }
-
-    fn slot(&self, prepared: bool, i: usize) -> Option<&wgpu::RenderPipeline> {
-        self.sets.get(&(self.format, prepared, self.clip))?.get(i)?.as_ref()
+        )
     }
 }
 

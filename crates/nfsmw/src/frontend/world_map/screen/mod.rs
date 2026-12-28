@@ -13,7 +13,7 @@ use blackbox_feng::{ObjectRef, resource_handle};
 use nfsmw_career::regions::MapVariant;
 
 use super::control::{format_metres, icon_name, style_name, tint_of};
-use super::{Camera, Filter, PlacedBlip, WorldMapFrame, distance_metres, layout};
+use super::{Camera, Filter, WorldMapFrame, distance_metres, layout};
 use crate::frontend::logic::{Cx, ScreenLogic};
 use crate::i18n::t;
 
@@ -41,14 +41,26 @@ pub struct WorldMapLogic {
     pub variant: MapVariant,
     /// The blip the cursor was on last tick, to replay the snap animation when it changes.
     pub last_attached: Option<usize>,
+    pub route: bool,
+    pub free_pick: bool,
+    pub editor: Option<(&'static str, bool)>,
 }
 
 impl ScreenLogic for WorldMapLogic {
+    fn footer(&self) -> crate::frontend::logic::Footer {
+        crate::frontend::logic::Footer::WorldMap {
+            route: self.route,
+            editor: self.editor,
+            target: self.last_attached.is_some() || self.free_pick,
+        }
+    }
+
     fn message(&mut self, _cx: &mut Cx, _message: u32) {}
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         let Some(frame) = cx.world_map else { return };
         let session = &frame.session;
+        self.editor = session.editing_style();
         let attached = session.attached;
         let drawn = place::assign(&frame.blips, session.filter);
         draw_picture(cx, session.camera, session.filter, picture_key(frame, self.variant));
@@ -74,9 +86,10 @@ impl ScreenLogic for WorldMapLogic {
             draw_list(cx, frame);
             draw_cursor_and_card(cx, frame);
         }
-        // The "Activate GPS" button is greyed until a blip is selected.
-        set_activate_enabled(cx, attached.is_some());
-        show_key_prompts(cx);
+        // The bound footer replaces Back, Activate, and the package's fixed control tips.
+        for guid in [0x10F8E1, 0x122E00, 0xF92E3, 0xFD8B5] {
+            hide(cx, guid, true);
+        }
         // Replay the cursor's snap animation when it moves onto (or off) a blip.
         if attached != self.last_attached {
             let message = if attached.is_some() { pools::CURSOR_SNAP } else { pools::CURSOR_UNSNAP };
@@ -90,25 +103,6 @@ impl ScreenLogic for WorldMapLogic {
     }
 }
 
-/// Colours the "Activate GPS" button: bright when a blip is selected, muted grey when nothing is.
-fn set_activate_enabled(cx: &mut Cx, selected: bool) {
-    let colour = if selected { [226, 230, 238] } else { [110, 115, 125] };
-    if let Some(o) = cx.guid(pools::ACTIVATE_TEXT) {
-        cx.rt.set_colour(o, colour);
-    }
-}
-
-/// Shows the keyboard-prompt icons before the Back and Activate GPS labels (the package starts them hidden for gamepad
-/// mode; the port is keyboard-and-mouse driven).
-fn show_key_prompts(cx: &mut Cx) {
-    for guid in [pools::KEY_BACK, pools::KEY_ACTIVATE] {
-        if let Some(o) = cx.guid(guid) {
-            cx.rt.set_colour_rgba(o, [255, 255, 255, 255]);
-            cx.rt.set_hidden(o, false);
-        }
-    }
-}
-
 /// The part of the picture the view shows (the picture's texture crop) and the variant's texture of it. The tab and
 /// the zoom readout are written here too.
 fn draw_picture(cx: &mut Cx, camera: Camera, filter: Filter, key: u32) {
@@ -116,7 +110,7 @@ fn draw_picture(cx: &mut Cx, camera: Camera, filter: Filter, key: u32) {
         cx.rt.set_uv(o, camera.uv());
         set_picture_texture(cx, o, key);
     }
-    set_text(cx, pools::ZOOM, &format!("{} x{:.1}", t!("map-zoom"), camera.zoom()));
+    set_text(cx, pools::ZOOM, &format!("{} x{:.1}", t!("map-zoom"), camera.shown_zoom()));
     set_text(cx, pools::TAB, &filter.label().to_uppercase());
 }
 
@@ -141,6 +135,9 @@ fn draw_blips(cx: &mut Cx, frame: &WorldMapFrame, drawn: &[place::Drawn]) {
     let camera = frame.session.camera;
     for d in drawn {
         let blip = &frame.blips[d.blip];
+        if frame.session.hidden.contains(&blip.style) {
+            continue;
+        }
         let view = camera.to_view(blip.map);
         if view.iter().any(|v| !(0.0..=1.0).contains(v)) {
             continue;
@@ -232,6 +229,19 @@ fn show_icon(cx: &mut Cx, o: ObjectRef, style: &str) {
 /// The list of the filter's blips, seven rows from the window's top. The attached blip's row is yellow.
 fn draw_list(cx: &mut Cx, frame: &WorldMapFrame) {
     let session = &frame.session;
+    if let Some(selected) = session.editing {
+        let top = selected.saturating_sub(pools::ROWS.len() - 1);
+        for (i, row) in pools::ROWS.iter().enumerate() {
+            let Some(&style) = session.filter.styles().get(top + i) else {
+                hide(cx, row.text, true);
+                hide(cx, row.icon_group, true);
+                continue;
+            };
+            let y = LIST_TOP + i as f32 * ROW_STEP;
+            draw_row(cx, row, y, &session.icon_label(style), style, top + i == selected);
+        }
+        return;
+    }
     let listed = session.listed(&frame.blips);
     let top = place::window_top(&listed, session.attached, pools::ROWS.len());
     for (k, row) in pools::ROWS.iter().enumerate() {
@@ -240,7 +250,7 @@ fn draw_list(cx: &mut Cx, frame: &WorldMapFrame) {
             Some(&index) => {
                 let blip = &frame.blips[index];
                 let attached = session.attached == Some(index);
-                draw_row(cx, row, y, &place::row_text(blip, frame.player), blip, attached);
+                draw_row(cx, row, y, &place::row_text(blip, frame.player), blip.style, attached);
             }
             None if k == 0 && listed.is_empty() => {
                 draw_row_text(cx, row.text, y, &empty(), WHITE);
@@ -254,14 +264,14 @@ fn draw_list(cx: &mut Cx, frame: &WorldMapFrame) {
     }
 }
 
-fn draw_row(cx: &mut Cx, row: &pools::Row, y: f32, text: &str, blip: &PlacedBlip, attached: bool) {
+fn draw_row(cx: &mut Cx, row: &pools::Row, y: f32, text: &str, style: &str, attached: bool) {
     let colour = if attached { YELLOW } else { WHITE };
     draw_row_text(cx, row.text, y, text, colour);
     let Some(group) = cx.guid(row.icon_group) else { return };
     cx.rt.set_position_xy(group, ICON_X - ICON_OFFSET, y);
     cx.rt.set_hidden(group, false);
     if let Some(icon) = cx.guid(row.icon) {
-        show_icon(cx, icon, blip.style);
+        show_icon(cx, icon, style);
     }
 }
 

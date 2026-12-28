@@ -30,8 +30,7 @@ of the lamp, brightest straight on) and its x axis points up, as on the game's o
 - The flares use the game-wide flare profiles (`light_flares_cg` of the gameplay database: size, colour, texture), the same
   for every car. A mod car with no `[[lamp_flare]]` table cannot change the colour or size of its flares; it chooses where they are and
   which way they face. With the table it gives them itself ([below](#lamp-flares-and-glows)).
-- Turn signals are drawn by the game from the head and brake lamp markers, when the `turn_signals` setting is on; a car
-  needs no marker for them.
+- Traffic cars signal when the `turn_signals` setting is on. That needs no marker: see [Indicators](#indicators).
 - A car with none of these markers has no flares. It still drives and shows its lamp surfaces.
 
 ## Lamp flares and glows
@@ -73,6 +72,38 @@ Code: `crates/nfsmw/src/scenes/world/car_light_flares/mod_lamps.rs` (the drawing
 
 The siren lamps of a police car are `[[light_bar]]` tables, the same look plus a flash pattern:
 [cop-cars.md](cop-cars.md#the-light-bar).
+
+## Indicators
+
+Traffic signals its turns when the `turn_signals` setting is on ([traffic-signals.md](../specs/traffic-signals.md#4-indicators)).
+A car says where its indicators are in `CARS/<CAR>/INDICATORS.TOML`, in the `files` folder beside its `GEOMETRY.BIN`. It has to come
+from the same mod as the model. An older version of the game ignores the file.
+
+```toml
+[[lamp]]
+end = "front"              # front, rear or side (a repeater on the wing or the door)
+at = [1.88, 0.80, 0.46]    # the middle of a box round the lens: +x forward, +y left, +z up, metres
+size = [0.14, 0.09, 0.15]  # the size of the box (up to 1 m)
+paint = "amber"            # only paint like this in the box lights up: any (default), amber, red or clear
+
+[[lamp]]
+end = "rear"
+at = [-2.03, 0.66, 0.60]
+size = [0.22, 0.32, 0.12]
+colour = "red"             # the light: amber (default) or red, for a car that signals with its brake lamps
+paint = "red"
+```
+
+- **The box chooses, the model gives the shape.** The surface of the car inside the box that faces the lamp's way lights up, as far as its
+  paint passes. So make the box a little larger than the lens and name its paint, or make it exact with `paint = "any"`.
+  `shape = "round"` lights only the ellipse that fits the box, for a round lamp or to stay clear of a body in the same colour.
+- **Both sides.** A lamp is given on the left and mirrored. `side = "left"` or `"right"` gives one side only.
+- **Damage.** An indicator goes out with the head lamp (front and side) or the brake lamp (rear) nearest to it.
+- **Check it** in the game with the console: `traffic spawn <CAR> 12`, then `signals hold both` keeps the indicators of the cars around lit.
+- At most 12 lamps. A file without a lamp says that the car has no indicators. A file with an error is ignored, with a warning in the log.
+- Without the file the game's own traffic uses the built-in table (`crates/nfsmw-data/src/car/indicators/stock.toml`). Any other traffic car is
+  searched for a clearly amber lens, about `(230, 120, 20)`, within about 0.5 m of a head or brake lamp marker, and at the rear
+  for the red of the tail lamp. What is not found is not lit.
 
 ## Lamp surfaces
 

@@ -23,3 +23,8 @@ The `COST_TO_STATE` of the installed smackables is read from the `smackable` col
 highest is 3000); the heat rows' `CTSFor911`, `NumCiviHitsFor911` and `Lifetime911` equal the heat spec's table
 (installed tests). Not verified in a running original: the thresholds as a play experience, how often the original's
 collision callback fires on a continuous contact, and the 911 call in the original's HUD or radio by ear.
+
+The original PC dispatch decision checks the D-Day event flag before reporting a call. It uses the lockout
+window in a menu race and the hit counters in free roam (static reading, no recording of the line).
+The race context carries the same event flag to the speech snapshot. The rewrite's silent fallback
+uses the free-roam eligibility rule. It has no scripted menu timer of its own.

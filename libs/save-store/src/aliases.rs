@@ -41,10 +41,8 @@ impl Aliases {
         let text = toml::to_string(&table).map_err(|_| AliasError::Corrupt)?;
         let dir = store.dir();
         let path: PathBuf = dir.join(FILE);
-        let temp = dir.join(format!("{FILE}.tmp"));
         fs::create_dir_all(dir).map_err(|source| StoreError::Io { path: dir.to_owned(), source })?;
-        fs::write(&temp, text).map_err(|source| StoreError::Io { path: temp.clone(), source })?;
-        fs::rename(&temp, &path).map_err(|source| StoreError::Io { path, source })?;
+        crate::replace_file(&path, text.as_bytes()).map_err(|source| StoreError::Io { path, source })?;
         Ok(())
     }
 

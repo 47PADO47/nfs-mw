@@ -145,42 +145,35 @@ impl TrafficWorld {
         mut props: Option<&mut PropWorld>,
         surfaces: &SurfaceTable,
     ) -> Result<usize, String> {
-        if self.cop_models.is_empty() {
+        if self.cop_models.is_empty() && cause != Cause::Lottery {
             return Err("no cop model is loaded (start a pursuit first)".into());
         }
         let target = Vec3::from_array(space::to_physics(view.position));
         let heading = Vec3::from_array(space::to_physics(view.forward)).with_y(0.0).normalize_or_zero();
         let site = self.roadblock_site(target, heading)?;
         let asked = roadblock::cars_asked(site.cr_width);
+        let supply = match cause {
+            Cause::Lottery => Some(self.roadblock_supply(view.position, asked as usize)?),
+            Cause::Console | Cause::Heavy { .. } => None,
+        };
+        let available = supply.as_ref().map_or(asked, |s| s.models.len() as u32);
         let level = self.police.level().unwrap_or(1);
         let cooling = self.police.cooldown_status() == blackbox_pursuit::CooldownStatus::CoolDown;
         let spikes = !cooling && self.rng.roadblock.next_f32() * 100.0 < self.police.roadblock_odds(level).spike_chance;
         let list: &[Layout] = if spikes { &SPIKES } else { &NORMAL };
-        let layout = roadblock::pick(list, site.cr_width, asked).ok_or("no roadblock layout fits this road")?;
-        let mut placed = roadblock::place(layout, &site.road);
+        let layout = roadblock::pick(list, site.cr_width, available).ok_or("no roadblock layout fits this road")?;
+        let mut placed = roadblock::place(layout, &site.corridor);
         let car_slots = placed.iter().filter(|slot| slot.kind == Element::Car).count();
-        // The lottery's cars come from cops out of view first (the cop manager's steal rule), then are created.
-        let mut thieves = match cause {
-            Cause::Lottery => self.steal_candidates(view.position, car_slots),
-            Cause::Heavy { .. } | Cause::Console => Vec::new(),
-        }
-        .into_iter();
-        let mut taken = Vec::new();
-        let mut models = Vec::with_capacity(car_slots);
-        for _ in 0..car_slots {
-            let stolen = thieves.next().and_then(|thief| {
-                let index = self.cop_models.iter().position(|m| m.model.name.eq_ignore_ascii_case(&thief.model))?;
-                Some((index, thief.key))
-            });
-            let model = match stolen {
-                Some((index, key)) => {
-                    taken.push(key);
-                    index
-                }
-                None => pick_model(self, cause).ok_or("no cop model for the roadblock")?,
-            };
-            models.push(model);
-        }
+        let (models, taken) = match supply {
+            Some(supply) => supply.use_slots(car_slots),
+            None => {
+                let models = (0..car_slots)
+                    .map(|_| pick_model(self, cause))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("no cop model for the roadblock")?;
+                (models, Vec::new())
+            }
+        };
         self.space_cars(&mut placed, &models, collision);
         self.check_clear(&placed, &site, target)?;
         let ground = WorldGround { collision, surfaces };
@@ -195,7 +188,7 @@ impl TrafficWorld {
         self.roadblocks.next_id = id;
         let mut block = Roadblock {
             id,
-            standing: roadblock::standing::Standing::new(roadblock::centre(layout, &site.road), site.forward, 0),
+            standing: roadblock::standing::Standing::new(roadblock::centre(layout, &site.corridor), site.forward, 0),
             strips: Vec::new(),
             strip_frames: Vec::new(),
             sawhorses: Vec::new(),
@@ -203,6 +196,11 @@ impl TrafficWorld {
             recruited: 0,
         };
         let count = cars.len();
+        if cause == Cause::Lottery {
+            for &model in &models[..count - taken.len()] {
+                self.roadblocks.reserve.activate(&self.cop_models[model].model.name);
+            }
+        }
         if !taken.is_empty() {
             log::info!("roadblock {id}: {} of its {count} cars were cops out of view", taken.len());
             self.cars.retain(|car| !taken.contains(&car.key()));
@@ -317,12 +315,8 @@ impl TrafficWorld {
         // Ground placement resolves the elevation; the layout's lateral and longitudinal offsets are kept.
         let render_at = space::to_render(at.to_array());
         let spawn = Spawn { position: render_at, heading: render_forward.y.atan2(render_forward.x) };
-        let start = Start {
-            stagger: 0,
-            speed: 0.0,
-            cruise: Cruise { street: 0.0, highway: 0.0, lateral_g: 1.6, limit_acceleration: false },
-            patrol: false,
-        };
+        // Start on the police chassis before seating the body. The standing role takes over at admission.
+        let start = Start { stagger: 0, speed: 0.0, cruise: Cruise::patrol(0.0, 0.0), patrol: true };
         let model = &self.cop_models[model].model;
         nav.half_width = model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);

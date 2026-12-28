@@ -121,7 +121,9 @@ on this revision, so no speculative appearance change was added.
 - Installed flare textures use existing depth-tested additive effect rendering.
   Appearance shares the car flare projection, range fade and authored bounds.
 - Enabled extended junction signals replace authored blinking flares only on
-  matched signal heads. Unmatched signals retain their authored markers.
+  matched signal heads. The controller's glow and lit lens share the fixture
+  power check. A displaced or broken head stays dark at its original placement
+  until the prop is restored. Unmatched signals retain their authored markers.
 
 ## Source organization
 

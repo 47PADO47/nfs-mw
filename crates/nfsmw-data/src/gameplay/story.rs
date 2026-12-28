@@ -43,6 +43,8 @@ pub struct RaceStory {
     pub nis_shell: bool,
     /// `DDayRace`: a D-Day (prologue) race. Its tutorial state is skipped (`story-flow.md` section 1.1).
     pub dday: bool,
+    /// Scripted races with no results screen skip the career difficulty adjustment.
+    pub no_post_race_screen: bool,
     /// `TOD`: the normalized sun phase requested at event entry. A negative sentinel leaves it unchanged.
     pub sun_phase: Option<f32>,
     /// `ChanceOfRain`: the script's chance input. The negative field value is retained and forces dry weather.
@@ -87,6 +89,7 @@ impl RaceStory {
             quick_race_nis: text(c, "QuickRaceNIS"),
             nis_shell: c.get_bool("NISShell").unwrap_or(false),
             dday: c.get_bool("DDayRace").unwrap_or(false),
+            no_post_race_screen: c.get_bool("NoPostRaceScreen").unwrap_or(false),
             sun_phase: c.get_f32("TOD").filter(|phase| (0.0..=1.0).contains(phase)),
             chance_of_rain: c.get_f32("ChanceOfRain").filter(|chance| chance.is_finite()),
             boss_race: flag_at(c, BOSS_RACE_FIELD),

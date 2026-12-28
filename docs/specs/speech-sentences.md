@@ -146,5 +146,5 @@ The library supports more than this file uses; the reader rejects what it cannot
   only. **[unconfirmed]**
 - The table after the records in `copspeech.evt` (section "The table after the records" of the format note) is not read.
 - `collworld_spin` has the same `SpeechID` (98) as `collisionworld` in the attribute database and the file has one record 98,
-  which tests the world-object-type argument of `collisionworld`: a `collworld_spin` request (intensity) would be matched against
-  the wrong choices. The file has no record for it; nobody asks for it yet.
+  which tests the world-object-type argument of `collisionworld`. The rewrite gives the number to `collisionworld` whatever the
+  order of the database, so its lines name the object that was hit; a `collworld_spin` request says any of them.

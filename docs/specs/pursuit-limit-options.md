@@ -1,9 +1,16 @@
 # Optional police limits
 
 These are remake enhancements. Reference pursuit behavior remains the default.
-The F8 Traffic panel groups them under **Police limits (enhancement)**.
+World > Police (F5) has them under **Numbers**.
 
-- `enhanced`: off by default; controls whether any of the overrides below takes effect.
+- `enhanced` defaults to off and enables the overrides below. While a pursuit
+  is running, a current ground sighting also keeps the helicopter assigned
+  beyond its distance limit. Use the ground units' signed sight age at or
+  below zero, including roadblock contact. The pursuit's longer grace period
+  and the helicopter's own sight cannot keep it assigned. Continue updating
+  the recycle timer. The ordinary distance rule applies immediately on loss
+  of contact or when the option is switched off. Fuel exhaustion, exit,
+  destruction and the end of the chase take precedence. **[user]**
 - `max_active_cops`: 8 to 256, initially 16 for the optional mode. Applies to all
   active police cars: patrols, pursuing cars, roadblocks and support together.
 - `wave_percent`: 100 to 2000, initially 100. Above 100 the chase takes the heat

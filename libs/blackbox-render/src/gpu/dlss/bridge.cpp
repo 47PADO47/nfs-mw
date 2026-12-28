@@ -21,6 +21,7 @@ BB_DECL(slSetTagForFrame);
 BB_DECL(slEvaluateFeature);
 BB_DECL(slFreeResources);
 #include <sl_dlss.h>
+#include <sl_dlss_d.h>
 #include <sl_dlss_g.h>
 #include <sl_reflex.h>
 #include <sl_pcl.h>
@@ -34,6 +35,7 @@ extern "C" void bb_sl_dx12_shutdown();
 static void dx_adapter(sl::AdapterInfo& info);
 static int dx_inputs_consumed(const sl::DLSSGState& state);
 static uint64_t evaluations;
+static uint64_t reconstructions;
 static sl::ViewportHandle viewport(0);
 static sl::FrameToken* current_frame{};
 static bool constants_set{};
@@ -57,6 +59,7 @@ static void retain_plugin_code() {
             bool plugin = wcsncmp(entry.szModule, L"sl.", 3) == 0
                 || wcsstr(entry.szExePath, L"\\sl_common_override_")
                 || wcsstr(entry.szExePath, L"\\sl_dlss_override_")
+                || wcsstr(entry.szExePath, L"\\sl_dlss_d_override_")
                 || wcsstr(entry.szExePath, L"\\sl_pcl_override_")
                 || wcsstr(entry.szExePath, L"\\sl_reflex_override_");
             if (!plugin) continue;
@@ -66,6 +69,18 @@ static void retain_plugin_code() {
         } while (Module32NextW(snapshot, &entry));
     }
     CloseHandle(snapshot);
+}
+
+// The directory's optional Ray Reconstruction runtime: the plugin and its NGX model.
+static bool has_reconstruction(const wchar_t* directory) {
+    for (const wchar_t* name : {L"\\sl.dlss_d.dll", L"\\nvngx_dlssd.dll"}) {
+        wchar_t path[32768]{};
+        const auto length = wcslen(directory);
+        memcpy(path, directory, length * sizeof(wchar_t));
+        wcscpy(path + length, name);
+        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
+    }
+    return true;
 }
 
 extern "C" int bb_sl_init(const wchar_t* directory, const wchar_t* logs, uint32_t api) {
@@ -90,13 +105,14 @@ extern "C" int bb_sl_init(const wchar_t* directory, const wchar_t* logs, uint32_
     IMPORT(slFreeResources);
 #undef IMPORT
     sl::Preferences preferences{};
-    sl::Feature features[] = {sl::kFeatureDLSS, sl::kFeatureReflex, sl::kFeaturePCL, sl::kFeatureDLSS_G};
+    sl::Feature features[] = {sl::kFeatureDLSS, sl::kFeatureReflex, sl::kFeaturePCL, sl::kFeatureDLSS_G,
+        sl::kFeatureDLSS_RR};
     const wchar_t* paths[] = {directory};
     preferences.pathsToPlugins = paths;
     preferences.numPathsToPlugins = 1;
     preferences.pathToLogsAndData = logs;
     preferences.featuresToLoad = features;
-    preferences.numFeaturesToLoad = 4;
+    preferences.numFeaturesToLoad = has_reconstruction(directory) ? 5 : 4;
     preferences.engine = sl::EngineType::eCustom;
     preferences.engineVersion = "0.1.0";
     preferences.projectId = "9a49ed89-a846-4ecd-b25a-18461a02f048";
@@ -123,6 +139,10 @@ extern "C" void bb_sl_release() {
     if (initialized) p_slFreeResources(sl::kFeatureDLSS, viewport);
 }
 
+extern "C" void bb_sl_release_reconstruction() {
+    if (initialized) p_slFreeResources(sl::kFeatureDLSS_RR, viewport);
+}
+
 extern "C" int bb_sl_supported(void* physical_device) {
     sl::AdapterInfo info{};
     info.vkPhysicalDevice = physical_device;
@@ -132,7 +152,15 @@ extern "C" int bb_sl_supported(void* physical_device) {
     return static_cast<int>(result);
 }
 
+extern "C" int bb_sl_reconstruction_supported(void* physical_device) {
+    sl::AdapterInfo info{};
+    info.vkPhysicalDevice = physical_device;
+    if (directx) dx_adapter(info);
+    return static_cast<int>(p_slIsFeatureSupported(sl::kFeatureDLSS_RR, info));
+}
+
 extern "C" uint64_t bb_sl_evaluations() { return evaluations; }
+extern "C" uint64_t bb_sl_reconstructions() { return reconstructions; }
 
 // Referenced only by GPU tests; no user-visible helper window or message loop is needed.
 extern "C" intptr_t bb_sl_test_instance() { return reinterpret_cast<intptr_t>(GetModuleHandleW(nullptr)); }
@@ -209,6 +237,7 @@ struct Frame {
     float projection[16], inverse_projection[16], reprojection[16], inverse_reprojection[16], camera_to_world[16];
     float jitter[2], near_plane, fov, delta_ms;
     uint32_t mode, reset, model;
+    float world_to_camera[16];
 };
 
 static sl::Result common_constants(const Image* images, const Frame* frame) {
@@ -242,25 +271,55 @@ static sl::Result common_constants(const Image* images, const Frame* frame) {
     return result;
 }
 
-extern "C" int bb_sl_evaluate(void* command, const Image* images, const Frame* frame) {
-    auto opt = options(frame->mode, images[3].width, images[3].height, frame->model);
-    PFun_slDLSSSetOptions* function{};
-    auto result = p_slGetFeatureFunction(sl::kFeatureDLSS, "slDLSSSetOptions", reinterpret_cast<void*&>(function));
-    if (result == sl::Result::eOk) result = function(viewport, opt);
+static sl::DLSSDOptions reconstruction_options(const Frame* frame, uint32_t width, uint32_t height) {
+    sl::DLSSDOptions result{};
+    result.mode = static_cast<sl::DLSSMode>(frame->mode);
+    result.outputWidth = width;
+    result.outputHeight = height;
+    result.colorBuffersHDR = sl::Boolean::eTrue;
+    result.normalRoughnessMode = sl::DLSSDNormalRoughnessMode::ePacked;
+    const auto model = frame->model;
+    const auto selected = model >= 4 && model <= 6 ? static_cast<sl::DLSSDPreset>(model) : sl::DLSSDPreset::eDefault;
+    result.dlaaPreset = selected;
+    result.qualityPreset = selected;
+    result.balancedPreset = selected;
+    result.performancePreset = selected;
+    result.ultraPerformancePreset = selected;
+    std::memcpy(&result.worldToCameraView, frame->world_to_camera, sizeof(frame->world_to_camera));
+    std::memcpy(&result.cameraViewToWorld, frame->camera_to_world, sizeof(frame->camera_to_world));
+    return result;
+}
+
+// Images in this order: colour, depth, motion, output, then for Ray Reconstruction the packed normals and roughness,
+// the diffuse albedo and the specular albedo. Seven images select Ray Reconstruction, four Super Resolution.
+extern "C" int bb_sl_evaluate(void* command, const Image* images, uint32_t count, const Frame* frame) {
+    constexpr sl::BufferType types[] = {sl::kBufferTypeScalingInputColor, sl::kBufferTypeDepth,
+        sl::kBufferTypeMotionVectors, sl::kBufferTypeScalingOutputColor, sl::kBufferTypeNormalRoughness,
+        sl::kBufferTypeAlbedo, sl::kBufferTypeSpecularAlbedo};
+    constexpr uint32_t capacity = sizeof(types) / sizeof(types[0]);
+    if (count != 4 && count != capacity) return -1;
+    const bool reconstruct = count == capacity;
+    const auto feature = reconstruct ? sl::kFeatureDLSS_RR : sl::kFeatureDLSS;
+    sl::Result result{};
+    if (reconstruct) {
+        PFun_slDLSSDSetOptions* function{};
+        result = p_slGetFeatureFunction(feature, "slDLSSDSetOptions", reinterpret_cast<void*&>(function));
+        if (result == sl::Result::eOk)
+            result = function(viewport, reconstruction_options(frame, images[3].width, images[3].height));
+    } else {
+        PFun_slDLSSSetOptions* function{};
+        result = p_slGetFeatureFunction(feature, "slDLSSSetOptions", reinterpret_cast<void*&>(function));
+        if (result == sl::Result::eOk)
+            result = function(viewport, options(frame->mode, images[3].width, images[3].height, frame->model));
+    }
     if (result != sl::Result::eOk) return static_cast<int>(result);
     if (!current_frame) bb_sl_begin(1, 0);
     if (!current_frame) return -1;
     result = common_constants(images, frame);
     if (result != sl::Result::eOk) return static_cast<int>(result);
-    sl::Resource resources[4];
-    sl::BufferType types[] = {sl::kBufferTypeScalingInputColor, sl::kBufferTypeDepth,
-        sl::kBufferTypeMotionVectors, sl::kBufferTypeScalingOutputColor};
-    sl::ResourceTag tags[] = {
-        {&resources[0], types[0], sl::ResourceLifecycle::eValidUntilEvaluate},
-        {&resources[1], types[1], sl::ResourceLifecycle::eValidUntilEvaluate},
-        {&resources[2], types[2], sl::ResourceLifecycle::eValidUntilEvaluate},
-        {&resources[3], types[3], sl::ResourceLifecycle::eValidUntilEvaluate}};
-    for (uint32_t i = 0; i < 4; ++i) {
+    sl::Resource resources[capacity];
+    sl::ResourceTag tags[capacity];
+    for (uint32_t i = 0; i < count; ++i) {
         resources[i].native = reinterpret_cast<void*>(images[i].image);
         resources[i].view = reinterpret_cast<void*>(images[i].view);
         resources[i].width = images[i].width;
@@ -270,13 +329,17 @@ extern "C" int bb_sl_evaluate(void* command, const Image* images, const Frame* f
         resources[i].usage = images[i].usage;
         resources[i].mipLevels = 1;
         resources[i].arrayLayers = 1;
+        tags[i] = {&resources[i], types[i], sl::ResourceLifecycle::eValidUntilEvaluate};
         tags[i].extent = {0, 0, images[i].width, images[i].height};
     }
-    result = p_slSetTagForFrame(*current_frame, viewport, tags, 4, command);
+    result = p_slSetTagForFrame(*current_frame, viewport, tags, count, command);
     if (result != sl::Result::eOk) return static_cast<int>(result);
     const sl::BaseStructure* inputs[] = {&viewport};
-    result = p_slEvaluateFeature(sl::kFeatureDLSS, *current_frame, inputs, 1, command);
-    if (result == sl::Result::eOk) ++evaluations;
+    result = p_slEvaluateFeature(feature, *current_frame, inputs, 1, command);
+    // Streamline puts this warning over the success of an evaluation it did record, while video memory is full.
+    // Taken for a failure, one such moment would switch DLSS off for the rest of the session.
+    if (result == sl::Result::eWarnOutOfVRAM) result = sl::Result::eOk;
+    if (result == sl::Result::eOk) ++(reconstruct ? reconstructions : evaluations);
     return static_cast<int>(result);
 }
 

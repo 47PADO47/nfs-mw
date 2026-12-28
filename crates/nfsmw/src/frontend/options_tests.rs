@@ -1,7 +1,9 @@
 use super::*;
+use crate::frontend::logic::Category;
+use crate::settings::{Percent, Transmission};
 
 #[test]
-fn traffic_range_cycles_in_video_and_persists_without_adding_player_rows() {
+fn traffic_range_cycles_in_advanced_video_and_persists_without_adding_player_rows() {
     use crate::settings::TrafficPreset;
     let mut settings = Settings::from(Partial::default());
     let mut layer = Partial::default();
@@ -11,7 +13,7 @@ fn traffic_range_cycles_in_video_and_persists_without_adding_player_rows() {
         assert_eq!(Settings::from(layer).traffic_preset(), expected);
     }
     let caps = crate::settings::test_caps::native();
-    assert!(rows(Category::Video, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
+    assert!(rows(Category::VideoAdvanced, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
     assert!(!rows(Category::Player, &caps).iter().any(|r| r.setting == Setting::TrafficPreset));
 }
 
@@ -79,12 +81,34 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 }
 #[test]
 fn every_category_has_rows() {
-    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 6);
+    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 9 + 2 * usize::from(cfg!(windows)));
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
     assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
-    assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 3);
-    assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 8);
+    assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 12);
+    assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 9);
     assert_eq!(rows(Category::Discord, &crate::settings::test_caps::native()).len(), 3);
+}
+#[test]
+fn the_underground_2_bonus_is_off_until_the_player_asks_for_it() {
+    let (mut settings, mut changes) = (defaults(), Partial::default());
+    assert!(!settings.ug2_bonus);
+    assert!(Setting::Ug2Bonus.step(&mut settings, &mut changes, true));
+    assert_eq!((settings.ug2_bonus, changes.ug2_bonus), (true, Some(true)));
+    let saved = crate::settings::write::merge("", &changes).unwrap();
+    assert_eq!(crate::settings::file::parse(&saved, "test").ug2_bonus, Some(true));
+}
+#[test]
+fn boot_to_menu_toggles_without_changing_skip_intro() {
+    let (mut settings, mut changes) = (defaults(), Partial::default());
+    let gameplay = rows(Category::Gameplay, &crate::settings::test_caps::native());
+    let row = gameplay.iter().find(|r| r.setting == Setting::BootToMenu).unwrap();
+    assert!(!settings.boot_to_menu);
+    for enabled in [true, false] {
+        assert!(row.setting.step(&mut settings, &mut changes, enabled));
+        assert_eq!(settings.boot_to_menu, enabled);
+        assert_eq!(changes.boot_to_menu, Some(enabled));
+        assert_eq!(changes.skip_intro, None);
+    }
 }
 #[test]
 fn the_speech_volume_row_is_a_slider_that_records_its_change() {
@@ -94,6 +118,20 @@ fn the_speech_volume_row_is_a_slider_that_records_its_change() {
     assert_eq!(s.speech_volume.0, 90);
     assert_eq!(changes, Partial { speech_volume: Some(s.speech_volume), ..Partial::default() });
 }
+#[test]
+fn movie_surround_only_changes_the_movie_preference() {
+    let (mut s, mut changes) = (defaults(), Partial::default());
+    let setting = Setting::MovieSurround;
+    assert!(rows(Category::Audio, &crate::settings::test_caps::native()).iter().any(|r| r.setting == setting));
+    assert_eq!(setting.data(&s), Data::Text("Automatic".into()));
+    assert!(setting.step(&mut s, &mut changes, true));
+    assert_eq!(setting.data(&s), Data::Text("Off".into()));
+    assert_eq!(changes, Partial { movie_surround: Some(false), ..Default::default() });
+    assert!(!Settings::from(changes).movie_surround);
+    assert!(setting.step(&mut s, &mut changes, false));
+    assert!(s.movie_surround);
+}
+
 #[test]
 fn the_speech_volume_row_reads_police_dispatch() {
     let audio = rows(Category::Audio, &crate::settings::test_caps::native());
@@ -187,9 +225,9 @@ fn discord_toggles_record_their_changes_and_time_played_is_dimmed_while_discord_
 }
 
 #[test]
-fn batch18_gameplay_map_rows_edit_contexts_independently() {
+fn batch18_player_map_rows_edit_contexts_independently() {
     use crate::settings::MinimapContext::{FreeRoam, Race};
-    let offered = rows(Category::Gameplay, &crate::settings::test_caps::native());
+    let offered = rows(Category::Player, &crate::settings::test_caps::native());
     assert!(offered.iter().any(|row| row.setting == Setting::ContextMinimap(FreeRoam)));
     assert!(offered.iter().any(|row| row.setting == Setting::ContextMinimap(Race)));
     let (mut s, mut changes) = (defaults(), Partial::default());
@@ -230,4 +268,23 @@ fn batch18_music_rows_edit_only_the_selected_context() {
 fn batch18_gameplay_offers_a_profile_autosave_control() {
     let caps = crate::settings::test_caps::native();
     assert!(rows(Category::Gameplay, &caps).iter().any(|r| r.title == Title::Key("options-autosave")));
+}
+
+#[cfg(windows)]
+#[test]
+fn audio_output_modes_and_speaker_test_are_in_both_menus() {
+    use crate::settings::AudioOutput;
+    let caps = crate::settings::test_caps::native();
+    for style in [UiStyle::Original, UiStyle::Custom] {
+        let rows = category_rows::rows(Category::Audio, &caps, style);
+        for setting in [Setting::AudioOutput, Setting::SpeakerTest] {
+            assert_eq!(rows.iter().filter(|r| r.setting == setting).count(), 1);
+        }
+    }
+    let (mut s, mut changes) = (defaults(), Partial::default());
+    for mode in [AudioOutput::Stereo, AudioOutput::Surround, AudioOutput::Spatial, AudioOutput::Automatic] {
+        assert!(Setting::AudioOutput.advance(&mut s, &mut changes, true, &caps));
+        assert_eq!(changes.audio_output, Some(mode));
+        assert_eq!(Settings::from(changes).audio_output, mode);
+    }
 }

@@ -5,10 +5,19 @@ use blackbox_feng::fe_hash_upper;
 
 use crate::frontend::logic::Cx;
 
-pub(super) fn bind(cx: &mut Cx, bin: u8) {
+pub(in crate::frontend::career_screens) fn bind(cx: &mut Cx, bin: u8) {
+    bind_set(cx, bin, "");
+}
+
+/// The pictures of the pages over the frozen game have their own set.
+pub(in crate::frontend::career_screens) fn bind_in_game(cx: &mut Cx, bin: u8) {
+    bind_set(cx, bin, "_IG");
+}
+
+fn bind_set(cx: &mut Cx, bin: u8, set: &str) {
     for (name, suffix) in [(0xC1F6_2308, ""), (0xF5A2_A087, "_GRAF"), (0x2CBE_1DD0, "_BG")] {
         let Some(image) = cx.object(name) else { continue };
-        let texture = fe_hash_upper(&format!("RIVAL_{bin:02}{suffix}"));
+        let texture = fe_hash_upper(&format!("RIVAL_{bin:02}{set}{suffix}"));
         let loaded = cx.assets.texture(texture).is_some();
         cx.rt.set_hidden(image, !loaded);
         if loaded {

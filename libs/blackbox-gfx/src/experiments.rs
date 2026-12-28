@@ -1,29 +1,13 @@
 //! Session-only rendering experiments, deliberately separate from persistent graphics settings.
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[repr(u32)]
-pub enum LightingDebug {
-    #[default]
-    Off,
-    SunVisibility,
-    AmbientVisibility,
-    Cascades,
-    ShadowBlockers,
-    ShadowPenumbra,
-}
+mod debug;
+mod nights;
+mod sanitize;
+pub use debug::LightingDebug;
 
-impl std::fmt::Display for LightingDebug {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Off => "off",
-            Self::SunVisibility => "sun visibility",
-            Self::AmbientVisibility => "AO visibility",
-            Self::Cascades => "cascade coverage",
-            Self::ShadowBlockers => "shadow blocker count",
-            Self::ShadowPenumbra => "shadow filter radius",
-        })
-    }
-}
+/// The most local lights (lamps, headlights) a frame may shade, and the most of them with a shadow map.
+pub const MAX_LOCAL_LIGHTS: usize = 256;
+pub const MAX_LOCAL_SHADOWS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderExperiments {
@@ -35,6 +19,12 @@ pub struct RenderExperiments {
     pub per_car_environment: bool,
     /// Spatial wet-film and pooled-water response on eligible reflective surfaces.
     pub enhanced_wet_surfaces: bool,
+    /// Layered glow and haze around powered outdoor fixtures.
+    pub street_optics: bool,
+    /// Directional camera glare on vehicle lights.
+    pub vehicle_glare: bool,
+    /// Lane-aware pooling and slower runoff on wet roads.
+    pub road_drainage: bool,
     pub puddle_ripples: bool,
     pub puddle_coverage: f32,
     /// World-space patch size in metres.
@@ -100,6 +90,10 @@ pub struct RenderExperiments {
     pub local_emergency_lights: bool,
     /// Brightness of the emergency light-bar spill.
     pub local_emergency_strength: f32,
+    /// A police helicopter lights the car it chases with a searchlight at night.
+    pub heli_searchlight: bool,
+    /// Brightness of that searchlight.
+    pub heli_searchlight_strength: f32,
     /// Enhanced sky brightness during the experimental night mode.
     pub night_sky_brightness: f32,
     /// At night the sun's direct light becomes moonlight: the share of it kept on a clear night (shadows and
@@ -129,6 +123,11 @@ pub struct RenderExperiments {
     /// Maximum number of local lights contributing to the shared light fog (0 to 64).
     pub local_light_fog_count: u32,
     pub local_headlight_strength: f32,
+    pub local_traffic_headlight_strength: f32,
+    /// Scale of the player vehicle's own lamp reach.
+    pub local_player_beam_reach: f32,
+    /// Aim trim in degrees above the vehicle's normal low-beam setting.
+    pub local_player_beam_lift: f32,
     pub local_light_limit: u32,
     pub local_shadow_count: u32,
     pub local_shadow_resolution: u32,
@@ -137,6 +136,8 @@ pub struct RenderExperiments {
     pub local_specular_strength: f32,
     /// Deterministic near-field Vulkan sun visibility, with cascades at distance.
     pub ray_sun_shadows: bool,
+    /// Allow a smaller pair of near raster maps when RT covers their main receivers.
+    pub ray_shadow_atlas_budget: bool,
     /// Finite sun-disc visibility; hard rays remain an independent comparison.
     pub ray_soft_shadows: bool,
     pub ray_shadow_samples: u32,
@@ -144,6 +145,16 @@ pub struct RenderExperiments {
     pub ray_shadow_resolution: u32,
     /// Blend two adjacent spatial estimates without recursive accumulation.
     pub ray_shadow_temporal: bool,
+    /// Trace at full resolution, with the full ray count on shadow edges only.
+    pub ray_shadow_adaptive: bool,
+    /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
+    pub bounce_light: bool,
+    /// How much of the traced light replaces the even one, 0 to 1.
+    pub bounce_light_strength: f32,
+    /// Gain on the sun and lamp light that surfaces pass on.
+    pub bounce_light_sun: f32,
+    /// The darkest a closed-in surface gets, as a share of its even ambient light.
+    pub bounce_light_floor: f32,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -184,6 +195,12 @@ pub struct RenderExperiments {
     /// Break up the repetition of tiled terrain, cliff and concrete textures the game flags
     /// (`RenderBackend::set_texture_variation`). Off keeps every texture as authored.
     pub texture_variation: bool,
+    /// Vary the same textures with the picture in place (variation maps, wear), instead of `texture_variation`.
+    pub surface_variation: bool,
+    /// Strength of the wear that comes with it.
+    pub surface_wear: f32,
+    /// Draw the decals the game placed on world surfaces (`RenderBackend::set_surface_layers`).
+    pub surface_decals: bool,
     /// Parallax occlusion mapping on normal-mapped scenery whose normal map carries a height in alpha (a texture mod's
     /// DXT5 normal map). Maps without alpha read as flat and keep their look.
     pub parallax: bool,
@@ -193,6 +210,36 @@ pub struct RenderExperiments {
     pub parallax_steps: u32,
     /// Distance over which parallax fades out, in metres.
     pub parallax_distance: f32,
+    /// World-space close-range slope and roughness detail on road asphalt (`RoadSurface`), high-passed so the
+    /// authored colour, cracks and markings stay as they are. Off keeps every road as authored.
+    pub road_detail: bool,
+    /// Detail slope and roughness scale; 1 keeps the source field's (whose 4 mm texels hold less than half the slope of the
+    /// photographed surface at 1 mm), 1.5 the default.
+    pub road_detail_strength: f32,
+    /// World size of one repeat of the detail field, in metres.
+    pub road_detail_scale: f32,
+    /// Distance in metres at which the detail has faded out.
+    pub road_detail_distance: f32,
+    /// Road paint as its own material on painted asphalt: no aggregate detail, smoother, a wet film and a
+    /// retroreflection of lights seen from near their own direction (headlights).
+    pub road_paint: bool,
+    /// Brightness of that retroreflection; 1 is a typical dry glass-bead marking.
+    pub road_paint_retroreflection: f32,
+    /// Raised retroreflective markers (Botts' dots) on the yellow centre lines.
+    pub road_paint_markers: bool,
+    /// World-anchored, zero-mean tone, grime, gloss and paint-wear variation on road materials, so repeated strips differ.
+    pub road_variation: bool,
+    pub road_variation_strength: f32,
+    /// Largest noise size in metres (smaller octaves at a third and a ninth of it).
+    pub road_variation_scale: f32,
+    /// Polished wheel paths and a darker lane centre on the lane strips.
+    pub road_variation_wheel_paths: bool,
+    /// Paint worn where tyres roll and in stretches, dirty towards the gutter, cracked through, with faint ghost lines.
+    pub road_variation_paint: bool,
+    /// Oil drips, tar-sealed cracks, tyre rubber where cars wait, skid marks, and an oil sheen when wet.
+    pub road_variation_stains: bool,
+    /// Fallen leaves along kerbs, gutters and lane edges, out of the wheel paths.
+    pub road_variation_leaves: bool,
     /// Use roughness-based direct highlights for normal-mapped scenery.
     pub world_specular: bool,
     /// Widen unresolved world highlights before raster output.
@@ -232,6 +279,9 @@ impl Default for RenderExperiments {
             cloud_shadows: false,
             per_car_environment: false,
             enhanced_wet_surfaces: false,
+            street_optics: false,
+            vehicle_glare: false,
+            road_drainage: false,
             puddle_ripples: false,
             puddle_coverage: 0.7,
             puddle_scale: 7.0,
@@ -246,10 +296,16 @@ impl Default for RenderExperiments {
             road_reflection_fade: 0.65,
             ray_road_reflections: true,
             ray_sun_shadows: false,
+            ray_shadow_atlas_budget: true,
             ray_soft_shadows: false,
             ray_shadow_samples: 4,
             ray_shadow_resolution: 50,
             ray_shadow_temporal: false,
+            ray_shadow_adaptive: true,
+            bounce_light: false,
+            bounce_light_strength: 1.0,
+            bounce_light_sun: 3.0,
+            bounce_light_floor: 0.5,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,
@@ -280,6 +336,8 @@ impl Default for RenderExperiments {
             moving_spill_shadows: false,
             local_emergency_lights: false,
             local_emergency_strength: 1.0,
+            heli_searchlight: true,
+            heli_searchlight_strength: 1.0,
             night_sky_brightness: 0.18,
             moonlight: 0.2,
             moon_cloud_block: 0.9,
@@ -296,6 +354,9 @@ impl Default for RenderExperiments {
             local_street_haze_count: 8,
             local_light_fog_count: 8,
             local_headlight_strength: 1.15,
+            local_traffic_headlight_strength: 1.15,
+            local_player_beam_reach: 1.55,
+            local_player_beam_lift: 0.55,
             local_light_limit: 128,
             local_shadow_count: 8,
             local_shadow_resolution: 1024,
@@ -322,10 +383,27 @@ impl Default for RenderExperiments {
             world_skylight: false,
             world_skylight_strength: 0.65,
             texture_variation: false,
+            surface_variation: true,
+            surface_wear: 1.0,
+            surface_decals: true,
             parallax: false,
             parallax_depth: 4.0,
             parallax_steps: 24,
             parallax_distance: 40.0,
+            road_detail: false,
+            road_detail_strength: 1.5,
+            road_detail_scale: 1.0,
+            road_detail_distance: 30.0,
+            road_paint: false,
+            road_paint_retroreflection: 1.0,
+            road_paint_markers: true,
+            road_variation: false,
+            road_variation_strength: 0.75,
+            road_variation_scale: 40.0,
+            road_variation_wheel_paths: true,
+            road_variation_paint: true,
+            road_variation_stains: true,
+            road_variation_leaves: true,
             world_specular: false,
             world_specular_aa: false,
             bent_normal_ao: false,
@@ -350,120 +428,11 @@ impl Default for RenderExperiments {
     }
 }
 
-impl RenderExperiments {
-    pub fn sanitized(self) -> Self {
-        Self {
-            night_sky_brightness: finite(self.night_sky_brightness, 0.18).clamp(0.05, 0.4),
-            moonlight: finite(self.moonlight, 0.2).clamp(0.0, 1.0),
-            moon_cloud_block: finite(self.moon_cloud_block, 0.9).clamp(0.0, 1.0),
-            local_light_distance: finite(self.local_light_distance, 160.0).clamp(80.0, 600.0),
-            local_headlight_strength: finite(self.local_headlight_strength, 1.15).clamp(0.0, 5.0),
-            local_emergency_strength: finite(self.local_emergency_strength, 1.0).clamp(0.0, 5.0),
-            local_light_limit: self.local_light_limit.clamp(8, 128),
-            local_traffic_limit: self.local_traffic_limit.min(8),
-            local_shadow_count: self.local_shadow_count.min(16),
-            local_shadow_resolution: match self.local_shadow_resolution {
-                0..=512 => 512,
-                513..=1024 => 1024,
-                _ => 2048,
-            },
-            local_shadow_distance: finite(self.local_shadow_distance, 80.0).clamp(20.0, 240.0),
-            local_specular_strength: finite(self.local_specular_strength, 0.15).clamp(0.0, 1.0),
-            local_shadow_filter: finite(self.local_shadow_filter, 1.0).clamp(0.0, 3.0),
-            local_light_strength: finite(self.local_light_strength, 1.0).clamp(0.0, 5.0),
-            local_street_strength: finite(self.local_street_strength, 1.5).clamp(0.0, 5.0),
-            local_street_glow: finite(self.local_street_glow, 1.0).clamp(0.0, 2.0),
-            sun_shaft_strength: finite(self.sun_shaft_strength, 1.0).clamp(0.0, 4.0),
-            local_light_fog: finite(self.local_light_fog, 0.5).clamp(0.0, 4.0),
-            local_light_fog_distance: finite(self.local_light_fog_distance, 200.0).clamp(80.0, 600.0),
-            local_light_fog_quality: self.local_light_fog_quality.clamp(1, 3),
-            local_street_haze_count: self.local_street_haze_count.min(64),
-            local_light_fog_count: self.local_light_fog_count.min(64),
-            local_street_range: finite(self.local_street_range, 35.0).clamp(10.0, 120.0),
-            world_skylight_strength: finite(self.world_skylight_strength, 0.65).clamp(0.0, 1.0),
-            parallax_depth: finite(self.parallax_depth, 4.0).clamp(0.0, 15.0),
-            parallax_steps: self.parallax_steps.clamp(4, 64),
-            parallax_distance: finite(self.parallax_distance, 40.0).clamp(5.0, 200.0),
-            puddle_coverage: finite(self.puddle_coverage, 0.7).clamp(0.0, 1.0),
-            puddle_scale: finite(self.puddle_scale, 7.0).clamp(2.0, 30.0),
-            road_reflection_range: finite(self.road_reflection_range, 320.0).clamp(80.0, 800.0),
-            road_reflection_fade: finite(self.road_reflection_fade, 0.65).clamp(0.1, 0.9),
-            ray_shadow_samples: match self.ray_shadow_samples {
-                2 => 2,
-                0..=4 => 4,
-                5..=8 => 8,
-                _ => 16,
-            },
-            ray_shadow_resolution: match self.ray_shadow_resolution {
-                0..=50 => 50,
-                _ => 100,
-            },
-            far_shadow_scale: finite(self.far_shadow_scale, 3.0).clamp(1.0, 5.0),
-            ray_shadow_filter: finite(self.ray_shadow_filter, 0.75).clamp(0.0, 2.0),
-            ray_shadow_range: finite(self.ray_shadow_range, 100.0).clamp(10.0, 240.0),
-            ray_shadow_length: finite(self.ray_shadow_length, 300.0).clamp(40.0, 800.0),
-            ray_shadow_bias: finite(self.ray_shadow_bias, 0.006).clamp(0.001, 0.05),
-            ray_texture_quality: self.ray_texture_quality.min(3),
-            ray_car_range: finite(self.ray_car_range, 320.0).clamp(40.0, 800.0),
-            ray_car_blend: finite(self.ray_car_blend, 1.0).clamp(0.0, 1.0),
-            ray_road_blend: finite(self.ray_road_blend, 1.0).clamp(0.0, 1.0),
-            ray_road_screen_reuse: finite(self.ray_road_screen_reuse, 1.0).clamp(0.0, 1.0),
-            water_ripples: finite(self.water_ripples, 0.5).clamp(0.0, 2.0),
-            wet_sheen: finite(self.wet_sheen, 0.6).clamp(0.0, 1.0),
-            wet_light_strength: finite(self.wet_light_strength, 2.0).clamp(0.0, 5.0),
-            car_night_reflections: finite(self.car_night_reflections, 2.0).clamp(0.25, 3.0),
-            car_light_strength: finite(self.car_light_strength, 2.0).clamp(0.0, 5.0),
-            car_lamp_size: finite(self.car_lamp_size, 0.25).clamp(0.0, 1.0),
-            sky_wind_speed: finite(self.sky_wind_speed, 2.0).clamp(0.0, 12.0),
-            sky_sun_size: finite(self.sky_sun_size, 2.0).clamp(0.5, 3.0),
-            sky_sun_brightness: finite(self.sky_sun_brightness, 1.0).clamp(0.0, 3.0),
-            sky_brightness: finite(self.sky_brightness, 1.0).clamp(0.25, 2.0),
-            sky_sunset_warmth: finite(self.sky_sunset_warmth, 1.0).clamp(0.0, 2.0),
-            shadow_resolution: self.shadow_resolution.clamp(512, 8192).next_power_of_two(),
-            shadow_detail_resolution: self
-                .shadow_detail_resolution
-                .clamp(512, 8192)
-                .next_power_of_two()
-                .max(self.shadow_resolution.clamp(512, 8192).next_power_of_two()),
-            indirect_strength: finite(self.indirect_strength, 1.0).clamp(0.0, 2.0),
-            sky_strength: finite(self.sky_strength, 0.8).clamp(0.0, 2.0),
-            ground_strength: finite(self.ground_strength, 0.5).clamp(0.0, 2.0),
-            world_ambient_share: finite(self.world_ambient_share, 0.6).clamp(0.35, 0.9),
-            world_ambient_tint: finite(self.world_ambient_tint, 0.35).clamp(0.0, 1.0),
-            sun_angle: finite(self.sun_angle, 0.27).clamp(0.0, 2.0),
-            shadow_distance: finite(self.shadow_distance, 160.0).clamp(40.0, 320.0),
-            shadow_caster_min_radius: finite(self.shadow_caster_min_radius, 0.0).clamp(0.0, 5.0),
-            shadow_filter: finite(self.shadow_filter, 1.0).clamp(0.0, 3.0),
-            contact_length: finite(self.contact_length, 0.35).clamp(0.05, 0.8),
-            ..self
-        }
-    }
-
-    pub fn caster_distance(self) -> f32 {
-        if !self.sun_shadows {
-            return 0.0;
-        }
-        if let Some(projection) = self.shadow_projection {
-            return projection.frustum[1];
-        }
-        self.shadow_distance
-            * match self.far_shadows {
-                true => finite(self.far_shadow_scale, 3.0).clamp(1.0, 5.0),
-                false => 1.0,
-            }
-    }
-}
-
-fn finite(value: f32, fallback: f32) -> f32 {
-    if value.is_finite() {
-        return value;
-    }
-    fallback
-}
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ExperimentStats {
     pub supported: bool,
+    /// DLSS Ray Reconstruction is installed and runs on this adapter.
+    pub ray_reconstruction: bool,
     /// CPU command preparation only, not GPU elapsed time.
     pub shadow_cpu_ms: f32,
     pub shadow_draws: u32,

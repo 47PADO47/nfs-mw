@@ -83,6 +83,25 @@ fn vulkan_rt_reflects_offscreen_textures_and_updates_removed_instances() {
         .filter(|(b, a)| b[0] > a[0].saturating_add(15) && b[0] > b[1].saturating_add(15))
         .count();
     assert!(red_pixels > 100, "offscreen textured wall must reflect: {red_pixels}");
+    // The RT-only path has no raster hit to reuse for an offscreen wall.
+    r.set_render_experiments(RenderExperiments { ray_road_screen_reuse: 0.0, ..options });
+    r.render(&f, &[road]).unwrap();
+    assert_eq!(reflected, r.read_output().unwrap().unwrap(), "offscreen rays need no screen snapshot");
+    let contours = RenderExperiments { puddle_ripples: true, ..options };
+    let film = SurfaceWater { dampness: 1.0, ..Default::default() };
+    r.set_render_experiments(contours);
+    r.set_surface_water(film);
+    assert!(!r.road_reflections_active(&f, false), "film alone needs no RT redraw");
+    r.render(&f, &[road]).unwrap();
+    let drained = r.read_output().unwrap().unwrap();
+    r.set_surface_water(SurfaceWater { pooling: 1.0, ..film });
+    assert!(r.road_reflections_active(&f, false), "the first pool restores the redraw");
+    r.render(&f, &[road]).unwrap();
+    assert_ne!(drained, r.read_output().unwrap().unwrap(), "pooled pixels still reflect the wall");
+    r.set_render_experiments(RenderExperiments { puddle_coverage: 0.0, ..contours });
+    assert!(!r.road_reflections_active(&f, false), "zero coverage prevents pools regardless of reservoir");
+    r.render(&f, &[road]).unwrap();
+    assert_eq!(drained, r.read_output().unwrap().unwrap(), "drainage leaves no old RT hits");
     r.set_render_experiments(RenderExperiments { ray_road_reflections: false, ..options });
     r.render(&f, &[road]).unwrap();
     assert_eq!(absent.rgba, r.read_output().unwrap().unwrap().rgba, "live RT off uses SSR without offscreen geometry");
@@ -234,6 +253,7 @@ fn vulkan_rt_reflects_offscreen_textures_and_updates_removed_instances() {
             > 100,
         "reused slots must upload the new geometry and material"
     );
+    check_rt_film_probe(&mut r, &f, road, options);
 }
 
 #[test]
@@ -253,7 +273,7 @@ fn enhanced_water_keeps_dry_pixels_and_produces_stable_patches() {
     options.enhanced_wet_surfaces = true;
     r.set_render_experiments(options);
     assert_eq!(dry.rgba, draw(&mut r, mesh, SurfaceWater::default(), false).rgba);
-    let water = SurfaceWater { dampness: 1.0, pooling: 1.0, time: 10.0, rain: 1.0 };
+    let water = SurfaceWater { dampness: 1.0, pooling: 1.0, time: 10.0, rain: 1.0, ..Default::default() };
     let pooled = draw(&mut r, mesh, water, false);
     assert_eq!(pooled.rgba, draw(&mut r, mesh, water, false).rgba, "no temporal history or camera dither");
     let film = draw(&mut r, mesh, SurfaceWater { pooling: 0.0, ..water }, false);
@@ -415,6 +435,22 @@ fn hybrid_road_reflects_visible_geometry_and_preserves_foreground() {
         },
         "no frame history"
     );
+    // Screen-space film can reflect even without pools and even when RT hit reuse is off.
+    r.set_render_experiments(RenderExperiments {
+        puddle_ripples: true,
+        ray_road_reflections: false,
+        ray_road_screen_reuse: 0.0,
+        ..options
+    });
+    r.set_surface_water(SurfaceWater { dampness: 1.0, ..Default::default() });
+    assert!(r.road_reflections_active(&f, false), "screen-space film still needs the redraw");
+    assert!(!r.road_reflections_active(&f, true), "no redraw in a capture");
+    r.render(&f, &[marker, road]).unwrap();
+    let film_miss = r.read_output().unwrap().unwrap();
+    r.render(&f, &[marker, road, wall]).unwrap();
+    let film_hit = r.read_output().unwrap().unwrap();
+    assert!((90..140).any(|y| film_hit.pixel(96, y).unwrap()[0] > film_miss.pixel(96, y).unwrap()[0]));
+    r.set_surface_water(SurfaceWater { dampness: 1.0, pooling: 1.0, ..Default::default() });
     r.set_render_experiments(RenderExperiments { enhanced_wet_surfaces: false, ..options });
     r.render(&f, &[marker, road, wall]).unwrap();
     let original = r.read_output().unwrap().unwrap();

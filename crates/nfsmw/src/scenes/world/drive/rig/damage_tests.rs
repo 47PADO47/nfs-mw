@@ -66,7 +66,7 @@ fn installed_heat_one_collision_selects_real_damaged_meshes_per_actor_and_lod() 
     let rig = CarRig::upload(&mut backend, keys::next_car(), model, CarShading::Original, Vec3::Z);
     let glass = nfsmw_data::car::damage_parts::glass_mask(events.source_levels());
     rig.prepare_glass(&mut backend, &BTreeSet::from([0, glass]), Vec3::Z);
-    let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [Default::default(); 4] };
+    let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
     let draw = |car, damage, glass| {
         let mut out = Vec::new();
         rig.instances_detail(

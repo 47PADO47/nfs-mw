@@ -67,10 +67,10 @@ any state -> abandoned -> done          racing -> onlineover -> raceover   (onli
 | Kind (parent) | Copies and rule |
 |---|---|
 | `tollboothrace` | prerace: `TerminateRaceTime` 0 and the finish cinematic enabled (the time limit is the race's `TimeLimit`) |
-| `speedtraprace` | prerace shows each speed-trap icon and clears the per-racer trap records; a trap pays only when the speed beats both the trap's `ThreshholdSpeed` and the racer's previous best at that trap; points are awarded through `AwardCash`, ranking is by points (`RankPlayersByPoints`) |
+| `speedtraprace` | prerace shows each speed-trap icon and clears the per-racer trap records; a trap pays only when the speed reaches the trap's `ThreshholdSpeed` and beats the racer's previous best at that trap; points are awarded through `AwardCash`, ranking is by points (`RankPlayersByPoints`); sudden death as for `checkpointrace` |
 | `speedtrapjumprace` | one `SpeedTrapTrigger`; reaching `TargetBronze` km/h ends the race as finished |
 | `cashgrab` | bags (`CashRewards`) with `CashReward`; each is taken once per race; sudden death ends the race on the first bag |
-| `checkpointrace` | after the placement message, sudden death turns on; each second in sudden death costs every racer `OvertimePenaltyPerSec` points |
+| `checkpointrace` | after the placement message, sudden death turns on; each second in sudden death costs every racer still in the race `OvertimePenaltyPerSec` points |
 | `challengerace`, `milestonerace` | pursuit challenges: section 6 |
 | `lapknockout` (part of `circuit`) | `NumAllowedForLaps` counts down by `KnockoutsPerLap` (never below 1) |
 
@@ -95,8 +95,8 @@ Then `race_bin_16` runs its entry activity `drive_to_safe_house` (section 7). St
 
 ### 2.2 `16.2.1` scripted chase **[verified]**
 
-The player triggers a `call_from_mia` marker: after 15 s the player car engine is sabotaged (`SabotageEngine`, level
-5) unless the player reaches the `kill_engine` trigger first, which sabotages at once; a phone call (`ECellCall` 10)
+The player triggers a `call_from_mia` marker: after 15 s the player car engine is sabotaged (`SabotageEngine`, 5
+seconds until it blows) unless the player reaches the `kill_engine` trigger first, which sabotages at once; a phone call (`ECellCall` 10)
 is started on the call trigger. When the engine blows, a 1 s timer fades out and goes to `postrace`. A `cop_spawn`
 trigger turns cops on and spawns two mid-size cops; a bail trigger calls `EDispIntroRace`, `EBailPursuit(1, 1)` and
 blocks new pursuits.

@@ -1,4 +1,4 @@
-//! The clip region of a polyline: a circle, an ellipse or a rectangle the strokes stay inside, with an optional soft edge.
+//! The clip region of a polyline: a circle, an ellipse or a rectangle (upright or leaning) the strokes stay inside, with an optional soft edge.
 //!
 //! A segment is clipped analytically: the part of its centre line inside the region is one interval along it, because
 //! every region is convex. The stroke's own width is not clipped, so a clipped end can reach half the width past the
@@ -10,7 +10,7 @@
 
 use glam::Vec2;
 
-use crate::geom::Rect;
+use crate::geom::{Leaning, Rect};
 
 /// Where a polyline may draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -24,6 +24,8 @@ pub enum Clip {
     Ellipse { centre: Vec2, radii: Vec2 },
     /// Inside a rectangle.
     Rect(Rect),
+    /// Inside a rectangle with leaning sides.
+    Leaning(Leaning),
 }
 
 impl Clip {
@@ -46,6 +48,8 @@ impl Clip {
                 unit_circle_interval((a - centre) / radii, (b - centre) / radii)
             }
             Clip::Rect(rect) => rect_interval(a, b, rect),
+            // Pushing the shape upright keeps the segment straight and its places along it.
+            Clip::Leaning(shape) => rect_interval(shape.upright(a), shape.upright(b), shape.rect),
         }
     }
 
@@ -58,6 +62,7 @@ impl Clip {
             Clip::Rect(rect) => {
                 (p.x - rect.min_x()).min(rect.max_x() - p.x).min(p.y - rect.min_y()).min(rect.max_y() - p.y)
             }
+            Clip::Leaning(shape) => shape.depths(p).into_iter().fold(f32::INFINITY, f32::min),
         }
     }
 
@@ -90,6 +95,11 @@ impl Clip {
             Clip::Rect(rect) => {
                 let inner = rect.inset(band, band);
                 (positive(inner.w) && positive(inner.h)).then_some(Clip::Rect(inner))
+            }
+            Clip::Leaning(shape) => {
+                let across = band * (1.0 + shape.lean * shape.lean).sqrt();
+                let inner = shape.rect.inset(across, band);
+                (positive(inner.w) && positive(inner.h)).then_some(Clip::Leaning(Leaning { rect: inner, ..shape }))
             }
         }
     }
@@ -161,7 +171,7 @@ fn ellipse_edge_distance(v: Vec2, radii: Vec2) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::Clip;
-    use crate::geom::Rect;
+    use crate::geom::{Leaning, Rect};
     use glam::Vec2;
 
     const CIRCLE: Clip = Clip::Circle { centre: Vec2::new(10.0, 0.0), radius: 50.0 };
@@ -215,6 +225,24 @@ mod tests {
         assert_eq!(clip.interval(Vec2::new(-100.0, 30.0), Vec2::new(100.0, 30.0)), None, "parallel, above the top");
         assert_eq!(clip.interval(Vec2::new(-10.0, 5.0), Vec2::new(10.0, -5.0)), Some((0.0, 1.0)));
         assert_eq!(clip.interval(Vec2::new(60.0, -100.0), Vec2::new(200.0, 100.0)), None);
+    }
+
+    #[test]
+    fn a_leaning_rectangle_cuts_along_its_sloping_sides() {
+        let shape = Leaning::new(Rect::new(0.0, 0.0, 100.0, 40.0), 0.5);
+        let clip = Clip::Leaning(shape);
+        // Along the top edge's height the sides lie 10 right of the middle's, along the bottom 10 left.
+        for (y, right) in [(-19.9, 59.95), (0.0, 50.0), (19.9, 40.05)] {
+            let (a, b) = (Vec2::new(0.0, y), Vec2::new(200.0, y));
+            let (t0, t1) = clip.interval(a, b).expect("it crosses");
+            assert_eq!(t0, 0.0);
+            assert!((a.lerp(b, t1).x - right).abs() < 1e-3, "{y}: {}", a.lerp(b, t1).x);
+        }
+        assert!(clip.contains(Vec2::new(55.0, -15.0)) && !clip.contains(Vec2::new(55.0, 15.0)));
+        let Some(Clip::Leaning(inner)) = clip.inset(5.0) else { panic!("room is left") };
+        assert_eq!((inner.rect.h, inner.lean), (30.0, 0.5));
+        assert!((clip.edge_distance(Vec2::new(inner.rect.max_x(), 0.0)) - 5.0).abs() < 1e-3, "the band is even");
+        assert_eq!(clip.inset(20.0), None);
     }
 
     #[test]

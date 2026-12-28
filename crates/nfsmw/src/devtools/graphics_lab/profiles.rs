@@ -1,142 +1,154 @@
-//! Profile actions and a source/coverage inventory, independent of the renderer implementation.
+//! The pages of the graphics panel, and what each puts back when it is reset.
 use super::*;
-use crate::settings::VisualStyle;
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum Tab {
-    Video,
+use crate::settings::{Partial, RendererKind, VisualStyle};
+
+macro_rules! tabs {
+    ($($(#[$meta:meta])* $name:ident),* $(,)?) => {
+        /// The pages, in the order of the list at the left.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+        pub(super) enum Tab { $($(#[$meta])* $name),* }
+
+        impl Tab {
+            pub(super) const ALL: [Self; 13] = [$(Self::$name),*];
+            pub(super) const LABELS: [&str; 13] = [$(stringify!($name)),*];
+        }
+    };
+}
+
+tabs!(
     #[default]
+    Overview,
+    Video,
+    Advanced,
     Look,
     Lighting,
+    Shadows,
     Materials,
+    Roads,
+    Reflections,
     Detail,
-    Traffic,
     Effects,
-    Environment,
+    Sky,
     Diagnostics,
-}
+);
+
 impl Tab {
-    pub(super) const ALL: [Self; 9] = [
-        Self::Video,
-        Self::Look,
-        Self::Lighting,
-        Self::Materials,
-        Self::Detail,
-        Self::Traffic,
-        Self::Effects,
-        Self::Environment,
-        Self::Diagnostics,
-    ];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Video => "Video",
-            Self::Look => "Look",
-            Self::Lighting => "Lighting",
-            Self::Materials => "Materials",
-            Self::Detail => "Detail",
-            Self::Traffic => "Traffic",
-            Self::Effects => "Effects",
-            Self::Environment => "Environment",
-            Self::Diagnostics => "Diagnostics",
+    pub(super) fn label(self) -> &'static str {
+        Self::LABELS[self as usize]
+    }
+
+    /// How many pages everyone sees; the ones after them hold every single value.
+    pub(super) const SIMPLE: usize = 3;
+
+    pub(super) fn for_developers(self) -> bool {
+        self as usize >= Self::SIMPLE
+    }
+
+    /// The page called `name`, in any case; the sky's page was called `weather` and `environment` before.
+    pub(super) fn parse(name: &str) -> Option<Self> {
+        match name {
+            "environment" | "weather" => Some(Self::Sky),
+            _ => Self::ALL.into_iter().find(|tab| tab.label().eq_ignore_ascii_case(name)),
         }
     }
 }
-pub(super) fn header(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
-    saved::show(ui, lab, settings);
-    if let Some(message) = &lab.message {
-        ui.small(message);
-    }
-    if !super::view::blackbox(lab, settings) {
-        return;
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Visual style:").on_hover_text("Sets the overall material and lighting look, then applies the current rendering quality. Custom keeps your manual choices.");
-        for style in VisualStyle::ALL {
-            if ui.selectable_label(settings.visual_style() == style, style.label()).clicked() {
-                settings.select_visual_style(style);
-                lab.options = settings.appearance.lighting;
-            }
-        }
-    });
+
+/// Copy fields of one value to another: what one page holds.
+macro_rules! copy {
+    ($from:expr => $to:expr; $($field:ident),* $(,)?) => { $($to.$field = $from.$field;)* };
 }
 
 pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
-    if !super::view::blackbox(lab, settings) && !matches!(lab.tab, Tab::Video | Tab::Detail | Tab::Traffic) {
+    let everywhere = matches!(lab.tab, Tab::Video | Tab::Detail | Tab::Sky);
+    if !everywhere && !super::view::blackbox(lab, settings) {
         super::bevy::reset(lab.tab, settings);
         return;
     }
-    let defaults = defaults(settings);
+    let d = defaults(settings);
+    let (from, to) = (&d.appearance.lighting, &mut lab.options);
     match lab.tab {
         Tab::Video => super::video::reset(settings),
         Tab::Look => {
-            settings.post_bloom = defaults.post_bloom;
-            settings.post_tonemap = defaults.post_tonemap;
-            settings.visual_treatment = defaults.visual_treatment;
-            settings.appearance.treatment_strength = None;
-            settings.appearance.auto_exposure = defaults.appearance.auto_exposure;
-            settings.appearance.optics = defaults.appearance.optics;
-            settings.appearance.vignette = defaults.appearance.vignette;
+            copy!(d => settings; post_tonemap, visual_treatment);
+            copy!(d.appearance => settings.appearance; auto_exposure, optics, vignette, film, colour);
+            settings.appearance.treatment_strength = d.appearance.treatment_strength;
         }
-        Tab::Lighting => {
-            let enhanced_windows = lab.options.enhanced_windows;
-            let world_highlights = (lab.options.world_specular, lab.options.world_specular_aa);
-            let reflections = (lab.options.cached_reflections, lab.options.screen_reflections);
-            lab.options = defaults.appearance.lighting;
-            lab.options.enhanced_windows = enhanced_windows;
-            (lab.options.world_specular, lab.options.world_specular_aa) = world_highlights;
-            lab.options.cached_reflections = reflections.0;
-            lab.options.screen_reflections = reflections.1;
-            lab.options.original_world_materials = settings.appearance.lighting.original_world_materials;
-            lab.options.freeze_sun = settings.appearance.lighting.freeze_sun;
-            lab.options.lighting_debug = settings.appearance.lighting.lighting_debug;
-        }
+        Tab::Lighting => lighting(from, to, settings, &d),
+        Tab::Shadows => shadows(from, to),
         Tab::Materials => {
-            lab.options.enhanced_windows = defaults.appearance.lighting.enhanced_windows;
-            lab.options.world_specular = defaults.appearance.lighting.world_specular;
-            lab.options.world_specular_aa = defaults.appearance.lighting.world_specular_aa;
-            lab.options.cached_reflections = defaults.appearance.lighting.cached_reflections;
-            lab.options.screen_reflections = defaults.appearance.lighting.screen_reflections;
-            settings.texture_filtering = defaults.texture_filtering;
-            lab.options.original_world_materials = defaults.appearance.lighting.original_world_materials;
-            settings.reflections = defaults.reflections;
-            settings.road_reflections = defaults.road_reflections;
-            settings.road_reflection_resolution = defaults.road_reflection_resolution;
-            settings.car_shading = defaults.car_shading;
-            settings.reflection_cube_size = defaults.reflection_cube_size;
-            settings.reflection_mirror_size = defaults.reflection_mirror_size;
-            settings.reflection_pow2 = defaults.reflection_pow2;
-            settings.mirror_tint = defaults.mirror_tint;
-            settings.reflection_extra = defaults.reflection_extra;
+            settings.texture_filtering = d.texture_filtering;
+            copy!(from => to; enhanced_windows, original_world_materials, world_specular, world_specular_aa, texture_variation, surface_variation, surface_wear, surface_decals);
+            copy!(from => to; parallax, parallax_depth, parallax_distance, parallax_steps);
         }
-        Tab::Traffic => {
-            settings.traffic = crate::settings::DEFAULT_TRAFFIC;
-            settings.traffic_policy = Default::default();
-            settings.pursuit_options = Default::default();
-            settings.cop_share = crate::settings::DEFAULT_COP_SHARE;
-            settings.traffic_lights = crate::settings::DEFAULT_TRAFFIC_LIGHTS;
+        Tab::Roads => roads(from, to, settings, &d),
+        Tab::Reflections => {
+            copy!(d => settings; reflections, reflection_cube_size, reflection_mirror_size, reflection_pow2);
+            copy!(d => settings; mirror_tint, reflection_extra);
+            copy!(from => to; cached_reflections, screen_reflections, ray_car_reflections, ray_car_range, ray_car_blend);
+            copy!(from => to; ray_texture_quality, car_night_reflections, car_light_strength, car_rt_lamp_lighting);
+            copy!(from => to; car_lamp_size);
         }
-        Tab::Detail => {
-            settings.detail = defaults.detail;
-        }
-        Tab::Effects => {
-            settings.ao = defaults.ao;
-            settings.ao_intensity = defaults.ao_intensity;
-            settings.ao_depth_mips = defaults.ao_depth_mips;
-            settings.ao_method = defaults.ao_method;
-            settings.ao_compare = false;
-        }
-        Tab::Diagnostics => {
-            lab.options.lighting_debug = LightingDebug::Off;
-            settings.ao_compare = false;
-        }
-        Tab::Environment => {
+        Tab::Detail => settings.detail = d.detail,
+        Tab::Effects => super::effects::reset(settings, &d),
+        Tab::Sky => {
+            super::environment::set_full_cycle(lab, from.full_day_night);
+            let to = &mut lab.options;
+            copy!(from => to; enhanced_sky, cloud_shadows, sky_wind_speed, sky_brightness, sky_sun_size);
+            copy!(from => to; sky_sun_brightness, sky_sunset_warmth, night_sky_brightness, moonlight, moon_cloud_block);
+            copy!(from => to; experimental_night, auto_player_lights);
             settings.rain_droplet_scale = 0.5;
-            lab.message =
-                Some("Time/weather overrides are independent; choose sun mode, clouds and rain in Environment.".into());
         }
+        Tab::Overview | Tab::Advanced | Tab::Diagnostics => {}
     }
 }
+
+/// The cars, the world's light, ambient occlusion and the lamps.
+fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {
+    copy!(d => settings; car_shading, ao, ao_intensity, ao_depth_mips, ao_method);
+    settings.ao_compare = false;
+    copy!(from => to; paint_response, clearcoat, local_reflection_correction, weather_car_lighting, car_skylight);
+    copy!(from => to; per_car_environment, indirect_strength, sky_strength, ground_strength);
+    copy!(from => to; world_ambient, world_ambient_share, world_ambient_tint, world_skylight, world_skylight_strength);
+    copy!(from => to; bounce_light, bounce_light_strength, bounce_light_sun, bounce_light_floor);
+    copy!(from => to; sun_shafts, sun_shaft_strength, street_optics, vehicle_glare, moving_spill_shadows);
+    copy!(from => to; local_lamps, local_street_lights, local_headlights, local_traffic_headlights, local_tail_lights);
+    copy!(from => to; local_emergency_lights, local_emergency_strength, heli_searchlight, heli_searchlight_strength);
+    copy!(from => to; local_light_distance, local_light_strength, local_light_limit, local_traffic_limit);
+    copy!(from => to; local_street_strength, local_street_range, local_street_glow, local_street_haze_count);
+    copy!(from => to; local_light_fog, local_light_fog_distance, local_light_fog_quality, local_light_fog_count);
+    copy!(from => to; local_headlight_strength, local_traffic_headlight_strength, local_specular_strength);
+    copy!(from => to; local_player_beam_reach, local_player_beam_lift);
+    copy!(from => to; local_shadow_count, local_shadow_resolution, local_shadow_filter, local_shadow_distance);
+}
+
+fn shadows(from: &RenderExperiments, to: &mut RenderExperiments) {
+    copy!(from => to; sun_shadows, original_shadows, shadow_projection, cached_shadows, cascade_temporal);
+    copy!(from => to; far_shadows, far_shadow_scale, near_shadow_focus, wide_shadow_detail, dense_shadow_filter);
+    copy!(from => to; shadow_distance, shadow_resolution, shadow_detail_resolution, shadow_filter);
+    copy!(from => to; shadow_caster_min_radius, soft_shadows, sun_angle);
+    copy!(from => to; contact_shadows, contact_length, screen_space_shadows);
+    copy!(from => to; ray_sun_shadows, ray_shadow_atlas_budget, ray_soft_shadows, ray_shadow_samples);
+    copy!(from => to; ray_shadow_resolution, ray_shadow_temporal, ray_shadow_adaptive);
+    copy!(from => to; ray_shadow_filter, ray_shadow_range, ray_shadow_length, ray_shadow_bias);
+}
+
+fn roads(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {
+    copy!(d => settings; road_reflections, road_reflection_resolution);
+    copy!(from => to; road_detail, road_detail_strength, road_detail_scale, road_detail_distance);
+    copy!(from => to; road_paint, road_paint_retroreflection, road_paint_markers);
+    copy!(from => to; road_variation, road_variation_strength, road_variation_scale, road_variation_wheel_paths);
+    copy!(from => to; road_variation_paint, road_variation_stains, road_variation_leaves);
+    copy!(from => to; enhanced_wet_surfaces, road_drainage, puddle_ripples, puddle_coverage, puddle_scale);
+    copy!(from => to; water_ripples, wet_sheen, wet_light_strength);
+    copy!(from => to; ray_road_reflections, ray_road_blend, ray_road_screen_reuse);
+    copy!(from => to; road_reflection_range, road_reflection_fade);
+}
+
 pub(super) fn defaults(settings: &Settings) -> Settings {
-    let mut defaults = Settings::from(crate::settings::Partial::default());
+    let mut defaults = match settings.renderer {
+        RendererKind::Blackbox => crate::settings::look::standard(),
+        RendererKind::Bevy => Settings::from(Partial::default()),
+    };
     defaults.renderer = settings.renderer;
     defaults.appearance.quality = settings.appearance.quality;
     let style = match settings.appearance.style {
@@ -145,24 +157,4 @@ pub(super) fn defaults(settings: &Settings) -> Settings {
     };
     defaults.select_visual_style(style);
     defaults
-}
-
-pub(super) fn diagnostics(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &Settings) {
-    if let Some(caps) = lab.caps {
-        for downgrade in blackbox_gfx::resolve(&settings.graphics(), &caps).downgrades {
-            ui.colored_label(egui::Color32::YELLOW, format!("{}: {}", downgrade.setting, downgrade.reason));
-        }
-    }
-    if !super::view::blackbox(lab, settings) {
-        ui.label("Bevy controls follow the active renderer's capabilities. Black Box lighting settings remain stored.");
-        return;
-    }
-    ui.label(crate::settings::appearance::registry::REFERENCE_POLICY);
-    ui.separator();
-    for feature in crate::settings::appearance::registry::FEATURES {
-        ui.strong(format!("{} · {}", feature.name, feature.coverage));
-        ui.label(feature.origin);
-        ui.small(format!("Remaining: {}", feature.gap));
-        ui.add_space(6.0);
-    }
 }

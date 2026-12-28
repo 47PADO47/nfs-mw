@@ -56,3 +56,10 @@ runtime request rather than inferred from the number of takes in a bank.
 The user confirmed that the diagnostic clip of this selected take, using the
 host's current channel output, contains the correct countdown effects. Installed
 regressions check the native bank and take before testing playback output.
+
+The PC install's moment definition and output map resolve the transition
+through moment object 6, slot 12. Its master feeds from submix 1 alone,
+like the menu effects. That submix reads the effects setting and the movie
+gate. The gameplay and photo attenuators are on a different submix. This
+identifies the path from data. The relative loudness during the photo has
+not been recorded in isolation.

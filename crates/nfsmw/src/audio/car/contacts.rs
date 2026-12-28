@@ -11,8 +11,17 @@ use nfsmw_data::car::physics::SurfaceTable;
 use nfsmw_data::sound::{CarSound, ImpactSound};
 use std::collections::HashMap;
 
-type Key =
-    (ContactSource, u64, u32, bool, bool, u32, Option<nfsmw_data::sound::CollisionZone>, Option<super::ContactVehicle>);
+type Key = (
+    ContactSource,
+    u64,
+    Option<[u64; 2]>,
+    u32,
+    bool,
+    bool,
+    u32,
+    Option<nfsmw_data::sound::CollisionZone>,
+    Option<super::ContactVehicle>,
+);
 const SCRAPE_BANK: &str = "IG_GLOBAL/FX_Misc_MB.abk";
 
 struct Scrape {
@@ -56,7 +65,7 @@ pub(super) fn coalesced(contacts: &[CarContact]) -> Vec<CarContact> {
 }
 
 fn key(c: CarContact) -> Key {
-    (c.source, c.identity, c.surface, c.bottom, c.front, c.sound_profile, c.audio_zone, c.vehicle)
+    (c.source, c.identity, c.body_pair, c.surface, c.bottom, c.front, c.sound_profile, c.audio_zone, c.vehicle)
 }
 
 fn admits_scrape(sound: &ImpactSound, magnitude: f32) -> bool {
@@ -133,8 +142,10 @@ impl ContactPlayback {
                 && let Some((kind, selected, magnitude)) = hit
             {
                 events.push(CarEvent {
+                    body_pair: contact.body_pair,
                     sound_profile: contact.sound_profile,
                     vehicle: contact.vehicle,
+                    other_body: (contact.source == ContactSource::Object).then_some(contact.identity),
                     audio_zone: contact.audio_zone,
                     kind,
                     surface: contact.surface,

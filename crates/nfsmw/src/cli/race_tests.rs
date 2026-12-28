@@ -129,3 +129,22 @@ fn the_career_run_options_start_where_asked_and_need_a_new_career() {
     let both = ["nfsmw", "play", "--new-career", "RUN", "--exit-after-first-car", "--exit-after-first-visit"];
     assert!(Cli::try_parse_from(both).is_err(), "one end of the run");
 }
+
+#[test]
+fn the_viewer_can_skip_an_intro_for_a_scripted_countdown_capture() {
+    let cmd = Cli::try_parse_from([
+        "nfsmw",
+        "view-world",
+        "--drive",
+        "BMWM3GTR",
+        "--race",
+        "1.5.2",
+        "--drive-script",
+        "2:throttle=1",
+        "--skip-cinematics",
+    ])
+    .unwrap()
+    .command;
+    assert!(matches!(cmd, Some(Command::ViewWorld { skip_cinematics: true, drive_script: Some(_), .. })));
+    assert!(fails(&["nfsmw", "view-world", "--drive", "--skip-cinematics"]));
+}

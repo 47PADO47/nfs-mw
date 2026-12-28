@@ -7,14 +7,17 @@ mod camera;
 pub mod control;
 mod filter;
 mod frame;
+mod joined;
 pub mod layout;
 pub mod legend;
 pub mod overlay;
+mod pad;
 mod pick;
 mod screen;
 mod session;
 #[cfg(test)]
 mod tests;
+mod visibility;
 
 pub use camera::Camera;
 pub use filter::Filter;

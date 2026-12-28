@@ -50,14 +50,33 @@
 !/crates/*/Cargo.toml
 !/crates/*/src/**/*.rs
 !/crates/*/src/**/*.wgsl
+!/crates/nfsmw/src/palmont/street.toml
+# The look of a new profile, and what the game knows of its quality choices (settings/look.rs, settings/known.rs).
+!/crates/nfsmw-config/src/settings/standard_look.toml
+!/crates/nfsmw-config/src/settings/new_profile.toml
+!/crates/nfsmw-config/src/settings/known.toml
+!/crates/nfsmw-data/src/car/indicators/stock.toml
 !/crates/*/tests/**/*.rs
 !/crates/nfsmw-data/examples/physics_profiles.rs
 # The dedicated server's sample config (docs/specs/multiplayer/server.md).
 !/crates/nfsmw-server/server.toml
 # The game binary's link settings (its main thread's stack).
 !/crates/nfsmw/build.rs
+# Draws the launcher's icon.
+!/crates/nfsmw-launcher/build.rs
+!/crates/nfsmw-launcher/src/vendor/pins.json
 # The rewrite's own translation catalogue (docs/decisions/0012-localization.md). Never game text.
 !/crates/nfsmw/i18n/*/*.ftl
+# Patched copies of crates.io crates (vendor/README.md).
+!/vendor/README.md
+!/vendor/wgpu-hal/Cargo.toml
+!/vendor/wgpu-hal/README.md
+!/vendor/wgpu-hal/LICENSE.*
+!/vendor/wgpu-hal/build.rs
+!/vendor/wgpu-hal/src/**/*.rs
+!/vendor/wgpu-hal/src/**/*.wgsl
+!/vendor/wgpu-hal/src/**/*.vert
+!/vendor/wgpu-hal/src/**/*.frag
 !/xtask/Cargo.toml
 !/xtask/src/**/*.rs
 
@@ -92,6 +111,10 @@
 # Reviewed, independently licensed controller prompts (no game textures).
 !/assets/input-prompts/kenney-xbox.png
 !/assets/input-prompts/*.md
+# The Custom look's faces, SIL Open Font License 1.1 (assets/fonts/README.md).
+!/assets/fonts/*.ttf
+!/assets/fonts/OFL-*.txt
+!/assets/fonts/*.md
 
 # Reviewed original icons for the mod manager (no game textures).
 !/assets/mods/*.png
@@ -101,6 +124,10 @@
 !/assets/discord/discord.png
 !/assets/discord/*.md
 
+# Reviewed picture behind the launcher (generated for this project; assets/launcher/README.md).
+!/assets/launcher/background.jpg
+!/assets/launcher/*.md
+
 # Never, even if a pattern above matches.
 /target/
 .env
@@ -109,3 +136,7 @@ __pycache__/
 
 # Independently licensed THREE.Fire lookup; source and licence in docs/enhanced-exhaust.md.
 !/assets/effects/three-fire.png
+
+# Reviewed CC0 asphalt detail field (Poly Haven "Asphalt 03", baked by tools/bake_asphalt_detail.py; no game textures).
+!/assets/road/asphalt-detail.png
+!/assets/road/*.md

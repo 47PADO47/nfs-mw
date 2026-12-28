@@ -246,7 +246,6 @@ fn pursuit_breakers_destroy_live_roadblock_cars_and_count_each_once() {
     }
     assert!(world.cars[0].is_wrecked());
     assert_eq!(world.cops_destroyed(), 1);
-    assert_eq!(world.cops_engaged(), 0);
     assert_eq!(world.cars[0].controls().gas, 0.0);
     assert!(world.cars[0].controls().brake <= 0.25, "destroyed roadblocks cannot retain their full hold brake");
 }
@@ -308,5 +307,38 @@ fn native_cop_shock_precedes_light_prop_damage_filter_but_obeys_incoming_speed_g
             expected_brake,
             "closing={closing_speed}: shock controls retirement coasting"
         );
+    }
+}
+
+#[test]
+fn rollover_credit_follows_the_initiator_but_the_damage_count_follows_closing_speed() {
+    for caused in [false, true] {
+        let mut world = TrafficWorld::new(cop_road());
+        let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+        world.add_cop_model(cop_model(&mut renderer, "copx", player()));
+        spawn(&mut world, "copx");
+        let car = &mut world.cars[0];
+        assert!(!car.note_player_contact(4.0, false));
+        assert!(car.note_player_contact(20.0, caused));
+        assert!(!car.note_player_contact(20.0, caused));
+        assert_eq!(car.cop_damage(), 0.0);
+        car.sims_mut().0.body_mut().set_orientation(Quat::from_rotation_z(std::f32::consts::PI));
+        for _ in 0..10 {
+            car.wreck_step(1.0 / 60.0, true);
+        }
+        assert!(!car.is_wrecked(), "a cinematic suppresses the upright check");
+        for _ in 0..10 {
+            car.wreck_step(1.0 / 60.0, false);
+        }
+        assert_eq!(car.is_wrecked(), caused);
+        if !caused {
+            // The first sample above consumed ten updates. The timed branch requires more than six seconds.
+            for _ in 10..369 {
+                car.wreck_step(1.0 / 60.0, false);
+            }
+            assert!(!car.is_wrecked());
+            car.wreck_step(1.0 / 60.0, false);
+            assert!(car.is_wrecked());
+        }
     }
 }

@@ -20,6 +20,8 @@ use nfsmw_data::car::damage::{ZONE_HAS_GLASS, revealed_overlays};
 use nfsmw_data::car::physics::{CarEventSpec, DAMAGE_ZONES};
 use nfsmw_data::world::sequences::{TAGS, WorldEvent};
 
+use super::car_damage;
+
 pub struct Effect {
     pub event: WorldEvent,
     /// Immediate damage callbacks supply pre-impact velocity. Timed/forwarded events use the live model.
@@ -62,6 +64,9 @@ impl VehicleEvents {
 
     pub fn destroy(&mut self) {
         self.note_health_destroyed();
+        if !car_damage::shown() {
+            return;
+        }
         self.source_levels.fill(6);
         for (zone, &glass) in ZONE_HAS_GLASS.iter().enumerate() {
             self.damage.impact(zone, 6, glass);
@@ -72,7 +77,23 @@ impl VehicleEvents {
     }
 
     pub fn source_levels(&self) -> &[u8; 10] {
-        &self.source_levels
+        match car_damage::shown() {
+            true => &self.source_levels,
+            false => &[0; 10],
+        }
+    }
+
+    /// The level of a zone's dented panel as it shows.
+    pub fn panel(&self, zone: usize) -> u8 {
+        match car_damage::shown() {
+            true => self.damage.zone(zone).panel,
+            false => 0,
+        }
+    }
+
+    /// Whether a zone's glass shows cracked.
+    pub fn cracked(&self, zone: usize) -> bool {
+        car_damage::shown() && self.damage.zone(zone).glass > 0
     }
 
     pub fn new(spec: Arc<CarEventSpec>) -> Result<Self> {
@@ -95,6 +116,14 @@ impl VehicleEvents {
         })
     }
 
+    /// A reused scene actor starts with an intact model and no delayed part releases.
+    pub(in crate::scenes::world) fn reset_scene_damage(&mut self) {
+        match Self::new(Arc::clone(&self.spec)) {
+            Ok(fresh) => *self = fresh,
+            Err(error) => log::warn!("scene vehicle events could not restart: {error:#}"),
+        }
+    }
+
     /// Which tires are punctured, in the vehicle's wheel order.
     pub fn punctured(&self) -> [bool; 4] {
         std::array::from_fn(|wheel| self.damage.is_punctured(wheel))
@@ -102,10 +131,13 @@ impl VehicleEvents {
 
     /// The corner damage overlays to draw: those of zones whose panel has dented.
     pub fn revealed_slots(&self) -> BTreeSet<usize> {
-        let mut slots = revealed_overlays(&self.damage);
+        let mut slots = match car_damage::shown() {
+            true => revealed_overlays(&self.damage),
+            false => BTreeSet::new(),
+        };
         // The panel level of each damaged zone, for the hinged parts of a mod car (`nfsmw_data::car::mods::hinged`).
         for zone in 0..self.damage.zone_count() {
-            let level = self.damage.zone(zone).panel;
+            let level = self.panel(zone);
             if level > 0 {
                 slots.insert(nfsmw_data::car::mods::hinged::level_mark(zone, level));
             }
@@ -161,7 +193,7 @@ impl VehicleEvents {
         let zone = hit.zone();
         let level = (hit.force / self.spec.strength * self.spec.visual_scale[zone]).clamp(0.0, 6.0) as usize;
         log::debug!("vehicle damage {}: force {:.1}, impact level {level}", DAMAGE_ZONES[zone], hit.force);
-        if self.damage.impact(zone, level as u8, ZONE_HAS_GLASS[zone]) {
+        if car_damage::shown() && self.damage.impact(zone, level as u8, ZONE_HAS_GLASS[zone]) {
             log::info!("vehicle damage {} now {:?}", DAMAGE_ZONES[zone], self.damage.zone(zone));
         }
         Some((zone, level))
@@ -193,7 +225,7 @@ impl VehicleEvents {
             stimuli.extend((1..=level).map(|n| vlt_hash(&format!("IMPACT_{n}"))));
             let target_level = level.min(2) as u8;
             let previous = self.source_levels[zone];
-            if previous <= 5 && target_level > previous {
+            if car_damage::shown() && previous <= 5 && target_level > previous {
                 stimuli.extend((previous + 1..=target_level).map(|n| vlt_hash(&format!("DAMAGE_{n}"))));
                 self.source_levels[zone] = target_level;
             }

@@ -16,16 +16,30 @@ mod acceleration_tests;
 mod racer_launch_tests;
 
 impl CarSim {
+    /// Avoid projecting four patches on cars with no sliding tyres.
+    pub(in crate::scenes::world) fn leaves_marks(&self) -> bool {
+        (0..4).any(|wheel| self.vehicle.wheel(wheel).skid > 0.0)
+    }
+
+    /// Physical and smoothed revs must be compared with the same phase of the engine update.
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn player_power_sample(&self) -> [f32; 4] {
+        let power = self.vehicle.powertrain();
+        [power.rpm_display(), power.throttle(), power.drive_torque(), self.vehicle.launch_strength()]
+    }
+
     #[cfg(test)]
     pub(in crate::scenes::world) fn race_power_diagnostic(&self) -> String {
         let power = self.vehicle.powertrain();
         format!(
-            "rpm={} gear={} throttle={} torque={} shifting={} {}",
+            "rpm={} gear={} throttle={} torque={} shifting={} slip={} nos={} {}",
             power.rpm(),
             power.gear(),
             power.throttle(),
             power.drive_torque(),
             power.shifting(),
+            (0..4).map(|i| self.vehicle.wheel(i).slip).fold(0.0, f32::max),
+            power.nos.boost,
             self.terrain_diagnostic()
         )
     }
@@ -39,6 +53,7 @@ impl CarSim {
         let cheat = cheat.clamp(0.0, 0.5);
         self.vehicle.set_force_scales(blackbox_vehicle::vehicle::ForceScales {
             positive_drive_torque: 1.0 + 0.5 * cheat,
+            nos_catch_up: cheat,
             drag: 1.0 - cheat,
             downforce: 1.0 + 0.5 * cheat,
             tire_steering_drag,
@@ -61,9 +76,19 @@ impl CarSim {
     pub fn set_destroyed_non_player(&mut self, destroyed: bool) {
         let delay = (destroyed && !self.collision_role.player).then_some(2.0);
         self.vehicle.set_retirement_sleep_delay(delay);
-        let response = (destroyed && !self.collision_role.player && self.collision_role.cop)
-            .then(nfsmw_data::car::physics::destroyed_coasting_tires);
-        self.vehicle.set_coasting_tires(response);
+        // The retiring driver's request and the destroyed chassis pedals are separate.
+        self.vehicle.set_retirement_brakes(destroyed && !self.collision_role.player && self.collision_role.cop);
+    }
+
+    /// A parked car comes to rest as a wreck does, so that it does not creep down a slope, until something hits it.
+    /// Its brake lamps are off once it stands.
+    pub fn set_parked(&mut self, parked: bool) {
+        const SETTLES: f32 = 0.5;
+        if self.parked == parked {
+            return;
+        }
+        self.parked = parked;
+        self.vehicle.set_retirement_sleep_delay(parked.then_some(SETTLES));
     }
 
     pub fn finish_retirement_contacts(&mut self) {
@@ -165,6 +190,11 @@ impl CarSim {
         let spec = self.vehicle.spec();
         let split = spec.transmission.torque_split;
         (spec.chassis.wheel_base, spec.chassis.track_width[0], [split != 0.0, split != 0.0, split != 1.0, split != 1.0])
+    }
+
+    /// The body box around the drawn model, in physics axes.
+    pub fn box_bounds(&self) -> nfsmw_data::car::physics::CarBounds {
+        nfsmw_data::car::physics::CarBounds { half_dimensions: self.vehicle.spec().dimension, pivot: self.pivot }
     }
 
     /// Tread bottoms relative to the drawn model origin, at zero suspension travel.

@@ -26,7 +26,7 @@ impl Powertrain {
     pub(super) fn torque_loop(&mut self, c: &mut LoopCtx<'_>) -> f32 {
         let dt = c.dt;
         let min_w = self.engine.idle_rad();
-        let max_w = self.engine.rev_limit_rad();
+        let max_w = self.drag_rev_limit_rad();
         let reverse = self.gear == GEAR_REVERSE;
         let neutral = self.gear == GEAR_NEUTRAL;
         let dir = if reverse { -1.0 } else { 1.0 };
@@ -46,7 +46,7 @@ impl Powertrain {
             return 0.0;
         }
 
-        let mut engine_t = self.engine.torque_nm(rpm) * (1.0 + self.induction.boost) * self.nos.boost;
+        let mut engine_t = self.drag_torque(rpm) * (1.0 + self.induction.boost) * self.nos.boost;
         let mut braking_t = self.engine.braking_torque(engine_t, rpm);
         if self.launch_strength > 0.0 && self.throttle > 0.0 {
             self.throttle = 1.0;
@@ -130,12 +130,13 @@ impl Powertrain {
                 let play = graph(&CLUTCH_PLAY, 1000.0 * net);
                 road_t += play * net * self.trans.clutch_slip;
             }
-            if self.clutch.is_engaged() && throttle > 0.0 && road_t * total_t < 0.0 {
-                let slip = self.trans.clutch_slip
-                    * throttle
-                    * (1.0 - throttle * ramp(rpm, self.engine.idle, self.peak_torque_rpm));
-                road_t *= (1.0 - slip) * (1.0 - slip);
-            }
+        }
+        self.stumble(dt);
+        if first_or_reverse && self.clutch.is_engaged() && throttle > 0.0 && road_t * total_t < 0.0 {
+            let slip = self.trans.clutch_slip
+                * throttle
+                * (1.0 - throttle * ramp(rpm, self.engine.idle, self.peak_torque_rpm));
+            road_t *= (1.0 - slip) * (1.0 - slip);
         }
 
         let alpha = (total_t + road_t) / inertia;

@@ -23,6 +23,10 @@ const KINDS: [(RaceType, u32); 6] = [
 fn installed_blacklist_race_sheet_only_offers_world_events() {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let gameplay = nfsmw_data::gameplay::load(&dir).unwrap();
+    crate::i18n::start(&dir, None);
+    let maps = crate::ui::read_wanted(&dir, "TRACKS/L2RA/TrackMaps.bin", |_| true).unwrap();
+    let mut reversed = 0;
+    let board = Board::from_data(&gameplay, None);
     let data = crate::career::CareerData::from_parts(gameplay.clone(), &[], None, None);
     let mut blacklist = Blacklist::new(data.bins.clone(), 16).unwrap();
     for bin in (1..=15).rev() {
@@ -36,6 +40,26 @@ fn installed_blacklist_race_sheet_only_offers_world_events() {
             let race = gameplay.races.iter().find(|race| race.key == *key).unwrap();
             assert_eq!(row.event, crate::career::race_event_id(race));
             assert!(!row.boss && !race.story.boss_race);
+            assert!(maps.iter().any(|map| map.name_hash == row.map), "missing route for {}", row.event);
+            assert!(row.length > 0.0, "missing distance for {}", row.event);
+            assert_ne!(track_name(&row.event), row.event);
+            assert_eq!(row.cops, race.params.cops_in_race);
+            if let Some(track) = board.tracks.iter().find(|t| t.name == race.name) {
+                assert_eq!(track.event, row.event);
+                assert_eq!(track.bin, Some(bin.number));
+                assert_eq!(track.map_texture, row.map);
+            }
+            if row.event.ends_with(".r") {
+                reversed += 1;
+            }
+            if row.event == "3.3.1.r" {
+                assert_eq!(bin.number, 2);
+                assert_eq!(row.kind, RaceType::Knockout);
+                assert_eq!(row.laps, 3);
+                assert!(!row.cops);
+                assert!((row.length - 28644.66).abs() < 1.0);
+                assert_eq!(track_name(&row.event), game_text(label_hash("TRACKNAME_3_3_1_R")));
+            }
             assert!(!bin.rival_events.contains(&row.event), "rival duel offered as a normal race");
         }
         let page = RacePage { bin: bin.number, rows };
@@ -48,6 +72,7 @@ fn installed_blacklist_race_sheet_only_offers_world_events() {
             );
         }
     }
+    assert!(reversed > 0);
 }
 
 fn fixture() -> RacePage {
@@ -62,6 +87,8 @@ fn fixture() -> RacePage {
                 _ => Status::Done,
             },
             cash: 1_000,
+            cops: at % 2 == 0,
+            score: NodeState::default(),
             laps: 2,
             length: 1_000.0,
             map: 0,
@@ -89,6 +116,8 @@ fn career_playtest_race_list_uses_each_event_type_icon_and_keeps_details_on_the_
         maps: Maps::default(),
         zoom: Zoom::at(Crop::WHOLE),
         shown_map: None,
+        first: 0,
+        metric: true,
         vertical: false,
         args: Args::default(),
     };

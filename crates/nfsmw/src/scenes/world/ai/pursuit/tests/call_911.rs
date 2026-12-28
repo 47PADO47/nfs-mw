@@ -114,6 +114,47 @@ fn the_feed_carries_what_the_player_did_and_the_heat_row_once() {
 }
 
 #[test]
+fn a_menu_race_is_not_free_roam_for_the_call_and_wakes_the_machine_as_its_lockout_runs_out() {
+    use crate::scenes::world::ai::{PursuitContext, RaceReset};
+    let mut world = world();
+    see(&mut world, false);
+    let tuning = world.roam_tuning();
+    let race = PursuitContext { racing: true, ..Default::default() };
+    world.police.set_pursuit_context(PursuitContext { startup_race: true, ..race });
+    world.reset_race_police(RaceReset::Menu);
+    let feed = world.roam_feed(&tuning).expect("a frame");
+    assert!(feed.menu_race && !feed.pursuit_race && !feed.armed, "a minute left: nothing to say yet");
+    world.cops.tick(45.0);
+    let feed = world.roam_feed(&tuning).expect("a frame");
+    assert!(feed.armed, "the last 20 s of the lockout make the call");
+    assert_eq!(feed.lockout_remaining, 15.0);
+    world.police.set_pursuit_context(PursuitContext { startup_race: true, dday: true, ..race });
+    let feed = world.roam_feed(&tuning).expect("a frame");
+    assert!(feed.dday && !feed.armed, "D-Day suppresses the scripted call");
+    world.police.set_pursuit_context(PursuitContext { startup_race: true, pursuit_event: true, ..race });
+    let feed = world.roam_feed(&tuning).expect("a frame");
+    assert!(feed.pursuit_race && !feed.armed, "a pursuit race has no scripted call");
+    world.police.set_pursuit_context(race);
+    let feed = world.roam_feed(&tuning).expect("a frame");
+    assert!(!feed.menu_race && !feed.armed, "a race engaged in the world stays free roam for the call");
+}
+
+#[test]
+fn the_silent_damage_fallback_obeys_the_event_rules() {
+    use crate::scenes::world::ai::PursuitContext;
+    for (startup_race, dday, expected) in [(true, false, false), (false, true, false), (false, false, true)] {
+        let mut world = world();
+        world.cops.start_session();
+        world.police.set_pursuit_context(PursuitContext { racing: true, startup_race, dday, ..Default::default() });
+        smash(&mut world, 1, 401);
+        for _ in 0..((FALLBACK_AFTER as u32 + 2) * 4) {
+            see(&mut world, false);
+        }
+        assert_eq!(world.sighting(1).has_911, expected, "menu={startup_race} dday={dday}");
+    }
+}
+
+#[test]
 fn no_free_roam_frame_while_a_chase_runs() {
     let mut world = world();
     see(&mut world, false);

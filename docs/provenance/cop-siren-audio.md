@@ -31,3 +31,15 @@ police health or interpreting cosmetic panels as damaged lamps.
 - **Checked against the game by:** pending. There is no listening or live comparison.
 - **Known differences from the original:** the light bar gate is applied last; no speech focus (the first 5 s and 5 s of lost
   contact stand in); the pressing branch's speech-line condition is never true; one machine per car keyed by the car's id.
+
+### Rival pursuit in the prologue
+
+A hidden PC run of the prologue sprint associated each patrol, pursuit
+target and sound packet by vehicle. The second scripted patrol started
+chasing the opponent first and changed from off to yelp, then wail,
+before the player's chase began. A second unit on the opponent also
+yelped. The four active cars were sent away together and all reported
+off within the next two tenths of a second. The observations concern
+state packets, not sound pressure or the spoken words. The packet
+service at 0x694660 reads the pursuit interface's siren word into offset
+0x2C. The race event at 0x62AC30 called both pursuit objects.

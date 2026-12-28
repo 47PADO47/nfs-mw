@@ -120,7 +120,7 @@ per-draw classification/strength and vendor sampling/bias remain partial. See
 [the projected-shadow contract](specs/original-projected-shadows.md) and
 [surface receivers](specs/world-surface-shadow-receivers.md).
 
-F8 Environment can select the original sun cycle or lock raw phase and cloud
+World > Weather (F5) can select the original sun cycle or lock raw phase and cloud
 blend. No rain is independent of cloudy lighting; dry weather after rain can
 still have damp roads. The remake retains this history with an elapsed-time
 adaptation of the original render-call recurrence.

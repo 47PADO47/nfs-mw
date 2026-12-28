@@ -52,6 +52,28 @@ fn a_cop_is_shown_only_once_it_was_engaged() {
 }
 
 #[test]
+fn nearby_support_earns_a_map_icon_without_using_a_wave_slot() {
+    use crate::scenes::world::ai::car::support_drive::{SupportCar, SupportGoal};
+    let mut world = world_with(&[10.0], true);
+    world.cars[0].set_support(Some(SupportCar { serial: 1, goal: SupportGoal::Chase }));
+    world.update_budget(0.1, focus());
+    assert_eq!(cops(&world).len(), 1);
+    assert!(world.pursuit.as_ref().unwrap().engaged.is_empty());
+}
+
+#[test]
+fn suspended_units_cannot_gain_an_engagement_mark() {
+    let mut world = world_with(&[10.0, 20.0], true);
+    world.cars[1].set_roadblock();
+    for car in &mut world.cars {
+        car.set_sight_active(false);
+    }
+    world.update_budget(0.1, focus());
+    assert!(cops(&world).is_empty());
+    assert!(world.nearest_matched_cop_position(Vec3::ZERO).is_none());
+}
+
+#[test]
 fn a_roadblock_car_is_shown_once_its_roadblock_stands_well_beyond_the_chase_radius() {
     // The chase radius is the default 150 m here; the roadblock marks its cars within 300 m.
     let mut world = world_with(&[10.0, 20.0], true);

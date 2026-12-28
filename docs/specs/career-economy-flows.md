@@ -179,8 +179,12 @@ Opened after a bust (busted-sequence.md). On construction:
 
 - Sets profile flag `0x1000`. If it was not set before, and the player holds no Get Out of Jail Free marker (type
   `0x11`), **four** markers of that type are added to the first free inventory slots (inventory table `0x0091d928`, 12
-  bytes per entry `{type, aux, 1}`). The strings table promises three in another place; the code adds four. A
-  first-time help dialog is shown.
+  bytes per entry `{type, aux, 1}`). The strings table promises three in another place; the code adds four. This happens
+  as the ticket opens, so its marker payment is available at once. When the screen's entrance is over the first ticket
+  gives the focus to Pay with Marker and shows a help dialog (`0x9c14b5f1`, answer OK); a later one focuses Pay with Cash.
+- The ticket shows the pursuit's infractions and fine, the car's other unserved infractions and fine (all unserved less the
+  pursuit's), the total, the cash (`0x1930b057`) and the number of markers (`0x5b875870`, `0xea8aecd9`). With no marker
+  the payment's text, picture and count run their grey script `0x163c76` and the button takes no focus.
 - `this_pursuit_fine` = fine of the pursuit's mask; `total_fine` = fine of the car's unserved counters.
 - `fine = sum(unserved[i] * amount[i])` with the amounts of flows 1.4; result 0 when all counters are 0.
 - Remembers `cash_at_open`.

@@ -1,6 +1,6 @@
 //! Garage checkout over caller-supplied installed prices (`garage-shop.md`).
 use super::markers::MarkerInventory;
-use crate::settings::{CareerSettings, Flags};
+use crate::settings::CareerSettings;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShopError {
@@ -50,10 +50,9 @@ pub fn quote(settings: &CareerSettings, inventory: &MarkerInventory, items: &[It
     let mut available = inventory.clone();
     let mut balance = 0i64;
     for item in items {
-        let level = unlocked_level(settings, item.entity, false).unwrap_or(-1);
-        let allowance = i64::from(level) + i64::from(item.marker.is_some());
-        let complete = settings.flags.contains(Flags::CAREER_COMPLETE);
-        if item.level > 0 && i64::from(item.level) > allowance && !complete {
+        let filter = super::unlocks::Filter::Career { backroom: item.marker.is_some() };
+        let level = u8::try_from(item.level).unwrap_or(u8::MAX);
+        if !super::unlocks::is_unlocked(settings, filter, item.entity, level, false) {
             return Err(ShopError::Locked { entity: item.entity, level: item.level });
         }
         if let Some((kind, aux)) = item.marker {

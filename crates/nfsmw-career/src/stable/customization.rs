@@ -34,6 +34,16 @@ impl CustomizationRecord {
         &self.bytes
     }
 
+    /// The original preset identity survives assignment of a separate garage handle.
+    pub fn preset_handle(&self) -> u32 {
+        u32_at(&self.bytes, 400)
+    }
+
+    pub(crate) fn set_preset(&mut self, handle: u32, slot: u8) {
+        put_u32(&mut self.bytes, 400, handle);
+        self.bytes[404] = slot;
+    }
+
     /// A nonnegative database index; an absent or out-of-range slot has none.
     pub fn part(&self, slot: usize) -> Option<u16> {
         if slot >= INSTALLED_PART_SLOTS {
@@ -86,6 +96,25 @@ impl CustomizationRecord {
 }
 
 impl Stable {
+    /// Bonus templates in imported profiles are available to copy, but do not belong to the driver.
+    pub fn owns_preset(&self, handle: u32) -> bool {
+        self.owned_preset_handle(handle).is_some()
+    }
+
+    /// The career slot for a preset, even if a separate bonus template occupies its name hash.
+    pub fn owned_preset_handle(&self, handle: u32) -> Option<u32> {
+        self.cars
+            .iter()
+            .find(|car| {
+                car.counts()
+                    && (car.handle == handle
+                        || (handle != 0
+                            && handle != u32::MAX
+                            && self.customization_for_handle(car.handle).is_some_and(|c| c.preset_handle() == handle)))
+            })
+            .map(|car| car.handle)
+    }
+
     pub fn customization_for_handle(&self, handle: u32) -> Option<CustomizationRecord> {
         let index = usize::from(self.car_by_handle(handle)?.customization_index);
         if index >= CUSTOMIZATION_SLOTS {

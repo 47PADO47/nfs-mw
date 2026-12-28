@@ -208,9 +208,12 @@ fn the_voice_layout_is_the_speech_interfaces() {
 
 fn feed(edit: impl FnOnce(&mut PursuitFeed)) -> PursuitFeed {
     let mut f = PursuitFeed { heat: 1, intensity: 1.0, secs: 3.0, secs_to_evade: 30.0, ..Default::default() };
+    f.speech.status.perp_in_sight = true;
     edit(&mut f);
     f
 }
+
+const SESSION: super::snapshot::Session = super::snapshot::Session { pursuits: 1, racer_proximity: 145.0 };
 
 fn log_of(infractions: &[Infraction]) -> InfractionLog {
     let mut log = InfractionLog::default();
@@ -262,7 +265,7 @@ fn the_snapshot_carries_the_cops_and_the_players_car() {
         f.speech.push_cop(CopFeed { id: 3, active: true, los: true, road: 40, ..CopFeed::default() });
         f.rain_intensity = 0.8;
     });
-    let snap = super::snapshot::snapshot(&f, &level);
+    let snap = super::snapshot::snapshot(&f, &level, SESSION);
     assert!(snap.pursuit.exists && snap.pursuit.perp_in_sight);
     assert_eq!(snap.player.car, Some(m::Car { kind: values::car_type::PORSCHE, colour: values::car_color::RED }));
     assert!(snap.player.commentable);
@@ -279,7 +282,7 @@ fn a_car_nobody_recorded_is_not_described() {
         f.speech.player.car_type = values::car_type::PAGANI;
         f.speech.player.car_colour = values::car_color::RED;
     });
-    let snap = super::snapshot::snapshot(&f, &Default::default());
+    let snap = super::snapshot::snapshot(&f, &Default::default(), SESSION);
     assert!(snap.player.car.is_none() && !snap.player.commentable);
 }
 
@@ -297,4 +300,50 @@ fn the_flow_readout_counts_the_notices_the_worlds_events_made() {
     });
     radio.run(0.1, Some(&second), blackbox_pursuit::EndReason::None, &level, None);
     assert!(radio.status().contains("2 world notices"), "{}", radio.status());
+}
+
+#[test]
+fn the_radio_uses_pursuit_sight_and_releases_it_on_escape() {
+    use blackbox_pursuit::EndReason;
+    let mut radio = super::ChaseRadio::new(1);
+    let level = nfsmw_data::speech_chase::LevelSpeech::default();
+    let mut chase = feed(|f| f.intensity = 0.3);
+    assert!(radio.frame(Some(&chase), EndReason::None, &level).0.pursuit.perp_in_sight);
+    chase.intensity = 1.0;
+    chase.speech.status.perp_in_sight = false;
+    chase.speech.status.cooling_down = true;
+    let lost = radio.frame(Some(&chase), EndReason::None, &level).0.pursuit;
+    assert!(!lost.perp_in_sight && lost.cooling_down);
+    let gone = radio.frame(None, EndReason::Evaded, &level).0.pursuit;
+    assert!(!gone.exists && !gone.perp_in_sight);
+}
+
+#[test]
+fn the_radio_knows_the_racers_the_race_the_place_and_the_players_units() {
+    let snap = |edit: fn(&mut PursuitFeed)| super::snapshot::snapshot(&feed(edit), &Default::default(), SESSION);
+    let plain = snap(|_| {});
+    assert!(!plain.racers_near && !plain.level.pursuit_race && !plain.player.metric);
+    assert_eq!(plain.player.offroad_id, None, "outside every area");
+    assert!(snap(|f| f.speech.racer_distance = Some(145.0)).racers_near);
+    assert!(!snap(|f| f.speech.racer_distance = Some(146.0)).racers_near, "a racer out of earshot");
+    assert!(snap(|f| f.speech.status.pursuit_race = true).level.pursuit_race);
+    assert!(snap(|f| f.speech.player.metric = true).player.metric);
+    assert_eq!(snap(|f| f.speech.player.speech_map_id = 14).player.offroad_id, Some(14));
+}
+
+#[test]
+fn each_new_chase_in_a_world_counts_until_the_world_is_left() {
+    use blackbox_pursuit::EndReason;
+    let mut radio = super::ChaseRadio::new(1);
+    let level = nfsmw_data::speech_chase::LevelSpeech::default();
+    let chase = feed(|_| {});
+    let pursuits = |radio: &mut super::ChaseRadio| {
+        radio.frame(Some(&chase), EndReason::None, &level);
+        let now = radio.frame(Some(&chase), EndReason::None, &level).0.pursuit.pursuits;
+        radio.frame(None, EndReason::Evaded, &level);
+        now
+    };
+    assert_eq!([pursuits(&mut radio), pursuits(&mut radio), pursuits(&mut radio)], [1, 2, 3]);
+    radio.reset_session();
+    assert_eq!(pursuits(&mut radio), 1);
 }

@@ -1,5 +1,5 @@
 use super::*;
-use nfsmw_career::story::chase_16_2_1::{CHASE_CALL_ID, COP_SPAWN_COUNT, CopKind, SABOTAGE_LEVEL};
+use nfsmw_career::story::chase_16_2_1::{CHASE_CALL_ID, COP_SPAWN_COUNT, CopKind};
 use nfsmw_data::gameplay::PlaneTrigger;
 
 const RACE: &str = "race_bin_16/16_2_1_d_day_intro";
@@ -93,7 +93,7 @@ fn the_backup_sabotage_comes_15_seconds_after_the_call_trigger() {
     for frame in 1..=20 {
         // The call never starts here, so only the backup timer can sabotage the engine.
         let events = run.step(inside(), 1.0, false);
-        if events.contains(&ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL }) {
+        if events.contains(&ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS }) {
             sabotaged_at = Some(frame);
         }
     }
@@ -103,7 +103,7 @@ fn the_backup_sabotage_comes_15_seconds_after_the_call_trigger() {
 #[test]
 fn the_kill_trigger_sabotages_the_engine_at_once() {
     let mut run = run_with(KILL);
-    assert_eq!(run.update(inside(), 0.1), vec![ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL }]);
+    assert_eq!(run.update(inside(), 0.1), vec![ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS }]);
     assert!(run.update(outside(), 0.1).is_empty());
     assert!(run.update(inside(), 0.1).is_empty(), "one sabotage per run");
 }
@@ -134,9 +134,8 @@ fn the_opening_races_started_call_ends_it_11_seconds_later_with_the_fade_at_8() 
             }
         }
     }
-    let load = CALL_LOAD_SECS as i32;
-    assert_eq!(fade_at, Some(load + 8), "8 s after the call starts, counting the frame it starts in as 0 s");
-    assert_eq!(post_at, Some(load + 11), "3 s after the fade");
+    assert_eq!(fade_at, Some(1 + 8), "8 s after the call starts, one frame after the trigger");
+    assert_eq!(post_at, Some(1 + 11), "3 s after the fade");
     assert!(run.is_finished());
     assert!(run.update(outside(), 1.0).is_empty(), "nothing is emitted after the race ends");
 }
@@ -144,13 +143,12 @@ fn the_opening_races_started_call_ends_it_11_seconds_later_with_the_fade_at_8() 
 #[test]
 fn the_chases_started_call_ends_nothing_and_its_engine_does() {
     let mut run = run_with(CALL);
-    run.set_speed(30.0);
     assert_eq!(run.update(inside(), 0.0), vec![ChaseEvent::PlaceCall { id: CHASE_CALL_ID }]);
     let mut events = Vec::new();
     for _ in 1..=16 {
         events.extend(run.update(outside(), 1.0));
     }
-    assert_eq!(events, vec![ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL }], "the backup at 15 s, no fade");
+    assert_eq!(events, vec![ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS }], "the backup at 15 s, no fade");
     assert!(!run.is_finished(), "the call start does not end 16.2.1");
 }
 
@@ -191,40 +189,32 @@ fn a_step_beside_or_short_of_the_plane_misses_it() {
 }
 
 #[test]
-fn a_chase_with_only_the_call_trigger_still_gives_out_after_the_sabotage() {
+fn the_breakdown_ends_the_race_21_seconds_after_the_call_trigger() {
     let mut zones: [Option<Zone>; 4] = [None, None, None, None];
     zones[CALL] = Some(Zone::Plane(plane()));
     let mut run = ChaseRun::from_zones(zones);
-    run.set_speed(30.0);
     run.update(Vec3::new(0.0, 0.0, -10.0), 0.1);
-    let mut sabotaged = None;
     let mut post = None;
-    for frame in 1..=400 {
+    for frame in 0..=400 {
         let point = Vec3::new(0.0, 0.0, 10.0 + frame as f32);
-        // The car slows once it is sabotaged, as a car with no throttle does.
-        run.set_speed(if sabotaged.is_some() { 1.0 } else { 30.0 });
-        for event in run.update(point, 0.1) {
-            match event {
-                ChaseEvent::SabotageEngine { .. } => sabotaged = Some(frame),
-                ChaseEvent::PostRace => post = Some(frame),
-                _ => {}
-            }
+        if run.update(point, 0.1).contains(&ChaseEvent::PostRace) {
+            post = Some(frame as f32 * 0.1);
         }
     }
-    let (sabotaged, post) = (sabotaged.expect("the engine is sabotaged"), post.expect("the race ends"));
-    assert!(post > sabotaged, "the car slows before the screen goes black");
+    // 15 s of backup timer, 5 s of stumbling engine and 1 s to the end.
+    let post = post.expect("the race ends");
+    assert!((post - 21.0).abs() < 0.35, "{post}");
     assert!(run.is_finished());
 }
 
 #[test]
-fn a_sabotaged_car_that_still_runs_fast_blows_after_the_timeout() {
+fn the_engine_blows_five_seconds_after_the_kill_trigger() {
     let mut run = ChaseRun::from_zones([None, Some(Zone::Plane(plane())), None, None]);
-    run.set_speed(40.0);
     assert!(!run.engine_blown(), "not before the sabotage");
     run.step(Vec3::new(0.0, 0.0, -1.0), 0.0, false);
     let events = run.step(Vec3::new(0.0, 0.0, 1.0), 0.0, false);
-    assert!(events.contains(&ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL }));
-    run.step(Vec3::new(0.0, 0.0, 2.0), ENGINE_BLOWN_AFTER_SECS - 0.1, false);
+    assert!(events.contains(&ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS }));
+    run.step(Vec3::new(0.0, 0.0, 2.0), SABOTAGE_SECS - 0.1, false);
     assert!(!run.engine_blown());
     run.step(Vec3::new(0.0, 0.0, 3.0), 0.2, false);
     assert!(run.engine_blown());
@@ -260,4 +250,66 @@ fn the_two_d_day_races_run_their_own_scripts() {
     assert_eq!(script_of(CHASE_EVENT), Some(CHASE_SCRIPT));
     assert_eq!(script_of("16.1.0"), Some(OPENING_SCRIPT), "the opening race's call ends it");
     assert_eq!(script_of("16.2.2"), None);
+}
+
+/// The world's sounds without a recording's bank of their own: the chase's engine failure reaches the moment stream once
+/// and without a place, and driving into a shop plays the entry cue once (`docs/specs/frontend-audio.md`).
+#[test]
+#[ignore = "needs installed cars, roads and world collision (set NFSMW_GAME_DIR)"]
+fn installed_world_sends_the_engine_failure_and_the_entry_cue() {
+    use crate::app::test_backend::NullBackend;
+    use crate::audio::menu::take as take_cues;
+    use crate::input::ActionState;
+    use crate::scenes::world::drive::STEP;
+    use crate::scenes::world::entry_zones::{EntryZones, Zone as EntryZone, ZoneKind};
+    use crate::scenes::world::{DriveOptions, Options};
+    use crate::viewer::Scene;
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let options = Options {
+        at: Some([2151.0, 1399.0]),
+        height: 40.0,
+        heading: 45.0,
+        pitch: -20.0,
+        fog_distance: 1500.0,
+        wait_for_load: true,
+        drive: Some(DriveOptions { car: "CARRERAGT".into(), script: None }),
+    };
+    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    scene.init(&mut renderer).unwrap();
+    let input = ActionState::default();
+    let ready = (0..20_000).any(|_| {
+        scene.update(&mut renderer, &input, STEP);
+        scene.ready()
+    });
+    assert!(ready, "the installed world loads");
+    scene.entry.zones = EntryZones::default();
+    let mut frames = |scene: &mut WorldScene| {
+        take_cues();
+        (0..60).for_each(|_| scene.update(&mut renderer, &input, STEP));
+        take_cues()
+    };
+    frames(&mut scene);
+    scene.take_world_effect_audio();
+
+    scene.apply_chase_event(ChaseEvent::SabotageEngine { secs: SABOTAGE_SECS });
+    let moments: Vec<_> = scene.take_world_effect_audio().iter().map(|sound| (sound.moment, sound.position)).collect();
+    assert_eq!(moments, [(Some(blackbox_attrib::vlt_hash("engine_breakdown")), Vec3::ZERO)]);
+    frames(&mut scene);
+    assert!(scene.take_world_effect_audio().iter().all(|sound| sound.moment.is_none()), "sent once");
+
+    let centre = scene.players.lead().expect("the player's car").position();
+    let shop = EntryZone {
+        kind: ZoneKind::AutoShop,
+        race_type: None,
+        name: "test".into(),
+        centre,
+        radius: 30.0,
+        respawn: None,
+    };
+    scene.entry.zones = EntryZones { zones: vec![shop], ..EntryZones::default() };
+    assert_eq!(frames(&mut scene), [19], "one cue on the way in");
+    assert!(frames(&mut scene).is_empty(), "none while the car stays");
+    scene.entry.zones = EntryZones::default();
+    assert!(frames(&mut scene).is_empty(), "none on the way out");
 }

@@ -5,6 +5,7 @@ struct Globals {
     light_dir: vec4<f32>,
     fog_color: vec4<f32>,
     fog_range: vec4<f32>,
+    scatter_rayleigh: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var particle_texture: texture_2d<f32>;
@@ -34,10 +35,16 @@ fn vs_main(@location(0) position: vec3<f32>, @location(1) color: vec4<f32>, @loc
     return out;
 }
 
+// Smoke in the distance takes the colour of the haze. In weather fog, which is dark at night, it goes out of sight instead.
+fn hazed(rgb: vec3<f32>, alpha: f32, fog: f32) -> vec4<f32> {
+    let weather = clamp(globals.scatter_rayleigh.w - 1.0, 0.0, 1.0);
+    return vec4<f32>(mix(rgb, globals.fog_color.rgb, fog * (1.0 - weather)), alpha * (1.0 - fog * weather));
+}
+
 fn fogged(in: VsOut, alpha: f32) -> vec4<f32> {
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
-    return vec4<f32>(mix(in.color.rgb, globals.fog_color.rgb, fog), in.color.a * alpha);
+    return hazed(in.color.rgb, in.color.a * alpha, fog);
 }
 
 // The exact sRGB decode, so decode then the hardware's encode on write is the identity (a renderer
@@ -67,6 +74,8 @@ fn fs_surface_srgb(in: VsOut) -> @location(0) vec4<f32> {
 }
 
 fn particle_color(in: VsOut) -> vec4<f32> {
+    if in.shadowed <= -LEAF_SEED { return windblown(in.uv, in.age, -in.shadowed, in.color); }
+    if in.shadowed <= -BODY_RAIN_SEED { return body_rain(in.uv, in.age, -in.shadowed, in.color); }
     if in.shadowed < 0.0 {
         let spray = liquid_wake(in.uv, in.age, -in.shadowed, in.world, in.color.a);
         return vec4<f32>(spray.rgb, spray.a);
@@ -92,6 +101,11 @@ fn fs_particle_srgb(in: VsOut) -> @location(0) vec4<f32> {
 fn streak_color(in: VsOut) -> vec4<f32> {
     let along = clamp(in.uv.y, 0.0, 1.0);
     let across = in.uv.x * 2.0 - 1.0;
+    if in.shadowed < -0.5 {
+        // A white-hot line in its own glow, bright enough to come through rain and haze.
+        let line = exp(-90.0 * across * across) + 0.045 * exp(-5.0 * across * across) * (1.0 - across * across);
+        return vec4<f32>(in.color.rgb * in.brightness, in.color.a * line);
+    }
     // Narrow luminous core with a dim continuous tail; mean energy stays near one tenth.
     let mask = exp(-8.0 * across * across - 3.0 * along) * (1.0 - smoothstep(0.85, 1.0, along));
     let distance = length(in.world - globals.camera_pos.xyz);
@@ -161,7 +175,7 @@ fn textured_alpha_color(in: VsOut) -> vec4<f32> {
     let texel = textureSample(particle_texture, particle_sampler, in.uv);
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
-    return vec4<f32>(mix(texel.rgb * in.color.rgb * in.brightness, globals.fog_color.rgb, fog), clamp(texel.a * in.color.a * in.brightness, 0.0, 1.0));
+    return hazed(texel.rgb * in.color.rgb * in.brightness, clamp(texel.a * in.color.a * in.brightness, 0.0, 1.0), fog);
 }
 
 @fragment

@@ -17,6 +17,8 @@ mod career_car;
 mod legacy;
 pub(super) mod package_footer;
 pub(super) mod race;
+mod rival;
+pub(super) mod sheets;
 pub(super) mod sms;
 
 const FONT: u32 = 0x5455_70c6; // FONT_MW_BODY
@@ -61,6 +63,9 @@ const LEGACY_HINTS: [u32; 9] = [
 /// The footer hints a screen shows, in order. The Original footer and the Remastered menus' draw the same set.
 pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDevice) -> Vec<Hint> {
     use HintLabel as L;
+    if let Some(hints) = rival::hints(name, footer, bindings, device) {
+        return hints;
+    }
     if let Some(hints) = race::hints(footer, bindings, device) {
         return hints;
     }
@@ -73,23 +78,13 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
     if let Some(hints) = super::garage_ui::prompts::hints(footer, bindings, device) {
         return hints;
     }
-    let (rows, main, splash) = (
-        [screen::OPTIONS, screen::PAUSE_OPTIONS].iter().any(|s| name.eq_ignore_ascii_case(s)),
-        name.eq_ignore_ascii_case(screen::MAIN_MENU),
-        [screen::SPLASH, screen::SPLASH_WIDE].iter().any(|s| name.eq_ignore_ascii_case(s)),
-    );
+    let rows = [screen::OPTIONS, screen::PAUSE_OPTIONS].iter().any(|s| name.eq_ignore_ascii_case(s));
+    let main = name.eq_ignore_ascii_case(screen::MAIN_MENU);
+    let splash = [screen::SPLASH, screen::SPLASH_WIDE].iter().any(|s| name.eq_ignore_ascii_case(s));
     let action = |a| vec![prompts::for_action(bindings, a, device)];
-    let (back, accept) = (
-        (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
-        (action(Action::MenuAccept), L::Accept, Some(Action::MenuAccept)),
-    );
-    // The custom race's screens list Back before Accept, as the reference screenshots do.
-    if super::career_screens::rep_sheets::Kind::of(&name.to_ascii_lowercase()).is_some() {
-        let mut hints =
-            vec![back, (prompts::pair(bindings, Action::MenuUp, Action::MenuDown, device), L::Select, None)];
-        if footer == Footer::BackAccept {
-            hints.push(accept);
-        }
+    let button = |a, label| (action(a), label, Some(a));
+    let (back, accept) = (button(Action::MenuBack, L::Back), button(Action::MenuAccept, L::Accept));
+    if let Some(hints) = sheets::hints(name, footer, bindings, device) {
         return hints;
     }
     if name.eq_ignore_ascii_case(screen::SAFE_HOUSE_RIVAL_BIO) {
@@ -107,6 +102,10 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         ];
     }
     match footer {
+        Footer::WorldMap { route, target, editor } => {
+            return super::world_map::control::map_hints(bindings, device, route, target, false, editor);
+        }
+        Footer::PauseMap => return vec![accept, back, button(Action::MenuButton2, L::Map)],
         Footer::ControlsCapture => {
             return vec![(
                 vec![Prompt::Key(prompts::key_word(bevy_input::keyboard::KeyCode::Escape))],
@@ -160,15 +159,12 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         }
         Footer::BackOnly | Footer::CarSelectLocked => return vec![back],
         Footer::BackAccept => return vec![back, accept],
-        Footer::Tutorial => {
-            return vec![back, accept, (action(Action::MenuButton2), L::ViewTutorial, Some(Action::MenuButton2))];
-        }
-        Footer::Defaults => {
-            return vec![back, accept, (action(Action::MenuButton1), L::Defaults, Some(Action::MenuButton1))];
-        }
-        Footer::CarSelect => {
-            return vec![back, accept, (action(Action::MenuButton3), L::Showcase, Some(Action::MenuButton3))];
-        }
+        Footer::Unplugged => return vec![button(Action::MenuStart, L::Continue), back],
+        Footer::Tutorial => return vec![back, accept, button(Action::MenuButton2, L::ViewTutorial)],
+        Footer::Defaults => return vec![back, accept, button(Action::MenuButton1, L::Defaults)],
+        Footer::CarSelect => return vec![back, accept, button(Action::MenuButton3, L::Showcase)],
+        Footer::FirstCar { offered: true } => return vec![accept, button(Action::MenuButton3, L::Showcase)],
+        Footer::FirstCar { offered: false } => return Vec::new(),
         Footer::Orbit => {
             let zoom: Vec<Prompt> = [Action::MenuZoomIn, Action::MenuZoomOut]
                 .into_iter()
@@ -181,9 +177,16 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
             return vec![back, (zoom, L::Zoom, None), (arrows, L::ViewCar, None)];
         }
         Footer::Standard
+        | Footer::RivalReady
+        | Footer::RivalResult
+        | Footer::RewardCards { .. }
         | Footer::RivalBioContinue
+        | Footer::Loading { .. }
         | Footer::RacePhoto { .. }
         | Footer::RaceResults { .. }
+        | Footer::Continue
+        | Footer::Ticket
+        | Footer::PursuitResults { .. }
         | Footer::CareerCarSelect { .. }
         | Footer::GarageLoading
         | Footer::GarageManager { .. }
@@ -193,6 +196,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         | Footer::GarageSelect
         | Footer::GarageCart { .. }
         | Footer::GarageTuning
+        | Footer::GarageTuningPage
         | Footer::GarageTuningHelp
         | Footer::GarageNumbers
         | Footer::SmsInbox { .. }
@@ -221,16 +225,6 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
             (action(Action::MenuAccept), L::Remap, Some(Action::MenuAccept)),
             (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
         ];
-    }
-    if is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) {
-        hints = vec![
-            (prompts::pair(bindings, Action::MenuUp, Action::MenuDown, device), L::Select, None),
-            (action(Action::MenuAccept), L::ViewRival, Some(Action::MenuAccept)),
-            (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
-        ];
-    }
-    if is(screen::SAFE_HOUSE_RIVAL_BIO) {
-        hints = vec![(action(Action::MenuBack), L::Back, Some(Action::MenuBack))];
     }
     if is(screen::CREDITS) {
         hints = vec![(action(Action::MenuBack), L::Back, Some(Action::MenuBack))];
@@ -298,6 +292,8 @@ pub fn decorate(
     if matches!(footer, Footer::CareerCarSelect { .. }) {
         career_car::hide_legacy(tree);
     }
+    rival::hide_legacy(tree, name);
+    sheets::hide_legacy(tree, name);
     sms::hide_legacy(tree, footer);
     if name.eq_ignore_ascii_case(screen::SAFE_HOUSE_RIVAL_BIO) {
         legacy::hide_children(tree, 0xdde3_db34);
@@ -308,7 +304,7 @@ pub fn decorate(
         .any(|s| name.eq_ignore_ascii_case(s))
     {
         legacy::hide_children(tree, 0x84bc_f2b5);
-        legacy::hide_roots(tree, &[0xc0a6_849b, 0x12fd_7d4a, 0xfb80_cdac]);
+        legacy::hide_sheet_roots(tree, name);
     }
     if name.eq_ignore_ascii_case(screen::CHALLENGE_SERIES) {
         legacy::hide_children(tree, 0x84bc_f2b5);
@@ -322,6 +318,7 @@ pub fn decorate(
     if name.eq_ignore_ascii_case(screen::POST_RACE_PURSUIT) {
         legacy::hide_roots(tree, &super::prompt_layout::PURSUIT_FOOTERS);
     }
+    let inline_challenge = footer == Footer::RivalReady && rival::challenge_key(tree, bindings, device, assets);
     let first_hint = tree.nodes.len();
     // The statistics' key 2 names the page it turns to: the screen writes it on the package's own button.
     let page_button = name
@@ -330,6 +327,7 @@ pub fn decorate(
         .flatten();
     let hints: Vec<(Vec<Prompt>, String, Option<Action>)> = hint_set(name, footer, bindings, device)
         .into_iter()
+        .filter(|(_, _, action)| !inline_challenge || *action != Some(Action::MenuButton2))
         .map(|(keys, label, action)| match (&page_button, action) {
             (Some(text), Some(Action::MenuButton2)) => (keys, text.clone(), action),
             _ => (keys, label.text(), action),
@@ -358,7 +356,11 @@ pub fn decorate(
             }
             x += key_width;
         }
-        text(tree, &label, x + 3.0 * fit, 0.0, fit, colour, assets);
+        let y = match (pause, device, pressed) {
+            (true, InputDevice::Xbox, Some(Action::MenuBack)) => frame.pause_back_offset(tree),
+            _ => 0.0,
+        };
+        text(tree, &label, x + 3.0 * fit, y, fit, colour);
         x += (text_width(&label, assets) + 22.0) * fit;
         if let Some(action) = pressed {
             areas.push((hint_area(action, frame.world, start, x, HINT_HALF_HEIGHT * fit), first..tree.nodes.len()));
@@ -415,7 +417,7 @@ fn keycap(tree: &mut UiTree, key: &str, x: f32, width: f32, fit: f32, colour: [u
     for dx in [-w * 0.5 + edge * 0.5, w * 0.5 - edge * 0.5] {
         rect(tree, cx + dx, 0.0, edge, h - 2.0 * edge, colour);
     }
-    text(tree, key, cx - text_width(key, assets) * 0.4 * fit, 0.0, 0.8 * fit, colour, assets);
+    text(tree, key, cx - text_width(key, assets) * 0.4 * fit, 0.0, 0.8 * fit, colour);
 }
 
 fn rect(tree: &mut UiTree, x: f32, y: f32, width: f32, height: f32, colour: [u8; 4]) {
@@ -478,22 +480,11 @@ fn image(tree: &mut UiTree, glyph: Glyph, x: f32, y: f32, size: f32) {
     n.world *= Mat4::from_scale(Vec3::new(size, size, 1.0));
     push(tree, n);
 }
-fn text(tree: &mut UiTree, text: &str, x: f32, y: f32, scale: f32, colour: [u8; 4], assets: &UiAssets) {
-    use blackbox_feng::font::TextStyle;
-    let offset = assets.font(FONT).map_or(0.0, |font| {
-        let layout = font.layout_scaled(
-            text,
-            TextStyle { justification: 4, leading: 0, max_width: 0 },
-            assets.texture_size(font.texture_hash).unwrap_or((256, 256)),
-            assets.font_scale(font.hash),
-        );
-        let top = layout.quads.iter().map(|q| q.y0).reduce(f32::min).unwrap_or(0.0);
-        let bottom = layout.quads.iter().map(|q| q.y1).reduce(f32::max).unwrap_or(0.0);
-        (top + bottom) * 0.5
-    });
+// Vertical justification already centres the font line. Descenders must not shift the baseline.
+fn text(tree: &mut UiTree, text: &str, x: f32, y: f32, scale: f32, colour: [u8; 4]) {
     let mut n = node(NodeKind::Text { font: FONT, justification: 4, leading: 0, max_width: 0 }, x, y);
     n.text = Some(text.into());
-    n.world *= Mat4::from_scale(Vec3::new(scale, scale, 1.0)) * Mat4::from_translation(Vec3::new(0.0, -offset, 0.0));
+    n.world *= Mat4::from_scale(Vec3::new(scale, scale, 1.0));
     n.world_colour = colour;
     push(tree, n);
 }

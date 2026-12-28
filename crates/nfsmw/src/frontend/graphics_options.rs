@@ -13,6 +13,8 @@ use blackbox_gfx::reflection::content::ReflectionContent;
 use blackbox_gfx::reflection::distance::ReflectionDistance;
 use blackbox_gfx::reflection::lod::ReflectionLod;
 
+// The Video pages show fewer rows than before; the others go when the new pages are settled.
+#[cfg_attr(not(test), expect(dead_code, reason = "rows that are only in the graphics panel now"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphicsSetting {
     Hdr,
@@ -26,7 +28,6 @@ pub enum GraphicsSetting {
     CarGeometry,
     VisualTreatment,
     Reflections,
-    RoadReflections,
     TextureFiltering,
     CubeSize,
     Pow2,
@@ -47,38 +48,6 @@ pub enum GraphicsSetting {
 }
 
 impl GraphicsSetting {
-    pub const ALL: [Self; 29] = [
-        Self::Hdr,
-        Self::Style,
-        Self::Quality,
-        Self::ShadowPreset,
-        Self::ReflectionPreset,
-        Self::Preset,
-        Self::CarShading,
-        Self::WorldDetail,
-        Self::CarGeometry,
-        Self::VisualTreatment,
-        Self::TextureFiltering,
-        Self::Reflections,
-        Self::RoadReflections,
-        Self::CubeSize,
-        Self::Pow2,
-        Self::VehicleBrightness,
-        Self::ReflectionDetail,
-        Self::ReflectionContent,
-        Self::ReflectionDistance,
-        Self::MirrorSize,
-        Self::MirrorTint,
-        Self::Shadows,
-        Self::ShadowResolution,
-        Self::ShadowDistance,
-        Self::ShadowCasters,
-        Self::FeShadows,
-        Self::AmbientOcclusion,
-        Self::AoIntensity,
-        Self::AoComparison,
-    ];
-
     pub fn shown(self, caps: &Capabilities) -> bool {
         match self {
             Self::ShadowPreset => Self::Shadows.shown(caps),
@@ -92,7 +61,6 @@ impl GraphicsSetting {
             Self::ShadowCasters => caps.separate_shadow_casters,
             Self::VisualTreatment => caps.scene_treatment,
             Self::Reflections => caps.local_reflections,
-            Self::RoadReflections => caps.projected_reflections,
             Self::FeShadows => {
                 caps.soft_shadows || (caps.separate_shadow_casters && caps.api != blackbox_gfx::GraphicsApi::Gl)
             }
@@ -125,7 +93,6 @@ impl GraphicsSetting {
             }
             Self::ShadowCasters => s.appearance.lighting.sun_shadows,
             Self::Reflections => s.car_shading != CarShading::Simple,
-            Self::RoadReflections => s.appearance.lighting.original_world_materials,
             Self::AoIntensity | Self::AoComparison => s.ao != AoQuality::Off,
             Self::CubeSize | Self::Pow2 | Self::ReflectionDetail | Self::ReflectionContent => {
                 s.car_shading != CarShading::Simple && s.reflections != ReflectionQuality::Off
@@ -213,6 +180,7 @@ impl GraphicsSetting {
             Self::VisualTreatment => {
                 s.visual_treatment = super::post_options::pick(&VisualTreatment::ALL, s.visual_treatment, forward);
                 s.appearance.treatment_strength = None;
+                s.appearance.colour.modern_look = Default::default();
                 changed.appearance = Some(s.appearance);
                 changed.visual_treatment = Some(s.visual_treatment);
             }
@@ -230,11 +198,6 @@ impl GraphicsSetting {
                 s.texture_filtering =
                     super::post_options::pick(&crate::settings::TextureFiltering::ALL, s.texture_filtering, forward);
                 changed.texture_filtering = Some(s.texture_filtering);
-            }
-            Self::RoadReflections => {
-                s.road_reflections =
-                    super::post_options::pick(&crate::settings::RoadReflections::ALL, s.road_reflections, forward);
-                changed.road_reflections = Some(s.road_reflections);
             }
             Self::CubeSize => {
                 s.reflection_cube_size = step_cube(s, forward);

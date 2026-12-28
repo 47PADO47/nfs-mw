@@ -124,6 +124,7 @@ fit = "height"                           # "height" (default) or "row"
 - **The pack files** are the formats of the cars' files ([models.md](../formats/models.md), [textures.md](../formats/textures.md)): write
   them with `blackbox_solid::write_geometry_pack` and `blackbox_tpk::write_tpk`. A model's vertices are 36 bytes (position, normal,
   colour, uv); its groups name their effect: **effect 6** (the tree shader) for leaf cards, **effect 0** (the world shader) for bark.
+  A closed surface can use **effect 3** (relief): 60-byte vertices with a tangent, and texture slots 0, 1 and 3 for colour, normal and shine.
   The texture of a leaf card is a punch-through texture (`AlphaUsageType` 1, blend 0): the engine draws it cut out and from both sides.
 - **A model's origin is its base**: z is up, the foot of the trunk is at the origin, and the model's height is how far it reaches above it
   (roots may reach below). **Every level of a model must stand on the ground** (its lowest point near the origin): a level that is a crown

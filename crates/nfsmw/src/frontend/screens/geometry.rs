@@ -10,9 +10,12 @@ use crate::frontend::logic::Way;
 use crate::input::Action;
 use crate::settings::{Settings, UiStyle};
 use crate::ui::theme::custom::menu::layout::{self as custom_layout, MenuFrame, Side as CustomSide};
-use crate::ui::theme::custom::menu::{blacklist_row_at, dialog_row_at, hint_at as custom_hint_at};
+use crate::ui::theme::custom::menu::{
+    blacklist_row_at, cards_row_at, dialog_row_at, event_row_at, garage, hint_at as custom_hint_at, report_row_at,
+    showroom_row_at, swatch_at, tabs,
+};
 use crate::ui::theme::remastered::menu::layout as remastered;
-use crate::ui::theme::{MenuHint, MenuList, MenuStyle};
+use crate::ui::theme::{MenuList, MenuStyle};
 
 /// The look whose places a list screen's pointer is tested against.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -36,18 +39,41 @@ impl ListGeometry {
 
     /// The entry of `list` under a point, on a window `aspect` wide.
     pub fn row_at(self, point: Vec2, list: &MenuList, aspect: f32) -> Option<usize> {
-        let rest = list.entries.len().saturating_sub(list.first);
         let Self::Custom { text_size } = self else {
             return remastered_row_at(point, list, aspect);
         };
+        let told = [MenuStyle::Loading, MenuStyle::Letter, MenuStyle::Story, MenuStyle::Photo, MenuStyle::Splash];
+        if told.contains(&list.style) {
+            return None;
+        }
+        let frame = garage::frame_of(list, aspect, text_size);
+        if let Some(tab) = tabs::tab_at(point, &list.hints, &frame) {
+            return Some(tab);
+        }
+        if list.style == MenuStyle::Cards {
+            return cards_row_at(point, list, aspect, text_size);
+        }
         if list.style == MenuStyle::Dialog {
             return dialog_row_at(point, list, aspect, text_size);
+        }
+        if list.style == MenuStyle::Event {
+            return event_row_at(point, list, aspect, text_size);
         }
         if list.style == MenuStyle::Blacklist {
             return blacklist_row_at(point, list, aspect, text_size);
         }
-        let frame = MenuFrame::new(aspect, text_size);
-        frame.row_at(point, custom_layout::shown(rest), list.has_values()).map(|row| list.first + row)
+        if list.style == MenuStyle::Report {
+            return report_row_at(point, list, aspect, text_size);
+        }
+        if list.style == MenuStyle::Showroom {
+            return showroom_row_at(point, list, aspect, text_size);
+        }
+        if list.style == MenuStyle::Palette {
+            return swatch_at(point, list, aspect, text_size);
+        }
+        let count = list.entries.len();
+        let first = custom_layout::first_shown(list.first, count);
+        frame.row_at(point, custom_layout::shown(count - first), list.has_values()).map(|row| first + row)
     }
 
     /// Which way a click at `point` presses a settings row: back on the left chevron, forward on the right.
@@ -74,12 +100,13 @@ impl ListGeometry {
         MenuFrame::new(aspect, text_size).along_value(point.x)
     }
 
-    /// The footer hint under a point whose click presses an action.
-    pub fn hint_at(self, hints: &[MenuHint], point: Vec2, aspect: f32) -> Option<Action> {
+    /// The footer hint of `list` under a point whose click presses an action, or the key beside its tabs.
+    pub fn hint_at(self, list: &MenuList, point: Vec2, aspect: f32) -> Option<Action> {
         let Self::Custom { text_size } = self else {
-            return remastered::hint_at(hints, point, aspect);
+            return remastered::hint_at(&list.hints, point, aspect);
         };
-        custom_hint_at(hints, point, aspect, text_size)
+        let frame = garage::frame_of(list, aspect, text_size);
+        tabs::key_at(point, &list.hints, &frame).or_else(|| custom_hint_at(&list.hints, point, &frame))
     }
 }
 
@@ -141,8 +168,13 @@ mod tests {
         assert_eq!(custom.row_at(on_custom, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(2));
         let on_remastered = Vec2::new(remastered::left_edge(DEFAULT_ASPECT) + 100.0, remastered::row_y(1));
         assert_eq!(ListGeometry::Remastered.row_at(on_remastered, &list(MenuStyle::Sub), DEFAULT_ASPECT), Some(1));
-        let scrolled = MenuList { first: 1, ..list(MenuStyle::Sub) };
-        assert_eq!(custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT), Some(3), "the window's first entry counts");
+        let entries = (0..12).map(|i| MenuEntry::plain(format!("Row {i}"), true)).collect();
+        let scrolled = MenuList { first: 2, entries, ..list(MenuStyle::Sub) };
+        assert_eq!(
+            custom.row_at(on_custom, &scrolled, DEFAULT_ASPECT),
+            Some(3),
+            "the window starts one row before the frontend's"
+        );
     }
 
     #[test]
@@ -171,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn the_custom_list_window_matches_the_frontends() {
-        assert_eq!(custom_layout::MAX_ROWS, remastered::MAX_ROWS, "both looks show the entries the window holds");
+    fn the_custom_list_shows_every_row_of_the_frontends_window() {
+        const { assert!(custom_layout::MAX_ROWS >= remastered::MAX_ROWS) };
     }
 }

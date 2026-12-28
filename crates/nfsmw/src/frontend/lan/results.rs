@@ -88,6 +88,7 @@ pub fn report(results: &RaceResults, lobby: &LobbyView) -> RaceReport {
         pursuit: None,
         // A session race is not a career race: nothing is asked after a loss.
         retry: nfsmw_career::story::LossRule::Leave,
+        rival_page: None,
     }
 }
 

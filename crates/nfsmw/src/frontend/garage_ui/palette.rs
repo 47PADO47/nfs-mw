@@ -2,8 +2,9 @@
 
 use super::{GarageUi, Page, Request, chrome};
 use crate::frontend::icon_strip::{Face, IconStrip, WHITE};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Cx, Footer, Pick, ScreenLogic};
 use crate::garage::{Selection, menu_rows::Row};
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
 use nfsmw_data::car::customization::Category as Part;
@@ -12,12 +13,8 @@ mod finish;
 mod highlight;
 use finish::page_for;
 
-struct Swatch {
-    hash: Option<u32>,
-    rgb: [u8; 3],
-    option: usize,
-}
-
+mod page;
+use page::Swatch;
 mod pointer;
 
 pub(super) struct Palette {
@@ -35,6 +32,8 @@ pub(super) struct Palette {
     channels: usize,
     cursors: [usize; 3],
     layers: Option<IconStrip>,
+    /// Whether the look in use draws the page itself (`page.rs`).
+    listed: bool,
 }
 
 impl Palette {
@@ -57,6 +56,11 @@ impl Palette {
                 }
             }
         }
+        if crate::modding::finish_lab()
+            && let Some(catalog) = model.selected().and_then(|c| c.parts.as_ref())
+        {
+            finish::expand(catalog, &mut families);
+        }
         if families.is_empty() {
             families.push(String::new());
         }
@@ -64,6 +68,11 @@ impl Palette {
             .selected()
             .and_then(|car| car.parts.as_ref())
             .and_then(|catalog| {
+                if let Some(finish) = model.draft.parts.finishes.body
+                    && let Some(i) = families.iter().position(|name| name == finish.label())
+                {
+                    return Some(i);
+                }
                 let hash = model.draft.parts.parts[Part::Paint as usize].or(catalog.stock[Part::Paint as usize])?;
                 let family = page_for(catalog, hash)?;
                 families.iter().position(|candidate| candidate == family)
@@ -95,6 +104,7 @@ impl Palette {
             channels,
             cursors: [0; 3],
             layers: None,
+            listed: false,
         }
     }
 
@@ -116,6 +126,7 @@ impl Palette {
             self.colors.extend(catalog.color_palettes[self.color() - 2].iter().map(|color| Swatch {
                 hash: Some(color.hash),
                 rgb: color.rgb,
+                shades: None,
                 option: 0,
             }));
             let rgb = Row::Color(self.color()).color(&model);
@@ -136,23 +147,28 @@ impl Palette {
             1 => Part::RimPaint,
             _ => Part::Paint,
         };
-        let family = &self.families[self.family];
+        let family = self.extra_finish().map_or(self.families[self.family].as_str(), |_| "GLOSS");
+        let shades = |hash: &u32| catalog.paint_shades.get(hash).copied();
         if let Some(hash) = catalog.stock[category as usize]
-            && (self.color() == 1 || page_for(catalog, hash) == Some(family.as_str()))
+            && (self.color() == 1 || page_for(catalog, hash) == Some(family))
             && let Some(rgb) = catalog.colors.get(&hash).copied()
         {
-            self.colors.push(Swatch { hash: None, rgb, option: 0 });
+            self.colors.push(Swatch { hash: None, rgb, shades: shades(&hash), option: 0 });
         }
         for (index, choice) in catalog.choices[category as usize].iter().enumerate() {
-            if self.color() == 0 && page_for(catalog, choice.hash) != Some(family.as_str()) {
+            if self.color() == 0 && page_for(catalog, choice.hash) != Some(family) {
                 continue;
             }
             let Some(rgb) = catalog.colors.get(&choice.hash).copied() else {
                 continue;
             };
-            self.colors.push(Swatch { hash: Some(choice.hash), rgb, option: index + 1 });
+            self.colors.push(Swatch { hash: Some(choice.hash), rgb, shades: shades(&choice.hash), option: index + 1 });
         }
         self.sort_swatches(catalog, category);
+        if self.apply_finish(catalog, model.draft.color) {
+            self.refresh(cx);
+            return;
+        }
         let selected = match self.color() {
             0 => model.draft.parts.parts[Part::Paint as usize],
             1 => model.draft.parts.parts[Part::RimPaint as usize],
@@ -258,7 +274,11 @@ impl Palette {
                 _ => Part::RimPaint,
             };
             Row::Part(part).set(&mut state.model, swatch.option);
-            Row::Color(color).set_color(&mut state.model, None);
+            let finish = self.extra_finish();
+            Row::Color(color).set_color(&mut state.model, finish.map(|_| swatch.rgb));
+            if color == 0 {
+                state.model.draft.parts.finishes.body = finish;
+            }
         }
         if color > 1 {
             Row::Color(color).set_color(&mut state.model, Some(swatch.rgb));
@@ -276,6 +296,10 @@ impl Palette {
 
     fn shift(&mut self, cx: &mut Cx, by: isize) {
         if self.colors.is_empty() {
+            return;
+        }
+        if self.listed {
+            self.step_listed(cx, by);
             return;
         }
         if matches!(self.page, Page::GaugeColors { .. }) {
@@ -298,43 +322,23 @@ impl Palette {
         self.choose(cx, next);
     }
 
-    fn change_finish(&mut self, cx: &mut Cx, by: isize) {
-        if self.color() == 1 {
-            return;
+    /// Puts the shown colour in the cart. The palette stays open with the cart marker; Back leaves it.
+    fn add(&mut self, cx: &mut Cx) {
+        if !self.handle.model().selection_locked {
+            self.handle.add_to_cart();
+            self.entry = self.handle.model().draft.clone();
         }
-        if matches!(self.page, Page::Paint { color: 2..=4, .. } | Page::GaugeColors { .. }) {
-            self.cursors[self.channel] = self.picked;
-            self.channel = (self.channel as isize + by).rem_euclid(self.channels as isize) as usize;
-            self.rebuild(cx);
-            self.picked = self.cursors[self.channel].min(self.colors.len().saturating_sub(1));
-            if let Some(layers) = &mut self.layers {
-                layers.select(cx, layers.first() + self.channel);
-            }
-            self.refresh(cx);
-            return;
-        }
-        let next = (self.family as isize + by).rem_euclid(self.families.len() as isize) as usize;
-        self.family_cursors[self.family] = self.picked;
-        self.family = next;
-        self.rebuild(cx);
-        self.picked = self.family_cursors[next].min(self.colors.len().saturating_sub(1));
-        self.choose(cx, self.picked);
+        self.refresh(cx);
+        cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
     }
 
-    fn close(&mut self, save: bool) {
+    /// Leaves with what the cart got here, or with what the page opened with.
+    fn close(&mut self) {
         if self.done {
             return;
         }
-        if save && self.handle.model().selection_locked {
-            return;
-        }
         self.done = true;
-        if save {
-            self.handle.add_to_cart();
-        }
-        if !save {
-            self.handle.restore(self.entry.clone());
-        }
+        self.handle.restore(self.entry.clone());
         self.handle.request(Request::Pop);
     }
 }
@@ -357,6 +361,7 @@ impl ScreenLogic for Palette {
         true
     }
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = self.takes_list(cx);
         if matches!(self.page, Page::GaugeColors { .. }) {
             super::gauge_preview::show(cx);
         }
@@ -428,9 +433,9 @@ impl ScreenLogic for Palette {
             PAD_RTRIGGER => self.change_finish(cx, 1),
             PAD_ACCEPT | BUTTON_PRESSED => {
                 self.choose(cx, self.picked);
-                self.close(true);
+                self.add(cx);
             }
-            PAD_BACK => self.close(false),
+            PAD_BACK => self.close(),
             PAD_START => {
                 self.handle.show_cart();
             }
@@ -455,11 +460,23 @@ impl ScreenLogic for Palette {
         // The native HUD swatches have no BUTTON_PRESSED/PAD_ACCEPT response.
         if matches!(self.page, Page::GaugeColors { .. }) && bits & blackbox_feng::runtime::pad::ACCEPT != 0 {
             self.choose(cx, self.picked);
-            self.close(true);
+            self.add(cx);
         }
         if bits & blackbox_feng::runtime::pad::BUTTON0 != 0 {
             self.handle.request(Request::Push(Page::Showcase));
         }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.colour_page())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick(cx, row, pick);
     }
 
     fn click(&mut self, cx: &mut Cx, point: Vec2) -> bool {

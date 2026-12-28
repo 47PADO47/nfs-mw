@@ -9,6 +9,10 @@ pub(super) enum Rejection {
     Projection,
     Spacing,
     Ground,
+    /// Off the roads of the race that runs.
+    Route,
+    /// No idle vehicle of the model, and too soon for a new one.
+    Instance,
 }
 
 #[derive(Default, Debug)]
@@ -16,7 +20,7 @@ pub(super) struct PopulationStats {
     pub attempts: u64,
     pub trim_substitutions: u64,
     pub spawned: u64,
-    pub rejected: [u64; 6],
+    pub rejected: [u64; 8],
     pub waiting_collision: usize,
 }
 
@@ -32,7 +36,7 @@ impl TrafficWorld {
                 .count()
         };
         format!(
-            "{} actors / {} occupied slots / {} budget; within 150/300/600 m: {}/{}/{}\n{} waiting for collision; {} activations / {} probes; {} trim substitutions\nRejected lane/budget/collision/projection/spacing/ground: {:?}",
+            "{} actors / {} occupied slots / {} budget; within 150/300/600 m: {}/{}/{}\n{} waiting for collision; {} activations / {} probes; {} trim substitutions\nRejected lane/budget/collision/projection/spacing/ground/route/instance: {:?}; {} idle vehicles",
             self.cars.len(),
             self.population_slots(focus),
             self.target,
@@ -43,7 +47,8 @@ impl TrafficWorld {
             self.population_stats.spawned,
             self.population_stats.attempts,
             self.population_stats.trim_substitutions,
-            self.population_stats.rejected
+            self.population_stats.rejected,
+            self.instances.idle()
         )
     }
 }

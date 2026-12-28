@@ -130,8 +130,8 @@ impl<'a, 'b> Parts<'a, 'b> {
             (left + place::TEXT_LEFT, place::TITLE_Y),
             false,
         );
-        if !list.message.is_empty() {
-            // A line about the page, at the right of the title: the playlist's order, say.
+        if list.has_values() && !list.message.is_empty() {
+            // A line about a page of values, at the right of the title: the playlist's order, say.
             let right = (left + place::BAR_RIGHT, place::TITLE_Y);
             self.text(keys::FONT_MENU, &list.message.to_uppercase(), keys::MENU_TAGLINE, 1.3, right, true);
         }

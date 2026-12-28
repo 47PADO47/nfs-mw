@@ -46,7 +46,7 @@ pub struct SpeechEvent {
     pub clarity: u32,
     /// Whether the line is panned to the speaking unit. Not used yet.
     pub pan: bool,
-    /// Whether the radio click plays around the line. Not used yet.
+    /// Whether a burst of radio static plays before and after the line.
     pub radio_chirp: bool,
     /// `DepFollow`: events (by `SpeechID`) one of which must have been said just before.
     pub dep_follow: Vec<u32>,

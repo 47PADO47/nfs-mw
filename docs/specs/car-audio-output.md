@@ -13,7 +13,8 @@ it after filtering, so wet input can be taken before panning. Stereo recordings
 retain their channels; their wet downmix remains a host approximation. Filters
 still use the current backend transfer function, not a measured original match.
 Original creation gain and dry words retain their seven-bit conversion. Changed
-voice volume retains Q15 precision. The authored controller supplies release
+voice volume retains Q15 precision. The engine synthesiser is a mono voice like any
+other: the square root of one half on each side straight ahead. The authored controller supplies release
 envelopes; the backend does not add its former33ms gain smoothing or40ms stop
 fade. Pitch changes remain a separate platform-equivalence question.
 

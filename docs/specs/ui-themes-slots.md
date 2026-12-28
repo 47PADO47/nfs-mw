@@ -23,7 +23,7 @@ end. `ElementId::is_menu` (raw 20 and up) does not class them as menus.
 | `Speedbreaker` (9) | `hud/speedbreaker.rs`: icon `SPEEDBREAKER_METER_ICON_GROUP`, group `Speedbreaker_Meter_Group`, mask `Speedbreaker_Meter_Multi_Image`, linear group guid `0x82D60021`, bar guid `0x1FDAF669`. **Confirmed** (was `?`) |
 | `RadioCard` (10) | Original: the EA Trax chyron, `hud/trax.rs`, package `EA_TRAX.fng` (`GLOBAL/GlobalB.lzc`). Custom: `ui/theme/custom/radio_card.rs`, fed by `hud/radio.rs` data (built in T9, [ui-themes-custom.md](ui-themes-custom.md)) |
 | `PoliceRadar` (12) | `hud/radar.rs`, `hud/roots.rs::police_radar`: the detector group (laser, arrow, two LED rows) and its backing in either layout. Original: the package's objects. Remastered: a pill with dashes and a dial ([ui-themes-remastered-screens.md](ui-themes-remastered-screens.md)) |
-| `BustedOverlay` (11) | `hud/busted_overlay.rs`, package `BUSTED_OVERLAY.fng` (`GLOBAL/InGameB.bun`), loaded by the HUD while `HudState::busted_overlay` is set. **Confirmed** (was `?`) |
+| `BustedOverlay` (11) | `hud/busted_overlay.rs`, package `BUSTED_OVERLAY.fng` (`GLOBAL/InGameB.bun`), loaded by the HUD while `HudState::busted_overlay` is set. **Confirmed** (was `?`). Custom: the police camera ([custom-hud/police-camera.md](custom-hud/police-camera.md)) |
 | `RaceStatus` (13) | The race information group `0xB1C5ED0D` with the clock `CurrentLapTime`, its icon `TIMER_ICON` and `POSITION_GROUP` (`hud/race.rs::root_hashes`, `hud/roots.rs::race_status`). Inside it: the place, the progress group and the held tollbooth group. Custom: the race strip (PR 8) |
 | `Leaderboard` (14) | `LeaderBoardGroup` `0x5ED609A1` and its four rows (`hud/leaderboard.rs`, `hud/roots.rs::leaderboard`). Custom: the compact leaderboard (PR 8) |
 | `BountyRow` (15) | The career bounty row `0x8674E6D4` (`hud/elements.rs::BOUNTY_ROW`, `hud/roots.rs::bounty_row`). It sits inside the pursuit board (below). Custom: the bounty in the pursuit panel or the free-roam extras (PR 8) |
@@ -31,6 +31,8 @@ end. `ElementId::is_menu` (raw 20 and up) does not class them as menus.
 | `Notifications` (17) | No Original source: empty under Original. Custom: the notification stack (PR 4, drawn in PR 8) |
 | `WorldMarkers` (18) | No Original source: empty under Original. Custom: the world markers and edge arrows (PR 9) |
 | `VehicleCondition` (19) | No Original source: empty under Original. Custom: the condition chip (PR 8) |
+| `MilestoneBoard` (34) | The career chase's milestone board `0x2269D232` (`hud/milestone_board.rs`, `hud/roots.rs::milestone_board`). A HUD slot numbered after the HUD block, which was full. Custom: nothing of its own, the milestones are drawn with the pursuit panel ([custom-hud/pursuit.md](custom-hud/pursuit.md) section 2.1). Remastered keeps the package's |
+| `DragInstruments` (35) | The drag HUD's own objects in `HUD_Drag.fng`: its tachometer with the heat, the shift light, the over-rev light and the shift calls (`hud/roots.rs::drag_instruments`); the nitrous and the gear inside the tachometer's group stay in their slots. Custom: [custom-hud/drag.md](custom-hud/drag.md). Remastered keeps the package's |
 
 ## Where the new slots' objects sit **[verified]**
 

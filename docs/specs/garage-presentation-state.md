@@ -66,7 +66,10 @@ discarded too. Returning to an uploaded cached preview can finish immediately wi
 
 Entry retains the native My Cars menu instead of opening the full-screen loading package. A local caption marks
 metadata/preview work. Once metadata is available, direction browsing may replace the requested car. Back remains
-available; accepting, saving, deleting and confirming a pending selection wait until its preview is validated.
+available; accepting, saving, deleting and confirming a pending selection wait until its preview is validated. An Accept
+on a choice or a car made before that is kept and carried out when the preview is ready, unless the selection moves, Back is
+pressed or the preview fails. Going to another page does not wait. In the cart, on a question and for a delete a press is
+not kept: the player presses again.
 The old car, its shadows and its planar reflection are hidden while the new preview is pending. Its room remains.
 Failure restores the prior draft and saved-slot identity and exposes the error without publishing partial geometry.
 Closing drops the request owner; an already running CPU read may finish but cannot publish into the closed scene.

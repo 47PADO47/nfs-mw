@@ -72,3 +72,33 @@ existing scripts and actual install collision; interactive checks verify depth,
 HUD separation, smoke expiry in free camera and reversible toggles. Resource
 geometry is rebuilt into reused CPU/GPU buffers, with no per-particle mesh or
 texture allocations.
+
+## Race grid and intro actors
+
+NIS cars move on scene time with the race physics stopped. Use the channel's burnout
+speed at the driven treads and the car's speed for locked treads. A cut is not motion.
+Use the normal tyre smoke slip ramp, the posed tread bottoms including suspension travel,
+and the surface orientation of the car. Advance the particle clock once per scene step.
+During the countdown the player already has full tyre physics. Add the staged rivals'
+loaded tyre contacts to the same smoke layer without drawing skid marks for them.
+Their wheel accumulators are independent. Retain the shared bound on particles and
+honour dry weather, smoke enable, quality and tint. After GO let the puffs decay.
+The smoke response to scripted slip uses the remake's existing ramp and emitter.
+
+### Brake locks across ownership changes
+
+In the opening, the last rear locks of the opponent and two traffic channels have no
+matching unlock before the channels are released. Later straight runs have no sustained
+twin trails in the PC capture. Treat a return from physics to animation as a fresh
+brake state for this scene [inferred]. A redundant attach leaves a live cue alone.
+Keep the lock for the release itself. New skid and burnout cues still apply.
+
+### Opening haze
+
+In the supplied opening comparison the sliding cars leave dark tread marks with
+a short, translucent haze. The persistent twin white trails obscure those marks
+in the host, especially in the intersection and before the pile-up. Keep the
+same slip, contact points and mark strength. Use a short-lived, low-opacity puff
+for the opening only. Keep the emission cadence so rapidly moving tyres still
+leave a continuous trail. High quality emits twice as many puffs, so halve the
+opacity per puff there. The opacity and lifetime are host presentation choices.

@@ -3,7 +3,7 @@
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use super::output::Output;
-use super::{Renderer, capture, instances, pipelines, post, resources, slots::Slots, targets};
+use super::{Renderer, capture, dx12_compiler, instances, pipelines, post, resources, slots::Slots, targets};
 use crate::caps::native_capabilities;
 use crate::{Backend, DEFAULT_RENDER_SCALE, PixelFormat, RenderError, RendererOptions, TextureDesc};
 use blackbox_gfx::{BackendInfo, GraphicsApi, GraphicsSettings};
@@ -30,6 +30,7 @@ fn create_instance(desc: wgpu::InstanceDescriptor, backend: Backend) -> (wgpu::I
 fn attach_dlss(renderer: &mut Renderer, runtime: DlssRuntime) {
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     {
+        let _trace = blackbox_trace::scope("Start: DLSS");
         renderer.dlss = runtime;
         if let Some(runtime) = &mut renderer.dlss {
             runtime.check(&renderer.device, &renderer.queue);
@@ -39,6 +40,10 @@ fn attach_dlss(renderer: &mut Renderer, runtime: DlssRuntime) {
             renderer.caps.frame_generation = renderer.presentation.status.max_generated_frames > 0;
             if runtime.supported && renderer.hdr_format == targets::HDR_FORMAT {
                 renderer.caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
+                if renderer.caps.ray_tracing.is_available() && renderer.reconstruction_supported() {
+                    let denoiser = Some(blackbox_gfx::Denoiser::DlssRr);
+                    renderer.caps.ray_tracing = blackbox_gfx::RtSupport::Available { denoiser };
+                }
             }
         }
     }
@@ -68,19 +73,41 @@ pub(super) fn create<W>(
     window: W,
     size: (u32, u32),
     display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
+    mut options: RendererOptions,
+) -> Result<Renderer, RenderError>
+where
+    W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
+{
+    let (backend, backends) = dx12_compiler::choose(options.backend, dx12_compiler::installed);
+    if backend == options.backend {
+        return create_on(window, size, display, options, backends);
+    }
+    dx12_compiler::report_fallback();
+    options.backend = backend;
+    create_on(window, size, display, options, backends).map_err(dx12_compiler::explain)
+}
+
+fn create_on<W>(
+    window: W,
+    size: (u32, u32),
+    display: impl HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
     options: RendererOptions,
+    backends: wgpu::Backends,
 ) -> Result<Renderer, RenderError>
 where
     W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
 {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle().with_display_handle(Box::new(display));
-    desc.backends = wgpu_backends(options.backend);
+    desc.backends = backends;
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let hwnd = window.window_handle().ok().and_then(|handle| match handle.as_raw() {
         raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
         _ => None,
     });
-    let (instance, dlss) = create_instance(desc, options.backend);
+    let (instance, dlss) = {
+        let _trace = blackbox_trace::scope("Start: graphics instance");
+        create_instance(desc, options.backend)
+    };
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let mut dlss = dlss;
     let surface = instance.create_surface(window).map_err(|e| RenderError::Surface(e.to_string()))?;
@@ -105,6 +132,7 @@ where
     #[cfg(all(windows, feature = "streamline", streamline_sdk))]
     let dx12 = {
         if let Some(runtime) = &mut dlss {
+            let _trace = blackbox_trace::scope("Start: DLSS");
             runtime.check(&device, &queue);
         }
         match (options.backend, dlss.as_ref().is_some_and(|r| r.supported), hwnd) {
@@ -123,6 +151,7 @@ where
         if caps.usages.contains(super::output::COPY_USAGES) {
             config.usage |= super::output::COPY_USAGES;
         }
+        let _trace = blackbox_trace::scope("Start: swapchain");
         surface.configure(&device, &config);
     }
 
@@ -164,6 +193,7 @@ fn request_adapter(
     surface: Option<&wgpu::Surface<'_>>,
     options: &RendererOptions,
 ) -> Result<wgpu::Adapter, RenderError> {
+    let _trace = blackbox_trace::scope("Start: graphics adapter");
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         force_fallback_adapter: options.force_fallback_adapter,
@@ -174,6 +204,7 @@ fn request_adapter(
 }
 
 fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), RenderError> {
+    let _trace = blackbox_trace::scope("Start: graphics device");
     let info = adapter.get_info();
     log::info!("GPU: {} ({:?}, driver {})", info.name, info.backend, info.driver);
     let supports_bc = adapter.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
@@ -188,18 +219,24 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     // The FSR 3 upscaler stores its 16-bit intermediates in 16-bit formats where the adapter allows it.
     required_features |= adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
     let mut limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
-    limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.min(17);
-    let rays = info.backend == wgpu::Backend::Vulkan
-        && ["BLACKBOX_RT_REFLECTIONS", "BLACKBOX_RT_SHADOWS"]
-            .iter()
-            .any(|name| std::env::var(name).is_ok_and(|v| v == "1"))
-        && adapter.limits().max_bind_groups >= 4
-        && adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    limits.max_sampled_textures_per_shader_stage =
+        adapter.limits().max_sampled_textures_per_shader_stage.min(SAMPLED_TEXTURES);
+    // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
+    limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
+    let possible = info.backend == wgpu::Backend::Vulkan
+        && adapter.limits().max_bind_groups >= 5
+        && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
+        && adapter.limits().max_binding_array_elements_per_shader_stage >= super::ray_reflections::DETAIL_SLOTS
+        && adapter.features().contains(super::ray_reflections::FEATURES);
+    let rays = crate::ray_session::start(possible);
     if rays {
-        required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
+        required_features |= super::ray_reflections::FEATURES;
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
-        limits.max_bind_groups = 4;
+        limits.max_bind_groups = 5;
+        limits.max_binding_array_elements_per_shader_stage = super::ray_reflections::DETAIL_SLOTS;
+        // The wet-road RT pass binds its scene's two textures beside the 20 of the normal material and receiver groups.
+        limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
         log::info!("Vulkan hardware reflection ray queries enabled");
     }
     if adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) {
@@ -221,7 +258,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         limits.max_storage_buffer_binding_size =
             have.max_storage_buffer_binding_size.min(want.max_storage_buffer_binding_size);
     }
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("blackbox-render device"),
         required_features,
         required_limits: limits,
@@ -229,8 +266,21 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         experimental_features: super::ray_reflections::experimental_features(rays),
         ..Default::default()
     }))
-    .map_err(|e| RenderError::Device(e.to_string()))
+    .map_err(|e| RenderError::Device(e.to_string()))?;
+    super::errors::watch(&device);
+    // Everything asked of a lost device fails without saying why; the reason comes only here.
+    device.set_device_lost_callback(|reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            log::error!("the graphics device was lost: {message}");
+        }
+    });
+    Ok((device, queue))
 }
+
+/// Sampled textures per stage that the materials with their receiver groups need: more than wgpu's default of 16.
+pub(super) const SAMPLED_TEXTURES: u32 = 21;
+/// Sampled textures per stage the hardware ray paths need (the wet-road RT pass: `normal/ray_pass.rs`).
+const RAY_SAMPLED_TEXTURES: u32 = 22;
 
 /// The compute limits FSR 3 runs within: wgpu's defaults for storage bindings and a 256-thread workgroup (the
 /// luma pyramid's reduction). The AO pass needs less of the same.
@@ -265,6 +315,7 @@ fn assemble(
     queue: wgpu::Queue,
     cache: Option<(wgpu::PipelineCache, std::path::PathBuf)>,
 ) -> Renderer {
+    let _trace = blackbox_trace::scope("Start: renderer passes");
     let adapter_info = adapter.get_info();
     let (pipeline_cache, pipeline_cache_path) = cache.unzip();
     let supports_bc = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
@@ -279,6 +330,7 @@ fn assemble(
         render: size,
         passes: false,
         hdr: false,
+        motion_blur: false,
         temporal: false,
         surface_format: format,
         hdr_format,
@@ -299,6 +351,7 @@ fn assemble(
         Some(super::effects::ShadowReceiver { wgsl: &receiver, layout: &shared.glossy.material }),
     );
 
+    let rain = blackbox_gpu_passes::RainPass::new(&device, plan.format, pipeline_cache.as_ref());
     let api = api_of(adapter_info.backend);
     let info = BackendInfo {
         renderer: "blackbox",
@@ -318,10 +371,11 @@ fn assemble(
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
         caps.max_texture_anisotropy = 1;
     }
+    caps.ray_tracing = crate::caps::ray_tracing(crate::ray_session());
     let timing = super::timing::Timing::new(&device, &queue);
     let display = super::display::Display::new(&output, adapter);
     let activity = super::activity::Monitor::new(matches!(output, Output::Window { .. }));
-    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue);
+    let ray_reflections = super::ray_reflections::Scene::new(&device, &queue, &shared.bindings.globals);
     let mut renderer = Renderer {
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         dlss: None,
@@ -348,6 +402,8 @@ fn assemble(
         planar_receivers: Vec::new(),
         surface_water: Default::default(),
         experiments: Default::default(),
+        road_looks: Default::default(),
+        sheltered_roads: Vec::new(),
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,
@@ -360,10 +416,13 @@ fn assemble(
         effect_motion: None,
         contact: None,
         ray_shadows: None,
+        bounce: None,
         cascade_resolve: None,
+        lamp_glare: Default::default(),
         sun_glare: None,
         sun_glare_state: None,
         surfaces: None,
+        resting_surfaces: None,
         reuse_prepass_depth: true,
         timing,
         performance: Default::default(),
@@ -373,6 +432,7 @@ fn assemble(
         temporal: Default::default(),
         shared,
         pipelines,
+        builder: Default::default(),
         textures: Slots::new(),
         texture_views: Default::default(),
         texture_scrolls: Default::default(),
@@ -380,6 +440,7 @@ fn assemble(
         meshes: Slots::new(),
         instances,
         effects,
+        rain,
         glossy: None,
         sky: None,
         normal: None,
@@ -390,11 +451,13 @@ fn assemble(
         draw_list: Default::default(),
         pipeline_cache,
         pipeline_cache_path,
+        pipeline_cache_save: None,
         frames: 0,
         prewarmed: None,
         screen_control_off: true,
         queued_captures: Default::default(),
         surface_missed: false,
+        spare_output: None,
         reuse: Default::default(),
     };
     let white = [255u8; 4];

@@ -6,14 +6,18 @@
 //! bottom; a body longer than ten lines scrolls one line per press of the package's up and down arrows (or the wheel).
 
 use blackbox_feng::ids::{PAD_DOWN, PAD_UP};
-use nfsmw_career::phone::{from_label_for, is_story, label_for, subject_label_for};
+use blackbox_feng::runtime::pad;
+use nfsmw_career::phone::is_story;
 
-use super::sms::{
-    DELETE, REPLAY, delete_question, leave, leave_command, lookup, open_message, opened, replay_voice, set_text,
-};
+use super::sms::{DELETE, REPLAY, delete_question, leave, leave_command, set_text};
+use super::sms_store::{body, open_message, opened, replay_voice, sender, subject};
 use crate::frontend::ids::{EXIT_COMPLETE, INIT_COMPLETE};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
 use crate::frontend::text_wrap::wrap;
+use crate::ui::UiAssets;
+use crate::ui::theme::custom::menu::letter::farthest;
+use crate::ui::theme::{DEFAULT_ASPECT, MenuList};
 
 /// The body's lines, top to bottom.
 pub const BODY_LINES: [u32; 10] = [
@@ -62,13 +66,13 @@ impl MessageView {
     pub fn show(&mut self, cx: &mut Cx) {
         crate::audio::cell_call::message_screen(true);
         self.shown = true;
-        let body = lookup(&label_for(self.id));
+        let body = body(self.id);
         self.lines = wrap(cx, cx.guid(BODY_LINES[0]), &body);
         self.first = 0;
         self.fill(cx);
         self.scroll_bar(cx);
-        set_text(cx, FROM, lookup(&from_label_for(self.id)));
-        set_text(cx, SUBJECT, lookup(&subject_label_for(self.id)));
+        set_text(cx, FROM, sender(self.id));
+        set_text(cx, SUBJECT, subject(self.id));
     }
 
     fn fill(&self, cx: &mut Cx) {
@@ -92,6 +96,8 @@ impl MessageView {
                 cx.rt.run_script(object, script);
             }
         }
+        let (window, rows) = (BODY_LINES.len(), self.lines.len());
+        scroll_bar::refresh(cx, Span { window, rows, first: self.first, selected: self.first });
     }
 
     pub fn scroll(&mut self, cx: &mut Cx, delta: i32) {
@@ -101,6 +107,7 @@ impl MessageView {
         }
         self.first = first;
         self.fill(cx);
+        self.scroll_bar(cx);
     }
 
     /// The common messages of the screen: the open action, replay, delete (asking first, then running `then`) and the
@@ -139,11 +146,21 @@ impl Drop for MessageView {
 pub struct MessageLogic {
     args: Args,
     view: Option<MessageView>,
+    /// The look in use draws the message itself (`sms_page::letter`), and how far down it is scrolled there.
+    listed: bool,
+    line: usize,
 }
 
 impl MessageLogic {
     pub fn new(args: Args) -> Self {
-        Self { args, view: None }
+        Self { args, view: None, listed: false, line: 0 }
+    }
+
+    /// Scrolls the message of a look that draws it itself.
+    fn scroll_letter(&mut self, cx: &Cx, by: i32) {
+        let Some(view) = self.view.as_ref() else { return };
+        let last = farthest(&body(view.id), DEFAULT_ASPECT, cx.settings.hud_options.text_size);
+        self.line = self.line.saturating_add_signed(by as isize).min(last);
     }
 }
 
@@ -159,6 +176,7 @@ impl ScreenLogic for MessageLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Messages);
         let Some(id) = opened() else {
             leave(cx, self.args);
             return;
@@ -173,13 +191,43 @@ impl ScreenLogic for MessageLogic {
             leave(cx, self.args);
             return;
         }
+        match (self.listed, message) {
+            (true, PAD_UP) => return self.scroll_letter(cx, -1),
+            (true, PAD_DOWN) => return self.scroll_letter(cx, 1),
+            _ => {}
+        }
         let then = leave_command(self.args);
         if let Some(view) = self.view.as_mut() {
             view.message(cx, message, then);
         }
     }
 
+    /// The package fades its own text out before it closes; a message this look draws has nothing to wait for.
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if self.listed && bits & pad::BACK != 0 {
+            self.view = None;
+            leave(cx, self.args);
+        }
+    }
+
+    fn covers_screens(&self) -> bool {
+        self.listed
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        let view = self.view.as_ref().filter(|_| self.listed)?;
+        Some(super::sms_page::letter(view.id, self.line))
+    }
+
     fn scroll(&mut self, cx: &mut Cx, steps: i32) {
+        if self.listed {
+            self.scroll_letter(cx, -steps);
+            return;
+        }
         if let Some(view) = self.view.as_mut() {
             view.scroll(cx, -steps);
         }

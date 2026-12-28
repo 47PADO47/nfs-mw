@@ -8,20 +8,22 @@
 //!
 //! The Remastered theme does not read this cell: it keeps `DriveFeedCell`.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use blackbox_ui::notify::Priority;
 
-use crate::hud::{ChipKind, HudState, NoticeCategory, NoticeId};
+use crate::hud::{ChipKind, HudState, MapFace, NoticeCategory, NoticeId};
 use crate::settings::hud::HudSettings;
 use crate::settings::{SpeedUnits, Transmission};
-use crate::ui::present::Screen;
+use crate::ui::present::{FENG_HEIGHT, Screen};
 
 use super::cluster::ClusterMemory;
-use super::layout::CANVAS;
+use super::layout::{CANVAS, HudBox, SAFE_INSET};
 use super::map::memory::MapMemoryCell;
 use super::markers::MarkerMemoryCell;
 use super::memory::LayoutMemory;
+use super::police_camera::memory::CameraCell;
 use crate::ui::prompts::Prompt;
 
 /// What the notification manager shows this frame (`hud/notify/view.rs` fills it from the queue and the feedback lane):
@@ -46,7 +48,7 @@ pub struct NoticeView {
     pub text: String,
     /// The second line, in the current language.
     pub secondary: Option<String>,
-    /// The icon drawn beside the text (`custom/notify/icon.rs`).
+    /// The icon drawn beside the text (`custom/notify/icon/`).
     pub icon: &'static str,
     /// Seconds since it came up: its entry runs from 0, and a repeat folded into it does not reset it.
     pub age: f32,
@@ -94,6 +96,32 @@ pub struct CustomFeed {
     /// The live binding of the Interact action on the device the player uses (`ui/prompts.rs`), for the entry card;
     /// `None` before the input is set up.
     pub interact: Option<Prompt>,
+    /// The same of the action that opens the phone's messages.
+    pub inbox: Option<Prompt>,
+    /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
+    pub card_age: Option<f32>,
+    /// Seconds since the police detector's last click, or since it saw the cop (`hud/radar.rs`).
+    pub radar_beat: f32,
+    /// The game's minimap in the HUD's tree, for the round map (`map/game.rs`). `None` without one: the drag HUD, or an
+    /// install without the map.
+    pub map_face: Option<MapFace>,
+    /// The career's total bounty while the end of a chase tells it, and the seconds it has been up (`hud/total_bounty.rs`).
+    pub total_bounty: Option<(u32, f32)>,
+    /// Whether the rear-view mirror is on (`Settings::rear_view_mirror`).
+    pub mirror: bool,
+    /// How far down the top-left corner the performance readout reaches (`devtools/overlay.rs`), canvas units from the
+    /// safe area's top; 0 without one. [`CustomFeedCell::get`] fills it.
+    pub readout: f32,
+    /// How much of the HUD shows, 0 to 1: it makes way for the Speedbreaker's bar (`speedbreaker.rs`).
+    /// [`CustomFeedCell::get`] fills it.
+    pub shown: f32,
+}
+
+impl CustomFeed {
+    /// The HUD's frame for the feed's window and scale, clear of the performance readout, at what shows of the HUD.
+    pub fn frame(&self) -> HudBox {
+        HudBox::new(self.screen, self.settings.scale).with_top_clearance(self.readout).with_shown(self.shown)
+    }
 }
 
 impl Default for CustomFeed {
@@ -109,6 +137,14 @@ impl Default for CustomFeed {
             screen: CANVAS,
             notifications: None,
             interact: None,
+            inbox: None,
+            card_age: None,
+            radar_beat: 0.0,
+            map_face: None,
+            total_bounty: None,
+            mirror: false,
+            readout: 0.0,
+            shown: 1.0,
         }
     }
 }
@@ -125,7 +161,14 @@ pub struct CustomFeedCell {
     memory: LayoutMemory,
     /// The state the map keeps between frames (`map/memory.rs`), since the theme makes a fresh map component every frame.
     map: MapMemoryCell,
+    /// What a showing of the police camera keeps (`police_camera/memory.rs`).
+    camera: CameraCell,
+    /// What [`CustomFeed::readout`] is, as the bits of an `f32`: the overlay is drawn by another system than the HUD.
+    readout: Arc<AtomicU32>,
 }
+
+/// The room left under the performance readout, canvas units.
+const READOUT_GAP: f32 = 5.0;
 
 impl CustomFeedCell {
     /// An empty cell: the components read [`CustomFeed::default`] until the plugin sets it.
@@ -140,7 +183,18 @@ impl CustomFeedCell {
 
     /// This frame's feed. The HUD state is shared, so the copy is cheap.
     pub fn get(&self) -> CustomFeed {
-        self.lock().clone()
+        let readout = f32::from_bits(self.readout.load(Ordering::Relaxed));
+        let feed = CustomFeed { readout, ..self.lock().clone() };
+        CustomFeed { shown: 1.0 - self.memory.frame(&feed).breaker, ..feed }
+    }
+
+    /// Says how much of the window's height, from its top, the readout in the top-left corner takes: 0 for none.
+    pub fn set_readout(&self, share: f32) {
+        let taken = match share > 0.0 {
+            true => (share * FENG_HEIGHT - SAFE_INSET * FENG_HEIGHT + READOUT_GAP).max(0.0),
+            false => 0.0,
+        };
+        self.readout.store(taken.to_bits(), Ordering::Relaxed);
     }
 
     /// What the cluster keeps between frames (its springs and pulses). The theme builds a new cluster each frame, so
@@ -164,6 +218,17 @@ impl CustomFeedCell {
         self.map.clone()
     }
 
+    /// The police camera's memory.
+    pub(super) fn camera(&self) -> &CameraCell {
+        &self.camera
+    }
+
+    /// Ends the police camera's showing, so the next arrest starts its own. The HUD plugin says so on every frame without
+    /// the camera, also on those it draws nothing.
+    pub fn end_camera(&self) {
+        self.camera.end();
+    }
+
     /// The feed lock. A poisoned lock still holds a whole feed (each write replaces all of it), so the poison is
     /// ignored.
     fn lock(&self) -> MutexGuard<'_, CustomFeed> {
@@ -173,6 +238,7 @@ impl CustomFeedCell {
 
 #[cfg(test)]
 mod tests {
+    use super::super::layout::Anchor;
     use super::*;
 
     #[test]
@@ -180,6 +246,18 @@ mod tests {
         let feed = CustomFeedCell::new().get();
         assert_eq!(feed, CustomFeed::default());
         assert!(feed.notifications.is_none(), "no notification view before the plugin fills it");
+    }
+
+    #[test]
+    fn a_readout_in_the_corner_lowers_the_top_left_only() {
+        let cell = CustomFeedCell::new();
+        let top = |anchor| cell.get().frame().place(anchor, (0.0, 0.0), (10.0, 10.0)).min_y();
+        let (left, right) = (top(Anchor::TopLeft), top(Anchor::TopRight));
+        cell.set_readout(0.1);
+        assert!((top(Anchor::TopLeft) - (0.1 * FENG_HEIGHT - FENG_HEIGHT / 2.0 + READOUT_GAP)).abs() < 1e-3);
+        assert_eq!(top(Anchor::TopRight), right);
+        cell.set_readout(0.0);
+        assert_eq!(top(Anchor::TopLeft), left);
     }
 
     #[test]

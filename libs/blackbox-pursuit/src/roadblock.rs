@@ -299,6 +299,13 @@ pub struct Road {
     pub forward: Vec3,
 }
 
+impl Road {
+    /// Width used for both selecting and stretching a layout, including the manager's extra metre.
+    pub fn layout_width(&self) -> f32 {
+        self.left.distance(self.right) + 1.0
+    }
+}
+
 /// One element placed on the road: its kind, its position and its facing in turns.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
@@ -310,10 +317,8 @@ pub struct Placed {
 /// The centre of `layout` on `road`: against the road's edge nearer the target, half the layout's minimum width along
 /// the road's width (spec section 2.4), at the road's height there. The roadblock keeps it for the dodge test.
 pub fn centre(layout: &Layout, road: &Road) -> Vec3 {
-    let flat = |v: Vec3| Vec2::new(v.x, v.z);
-    let (left, right, target) = (flat(road.left), flat(road.right), flat(road.target));
-    let crw = (left - right).length().max(1e-3);
-    let (anchor, other) = match (left - target).length_squared() > (right - target).length_squared() {
+    let crw = road.left.distance(road.right).max(1e-3);
+    let (anchor, other) = match road.left.distance_squared(road.target) > road.right.distance_squared(road.target) {
         true => (road.right, road.left),
         false => (road.left, road.right),
     };
@@ -324,8 +329,7 @@ pub fn centre(layout: &Layout, road: &Road) -> Vec3 {
 /// the road; its `x` offsets stretch by up to 14 percent on wider roads. The lateral axis is horizontal (up x forward), the
 /// depth offsets follow the road's climb, and every element starts at the road's height under it.
 pub fn place(layout: &Layout, road: &Road) -> Vec<Placed> {
-    let crw = Vec2::new(road.left.x - road.right.x, road.left.z - road.right.z).length().max(1e-3);
-    let cr_width = crw + 1.0;
+    let cr_width = road.layout_width();
     let centre = centre(layout, road);
     let x_scale = (cr_width / layout.min_width).clamp(1.0, 1.14);
     let forward = road.forward.try_normalize().unwrap_or(Vec3::X);
@@ -456,8 +460,9 @@ mod tests {
             target: Vec3::new(-250.0, 0.0, -3.5),
             forward: Vec3::X,
         };
-        // Anchored on the right edge; NORMAL[0] spans 8 m of the 8 m road, so its centre is the middle.
-        assert!((centre(&NORMAL[0], &road).y - 0.5).abs() < 1e-4);
+        // The layout extends four metres from the near edge along the bank, including its rise.
+        assert!((road.layout_width() - (65.0_f32.sqrt() + 1.0)).abs() < 1e-4);
+        assert!((centre(&NORMAL[0], &road).distance(road.right) - 4.0).abs() < 1e-4);
     }
 
     #[test]

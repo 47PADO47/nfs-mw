@@ -15,6 +15,17 @@ pub(super) fn network() -> Option<RoadNetwork> {
 
 #[test]
 #[ignore = "needs a game install; set NFSMW_GAME_DIR"]
+fn real_install_construction_bend_traffic_admission() {
+    let net = network().expect("set NFSMW_GAME_DIR");
+    assert_eq!(crate::RoadNav::spawn_lanes(&net, 1836, 1), [3, 4]);
+    for segment in [6276, 6275] {
+        assert!(crate::RoadNav::spawn_lanes(&net, segment, 1).is_empty());
+        assert_eq!(crate::forward_traffic_lanes(&travel_profile(&net, segment, 1, true)), [3]);
+    }
+}
+
+#[test]
+#[ignore = "needs a game install; set NFSMW_GAME_DIR"]
 fn real_install_road_network_counts() {
     let Some(net) = network() else { return };
     assert_eq!(net.nodes.len(), 4385);
@@ -265,4 +276,31 @@ fn real_install_hidden_zone_elevations_are_ground_heights() {
     assert!(differences.len() >= 10, "{} zones have a road through their centre", differences.len());
     let median = differences[differences.len() / 2];
     assert!(median < 0.5, "median elevation difference {median} m: {differences:?}");
+}
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn installed_rear_grid_walk() {
+    use crate::{RoadNav, SplitMix};
+
+    let net = network().expect("set NFSMW_GAME_DIR");
+    let index = SegmentIndex::build(&net);
+    // The first four cars have intro channels. Slot five is on a bend beside a collision gap
+    // in the first three starts. The last is a control on a straight.
+    for (marker, back, expected) in [
+        ([-3586.131, 48.511, 3280.381], [0.559193, 0.0, -0.829038], [-3566.186, 3249.256]),
+        ([80.63818, 126.834, 309.4748], [0.540112, 0.0, -0.841593], [108.921, 287.578]),
+        ([414.7608, 99.722, 1865.219], [0.899593, 0.0, 0.43673], [442.919, 1886.021]),
+        ([159.4646, 23.734, 3284.491], [-0.995365, 0.0, 0.096172], [123.835, 3286.839]),
+    ] {
+        let back = Vec3::from_array(back);
+        let mut nav = RoadNav::from_grid_position(&net, &index, Vec3::from_array(marker), back).unwrap();
+        let mut rng = SplitMix(0);
+        for _ in 0..5 {
+            nav.advance(&net, 7.0, back, &mut rng);
+        }
+        let car = nav.position + Vec3::Y.cross(-nav.forward) * 1.5;
+        let error = (car.x - expected[0]).hypot(car.z - expected[1]);
+        assert!(error < 0.02, "expected {expected:?}, found {car:?} ({error} m away)");
+    }
 }

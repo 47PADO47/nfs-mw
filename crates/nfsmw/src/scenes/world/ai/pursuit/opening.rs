@@ -56,6 +56,9 @@ impl TrafficWorld {
         collision: &CollisionWorld,
         surfaces: &SurfaceTable,
     ) -> bool {
+        if self.race_places_cops() {
+            return self.spawn_race_cop(name, focus, target, player, collision, surfaces);
+        }
         let Some(opening) = self.pursuit.as_ref().and_then(|pursuit| pursuit.opening) else {
             return self.spawn_cop(name, focus, target, player, collision, surfaces);
         };

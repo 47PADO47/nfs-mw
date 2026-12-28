@@ -1,6 +1,7 @@
 //! The mods the game runs: the runtime, the frame counter, the bridge the mods' calls go through, and the sending of the
 //! events.
 
+use std::cell::{Ref, RefCell};
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::path::PathBuf;
@@ -15,8 +16,9 @@ use super::backends::menus::any_row as has_menu_rows;
 use super::backends::ui::{any_theme as has_ui_themes, choice as theme_choice};
 use super::backends::{Bridge, Interfaces, commands};
 use super::events::{frame_start_payload, interior_payload, scene_tick_payload, unloading_payload};
-use super::manager::ModManager;
+use super::manager::{ModManager, Need};
 use super::mw_events;
+use super::other_games::{self, OtherGame, Place};
 use super::outbox::InteriorNotice;
 use super::pursuit_feed::Notice;
 use super::races_feed;
@@ -31,6 +33,9 @@ pub struct Mods {
     bridge: Rc<Bridge>,
     /// The mods the Mods page lists with their switches. Empty until [`Mods::set_manager`] gives it the settings.
     manager: ModManager,
+    /// Where the other games are that mods read.
+    other_games: RefCell<Vec<Place>>,
+    offer: HostOffer,
 }
 
 impl Mods {
@@ -38,8 +43,9 @@ impl Mods {
     /// A mod that fails is recorded, and the game starts without it.
     pub fn start(offer: HostOffer, interfaces: Interfaces, policy: &Policy, roots: &[PathBuf], mode: RunMode) -> Self {
         let Interfaces { registry, bridge } = interfaces;
-        let runtime = ModRuntime::start_with(offer, registry, policy, roots, mode);
-        Self { runtime, frame: 0, bridge, manager: ModManager::default() }
+        let runtime = ModRuntime::start_with(offer.clone(), registry, policy, roots, mode);
+        let manager = ModManager::default();
+        Self { runtime, frame: 0, bridge, manager, other_games: RefCell::default(), offer }
     }
 
     /// Give the mod manager the mods of this run and the settings its switches edit (see [`ModManager`]).
@@ -50,6 +56,46 @@ impl Mods {
     /// The mod manager: the listed mods and their switches.
     pub fn manager(&self) -> &ModManager {
         &self.manager
+    }
+
+    /// Flip the switch of the mod at `index` of the manager's list and save it. A mod that can be is switched at once. Returns the
+    /// switch's new state.
+    pub fn switch(&self, index: usize) -> Result<bool, String> {
+        let on = self.manager.toggle(index)?;
+        if let Some(row) = self.manager.rows().get(index).filter(|row| row.live) {
+            self.bridge.park(&row.id, !on);
+        }
+        Ok(on)
+    }
+
+    /// What the mod `id` needs and gets along with (see [`ModManager::needs`]).
+    pub fn needs(&self, id: &str) -> Vec<Need> {
+        self.manager.needs(id, &self.offer)
+    }
+
+    /// Where the other games are that mods read.
+    pub fn other_games(&self) -> Ref<'_, Vec<Place>> {
+        self.other_games.borrow()
+    }
+
+    pub(super) fn set_other_games(&self, places: Vec<Place>) {
+        *self.other_games.borrow_mut() = places;
+    }
+
+    /// Save where `game` is. The mods hear of it at the next start.
+    pub fn set_other_game(&self, game: &'static OtherGame, folder: &str) -> Result<(), String> {
+        let path =
+            crate::settings::Settings::config_path().ok_or("the game has no config folder to save the folder in")?;
+        let place = other_games::save(&path, game, folder)?;
+        for known in self.other_games.borrow_mut().iter_mut().filter(|known| known.game.id == game.id) {
+            *known = place.clone();
+        }
+        Ok(())
+    }
+
+    /// What the loaded mods change of the game's files, once the install is known.
+    pub fn changes(&self) -> super::changes::Changes {
+        self.bridge.install().map(|dir| super::changes::Changes::read(&dir)).unwrap_or_default()
     }
 
     /// Whether the Mods page has anything to show: a listed mod, a row a mod registered (`bb.menus`), or a theme a mod
@@ -110,8 +156,10 @@ impl Mods {
         self.bridge.sync(scene);
     }
 
-    /// Read the replacement sets the loaded mods keep in `replace/` and add their values to the options (`<kind>_variant`).
-    pub fn declare_replacements(&self, mods: &[super::content::ModDir]) {
+    /// Add the settings the loaded mods declare to the Mods page, then read the replacement sets they keep in `replace/` and add their
+    /// values to the options (`<kind>_variant`).
+    pub fn declare(&self, mods: &[super::content::ModDir]) {
+        self.bridge.declare_settings(mods);
         self.bridge.declare_replacements(mods);
     }
 

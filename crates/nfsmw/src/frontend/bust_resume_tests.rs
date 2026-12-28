@@ -135,7 +135,8 @@ fn installed_bust_ticket_and_payment_return_to_driving_through_the_front_end() {
 use super::ids::screen::{CAR_SELECT, DIALOG, MAIN_MENU_SUB};
 use super::logic::Command;
 use crate::career::{Career, CareerData, CareerHandle};
-use nfsmw_career::settings::NewCareer;
+use nfsmw_career::economy::markers::MarkerKind;
+use nfsmw_career::settings::{Flags, NewCareer};
 use nfsmw_career::stable::{CarRecord, CareerRecord, ImpoundState};
 
 /// Two owned cars of the install's lot (handles 1 and 2), the first being driven, with `cash` and `strikes` on it.
@@ -159,6 +160,8 @@ fn career_of(dir: &GameDir, cash: u32, strikes: i8) -> Career {
     career.stable.careers[0].heat = 3.5;
     career.settings.cash = cash;
     career.settings.car_handle = 1;
+    // Not the career's first ticket, which opens with the help on top.
+    career.settings.flags.insert(Flags::INFRACTIONS_SEEN);
     career
 }
 
@@ -305,6 +308,31 @@ fn installed_career_bust_third_strike_impounds_the_car_and_the_player_must_choos
     rig.wait_for_driving();
     rig.drives_on();
     let flags = CareerHandle::shared().with(|career| career.settings.flags).unwrap();
-    assert!(!flags.contains(nfsmw_career::settings::Flags::GAME_OVER), "another car is free");
+    assert!(!flags.contains(Flags::GAME_OVER), "another car is free");
+    CareerHandle::shared().clear();
+}
+
+#[test]
+#[ignore = "needs the installed world, the career tables, the infractions screen and the car select"]
+fn installed_first_bust_of_a_career_gives_four_markers_and_one_of_them_pays() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut career = career_of(&installed_dir(), 0, 0);
+    career.settings.flags.remove(Flags::INFRACTIONS_SEEN);
+    let stock = || CareerHandle::shared().with(|career| career.markers.count(MarkerKind::JailFree)).unwrap();
+    let mut rig = career_rig_at_the_ticket(career);
+    assert_eq!(stock(), 4, "the ticket gives the markers as it opens");
+
+    // The help is on top of the ticket; closing it leaves the focus on Pay with Marker.
+    for _ in 0..90 {
+        rig.screen_frame(0);
+    }
+    assert_eq!(rig.fe.screens.top(), Some(DIALOG), "the first ticket explains the payments");
+    rig.press(pad::ACCEPT);
+    assert_eq!(rig.fe.screens.top(), Some(INFRACTIONS));
+    rig.press(pad::ACCEPT);
+    assert_eq!(stock(), 3, "one marker pays");
+    let record = rig.record();
+    assert_eq!((record.strikes, record.heat, record.state), (0, 3.5, 0), "no strike, no impound: {record:?}");
+    assert_eq!(rig.fe.screens.top(), Some(CAR_SELECT));
     CareerHandle::shared().clear();
 }

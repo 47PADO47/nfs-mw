@@ -44,7 +44,8 @@ pub struct ExhaustFx {
 impl ExhaustFx {
     /// Read the effects of `model` from the gameplay database (`attributes.bin`).
     pub fn read(db: &Database, model: &CarModel) -> Option<Self> {
-        let key = model.car_type.as_deref().unwrap_or(&model.name).to_ascii_lowercase();
+        let name = model.car_type.as_deref().unwrap_or(&model.name);
+        let key = super::mods::handling_record(name).to_ascii_lowercase();
         // A car with no record of its own (a mod car) has the class-wide default effects.
         let ecar = db.collection("ecar", &key).or_else(|| db.collection("ecar", "default"))?;
         let engine_upgrades =

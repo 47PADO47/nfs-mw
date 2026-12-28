@@ -149,6 +149,11 @@ impl CarTables {
         Ok(Self { types, stock: tables_for(stock, &mod_types) })
     }
 
+    /// Whether both were made from the same read of the same files, with the same mod cars published.
+    pub(super) fn is_same_read(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.stock, &other.stock)
+    }
+
     /// The car type whose geometry lives in `CARS/<folder>/`, or whose type name is `folder`.
     pub fn car_type_for_folder(&self, folder: &str) -> Option<&CarTypeInfo> {
         let in_folder = |t: &&CarTypeInfo| {
@@ -213,7 +218,10 @@ mod tests {
         assert_eq!(tables.parts.model_hash(&wheel, 1), Some(bstring_hash("MODCAR_KIT00_FRONT_TIRE_B")));
         // Nothing else is filled, and the other car's parts are its own.
         let filled: Vec<usize> = (0..slots.len()).filter(|&s| slots[s].is_some()).collect();
-        assert_eq!(filled, [slot::BODY, slot::DRIVER, slot::FRONT_WHEEL]);
+        let mut expected = vec![slot::BODY, slot::DRIVER, slot::FRONT_WHEEL, slot::FRONT_BRAKE, slot::REAR_BRAKE];
+        expected.extend(slot::DAMAGE0);
+        expected.sort_unstable();
+        assert_eq!(filled, expected, "the brakes and scuffs are offered; they draw nothing without a solid");
         let other = super::super::stock_parts(&tables, &cars[1]);
         assert_eq!(
             tables.parts.model_hash(&other[slot::BODY].unwrap(), 0),
@@ -233,8 +241,9 @@ mod tests {
         let two = [mod_car("ONECAR"), mod_car("TWOCAR")];
         let grown = tables_for(Arc::clone(&stock), &two);
         assert!(!Arc::ptr_eq(&first, &grown));
-        assert_eq!(grown.parts.parts().len(), 6);
-        assert_eq!(first.parts.parts().len(), 3);
+        let per_car = first.parts.parts().len();
+        assert!(per_car > 0);
+        assert_eq!(grown.parts.parts().len(), 2 * per_car);
     }
 
     #[test]

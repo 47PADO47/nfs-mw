@@ -1,6 +1,6 @@
 [package]
 name = "blackbox-tpk"
-description = "Reader and writer for TPK texture packs from EA Black Box games (version-aware; NFS:MW v5 supported)."
+description = "Reader and writer for TPK texture packs from EA Black Box games (version-aware; NFS:MW v5 and NFS:Carbon v8 supported)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

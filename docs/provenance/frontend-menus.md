@@ -49,3 +49,10 @@ assets, presenter).
     and object hashes were read from `nfsmw dump-screen` and checked with `bStringHash`.
     The current Custom Race implementation populates its track list; see
     [Custom Race](../specs/custom-race.md) for the later evidence and limits.
+
+## Selected option names
+
+The installed PC Options package animates the selected name's opacity over 1200 ticks, with alpha
+0, 255, 255 and 0 at ticks 0, 440, 760 and 1200. In the original Player menu, Transmission and
+Leaderboard both cycle from nearly transparent to fully opaque. An unselected Camera stays opaque.
+Applying the same slot animation to the remake's extra rows on original pages is a host choice.

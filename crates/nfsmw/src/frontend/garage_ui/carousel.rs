@@ -1,17 +1,22 @@
 //! Installed icon carousels, sharing the game's icon strip and scene transactions.
 
-use super::{GarageUi, Page, Request, choices, chrome};
+use super::{GarageUi, Page, Request, backroom, choices, chrome};
 use crate::frontend::{
     icon_strip::{Face, Hit, IconStrip, WHITE},
     ids,
-    logic::{Cx, Footer, ScreenLogic},
+    logic::{Cx, Footer, Pick, ScreenLogic},
 };
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_LEFT, PAD_RIGHT, PAD_START};
 use glam::Vec2;
 use nfsmw_data::car::customization::Category as Part;
 
+mod accept;
 mod filters;
 mod names;
+mod opening;
+mod page;
+pub(super) use page::part_mark;
 
 pub(super) struct Carousel {
     handle: GarageUi,
@@ -21,9 +26,15 @@ pub(super) struct Carousel {
     picked: usize,
     pending: Option<Request>,
     leaving: bool,
+    /// The choice Accept was pressed on while the car was still being made up with it.
+    wanted: Option<usize>,
     filter_cursors: [usize; 4],
     failure: u64,
     decal_black: bool,
+    /// The page as a list, and what it was made from, while the look in use draws it (`page.rs`).
+    shown: Option<(page::Seen, MenuList)>,
+    /// The backroom's warning is up: whether its answer opens the door.
+    door_opens: Option<bool>,
 }
 
 impl Carousel {
@@ -57,19 +68,19 @@ impl Carousel {
             picked: 0,
             pending: None,
             leaving: false,
+            wanted: None,
             filter_cursors: [0; 4],
             failure,
             decal_black,
+            shown: None,
+            door_opens: None,
         }
     }
 
-    fn refresh(&self, cx: &mut Cx) {
-        self.handle.header(cx, self.page);
-        // A choice the vehicle's own rules refuse says why, in the place the shop's other refusals use.
-        if let Some(reason) = self.entries.get(self.picked).and_then(|item| item.blocked.as_deref()) {
-            cx.hide(0xebc3_e6b7, false);
-            cx.text_object(0xa629_8e25, reason);
-        }
+    fn refresh(&mut self, cx: &mut Cx) {
+        self.refresh_list(cx);
+        let blocked = self.entries.get(self.picked).and_then(|item| item.blocked.as_deref());
+        self.handle.header_with_reason(cx, self.page, blocked);
         if matches!(self.page, Page::Choices { row: crate::garage::menu_rows::Row::Part(Part::Spoiler), .. }) {
             // The list of a vehicle's own exhausts has no families to step through: the spoiler screen's family bar stays hidden.
             for hash in [0x7800_8599, 0x5363_9a10, 0x2c3c_c2d3] {
@@ -111,6 +122,16 @@ impl Carousel {
             let option = self.entries.get(self.picked).and_then(|item| item.option).unwrap_or(0);
             super::details::refresh(cx, &state.model, row, option, &state.baseline, &state.cart);
         }
+        if let Some(item) = self.entries.get(self.picked).filter(|item| item.next.is_some()) {
+            super::details::category_mark(cx, super::choices::marks::mark(item, &state.model), self.picked);
+        }
+        if let Some(item) = self.entries.get(self.picked)
+            && matches!(self.page, Page::RimBrands { .. } | Page::VinylGroups { .. })
+        {
+            let (installed, cart) =
+                choices::marks::fitted(self.page, item, &state.model, &state.baseline.parts, &state.cart.parts);
+            super::details::fitted(cx, installed, cart);
+        }
         if let Some(item) = self.entries.get(self.picked) {
             names::refresh(cx, self.page, item, &state.model);
         }
@@ -121,6 +142,7 @@ impl Carousel {
             return;
         }
         self.picked = picked;
+        self.wanted = None;
         cx.memory.insert(format!("garage:{:?}", self.page), picked);
         self.strip.select(cx, self.strip.first() + picked);
         cx.rt.set_focus(cx.package, self.strip.focus_guid());
@@ -172,54 +194,8 @@ impl Carousel {
         }
     }
 
-    fn accept(&mut self, cx: &mut Cx) {
-        if self.handle.model().preview_loading {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        }
-        if self.leaving {
-            return;
-        }
-        if self.row().is_some() && self.handle.model().selection_locked {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        }
-        let Some(item) = self.entries.get(self.picked).filter(|item| item.enabled) else {
-            cx.rt.post_to_package(cx.package, ids::INPUT_ENABLE);
-            return;
-        };
-        if let Some(page) = item.next {
-            self.leave(cx, Request::Push(page));
-            return;
-        }
-        if matches!(self.page, Page::VinylGroups { .. }) && item.option == Some(0) {
-            self.handle.preview(crate::garage::menu_rows::Row::Part(Part::Vinyl), 0);
-            self.handle.add_to_cart();
-            self.leave(cx, Request::Pop);
-            return;
-        }
-        if self.row() == Some(crate::garage::menu_rows::Row::Part(Part::Vinyl)) {
-            let model = self.handle.model();
-            let recolors = model
-                .selected()
-                .and_then(|car| car.parts.as_ref())
-                .and_then(|catalog| catalog.vinyl_remaps.get(&model.draft.parts.parts[Part::Vinyl as usize]?))
-                .copied()
-                .unwrap_or(0);
-            if recolors > 0 {
-                self.leave(cx, Request::Push(Page::Paint { color: 2, backroom: self.page.backroom() }));
-                return;
-            }
-        }
-        if self.row() == Some(crate::garage::menu_rows::Row::Gauge) {
-            self.leave(cx, Request::Push(Page::GaugeColors { backroom: self.page.backroom() }));
-            return;
-        }
-        self.handle.add_to_cart();
-        self.leave(cx, Request::Pop);
-    }
-
     fn back(&mut self, cx: &mut Cx) {
+        self.wanted = None;
         if self.row().is_some() {
             let cart = self.handle.0.lock().unwrap().cart.clone();
             self.handle.restore(cart);
@@ -263,20 +239,7 @@ impl ScreenLogic for Carousel {
         _: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
-        use crate::garage::menu_rows::Row;
-        use nfsmw_data::car::physics::PerformanceCategory::*;
-        let Page::Choices { row: Row::Performance(category), .. } = self.page else { return cue };
-        if cue != Some(4) {
-            return cue;
-        }
-        Some(match category {
-            Engine => 49,
-            Transmission => 53,
-            Chassis | Brakes => 50,
-            Nitrous => 52,
-            Tires => 54,
-            Induction => 51,
-        })
+        opening::cue(self.page, cue)
     }
 
     fn accepts_input(&self) -> bool {
@@ -291,6 +254,7 @@ impl ScreenLogic for Carousel {
             super::gauge_preview::show(cx);
         }
         if self.page == Page::Main {
+            self.handle.visit_main(true);
             let message = match self.handle.model().backroom {
                 true => 0xa1ca_ff8d,
                 false => 0x005c_01c5,
@@ -314,22 +278,7 @@ impl ScreenLogic for Carousel {
             }
         }
         if matches!(self.page, Page::RimBrands { .. } | Page::VinylGroups { .. }) {
-            let model = self.handle.model();
-            let catalog = model.selected().and_then(|car| car.parts.as_ref());
-            let wheel = model.draft.parts.parts[Part::Wheels as usize]
-                .and_then(|hash| catalog?.rim_metadata.get(&hash))
-                .map(|(brand, _)| *brand);
-            let vinyl =
-                model.draft.parts.parts[Part::Vinyl as usize].and_then(|hash| catalog?.part_groups.get(&hash)).copied();
-            self.picked = self
-                .entries
-                .iter()
-                .position(|item| match item.next {
-                    Some(Page::Rims { brand, .. }) => wheel == Some(brand),
-                    Some(Page::Vinyls { group, .. }) => vinyl == Some(group),
-                    _ => false,
-                })
-                .unwrap_or(0);
+            self.picked = opening::group(&self.entries, &self.handle.model());
         }
         self.picked = self.picked.min(self.entries.len().saturating_sub(1));
         self.strip.open(cx, self.strip.first() + self.picked);
@@ -344,6 +293,9 @@ impl ScreenLogic for Carousel {
 
     fn resume(&mut self, cx: &mut Cx) {
         chrome::restore(cx);
+        if self.page == Page::Main {
+            self.handle.visit_main(false);
+        }
         if self.row() == Some(crate::garage::menu_rows::Row::Gauge) {
             super::gauge_preview::show(cx);
         }
@@ -358,6 +310,9 @@ impl ScreenLogic for Carousel {
         }
         self.refresh(cx);
         self.handle.enter(self.page);
+        if self.door_opens.take() == Some(true) {
+            self.enter_backroom(cx);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
@@ -372,10 +327,9 @@ impl ScreenLogic for Carousel {
         }
         if message == blackbox_feng::ids::PAD_BUTTON0 + 5
             && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
+            && backroom::offered(&self.handle.model())
         {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+            self.knock(cx);
             return;
         }
         match message {
@@ -396,12 +350,8 @@ impl ScreenLogic for Carousel {
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
         // Only supplemental actions live here; the package posts the four primary navigation messages.
-        if bits & (pad::BUTTON0 << 4) != 0
-            && self.page == Page::Main
-            && choices::can_enter_backroom(&self.handle.model())
-        {
-            self.handle.request(Request::Backroom(true));
-            self.leave(cx, Request::Replace(Page::Main));
+        if bits & (pad::BUTTON0 << 4) != 0 && self.page == Page::Main && backroom::offered(&self.handle.model()) {
+            self.knock(cx);
         }
         if bits & (pad::BUTTON0 << 4) != 0
             && matches!(self.page, Page::Categories { section: super::Section::Performance, .. })
@@ -417,9 +367,11 @@ impl ScreenLogic for Carousel {
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         if self.handle.recover(cx, &mut self.failure) {
             self.pending = None;
+            self.wanted = None;
             self.leaving = false;
             self.strip.restore();
         }
+        self.accept_wanted(cx);
         self.strip.tick(dt);
         self.strip.place(cx);
         self.refresh(cx);
@@ -459,13 +411,34 @@ impl ScreenLogic for Carousel {
         }
     }
 
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.shown.as_ref().map(|(_, list)| list.clone())
+    }
+
+    fn vertical(&self) -> bool {
+        self.shown.is_some()
+    }
+
+    fn rotate_pad(&self) -> bool {
+        self.shown.is_some()
+    }
+
+    fn sideways_filters(&self) -> bool {
+        true
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick(cx, row, pick);
+    }
+
     fn footer(&self) -> Footer {
-        if self.page != Page::Showcase && self.handle.model().preview_loading {
+        // The hints of a list stay as they are: Accept is kept until the car is ready.
+        if self.page != Page::Showcase && self.shown.is_none() && self.handle.model().preview_loading {
             return Footer::GarageLoading;
         }
         match self.page {
             Page::Showcase => Footer::Orbit,
-            Page::Main => Footer::GarageMain { shop: choices::can_enter_backroom(&self.handle.model()) },
+            Page::Main => Footer::GarageMain { shop: backroom::offered(&self.handle.model()) },
             Page::Categories { section, .. } => Footer::GarageCategories {
                 max_performance: section == super::Section::Performance && !self.handle.model().shop,
             },

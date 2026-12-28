@@ -7,10 +7,11 @@ use nfsmw_career::story::final_resume::resume_final_race;
 use crate::app::Host;
 use crate::career::{AutosaveInputs, CareerRequest, handle_autosave};
 use crate::frontend::career_screens::car_lot::{self, CarLotAction};
+use crate::frontend::career_screens::rival_races::Place;
 use crate::frontend::confirm::{Alert, AlertLogic};
 use crate::frontend::flow::Stage;
 use crate::frontend::ids::screen::{DIALOG, MAIN_MENU_SUB, SAFEHOUSE_REGION_UNLOCK};
-use crate::frontend::logic::{Args, Env, QuitTo, Sub};
+use crate::frontend::logic::{Args, Command, Env, QuitTo, Sub};
 use nfsmw_career::safehouse::FrontEndContext;
 use nfsmw_career::savefile::Trigger;
 
@@ -27,6 +28,9 @@ impl Frontend {
         self.career.begin_play();
         self.origin = QuitTo::Career;
         crate::parity::career_trace::record("career_resume", serde_json::Value::Null);
+        if self.pay_ug2_bonus(env) {
+            return self.show_ug2_bonus(Some(Command::ResumeCareer), host, env);
+        }
         if let Some(event) = self.resume_prologue_event() {
             log::info!("career: resuming the prologue at {event}");
             self.save_settings(env.changed);
@@ -86,7 +90,7 @@ impl Frontend {
 
     /// Whether the loaded career resumes at the final race: race 1.2.3 is won and the career is not completed
     /// (`story-flow.md` section 2.7).
-    fn resume_final_race_due(&self) -> bool {
+    pub(super) fn resume_final_race_due(&self) -> bool {
         self.career.with(|career| resume_final_race(&career.settings.nodes(), career.settings.flags)).unwrap_or(false)
     }
 
@@ -107,6 +111,8 @@ impl Frontend {
         if !host.scene.restart_race() {
             return;
         }
+        // The world stays resident but the outgoing race's sound belongs to the old run.
+        host.scene_changes = host.scene_changes.wrapping_add(1);
         // The race goes back to its own grid: no loading screen covers it (`flow_cover.rs`).
         self.restarting = true;
         self.resume();
@@ -133,9 +139,15 @@ impl Frontend {
             return;
         }
         let (screen, args) = match request {
-            // A rival beaten since the last safe house visit: its arrival sequence runs in place of the menu.
+            CareerRequest::RivalArrival => {
+                if flow_arrival::is_due(&self.career) {
+                    self.start_arrival(host, env);
+                }
+                return;
+            }
+            // A manual entry can also collect a pending arrival after an interrupted outro.
             CareerRequest::SafeHouse { .. } => {
-                if flow_arrival::take_due(&self.career) {
+                if flow_arrival::is_due(&self.career) {
                     return self.start_arrival(host, env);
                 }
                 // The safe house is a room of its own: the world gives way to it, and Resume Free Roam starts the world
@@ -161,6 +173,16 @@ impl Frontend {
             }
             // The message screen is opened with its own logic, which closes back to the game (`flow_sms.rs`).
             CareerRequest::Sms { id } => return self.open_sms(id, host, env),
+            CareerRequest::EngageEvent { bin, event, zone } => {
+                use crate::frontend::career_screens::rep_sheets::engage;
+                match engage::Dialog::read(bin, &event, zone, self.screens.has_package(engage::PACKAGE)) {
+                    Ok(dialog) => self.open_over_game(engage::PACKAGE, dialog, host, env),
+                    Err(zone) => host.scene.accept_race_marker(&zone),
+                }
+                return;
+            }
+            CareerRequest::RivalRaces { bin } => return self.show_rival_races(bin, Place::StartPoint, host, env),
+            CareerRequest::RaceBusted => return self.open_restart_menu(host, env),
             // The final race is won: the end-game chain runs over the game (`flow_endgame.rs`).
             CareerRequest::EndGame => return self.start_end_game(host, env),
         };
@@ -213,6 +235,7 @@ impl Frontend {
         }
         match applied {
             Some(Ok(())) if first_drive => self.start_first_drive(host, env),
+            Some(Ok(())) if matches!(action, CarLotAction::Buy { .. }) => self.leave_car_lot(host, env),
             Some(Err(text)) => {
                 let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(Alert::new(text))), false, env);
                 self.apply(commands, host, env);

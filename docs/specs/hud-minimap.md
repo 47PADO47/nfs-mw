@@ -156,6 +156,8 @@ by its name hash. [package] = the object exists in the package; [exe] = the form
 | Style | Pool (objects, in order) | Evidence |
 |---|---|---|
 | race start, per type: sprint, drag, circuit, knockout, tollbooth, speedtrap | `MMICON_SPRINT_0..7`, `MMICON_DRAG_0..7`, `MMICON_CIRCUIT_0..7`, `MMICON_KNOCKOUT_0..7`, `MMICON_TOLLBOOTH_0..7`, `MMICON_SPEEDTRAP_0..7` | [package] 8 each; [exe] `MMICON_SPRINT_%d` at `008a0280` |
+| speed camera in free roam | `SPEED_TRAP_CAM_0..7` | [package, PC] type 13, active career targets |
+| scoring camera in a race | `SPEED_TRAP_RACE_CAM_0..7` | [package, PC] type 14, unscored targets |
 | auto shop | `SHOP_0..7` (texture `Minimap_Icon_Chop_Shop.tga`) | [package] 8 objects, one per shop zone. No `SHOP_%d` format string in `speed.exe` (Ghidra finds only `EN_Chopshop_*` and `customshop`), so the name is the hash match only |
 | safe house | `SAFEHOUSEINDICATOR_0..3` (texture `Safehouse_Icon.tga`) | [package] 4 objects; [exe] `SAFEHOUSEINDICATOR_%d` at `008a01ec` |
 
@@ -170,6 +172,11 @@ Race blips keep the package colour: their own colours are not known **[unconfirm
 plain white object (`blip_style::colour_to_apply`), so a package colour is never overwritten.
 
 **Orientation.** A fixed blip (a race, an interior, a checkpoint) stays upright on the screen: on a north-up map it is placed pointing north (rotation 0, as the binary's `mPolyRotation = 0`), and on a turning map with the player's heading, so the picture's turn cancels it. A moving blip (a cop, the helicopter) is placed with its own heading (`MapBlip::heading`), so it points the way it is going, as the arrow does for the player. Its rotation is `bearing(its heading) - turn`, the same rule as the arrow's. This departs from the binary's `mPolyRotation = 0` for moving blips (step 7): a moving blip is a rewrite choice, not a retail behaviour.
+
+**The end of the GPS route.** The object `GPS_GLOW` lies under the icon the route leads to, at that icon's place on the
+picture, rim included; the object's own script pulses it. That icon is drawn at full strength at any distance. With no
+route the glow is hidden **[binary]**. The rewrite takes the icon within 40 m of the route's end, as the route ends on
+the road beside the place **[ours]**.
 
 **Visibility.** Shops, car lots and safe houses are always eligible. Cops show only inside the view, pursuing or not. Race blips are drawn only while the view covers
 their zone: the blip's own place is inside the disc, not pinned to its rim (`Blip::inside` in
@@ -190,10 +197,16 @@ Race types with no icon object in the package (challenge, checkpoint race, cash 
 jump) have no blip. A race's blip sits at its start (`racestart`), heading along the grid. Race starts are not
 active. They hide while a race runs and, in the career, for a race the Blacklist has not opened.
 
-**Race blips in a race (in place).** While a race runs the world adds the player's next gate as a `checkpoint` blip
-(`MMICON_CHECKPOINT`, active), one `racer` blip per opponent still running (`MMICON_AIRACER_0..7`, with the car's
-heading; an opponent that is not simulated has none), and, in a speed-trap race, a `race_speedtrap` blip at each trap
-sphere (`scenes/world/race/blips.rs`). `MMICON_ROADBLOCK_%d` is **not** an object of `HUD_SingleRace.fng`: the
+**Race blips in a race.** By default only the racers and event-specific cameras are added.
+The next gate is a progress measurement, not a minimap icon. F8 → Effects → Race checkpoints on map
+restores the extra gate blip on the minimap and world map. Speed-trap races still use remaining
+camera icons instead. The extra option defaults off in both layouts and does not change scoring,
+road markers or the GPS target. See [race-map-icons.md](../provenance/race-map-icons.md).
+The two camera pools share the usual
+rim and distance fade, and take the nearest eight targets in the road plane. The `race_speedtrap`
+pool belongs to event entrances. It stays zone gated.
+
+`MMICON_ROADBLOCK_%d` is **not** an object of `HUD_SingleRace.fng`: the
 executable builds it in the world map's code (`0x00531350`) and `WorldMapMain.fng` has `MMICON_ROADBLOCK_0` and `_1`
 (`docs/provenance/race-mode.md` section 5), so the in-game minimap has no roadblock icon. The world map draws it: the traffic reports each standing roadblock as a `roadblock` blip (`MapBlip` style `ROADBLOCK`, cleared with the chase's spikes), `WorldMapMain.fng`'s five `MMICON_ROADBLOCK_%d` objects are its pool, and a third tab, `Pursuit`, lists them, tinted `0xffffed00` **[exe]** (`FUN_00530df0`). The cops are not on that tab: their world map pool is not mapped **[unconfirmed]**. An interior's icon does not turn, and its index is not tied to its zone
 (`docs/formats/gameplay-races.md` section 7), so blips take the pool's objects in order.

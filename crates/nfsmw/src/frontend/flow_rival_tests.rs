@@ -23,14 +23,29 @@ fn blacklist(without: Option<u8>) -> Blacklist {
 
 #[test]
 fn a_challenge_starts_the_first_boss_race_of_its_bin() {
-    let bl = blacklist(None);
-    assert_eq!(first_boss_race(&bl, 15).as_deref(), Some("15.8.1"));
-    assert_eq!(first_boss_race(&bl, 3).as_deref(), Some("3.8.1"));
+    let mut bl = blacklist(None);
+    let mut flags = Flags::EMPTY;
+    bl.enter_bin(15);
+    assert_eq!(first_boss_race(&bl, 15, flags), None);
+    bl.bounty_changed(15_000);
+    bl.challenge_passed(15, "challenge");
+    bl.race_finished("15.1.1", true, &mut flags);
+    assert_eq!(first_boss_race(&bl, 15, flags).as_deref(), Some("15.8.1"));
+    assert_eq!(first_boss_race(&bl, 3, flags), None);
+    bl.race_finished("15.8.1", true, &mut flags);
+    bl.race_finished("15.8.2", true, &mut flags);
+    assert_eq!(first_boss_race(&bl, 14, flags), None);
+    assert_eq!(first_boss_race(&bl, 15, flags).as_deref(), Some("15.8.1"), "replay");
+    let rank = bl.current_bin();
+    for race in ["15.8.1", "15.8.2"] {
+        assert!(bl.race_finished(race, true, &mut flags).is_empty(), "no repeat rival rewards");
+    }
+    assert_eq!(bl.current_bin(), rank);
 }
 
 #[test]
 fn a_bin_without_boss_races_or_outside_the_rivals_starts_nothing() {
     let bl = blacklist(Some(7));
-    assert_eq!(first_boss_race(&bl, 7), None);
-    assert_eq!(first_boss_race(&bl, 16), None, "the prologue is not a rival");
+    assert_eq!(first_boss_race(&bl, 7, Flags::CAREER_COMPLETE), None);
+    assert_eq!(first_boss_race(&bl, 16, Flags::CAREER_COMPLETE), None, "the prologue is not a rival");
 }

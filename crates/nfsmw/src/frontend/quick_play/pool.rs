@@ -11,9 +11,10 @@ use std::sync::{Arc, OnceLock};
 use blackbox_attrib::vlt_hash;
 use game_install::GameDir;
 use nfsmw_career::carlot::stats::CarStats;
-use nfsmw_data::car::physics::PhysicsData;
+use nfsmw_data::car::physics::performance::preset;
 use nfsmw_data::car::physics::ratings::{RatingBook, RatingEndpoints};
-use nfsmw_data::career_cars::{self, CarClass, CatalogueCar};
+use nfsmw_data::car::physics::{PerformancePackage, PhysicsData};
+use nfsmw_data::career_cars::{CarClass, CatalogueCar};
 
 use crate::frontend::quick_race::Track;
 
@@ -51,6 +52,8 @@ pub struct PoolPreset {
     /// The car the preset is made of. Its name is the front-end collection the preset points at (`cayman`), which the logos
     /// are named after; the preset's own name when the catalogue has no such car.
     pub car: PoolCar,
+    /// The upgrades of the preset's own vehicle record, which its ratings and its race have.
+    pub package: PerformancePackage,
 }
 
 /// The cars Quick Play can pick from, and the original front end's rating endpoints of each car, which the stat bars show
@@ -105,19 +108,24 @@ impl CarPool {
     /// Reads the catalogue of the install and keeps the cars Quick Play can drive: a car for sale with a price, of one of the
     /// three car classes, whose folder is under `CARS/`.
     pub fn load(dir: &GameDir) -> anyhow::Result<CarPool> {
-        let catalogue = career_cars::load(dir)?;
+        let catalogue = crate::career::stock_catalogue(dir)?;
         let folders = nfsmw_data::car::list(dir);
         let physics = PhysicsData::load(dir).ok();
         let cars = cars_of(&catalogue, &folders, |folder| {
             let physics = physics.as_ref()?;
             crate::career::car_stats(dir, physics, &folder.to_ascii_lowercase())
         });
-        let cars = drivable(cars, physics.is_some());
+        let mut cars = drivable(cars, physics.is_some());
+        // Both stock selectors use the lot's unlock sort, including its order for equal ranks.
+        nfsmw_career::carlot::order::lot_sort(&mut cars, |a, b| a.rank > b.rank);
         let rides = nfsmw_data::car::CarTables::load(dir).map(|tables| tables.presets.clone()).unwrap_or_default();
-        let presets = presets_of(&catalogue, &folders, &rides, |folder| {
+        let mut presets = presets_of(&catalogue, &folders, &rides, |folder| {
             let physics = physics.as_ref()?;
             crate::career::car_stats(dir, physics, &folder.to_ascii_lowercase())
         });
+        if let Some(physics) = &physics {
+            read_packages(&mut presets, &rides, physics);
+        }
         let ratings = match RatingBook::load(dir) {
             Ok(book) => rating_endpoints(&book, cars.iter().chain(presets.iter().map(|preset| &preset.car))),
             Err(e) => {
@@ -134,6 +142,18 @@ impl CarPool {
     }
 }
 
+/// Fills in the upgrades of the presets.
+fn read_packages(presets: &mut [PoolPreset], rides: &[nfsmw_data::car::PresetRide], physics: &PhysicsData) {
+    let db = physics.database();
+    for entry in presets {
+        let Some(ride) = rides.iter().find(|ride| ride.preset_name == entry.name) else { continue };
+        match preset::read(db, preset::vehicle_name(db, ride), &ride.preset_name) {
+            Ok(package) => entry.package = package.unwrap_or_default(),
+            Err(e) => log::warn!("quick play: the upgrades of {} do not read: {e:#}", entry.name),
+        }
+    }
+}
+
 /// The rating endpoints of each car's folder: a mod car's own stats on the stock population's scale, else the stock car's of
 /// the same physics name, as the garage rates them (`scenes/world/garage.rs`).
 fn rating_endpoints<'a>(
@@ -143,7 +163,7 @@ fn rating_endpoints<'a>(
     cars.filter_map(|car| {
         let endpoints = match nfsmw_data::car::mods::stats(&car.folder) {
             Some(stats) => book.for_stats(stats),
-            None => book.for_car(&car.folder),
+            None => book.for_car(nfsmw_data::car::mods::handling_record(&car.folder)),
         };
         Some((car.folder.to_ascii_lowercase(), endpoints?))
     })
@@ -214,7 +234,7 @@ pub fn presets_of(
                 stats: stats_of(&folder),
                 folder,
             };
-            Some(PoolPreset { name: ride.preset_name.clone(), car })
+            Some(PoolPreset { name: ride.preset_name.clone(), car, package: PerformancePackage::default() })
         })
         .collect()
 }

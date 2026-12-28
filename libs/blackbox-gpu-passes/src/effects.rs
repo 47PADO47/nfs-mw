@@ -34,7 +34,7 @@ pub struct SoftDraw<'a> {
     /// Current camera position and whether previous-frame history is invalid.
     pub camera_position: glam::Vec3,
     pub camera_cut: bool,
-    /// Existing local shadow maps, when the renderer supplies them.
+    /// The lamps' and the sun's shadow maps, when the renderer supplies them.
     pub local_fog_shadows: Option<LocalFogShadows<'a>>,
 }
 
@@ -59,7 +59,9 @@ pub struct ShadowReceiver<'a> {
 pub struct Effects {
     flames: crate::flames::Flames,
     haze: crate::haze::Haze,
+    rings: crate::marker_rings::MarkerRings,
     light_fog: crate::light_fog::LightFog,
+    sun_shafts: crate::sun_shafts::Shafts,
     batches: [Batch; 4],
     light_lenses: Batch,
     shader: wgpu::ShaderModule,
@@ -73,6 +75,7 @@ pub struct Effects {
     detailed: bool,
     soft_distance: f32,
     textured: TexturedEffects,
+    soft_textured: TexturedEffects,
     /// Used by the pipelines built per format.
     cache: Option<wgpu::PipelineCache>,
 }
@@ -110,10 +113,13 @@ impl Effects {
             bind_group_layouts: &groups[..1 + usize::from(shadows.is_some())],
             immediate_size: 0,
         });
+        let soft = SoftParticles::new(device, format, bindings, cache);
         let mut effects = Self {
             flames: crate::flames::Flames::new(device, bindings, cache),
             haze: crate::haze::Haze::new(device, bindings, cache),
+            rings: crate::marker_rings::MarkerRings::new(device, bindings, cache),
             light_fog: crate::light_fog::LightFog::new(device, bindings, cache),
+            sun_shafts: crate::sun_shafts::Shafts::new(device, bindings, cache),
             batches: std::array::from_fn(|_| Batch::new(device)),
             light_lenses: Batch::new(device),
             shader,
@@ -121,7 +127,8 @@ impl Effects {
             pipelines: HashMap::new(),
             shadowed: shadows.is_some(),
             format,
-            soft: SoftParticles::new(device, format, bindings, cache),
+            soft_textured: TexturedEffects::soft(device, format, bindings, &soft, cache),
+            soft,
             detailed: false,
             soft_distance: DEFAULT_SOFT_DISTANCE,
             textured: TexturedEffects::new(device, format, bindings, cache),
@@ -136,38 +143,68 @@ impl Effects {
         self.format = format;
         self.flames.use_format(device, format);
         self.haze.use_format(device, format);
+        self.rings.use_format(device, format);
         self.light_fog.use_format(device, format);
+        self.sun_shafts.use_format(format);
         self.soft.use_format(device, format);
         self.textured.use_format(device, format);
+        self.soft_textured.use_format(device, format);
         if !self.pipelines.contains_key(&format) {
             let pipelines = self.build(device, format);
             self.pipelines.insert(format, pipelines);
         }
     }
 
+    /// Builds the pipelines of every format in `formats` that has none yet, all at the same time.
+    pub fn prepare_formats(&mut self, device: &wgpu::Device, formats: &[wgpu::TextureFormat]) {
+        let mut missing = formats.to_vec();
+        missing.retain(|format| !self.pipelines.contains_key(format));
+        let this = &*self;
+        let built: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> =
+                missing.iter().map(|&format| scope.spawn(move || this.build(device, format))).collect();
+            threads.into_iter().map(|thread| thread.join()).collect()
+        });
+        // One that failed is built again when it is drawn, which reports why.
+        let built = missing.into_iter().zip(built).filter_map(|(format, built)| Some((format, built.ok()?)));
+        self.pipelines.extend(built);
+    }
+
     fn build(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> [wgpu::RenderPipeline; 4] {
+        std::thread::scope(|scope| {
+            [0, 1, 2, 3].map(|i| scope.spawn(move || self.build_one(device, format, i))).map(|thread| {
+                match thread.join() {
+                    Ok(pipeline) => pipeline,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            })
+        })
+    }
+
+    fn build_one(&self, device: &wgpu::Device, format: wgpu::TextureFormat, i: usize) -> wgpu::RenderPipeline {
         let srgb = crate::world::is_srgb(format);
-        std::array::from_fn(|i| {
-            let entry = match srgb {
-                true => ["fs_surface_srgb", "fs_particle_srgb", "fs_streak_srgb", "fs_glow_srgb"][i],
-                false => ["fs_surface", "fs_particle", "fs_streak", "fs_glow"][i],
-            };
-            let bias = match i {
-                0 => wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 },
-                _ => wgpu::DepthBiasState::default(),
-            };
-            let blend = match i {
-                2 | 3 => wgpu::BlendState {
-                    color: wgpu::BlendComponent {
-                        src_factor: wgpu::BlendFactor::SrcAlpha,
-                        dst_factor: wgpu::BlendFactor::One,
-                        operation: wgpu::BlendOperation::Add,
-                    },
-                    alpha: wgpu::BlendComponent::OVER,
+        let entry = match srgb {
+            true => ["fs_surface_srgb", "fs_particle_srgb", "fs_streak_srgb", "fs_glow_srgb"][i],
+            false => ["fs_surface", "fs_particle", "fs_streak", "fs_glow"][i],
+        };
+        let bias = match i {
+            0 => wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 },
+            _ => wgpu::DepthBiasState::default(),
+        };
+        let blend = match i {
+            2 | 3 => wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
                 },
-                _ => wgpu::BlendState::ALPHA_BLENDING,
-            };
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                alpha: wgpu::BlendComponent::OVER,
+            },
+            _ => wgpu::BlendState::ALPHA_BLENDING,
+        };
+        crate::compile::render(
+            device,
+            &wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
@@ -201,17 +238,21 @@ impl Effects {
                 }),
                 multiview_mask: None,
                 cache: self.cache.as_ref(),
-            })
-        })
+            },
+        )
     }
 
     /// Replace the layer drawn by every following [`Self::draw`], until replaced again.
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layer: &EffectLayer) {
         self.flames.upload(device, queue, &layer.flames);
         self.haze.upload(device, queue, &layer.light_haze);
+        self.light_fog.night_optics = layer.night_optics.clamp(0.0, 1.0);
+        self.sun_shafts.mist = layer.light_fog[1];
+        self.rings.upload(device, queue, &layer.marker_rings);
         self.detailed = layer.detailed_particles;
         self.soft_distance = layer.soft_distance;
         self.textured.upload(device, queue, &layer.textured);
+        self.soft_textured.upload(device, queue, &layer.soft_textured);
         self.light_lenses.upload(device, queue, &layer.light_lenses);
         for (batch, vertices) in
             self.batches.iter_mut().zip([&layer.surfaces, &layer.particles, &layer.streaks, &layer.glows])
@@ -220,9 +261,16 @@ impl Effects {
         }
     }
 
-    /// Set directional scattering independently of local lights.
-    pub fn set_sun_shaft_strength(&mut self, strength: f32) {
-        self.light_fog.sun_strength = strength.clamp(0.0, 4.0);
+    /// Add shafts of sunlight to the completed scene, from the shadow maps in `draw`. Draws nothing without them.
+    pub fn draw_sun_shafts(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        draw: &SoftDraw<'_>,
+        shafts: crate::SunShafts,
+    ) {
+        self.sun_shafts.draw(device, queue, encoder, draw, shafts);
     }
 
     /// Supply the scene's local lights for the optional shared fog pass.
@@ -306,17 +354,19 @@ impl Effects {
         self.textured.draw(pass, texture);
     }
 
-    /// Draw the detailed particles over the finished colour image, fading them where they meet the finished
-    /// depth. Records its own render pass; does nothing when the layer has no detailed particles. Call it
-    /// after the pass of [`Self::draw`] has ended.
-    pub fn draw_soft(
+    /// Draw the soft textured effects and then the detailed particles over the finished colour image, fading them where
+    /// they meet the finished depth. Records its own render pass; does nothing when the layer has neither. Call it
+    /// after the pass of [`Self::draw`] has ended. `texture` resolves handles as in [`Self::draw_textured`].
+    pub fn draw_soft<'t>(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         draw: &SoftDraw<'_>,
+        texture: impl Fn(TextureHandle) -> Option<&'t wgpu::BindGroup>,
     ) {
-        if !self.detailed || self.batches[1].count() == 0 {
+        let particles = self.detailed && self.batches[1].count() > 0;
+        if !particles && self.soft_textured.is_empty() {
             return;
         }
         self.soft.prepare(device, queue, draw.depth, draw.inverse_view_proj, self.soft_distance);
@@ -333,6 +383,11 @@ impl Effects {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        self.soft.bind(&mut pass, draw.globals);
+        self.soft_textured.draw(&mut pass, texture);
+        if !particles {
+            return;
+        }
         self.soft.bind(&mut pass, draw.globals);
         let batch = &self.batches[1];
         pass.set_vertex_buffer(0, batch.buffer().slice(..));
@@ -360,6 +415,17 @@ impl Effects {
         draw: &SoftDraw<'_>,
     ) {
         self.haze.draw(device, queue, encoder, draw);
+    }
+
+    /// Draw the glowing marker rings against completed scene depth.
+    pub fn draw_marker_rings(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        draw: &SoftDraw<'_>,
+    ) {
+        self.rings.draw(device, queue, encoder, draw);
     }
 
     /// Allocated surface-overlay capacity in vertices.

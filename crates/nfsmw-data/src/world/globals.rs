@@ -4,7 +4,7 @@
 
 use anyhow::{Context, Result};
 use blackbox_solid::Solid;
-use blackbox_tpk::{Texture, TextureAnim};
+use blackbox_tpk::{Texture, TextureAnim, TextureScroll};
 use game_install::GameDir;
 
 use crate::{shared, shared_unwrapped};
@@ -20,7 +20,11 @@ pub const GLOBAL_MODEL_FILES: &[&str] = &["GLOBAL/INGAMEA.BUN"];
 #[derive(Default)]
 pub struct GlobalTextures {
     pub textures: Vec<Texture>,
+    /// What the textures lack that came without their finest levels ([`super::Picture`]).
+    pub finer: Vec<super::FinerLevels>,
     pub anims: Vec<TextureAnim>,
+    /// UV scrolling of global textures, such as the activity markers' `OBJ_CHECKPOINT_SCROLL`.
+    pub scrolls: Vec<TextureScroll>,
     /// Shared solids (models) from [`GLOBAL_MODEL_FILES`].
     pub solids: Vec<Solid>,
 }
@@ -37,6 +41,7 @@ pub fn load_global_textures(dir: &GameDir) -> Result<GlobalTextures> {
         crate::texture_packs::apply_file(dir, rel, &mut textures);
         out.textures.extend(textures);
         out.anims.extend(blackbox_tpk::read_texture_anims(&file));
+        out.scrolls.extend(blackbox_tpk::read_texture_scrolls(&file));
         if GLOBAL_MODEL_FILES.contains(&rel) {
             let solids = blackbox_solid::read_solids(&file).with_context(|| format!("shared models in {rel}"))?;
             out.solids.extend(solids);

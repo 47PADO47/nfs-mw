@@ -1,14 +1,16 @@
 //! What the native renderer can run, including optional experimental depth-based AO.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, Capabilities, GraphicsApi, RestartSet, RtSupport, TonemapSet, Upscaler, UpscalerSet,
+    AaSet, Antialiasing, Capabilities, Denoiser, GraphicsApi, RestartSet, RtSupport, TonemapSet, Upscaler, UpscalerSet,
 };
+
+use crate::RaySession;
 
 /// The native renderer's capabilities on `api`.
 ///
 /// `compressed_bc` and `hdr_targets` come from the adapter, and so does `temporal`: whether it can run the FSR 3
 /// upscaler, the one temporal method (see `gpu::init`). Nothing needs a restart: every option the renderer has is
-/// applied to the live chain. There is no ray tracing.
+/// applied to the live chain. Ray tracing depends on the session, so it is added by [`ray_tracing`].
 pub(crate) fn native_capabilities(
     api: GraphicsApi,
     compressed_bc: bool,
@@ -49,6 +51,14 @@ pub(crate) fn native_capabilities(
         ray_tracing: RtSupport::None,
         render_scale: Capabilities::full_render_scale(),
         restart_required: RestartSet::empty(),
+    }
+}
+
+/// What the GPU of `session` can trace. A session started without rays still counts: the next one can have them.
+pub(crate) fn ray_tracing(session: RaySession) -> RtSupport {
+    match session {
+        RaySession::Unsupported => RtSupport::None,
+        RaySession::Off | RaySession::On => RtSupport::Available { denoiser: Some(Denoiser::BuiltIn) },
     }
 }
 
@@ -94,7 +104,7 @@ mod tests {
         let wanted = GraphicsSettings {
             post: PostSettings {
                 tonemap: Tonemap::Aces,
-                bloom_intensity: 0.5,
+                physical_bloom: 0.5,
                 antialiasing: Antialiasing::Fxaa,
                 ..PostSettings::default()
             },
@@ -105,6 +115,17 @@ mod tests {
         let resolved = resolve(&wanted, &caps());
         assert!(resolved.is_exact(), "{:?}", resolved.downgrades);
         assert_eq!(resolved.effective, wanted);
+    }
+
+    #[test]
+    fn ray_tracing_is_honoured_where_the_gpu_has_it() {
+        let wanted = GraphicsSettings { ray_tracing: RayTracing::High, ..GraphicsSettings::default() };
+        for session in [RaySession::Off, RaySession::On] {
+            let able = Capabilities { ray_tracing: ray_tracing(session), ..caps() };
+            let resolved = resolve(&wanted, &able);
+            assert!(resolved.is_exact() && resolved.notes.is_empty(), "{:?}", resolved.downgrades);
+        }
+        assert_eq!(ray_tracing(RaySession::Unsupported), RtSupport::None);
     }
 
     #[test]

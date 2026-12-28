@@ -26,6 +26,8 @@ struct ShapedSound {
     ramp: super::spatial::Ramp,
     wet: super::wet::Sender,
     first: bool,
+    route: Option<(super::multichannel::Panner, super::spatial::Params)>,
+    dry: super::spatial::Ramp,
 }
 
 impl SoundData for ShapedData {
@@ -42,8 +44,10 @@ impl SoundData for ShapedData {
                 filters: [low_filter, high_filter],
                 spatial: spatial.clone(),
                 ramp: super::spatial::Ramp::new([0.0; 3]),
-                wet: self.wet,
                 first: true,
+                route: self.wet.directional().then(|| (Default::default(), self.params)),
+                wet: self.wet,
+                dry: super::spatial::Ramp::new([self.params.gain * self.params.dry; 3]),
             }),
             ShapedHandle { voice, low, high, spatial },
         ))
@@ -64,6 +68,10 @@ impl Sound for ShapedSound {
                 self.first = false;
             }
             self.ramp.set(params.gains());
+            if let Some((_, current)) = &mut self.route {
+                *current = params;
+                self.dry.set([params.gain * params.dry; 3]);
+            }
         }
     }
     fn process(&mut self, out: &mut [Frame], dt: f64, info: &Info) {
@@ -72,11 +80,21 @@ impl Sound for ShapedSound {
             filter.process(out, dt, info);
         }
         let mut wet = [0.0_f32; 256];
+        let wide = self.route.is_some() && super::multichannel::enabled();
         for (i, frame) in out.iter_mut().enumerate() {
             let gains = self.ramp.next();
             wet[i] = (frame.left + frame.right) * 0.5 * gains[2];
+            if wide {
+                *frame *= self.dry.next()[0];
+                continue;
+            }
             frame.left *= gains[0];
             frame.right *= gains[1];
+        }
+        #[cfg(test)]
+        super::multichannel::audit::voice(out, wide && self.route.as_ref().is_some_and(|(_, p)| p.mono));
+        if wide && let Some((panner, params)) = &mut self.route {
+            panner.route(out, 0, params.place, params.azimuth, params.mono);
         }
         self.wet.mono(0, &wet[..out.len()]);
     }
@@ -100,6 +118,7 @@ impl Audio {
             Group::Music => &mut out.music,
             Group::Engine => &mut out.engine,
             Group::Hud => &mut out.hud,
+            Group::Radio => &mut out.radio,
         };
         track.play(ShapedData { data, wet, params }).map_err(|e| e.to_string())
     }

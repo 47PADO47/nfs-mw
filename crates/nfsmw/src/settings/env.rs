@@ -12,8 +12,8 @@ use super::{
     Transmission, UiStyle,
 };
 use super::{
-    Monitor, PostAa, PostBloom, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality,
-    UpscaleMode, UpscaleQuality, WindowMode,
+    Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
+    UpscaleQuality, WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -80,7 +80,6 @@ pub const WORLD: &str = "NFSMW_WORLD";
 /// The legacy radio switch. Read only when `NFSMW_UI_STYLE` is unset or invalid.
 pub const RADIO_HUD: &str = "NFSMW_RADIO_HUD";
 pub const POST_TONEMAP: &str = "NFSMW_POST_TONEMAP";
-pub const POST_BLOOM: &str = "NFSMW_POST_BLOOM";
 pub const REFLECTIONS: &str = "NFSMW_REFLECTIONS";
 pub const REFLECTION_CUBE_SIZE: &str = "NFSMW_REFLECTION_CUBE_SIZE";
 pub const REFLECTION_MIRROR_SIZE: &str = "NFSMW_REFLECTION_MIRROR_SIZE";
@@ -119,6 +118,9 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         traffic_policy: None,
         pursuit_options: None,
         game_moments: None,
+        player_rows: None,
+        interactive_music: None,
+        movie_surround: None,
         detail: None,
         appearance: None,
         always_rain: None,
@@ -157,6 +159,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         game_music_volume: value(&get, GAME_MUSIC_VOLUME, Percent::from_str),
         sfx_volume: value(&get, SFX_VOLUME, Percent::from_str),
         engine_volume: value(&get, ENGINE_VOLUME, Percent::from_str),
+        audio_output: None,
         speech_volume: value(&get, SPEECH_VOLUME, Percent::from_str),
         hud: value(&get, HUD, parse_bool),
         tire_smoke: value(&get, TIRE_SMOKE, parse_bool),
@@ -178,11 +181,20 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         speed_trail_style: value(&get, SPEED_TRAIL_STYLE, super::SpeedTrailStyle::from_str),
         exhaust_flames: value(&get, EXHAUST_FLAMES, parse_bool),
         enhanced_exhaust: value(&get, "NFSMW_ENHANCED_EXHAUST", parse_bool),
+        enhanced_event_rings: value(&get, "NFSMW_ENHANCED_EVENT_RINGS", parse_bool),
+        race_checkpoints: None,
+        gps_guidance: None,
+        scene_depth_of_field: value(&get, "NFSMW_SCENE_DEPTH_OF_FIELD", parse_bool),
         enhanced_lamps: None,
         exhaust_style: None,
+        enhanced_weather: None,
         backfire_style: None,
+        spark_tuning: None,
+        modern_blur: None,
         tail_trail_style: None,
         turn_signals: None,
+        boot_to_menu: None,
+        ug2_bonus: None,
         rider_gear: value(&get, "NFSMW_RIDER_GEAR", parse_bool),
         easy_wheelie: value(&get, "NFSMW_EASY_WHEELIE", parse_bool),
         air_control: value(&get, "NFSMW_AIR_CONTROL", parse_bool),
@@ -211,7 +223,6 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         language: value(&get, LANGUAGE, super::LanguageTag::from_str),
         world: value(&get, WORLD, super::world_id::WorldId::from_str),
         post_tonemap: value(&get, POST_TONEMAP, PostTonemap::from_str),
-        post_bloom: value(&get, POST_BLOOM, PostBloom::from_str),
         visual_treatment: value(&get, "NFSMW_VISUAL_TREATMENT", super::VisualTreatment::from_str),
         post_aa: value(&get, POST_AA, PostAa::from_str),
         texture_filtering: value(&get, TEXTURE_FILTERING, super::TextureFiltering::from_str),

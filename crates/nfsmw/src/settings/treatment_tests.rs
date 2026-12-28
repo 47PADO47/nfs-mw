@@ -53,3 +53,22 @@ fn reference_treatment_preserves_mod_parameter_semantics_and_round_trips() {
         assert!(stock.colour_treatment_override.is_none(), "stock modes retain authored parameters");
     }
 }
+
+#[test]
+fn the_resolved_strength_selects_lighting_independently_of_style_and_grading() {
+    use nfsmw_data::time_of_day::{Preset, Presets};
+    let mut banks = Presets { presets: vec![Preset::default(); 8] }.into_banks().unwrap();
+    let mut settings = Settings::from(Partial::default());
+    settings.select_visual_style(VisualStyle::OriginalPc);
+    let select = |s: &Settings| s.graphics().post.colour_treatment;
+    assert_eq!(select(&settings), 1.0);
+    assert!(!banks.select(select(&settings)));
+    settings.appearance.treatment_strength = Some(0.0);
+    assert!(banks.select(select(&settings)));
+    settings.visual_treatment = VisualTreatment::Off;
+    settings.appearance.treatment_strength = None;
+    assert!(!banks.select(select(&settings)));
+    settings.appearance.treatment_strength = Some(0.01);
+    settings.grading_strength = 0.0;
+    assert!(banks.select(select(&settings)));
+}

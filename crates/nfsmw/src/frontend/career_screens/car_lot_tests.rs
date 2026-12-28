@@ -72,6 +72,7 @@ fn only_the_first_car_lot_uses_the_packages_second_footer_layout() {
     for first_car in [false, true] {
         let mut rt = Runtime::new();
         let package = rt.load(def.clone());
+        crate::frontend::prompts::package_footer::reveal_keys(&mut rt, package, screen::CAR_SELECT);
         let mut cx = Cx {
             rt: &mut rt,
             package,
@@ -96,6 +97,43 @@ fn only_the_first_car_lot_uses_the_packages_second_footer_layout() {
                 first_car,
                 "group {name:08x}, first-car mode = {first_car}"
             );
+        }
+        for _ in 0..120 {
+            cx.rt.update(1.0 / 60.0);
+        }
+        let raw = cx.rt.tree(package);
+        use crate::frontend::prompts::package_footer;
+        use crate::input::{Action, Bindings, InputDevice};
+        for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard, InputDevice::Xbox] {
+            let mut shown = raw.clone();
+            let footer = super::super::car_lot_first::footer(first_car, true);
+            let hits = package_footer::apply(
+                &mut shown,
+                |node| def.objects[node.index].flags,
+                screen::CAR_SELECT,
+                footer,
+                &Bindings::default(),
+                device,
+            );
+            let mut expected = vec![Action::MenuAccept, Action::MenuButton3];
+            if !first_car {
+                expected.insert(0, Action::MenuBack);
+            }
+            assert_eq!(
+                hits.iter().map(|area| area.action).collect::<Vec<_>>(),
+                expected,
+                "{device:?}, first={first_car}"
+            );
+            let drawn = |guid| shown.draw_order.iter().any(|&i| shown.nodes[i].guid == guid);
+            let keyboard = device == InputDevice::Keyboard;
+            for guid in [0x0010_66A2, 0x0010_66A3, 0x0010_66A4, 0x0010_66A5, 0x0010_6571] {
+                assert_eq!(drawn(guid), keyboard, "keyboard button {guid:x}, first={first_car}");
+            }
+            for guid in [0x000E_3528, 0x000E_3543, 0x000E_2B7E] {
+                assert_eq!(drawn(guid), !keyboard, "pad button {guid:x}, first={first_car}");
+            }
+            assert_eq!(drawn(0x0010_656C), keyboard && !first_car);
+            assert_eq!(drawn(0x000E_2B64), !keyboard && !first_car);
         }
     }
 }
@@ -214,7 +252,7 @@ fn ten_owned_cars_fill_a_single_players_garage() {
 
 #[test]
 fn a_two_player_garage_takes_an_eleventh_car() {
-    let car = lot("cobaltss", 0xC0, 26_000);
+    let car = lot("cobaltss", 0xD0, 26_000);
     let stable = owned_garage(10);
     assert_eq!(buy_refusal(&settings(100_000), &stable, &car, &Limits::for_players(2)), None);
 }
@@ -242,4 +280,140 @@ fn the_showcase_remembers_where_the_lot_was_left_and_gives_it_back_once() {
     assert_eq!(showcased(), Some(car));
     assert_eq!(take_return(), Some((Tab::Owned, 3)));
     assert_eq!(take_return(), None, "taken once");
+}
+
+#[test]
+#[ignore = "requires installed dialog, language and career tables"]
+fn installed_lot_has_three_distinct_purchase_answers() {
+    use crate::frontend::career_screens::rep_sheets::playtest::Harness;
+    use crate::frontend::confirm::ConfirmLogic;
+    use blackbox_feng::runtime::pad;
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let data = crate::career::CareerData::cached(&dir).unwrap();
+    for (steps, expected) in [(0, None), (1, Some(Delivery::Deliver)), (2, Some(Delivery::DriveNow))] {
+        let mut h = Harness::installed();
+        let mut c = Career::new("lot", data.clone(), &Default::default()).unwrap();
+        c.settings.stage = 15;
+        c.settings.cash = 100_000;
+        let key = c.data.cars.iter().find(|car| car.name == "punto").unwrap().frontend_key;
+        let Start::Ask(question) = buy_start(&c, key, false) else { panic!("expected a choice") };
+        h.open(screen::DIALOG, Box::new(ConfirmLogic::new(question)));
+        h.run(0, 100);
+        for id in [0x5b9d_89d0, 0x889d_822e, crate::frontend::confirm::CANCEL] {
+            let text = crate::i18n::game_or_error(id);
+            assert!(h.tree().nodes.iter().any(|n| n.visible && n.text.as_ref() == Some(&text)), "{text}");
+        }
+        for _ in 0..steps {
+            h.press(pad::LEFT);
+        }
+        h.press(pad::ACCEPT);
+        let answers: Vec<_> = h
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::CarLot(CarLotAction::Buy { delivery, .. }) => Some(*delivery),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answers, expected.into_iter().collect::<Vec<_>>());
+    }
+}
+
+#[test]
+#[ignore = "requires installed dialog package"]
+fn installed_popup_never_focuses_an_unused_answer() {
+    use crate::frontend::career_screens::rep_sheets::playtest::Harness;
+    use crate::frontend::confirm::{AlertLogic, ConfirmLogic};
+    use blackbox_feng::runtime::pad;
+    let mut h = Harness::installed();
+    for notice in [true, false] {
+        let msg = Text::Game(0x7431_7cbc);
+        if notice {
+            h.open(screen::DIALOG, Box::new(AlertLogic::new(Alert::new(msg))));
+        } else {
+            h.open(screen::DIALOG, Box::new(ConfirmLogic::new(Confirm::new(msg, Command::Resume))));
+        }
+        for direction in [pad::LEFT, pad::LEFT, pad::RIGHT, pad::RIGHT, pad::UP, pad::DOWN, pad::LEFT] {
+            for mask in std::iter::repeat_n(direction, 52).chain([0, 0]) {
+                h.run(mask, 1);
+                let tree = h.tree();
+                for n in tree.draw_order.iter().map(|&i| &tree.nodes[i]).filter(|n| n.visible) {
+                    assert!(!matches!(n.guid, 0xf731f | 0xf7317), "third answer reappeared, notice={notice}");
+                    if notice {
+                        assert!(!matches!(n.guid, 0xf72c2 | 0xf724c), "second answer reappeared");
+                    }
+                }
+            }
+        }
+        h.press(pad::ACCEPT);
+        assert_eq!(h.commands.iter().filter(|cmd| matches!(cmd, Command::Resume)).count(), usize::from(!notice));
+    }
+}
+
+#[test]
+fn expanded_mod_allows_25_and_disabling_it_keeps_existing_records() {
+    let car = lot("cobaltss", 0xD0, 26_000);
+    let state = settings(100_000);
+    let stable = owned_garage(24);
+    assert_eq!(buy_refusal(&state, &stable, &car, &garage_limits(1, true)), None);
+    assert!(buy_refusal(&state, &stable, &car, &garage_limits(1, false)).is_some());
+    assert_eq!(carlot::owned_count(&stable), 24);
+    assert!(buy_refusal(&state, &owned_garage(25), &car, &garage_limits(1, true)).is_some());
+    assert_eq!(garage_limits(2, false), Limits::COOP);
+}
+
+#[test]
+fn the_showroom_page_marks_a_price_above_the_cash_and_has_no_other_list() {
+    use crate::frontend::career_screens::car_lot_card::{Place, lot_page};
+    use crate::ui::theme::MenuValue;
+    let bin = |number| nfsmw_career::blacklist::BinDef {
+        number,
+        races: Vec::new(),
+        races_needed: 0,
+        challenges_needed: 0,
+        bounty_needed: 0,
+        rival_events: Vec::new(),
+    };
+    let data = crate::career::CareerData {
+        bins: (1..=15).map(bin).collect(),
+        milestones: Vec::new(),
+        traps: Vec::new(),
+        cars: vec![lot("tt", 10, 35_000)],
+        heat: None,
+        ranks: None,
+        gameplay: Default::default(),
+        shop_awards: Vec::new(),
+    };
+    let Ok(mut career) = Career::new("lot", std::sync::Arc::new(data), &Default::default()) else {
+        panic!("a career with one car for sale")
+    };
+    let card = |career: &Career, place: Place| match lot_page(career, place).entries.remove(0).value {
+        MenuValue::Car(card) => *card,
+        other => panic!("no car: {other:?}"),
+    };
+    let place = Place { cursor: 0, first_car: true };
+    career.settings.cash = 34_999;
+    let dear = card(&career, place);
+    assert_eq!(dear.facts.iter().map(|fact| fact.short).collect::<Vec<_>>(), [true, false]);
+    assert!(dear.tabs.is_empty(), "the cars for sale are the only list");
+    career.settings.cash = 35_000;
+    let road = card(&career, Place { first_car: false, ..place });
+    assert!(road.facts.iter().all(|fact| !fact.short) && road.tabs.is_empty());
+}
+
+#[test]
+fn a_listed_first_lot_offers_no_way_back() {
+    use super::super::car_lot_first::footer;
+    use crate::input::{Action, Bindings, InputDevice};
+
+    let offered = |footer| {
+        let hints =
+            crate::frontend::prompts::hint_set(screen::CAR_SELECT, footer, &Bindings::default(), InputDevice::Xbox);
+        hints.into_iter().filter_map(|(_, _, action)| action).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(footer(true, true)), [Action::MenuAccept, Action::MenuButton3]);
+    assert!(offered(footer(true, false)).is_empty());
+    assert_eq!(offered(footer(false, true)), [Action::MenuBack, Action::MenuAccept, Action::MenuButton3]);
+    assert_eq!(offered(footer(false, false)), [Action::MenuBack], "a locked car of any other lot");
 }

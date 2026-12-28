@@ -51,3 +51,14 @@ fn installed_garage_prices_cover_every_performance_and_body_category() {
         assert!(table.cost(visual_entity(category), 1).is_ok(), "{}", category.label());
     }
 }
+
+#[test]
+fn unlock_texts_are_the_category_and_level_labels() {
+    let label = |text: &str| Some(blackbox_text::label_hash(text));
+    assert_eq!(unlock_label(11, 1, false), label("CUSTOMIZATION_PARTS_BODYKITS_1"));
+    assert_eq!(unlock_label(9, 2, true), label("CUSTOMIZATION_PERF_TURBO_2"));
+    assert_eq!(unlock_label(9, 2, false), label("CUSTOMIZATION_PERF_SUPERCHARGER_2"));
+    assert_eq!(unlock_label(46, 2, false), label("CUSTOMIZATION_VISUAL_DECALS_2"));
+    assert_eq!(unlock_label(12, 0, false), None, "level 0 is never locked");
+    assert_eq!(unlock_label(3, 1, false), None);
+}

@@ -5,6 +5,9 @@
 
 #[cfg(test)]
 mod install_tests;
+mod list;
+#[cfg(test)]
+mod list_tests;
 mod pages;
 #[cfg(test)]
 mod pages_tests;
@@ -13,8 +16,9 @@ mod screen;
 
 pub use screen::PostRaceLogic;
 
+use super::career_screens::rival_races::{Place, RivalRaces};
 use super::flow::{Frontend, Stage};
-use super::ids::screen::{MILESTONE_REWARDS, PHOTO, POST_RACE_PURSUIT, POST_RACE_RESULTS};
+use super::ids::screen::{IN_GAME_RIVAL_CHALLENGE, MILESTONE_REWARDS, PHOTO, POST_RACE_PURSUIT, POST_RACE_RESULTS};
 use super::logic::{Env, QuitTo, ScreenLogic};
 use crate::app::Host;
 use crate::viewer::{PursuitReport, RaceAnswer, RaceReport};
@@ -54,6 +58,7 @@ impl Frontend {
             self.open_over_game(POST_RACE_PURSUIT, Box::new(logic), host, env);
             return;
         }
+        self.rival_page = report.rival_page;
         if let Some(photo) = report.photo {
             log::info!("race: the win photo is up");
             self.open_over_game(PHOTO, Box::new(super::photo::PhotoLogic::for_race(photo, report)), host, env);
@@ -64,13 +69,19 @@ impl Frontend {
     }
 
     /// Freezes the game and puts a screen over it.
-    fn open_over_game(&mut self, name: &str, logic: Box<dyn ScreenLogic>, host: &mut Host, env: &mut Env) {
+    pub(super) fn open_over_game(&mut self, name: &str, logic: Box<dyn ScreenLogic>, host: &mut Host, env: &mut Env) {
         self.latch = true;
         self.paused.set(true);
         self.stage = Stage::Paused;
         self.screens.set_in_game();
         let commands = self.screens.open_with(name, logic, true, env);
         self.apply(commands, host, env);
+    }
+
+    /// The rival's page of races over the frozen game.
+    pub(super) fn show_rival_races(&mut self, bin: u8, place: Place, host: &mut Host, env: &mut Env) {
+        log::info!("career: the races of rival {bin} are up ({place:?})");
+        self.open_over_game(IN_GAME_RIVAL_CHALLENGE, Box::new(RivalRaces::new(bin, place)), host, env);
     }
 
     /// The standings of a race, from the photo's Race Stats button.
@@ -105,6 +116,10 @@ impl Frontend {
 
     /// The answer on the results screen: the race runs again or ends, and the game goes on driving.
     pub(super) fn race_answer(&mut self, answer: RaceAnswer, host: &mut Host, env: &mut Env) {
+        // The rival's page comes first, once; its Continue gives the same answer again.
+        if let Some(bin) = self.rival_page.take().filter(|_| answer == RaceAnswer::Exit) {
+            return self.show_rival_races(bin, Place::BetweenRaces, host, env);
+        }
         if !host.scene.answer_race(answer) {
             return;
         }

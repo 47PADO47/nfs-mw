@@ -20,7 +20,8 @@ impl Renderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            // Read by a resize (`texture_resize.rs`), which copies the levels it keeps.
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         for (level, data) in desc.mips.iter().enumerate() {
@@ -48,6 +49,11 @@ impl Renderer {
                 size.mip_level_size(level as u32, wgpu::TextureDimension::D2).physical_size(format),
             );
         }
+        self.keep_texture(&texture)
+    }
+
+    /// Give `texture` a handle to draw it by.
+    pub(super) fn keep_texture(&mut self, texture: &wgpu::Texture) -> TextureHandle {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.diffuse_group(&view, None, None);
         let slot = self.textures.insert(bind_group);
@@ -111,16 +117,35 @@ impl Renderer {
         true
     }
 
+    /// Give a one-level RGBA texture another picture of the same size; see `RenderBackend::replace_texture`. The texture,
+    /// its bind group and the meshes that draw it stay as they are.
+    pub fn replace_texture(&mut self, handle: TextureHandle, [width, height]: [u32; 2], rgba: &[u8]) -> bool {
+        let Some(view) = self.texture_views.get(&handle.raw()) else { return false };
+        let texture = view.texture();
+        if [texture.width(), texture.height(), texture.mip_level_count()] != [width, height, 1] {
+            return false;
+        }
+        let replaced = self.update_texture(handle, [0, 0, width, height], rgba);
+        if replaced && let Some(rt) = &mut self.ray_reflections {
+            rt.repaint_texture(handle.raw());
+        }
+        replaced
+    }
+
     pub fn set_texture_uv_offset(&mut self, handle: TextureHandle, offset: [f32; 2]) {
         self.write_texture_params(handle, |p| [p[0], p[1]] = offset);
     }
 
-    /// The variation cell of a tiled texture, in repeats (`texture_scroll.z` in `scene.wgsl`); 0 is off.
-    pub fn set_texture_variation(&mut self, handle: TextureHandle, cell: f32) {
-        self.write_texture_params(handle, |p| p[2] = cell.max(0.0));
+    /// How a tiled texture varies (`texture_scroll.z` in `scene.wgsl`, `texture_variation.wgsl`).
+    pub fn set_texture_variation(&mut self, handle: TextureHandle, variation: blackbox_gfx::TextureVariation) {
+        self.write_texture_params(handle, |p| [p[2], p[3]] = [variation.code(), variation.layer_code()]);
     }
 
-    /// Change the per-texture uniform (UV offset in xy, variation cell in z), creating it on first use.
+    pub(super) fn mark_retroreflective(&mut self, handle: TextureHandle) {
+        self.write_texture_params(handle, |p| p[3] = 1.0);
+    }
+
+    /// Change the per-texture uniform (UV offset in xy, variation code in z, layer code or retroreflection in w), creating it on first use.
     fn write_texture_params(&mut self, handle: TextureHandle, change: impl FnOnce(&mut [f32; 4])) {
         let Some(view) = self.texture_views.get(&handle.raw()) else { return };
         if !self.texture_scrolls.contains_key(&handle.raw()) {

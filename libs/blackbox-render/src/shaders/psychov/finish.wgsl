@@ -326,8 +326,7 @@
     return;
 }
 
-@fragment
-fn fs_main(@builtin(position) param: vec4<f32>) -> @location(0) vec4<f32> {
+fn mapped(param: vec4<f32>) -> vec4<f32> {
     if Controls.b.x > 0.5 {
         let c = textureSampleLevel(source,display_sampler,param.xy/Controls.b.yz,0.0);
         if Controls.a.z <= 0.5 { return c; }
@@ -339,4 +338,15 @@ fn fs_main(@builtin(position) param: vec4<f32>) -> @location(0) vec4<f32> {
     fs_main_1();
     let _e3: vec4<f32> = out_u002e_var_u002e_SV_Target;
     return _e3;
+}
+
+@fragment
+fn fs_main(@builtin(position) param: vec4<f32>) -> @location(0) vec4<f32> {
+    return mapped(param);
+}
+
+// The chain's last pass: the output is opaque, whatever alpha the scene carried.
+@fragment
+fn fs_output(@builtin(position) param: vec4<f32>) -> @location(0) vec4<f32> {
+    return vec4(mapped(param).xyz, 1.0);
 }

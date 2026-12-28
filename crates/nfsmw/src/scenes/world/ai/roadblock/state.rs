@@ -66,8 +66,7 @@ pub struct Roadblocks {
     pub(super) list: Vec<Roadblock>,
     pub(super) next_id: u32,
     pub(super) dispatcher: Dispatcher,
-    /// Seconds since the manager's last run (one per two simulation ticks).
-    pub(super) clock: f32,
+    pub(in crate::scenes::world::ai) reserve: super::supply::Reserve,
     pub(super) heavy: Option<HeavyRequest>,
     pub(super) stats: Stats,
     /// A roadblock car is within 60 m of the player and the player is not hidden: the cops see the player.
@@ -80,6 +79,11 @@ pub struct Roadblocks {
 }
 
 impl Roadblocks {
+    /// Elapsed time of a pursuit decision, separate from the manager's retries.
+    pub(in crate::scenes::world::ai) fn tick_lottery(&mut self, elapsed: f32) {
+        self.dispatcher.tick(elapsed);
+    }
+
     pub(in crate::scenes::world::ai) fn has_pending_support(&self) -> bool {
         self.heavy.is_some()
     }
@@ -102,8 +106,8 @@ impl Roadblocks {
     /// A chase ends: the lottery and the request stop. The statistics stay until the next chase.
     pub fn end_chase(&mut self) {
         self.dispatcher.reset();
+        self.reserve = Default::default();
         self.heavy = None;
-        self.clock = 0.0;
         self.sees_player = false;
     }
 
@@ -151,6 +155,13 @@ impl Roadblocks {
     /// The statistics of the chase.
     pub fn stats(&self) -> Stats {
         self.stats
+    }
+
+    /// A unit in a standing roadblock received its first damage mark during the pursuit.
+    pub(in crate::scenes::world::ai) fn note_damaged_car(&mut self, id: u32) {
+        if let Some(block) = self.list.iter_mut().find(|block| block.id == id) {
+            block.standing.damaged += 1;
+        }
     }
 
     /// The pursuit holds the follow formation: a roadblock is up, not passed and untouched.

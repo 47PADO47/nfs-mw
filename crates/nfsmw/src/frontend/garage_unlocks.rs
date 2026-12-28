@@ -30,6 +30,18 @@ pub(super) fn gate_cars(dir: &GameDir, model: &mut Model) {
         &pool,
         &progress,
     );
+    // Keep player mods after Stock, and non-selectable cars available to existing saves.
+    let order = |car: &crate::garage::Car| {
+        let stock = entries.iter().position(|entry| entry.car.folder.eq_ignore_ascii_case(&car.folder));
+        stock.or_else(|| {
+            use nfsmw_data::car::mods;
+            (mods::is_mod_car(&car.folder) && mods::is_player_car(&car.folder)).then_some(entries.len())
+        })
+    };
+    if !entries.is_empty() {
+        model.cars.sort_by_key(|car| order(car).unwrap_or(usize::MAX));
+        model.add_car_count = Some(model.cars.iter().take_while(|car| order(car).is_some()).count());
+    }
     for car in &mut model.cars {
         if entries.iter().any(|entry| entry.car.folder.eq_ignore_ascii_case(&car.folder) && entry.locked) {
             car.unavailable = Some("Unlock this car by progressing through the Blacklist".into());
@@ -46,7 +58,9 @@ impl GarageScene {
                 Some(nfsmw_career::economy::shop::ShopError::Locked { .. })
             )
         });
+        self.model.lock_blurb = error.as_ref().and_then(|error| lock_blurb(&self.model, error));
         self.model.shop_error = error.map(|error| format!("{error:#}"));
+        self.model.unlocks = quick_view(&self.dir);
         self.model.maximum_regular = maximum_regular(&self.dir, &self.model, selection).ok();
     }
 
@@ -140,6 +154,25 @@ pub(crate) fn validate_selection(
         allowed(&settings, completed, 17, level, "Gauge style")?;
     }
     Ok(())
+}
+
+/// The language label that explains a lock refusal of the shop rules, when `error` is one and its category has texts.
+pub(crate) fn lock_blurb(model: &Model, error: &anyhow::Error) -> Option<u32> {
+    let Some(nfsmw_career::economy::shop::ShopError::Locked { entity, level }) = error.downcast_ref() else {
+        return None;
+    };
+    let turbo = model.selected().is_none_or(|car| car.performance_details.turbo);
+    nfsmw_data::car::shop::unlock_label(*entity, *level, turbo)
+}
+
+/// My Cars' view of the unlock table: the quick-race fields, with the career's bin awards raised in.
+pub(crate) fn quick_view(dir: &GameDir) -> Option<nfsmw_career::economy::unlocks::View> {
+    let (settings, completed) = quick_settings(dir).ok()?;
+    Some(nfsmw_career::economy::unlocks::View::new(
+        &settings,
+        nfsmw_career::economy::unlocks::Filter::QuickRace,
+        completed,
+    ))
 }
 
 fn quick_settings(dir: &GameDir) -> Result<(CareerSettings, bool)> {

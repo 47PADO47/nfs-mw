@@ -12,6 +12,10 @@ pub const GPS: &str = "gps";
 pub const HELICOPTER: &str = "helicopter";
 /// The helicopter's line-of-sight cone, drawn with the helicopter.
 pub const HELICOPTER_CONE: &str = "helicopter_cone";
+pub const SPEED_CAMERA: &str = "speed_camera";
+/// A scoring camera on the current course, distinct from its race entrance.
+pub const RACE_CAMERA: &str = "race_camera";
+pub const RACE_RIVAL: &str = "race_rival";
 pub const RACE_SPRINT: &str = "race_sprint";
 pub const RACE_DRAG: &str = "race_drag";
 pub const RACE_CIRCUIT: &str = "race_circuit";
@@ -29,7 +33,7 @@ pub const HIDING_SPOT: &str = "hiding_spot";
 pub const ROADBLOCK: &str = "roadblock";
 
 /// The objects of one race type's pool: `MMICON_<TYPE>_0..7`.
-const RACE_POOL: usize = 8;
+pub const RACE_POOL: usize = 8;
 /// The auto shops' pool: `SHOP_0..7`, one per shop zone.
 const AUTO_SHOP_POOL: usize = 8;
 /// The safe houses' pool: `SAFEHOUSEINDICATOR_0..3`, one per safe house.
@@ -103,8 +107,8 @@ impl BlipStyle for Checkpoint {
     }
 }
 
-/// The GPS route's target. It shows while the route is set (`active`), with the checkpoint's icon: the original's
-/// GPS icon is not in the package's minimap objects (`docs/specs/gps-route.md`).
+/// The glow under the icon of the place the GPS route leads to, while the route is set (`active`). Its pulse is the
+/// package's own (`docs/specs/hud-minimap.md` section 7).
 pub struct GpsTarget;
 
 impl BlipStyle for GpsTarget {
@@ -113,7 +117,11 @@ impl BlipStyle for GpsTarget {
     }
 
     fn icons(&self) -> Vec<String> {
-        vec!["MMICON_CHECKPOINT".to_string()]
+        vec!["GPS_GLOW".to_string()]
+    }
+
+    fn keeps_package_alpha(&self) -> bool {
+        true
     }
 
     fn shows(&self, blip: &MapBlip) -> bool {
@@ -161,6 +169,23 @@ impl BlipStyle for HelicopterCone {
     fn look(&self, blip: &MapBlip, _tick: u32) -> BlipLook {
         let script = if blip.active { CONE_TRACKING } else { CONE_IDLE };
         BlipLook { alpha: CONE_ALPHA, script: Some(script), ..BlipLook::PLAIN }
+    }
+}
+
+/// The rival has one unnumbered object, independent of the regular race pools.
+struct Rival;
+
+impl BlipStyle for Rival {
+    fn name(&self) -> &'static str {
+        RACE_RIVAL
+    }
+
+    fn icons(&self) -> Vec<String> {
+        vec!["MINIMAP_ICON_EVENT_RIVAL".to_owned()]
+    }
+
+    fn visibility(&self, _: &MapBlip) -> Visibility {
+        Visibility::InZone
     }
 }
 
@@ -227,6 +252,9 @@ impl BlipStyle for IconPool {
 /// of their kind; the safe houses always show (`docs/specs/hud-minimap.md` section 7).
 pub fn map_icon_styles() -> Vec<Box<dyn BlipStyle>> {
     vec![
+        Box::new(Rival),
+        Box::new(IconPool::new(RACE_CAMERA, "SPEED_TRAP_RACE_CAM_", RACE_POOL)),
+        Box::new(IconPool::new(SPEED_CAMERA, "SPEED_TRAP_CAM_", RACE_POOL)),
         Box::new(IconPool::new(RACE_SPRINT, "MMICON_SPRINT_", RACE_POOL).in_zone()),
         Box::new(IconPool::new(RACE_DRAG, "MMICON_DRAG_", RACE_POOL).in_zone()),
         Box::new(IconPool::new(RACE_CIRCUIT, "MMICON_CIRCUIT_", RACE_POOL).in_zone()),

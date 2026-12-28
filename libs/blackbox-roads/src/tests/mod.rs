@@ -1,6 +1,9 @@
 mod geometry;
 mod gps;
 mod install;
+mod install_junction;
+mod junction;
+mod lane_shift;
 mod locate;
 mod nav;
 mod offset;
@@ -12,4 +15,5 @@ pub(crate) mod synth;
 mod trail;
 mod trail_curvature;
 mod trail_geometry;
+mod turn_ahead;
 mod zones;

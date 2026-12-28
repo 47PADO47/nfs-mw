@@ -6,6 +6,10 @@ use glam::Quat;
 /// A car event of a scene, for the car of the channel whose system fired it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarEvent {
+    Steering {
+        degrees: f32,
+        blend: f32,
+    },
     Pitch {
         dip: f32,
         length: f32,
@@ -112,6 +116,7 @@ pub struct CarMotion {
     pitch: Pulse,
     roll: Pulse,
     shake: Shake,
+    steering: Option<(f32, f32)>,
     pub burnout: f32,
     /// The front and the rear wheels are locked.
     pub brake_lock: (bool, bool),
@@ -120,8 +125,11 @@ pub struct CarMotion {
     pub nitro: bool,
     /// The neutral revs: the throttle and the rate, while on.
     pub neutral_rev: Option<(f32, f32)>,
+    neutral_rpm: f32,
     /// The car follows its channel (`false` between a detach and a reattach).
     pub attached: bool,
+    detached_at: f32,
+    paused: f32,
     /// Counts the repairs the scene asked for, so the world repairs once per request.
     pub repairs: u32,
 }
@@ -132,33 +140,94 @@ impl Default for CarMotion {
             pitch: Pulse::default(),
             roll: Pulse::default(),
             shake: Shake::default(),
+            steering: None,
             burnout: 0.0,
             brake_lock: (false, false),
             lights: None,
             nitro: false,
             neutral_rev: None,
+            neutral_rpm: 0.0,
             attached: true,
+            detached_at: 0.0,
+            paused: 0.0,
             repairs: 0,
         }
     }
 }
 
 impl CarMotion {
-    pub fn apply(&mut self, event: CarEvent, time: f32) {
+    /// Normalized RPM and throttle when the scene rather than the transmission drives the engine.
+    pub fn rev_input(self) -> Option<(f32, f32)> {
+        self.neutral_rev.map(|(throttle, _)| (self.neutral_rpm, throttle.clamp(0.0, 1.0)))
+    }
+
+    pub fn advance_rev(&mut self, dt: f32) {
+        let Some((throttle, speed)) = self.neutral_rev else { return };
+        let target = throttle.clamp(0.0, 1.0);
+        let fraction = if speed > 0.0 { (speed * dt).clamp(0.0, 1.0) } else { 1.0 };
+        self.neutral_rpm += (target - self.neutral_rpm) * fraction;
+    }
+
+    /// In model space the car travels along +X and steers toward +Y. The spline blends
+    /// its travel angle with the channel cue before limiting the front pair.
+    pub fn steer(&self, wheels: &mut [nfsmw_data::car::WheelPose; 4], maximum: f32, local: glam::Vec3) {
+        if !self.attached {
+            return;
+        }
+        let automatic = if local.length() > 1.0 {
+            let angle = local.y.atan2(local.x.abs());
+            let angle = if local.x < 0.0 { -angle } else { angle };
+            angle * (1.0 - 0.016 * local.x.abs())
+        } else {
+            0.0
+        };
+        let (target, blend) = self.steering.unwrap_or_default();
+        let angle = automatic * (1.0 - blend) + target * blend;
+        for wheel in &mut wheels[..2] {
+            wheel.steer = angle.clamp(-maximum.abs(), maximum.abs());
+        }
+    }
+
+    fn pulse_time(&self, now: f32) -> f32 {
+        if self.attached { now - self.paused } else { self.detached_at - self.paused }
+    }
+
+    /// The opening reuses channels after a crash. A lock from the old stretch
+    /// must not leave the rear wheels dragging on the new one.
+    pub fn apply_opening(&mut self, event: CarEvent, now: f32) {
+        if !self.attached && matches!(event, CarEvent::Reattach { .. }) {
+            self.brake_lock = (false, false);
+        }
+        self.apply(event, now);
+    }
+
+    pub fn apply(&mut self, event: CarEvent, now: f32) {
+        let time = self.pulse_time(now);
         match event {
             CarEvent::Pitch { dip, length } => self.pitch = Pulse { dip, start: time, length },
             CarEvent::Roll { dip, length } => self.roll = Pulse { dip, start: time, length },
             CarEvent::Shake { dip, rate, ramp, time: length } => {
                 self.shake = Shake { dip, rate, ramp, start: time, length };
             }
+            CarEvent::Steering { degrees, blend } => {
+                self.steering = Some((degrees.to_radians(), blend.clamp(0.0, 1.0)));
+            }
             CarEvent::Burnout(speed) => self.burnout = speed,
             CarEvent::BrakeLock { front, rear } => self.brake_lock = (front, rear),
             CarEvent::Lights { cop, head } => self.lights = Some((cop, head)),
             CarEvent::Nitro(on) => self.nitro = on,
             CarEvent::NeutralRev { on, throttle, speed } => self.neutral_rev = on.then_some((throttle, speed)),
-            CarEvent::Detach => self.attached = false,
+            CarEvent::Detach => {
+                if self.attached {
+                    self.detached_at = now;
+                    self.attached = false;
+                }
+            }
             CarEvent::Reattach { repair } => {
-                self.attached = true;
+                if !self.attached {
+                    self.paused += (now - self.detached_at).max(0.0);
+                    self.attached = true;
+                }
                 self.repairs += u32::from(repair);
             }
             CarEvent::DamageReset => self.repairs += 1,
@@ -168,6 +237,7 @@ impl CarMotion {
     /// The body's tilt at `time`: the roll pulse and the shake about the car's long axis, the pitch pulse about its
     /// cross axis.
     pub fn rotation(self, time: f32, wheelbase: f32, width: f32) -> Quat {
+        let time = self.pulse_time(time);
         let roll = self.roll.angle(time, width) + self.shake.angle(time, width);
         Quat::from_rotation_x(roll) * Quat::from_rotation_y(self.pitch.angle(time, wheelbase))
     }

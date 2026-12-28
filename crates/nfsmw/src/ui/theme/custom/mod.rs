@@ -1,5 +1,5 @@
 //! The Custom theme: the rewrite's own look, rebuilt from scratch as the Custom HUD 2026 (ADR 0013,
-//! `docs/decisions/0013-custom-hud.md`; the design is `docs/specs/custom-hud/`). It draws the whole HUD but the busted
+//! `docs/decisions/0013-custom-hud.md`; the design is `docs/specs/custom-hud/`). It draws the whole HUD, the busted
 //! overlay, the menus, the LAN screens and the world map with its own components; any other slot falls back to Original.
 //!
 //! What every component shares:
@@ -14,15 +14,19 @@
 //!
 //! The HUD ([`hud_component`], shared with a mod theme that declares tokens):
 //!
-//! - [`cluster`]: the horizontal telemetry cluster (the drive slots).
+//! - [`cluster`]: the round gauge (the drive slots), and [`drag`]: the drag strip's shift lights, engine heat and calls.
 //! - [`map`]: the centred translucent map, drawn from the game's own map picture and icons (`Minimap`; `Blips` is left
 //!   empty), and its turn-cue chip.
 //! - [`mode`] and [`memory`]: the contextual mode (free roam, race, pursuit) with its crossfade, and what the layouts
 //!   remember across frames.
-//! - [`free_roam`], [`race`], [`pursuit`], [`banner`], [`condition`]: the discovery chips and extras, the race strip and
-//!   leaderboard, the pursuit panel and end cards, the transient banner and the vehicle condition chip.
+//! - [`free_roam`], [`race`], [`pursuit`], [`banner`]: the discovery chips and extras, the race strip and leaderboard, the
+//!   pursuit panel and end cards, and the transient banner.
+//! - [`strike`]: the card of a takedown and, in [`camera_card`], of a speed camera.
 //! - [`markers`]: the world-space markers and the police threat indicators (`WorldMarkers`).
+//! - [`speedbreaker`]: the bar the HUD makes way for while the Speedbreaker runs.
+//! - [`radar`]: the police detector at the top centre, with the rear-view mirror of [`mirror`] (`PoliceRadar`).
 //! - [`notify`]: the notification stack and the feedback lane (`Notifications`).
+//! - [`police_camera`]: the arrest as the police filmed it (`BustedOverlay`).
 //! - [`radio_card`], [`radio_placement`]: the radio card and its place; [`radio_feed`] the song it reads, which the
 //!   Remastered card shares.
 //!
@@ -36,9 +40,14 @@
 //! Kept for the other looks: [`drive_feed`], the drive state the Remastered theme reads ([`DriveFeedCell`]); [`skin`],
 //! the map's icons.
 
+mod arrive;
+pub mod art;
 mod banner;
+mod calls;
+mod camera_card;
 mod cluster;
-mod condition;
+mod dial;
+mod drag;
 mod drive_feed;
 pub mod feed;
 mod free_roam;
@@ -55,17 +64,24 @@ pub mod map;
 mod markers;
 mod memory;
 pub mod menu;
+mod message_card;
+mod mirror;
 pub mod mode;
-mod notify;
+pub mod notify;
 pub mod palette;
 mod parts;
 pub mod plate;
+mod police_camera;
 mod pursuit;
-mod race;
+pub(crate) mod race;
+mod radar;
 mod radio_card;
 mod radio_feed;
 mod radio_placement;
+pub mod shape;
 mod skin;
+mod speedbreaker;
+mod strike;
 #[cfg(test)]
 mod tests;
 pub mod text;
@@ -183,13 +199,14 @@ pub fn hud_component(
     // A slot id outside the catalogue has no component, and neither does any slot the look does not re-express.
     match ElementId::from_slot(slot)? {
         ElementId::RadioCard => Some(Box::new(RadioCard::new(radio.clone(), feed.clone()))),
-        // The telemetry cluster draws the speed, the revs, the gear and the bars from one slot (PR 6).
+        // The telemetry cluster draws the speed, the revs, the gear and the charges from one slot; the bar the Speedbreaker
+        // shows while it runs is a slot of its own.
         ElementId::Speedometer => Some(Box::new(Cluster::new(feed.clone()))),
         ElementId::Tachometer => Some(Box::new(Empty)),
         ElementId::GearIndicator => Some(Box::new(Empty)),
         ElementId::Nitrous => Some(Box::new(Empty)),
         ElementId::Turbo => Some(Box::new(Empty)),
-        ElementId::Speedbreaker => Some(Box::new(Empty)),
+        ElementId::Speedbreaker => Some(Box::new(speedbreaker::SpeedbreakerBar::new(feed.clone()))),
         ElementId::WorldMarkers => Some(Box::new(markers::WorldMarkers::new(feed.clone()))),
         ElementId::Notifications => Some(Box::new(notify::Notifications::new(feed.clone()))),
         ElementId::RaceStatus => Some(Box::new(race::RaceStrip::new(feed.clone()))),
@@ -198,9 +215,12 @@ pub fn hud_component(
         ElementId::PursuitMeter => Some(Box::new(pursuit::PursuitPanel::new(feed.clone()))),
         // The bounty is folded into the pursuit panel; the slot draws the free-roam extras.
         ElementId::BountyRow => Some(Box::new(free_roam::Extras::new(feed.clone()))),
-        // The map and the edge arrows show what the player can know of the police.
-        ElementId::PoliceRadar => Some(Box::new(Empty)),
-        ElementId::VehicleCondition => Some(Box::new(condition::ConditionChip::new(feed.clone()))),
+        ElementId::PoliceRadar => Some(Box::new(radar::PoliceRadar::new(feed.clone(), frame))),
+        // The milestones are on a plate under the pursuit panel, drawn with it (`pursuit/goals.rs`).
+        ElementId::MilestoneBoard => Some(Box::new(Empty)),
+        ElementId::DragInstruments => Some(Box::new(drag::Instruments::new(feed.clone()))),
+        // The original tells nothing about the car's damage, and neither does this look: the car shows it itself.
+        ElementId::VehicleCondition => Some(Box::new(Empty)),
         ElementId::Minimap => {
             let map = map::CustomMap::new(feed.clone());
             Some(Box::new(match frame {
@@ -209,6 +229,7 @@ pub fn hud_component(
             }))
         }
         ElementId::Blips => Some(Box::new(Empty)),
+        ElementId::BustedOverlay => Some(Box::new(police_camera::PoliceCamera::new(feed.clone()))),
         _ => None,
     }
 }

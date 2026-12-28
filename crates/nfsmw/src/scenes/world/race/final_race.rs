@@ -16,13 +16,14 @@ use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
 use crate::scenes::world::scenery_groups::DOOR_GROUP;
 use crate::scenes::world::{WorldScene, space};
+use crate::viewer::camera::ChaseView;
 
 #[cfg(test)]
 #[path = "final_race_tests.rs"]
 mod tests;
 
 /// The car the special setup gives the player: the E3 demo BMW, a stable car (`story-flow.md` section 2.2, F-14).
-const SPECIAL_CAR: &str = "e3_demo_bmw";
+const SPECIAL_CAR: &str = crate::career::FINAL_PRESET;
 /// Kilometres per hour in one metre per second.
 const KMH_PER_MPS: f32 = 3.6;
 /// The win counts a crossing of the win trigger's plane within this distance of its centre, metres. The spec gives the
@@ -52,6 +53,26 @@ pub(super) struct FinalRun {
     last_side: Option<f32>,
     /// The win is settled and its outro plays; the race is won when the outro is over.
     awaiting_win: bool,
+    knockout: Option<Knockout>,
+}
+
+/// The lost message runs on the pursuit clock. Keep the race alive for the restart menu.
+const KNOCKOUT_SECS: f32 = 3.0;
+
+#[derive(Debug, Clone)]
+struct Knockout {
+    camera: ChaseView,
+    left: f32,
+}
+
+impl Knockout {
+    fn menu_due(&mut self, dt: f32) -> bool {
+        if self.left <= 0.0 {
+            return false;
+        }
+        self.left = (self.left - dt.max(0.0)).max(0.0);
+        self.left == 0.0
+    }
 }
 
 impl FinalRun {
@@ -64,7 +85,12 @@ impl FinalRun {
             clock: 0.0,
             last_side: None,
             awaiting_win: false,
+            knockout: None,
         }
+    }
+
+    pub(super) fn knocked_out(&self) -> bool {
+        self.knockout.is_some()
     }
 
     /// The special car still to give, with the place it goes to. Once only.
@@ -122,40 +148,61 @@ pub(super) fn is_final_race(race: &Race) -> bool {
 
 impl WorldScene {
     /// The final race's run for `race`, from the install's markers. The car is the special one while the career has not
-    /// given it (settings bit 20, `story-flow.md` section 2.2; the bit is not set here).
+    /// given it (settings bit 20, `story-flow.md` section 2.2).
     pub(super) fn final_run_for(&self, race: &Race, place: Place) -> Result<FinalRun, String> {
         let data = self.gameplay.as_ref().ok_or("the race data could not be read from the install")?;
         let markers = data.final_race.clone().ok_or("the install has no markers for the final race")?;
         let win = markers.win_trigger.as_ref().ok_or("the final race has no win trigger")?;
         let facing = world_heading(win.heading_deg);
-        let given =
-            self.career.handle.with(|career| career.settings.flags.contains(Flags::E3_CAR_GIVEN)).unwrap_or(false);
+        let given = self
+            .career
+            .handle
+            .with(|career| {
+                let flags = career.settings.flags;
+                flags.contains(Flags::E3_CAR_GIVEN) || flags.contains(Flags::CAREER_COMPLETE)
+            })
+            .unwrap_or(false);
         let car = (race.story.special_setup && !given).then_some(SPECIAL_CAR);
         Ok(FinalRun::new(markers, facing, car, place))
     }
 
     /// Swaps the race's special car in, then puts it on the grid where the race set it. A car that cannot be loaded leaves
     /// the player's own car in place, and the race goes on with it.
-    pub(super) fn give_final_car(&mut self, renderer: &mut dyn blackbox_gfx::RenderBackend, car: &str, place: Place) {
-        let (name, model) = match crate::scenes::world::car_loader::load_named_car(&self.dir, car) {
-            Ok(loaded) => loaded,
+    pub(super) fn give_final_car(
+        &mut self,
+        renderer: &mut dyn blackbox_gfx::RenderBackend,
+        car: &str,
+        place: Place,
+        career: bool,
+    ) {
+        let levels = match self.drive_story_preset(renderer, car) {
+            Ok(levels) => levels,
             Err(why) => {
-                log::warn!("final race: the special car {car} is not given: {why:#}");
+                log::warn!("final race: cannot start the special car {car}: {why:#}");
                 return;
             }
         };
-        if let Err(why) = self.start_driving(renderer, name, model, None) {
-            log::warn!("final race: the special car {car} does not start: {why:#}");
-            return;
+        if career && self.career.handle.with(|c| crate::career::award_final_car(c, levels)) == Some(None) {
+            log::warn!("final race: the career garage could not take {car}");
         }
         if let Some(drive) = self.players.lead_mut() {
             drive.place_exactly(place.spawn, place.speed);
         }
     }
 
+    pub(in crate::scenes::world) fn final_loss_camera(&self) -> Option<ChaseView> {
+        self.race.as_ref()?.challenge.as_ref()?.final_run.as_ref()?.knockout.as_ref().map(|shot| shot.camera)
+    }
+
     /// One frame of the final race once the chase runs: the rules run on the car, their events are played and the race
     /// settles. Returns whether the race goes on.
     pub(super) fn final_race_frame(&mut self, session: &mut RaceSession, run: &mut FinalRun, sim_dt: f32) -> bool {
+        if let Some(shot) = &mut run.knockout {
+            if shot.menu_due(sim_dt) {
+                self.career.requests.push_back(crate::career::CareerRequest::RaceBusted);
+            }
+            return true;
+        }
         if run.awaiting_win {
             return self.final_win_done(session, run);
         }
@@ -166,7 +213,16 @@ impl WorldScene {
         match settled {
             Settled::Running => {}
             Settled::Won => run.awaiting_win = true,
-            Settled::Lost => self.finish_challenge(session, false, run.clock),
+            Settled::Lost => {
+                let Some(drive) = self.players.lead_mut() else { return true };
+                run.knockout = Some(Knockout { camera: drive.physics_camera(), left: KNOCKOUT_SECS });
+                if let Some(sim) = drive.sim_mut() {
+                    sim.disable_for_race_loss(true);
+                }
+                let lost = crate::i18n::game_or_error(0x82E4_DAFD);
+                let out = crate::i18n::game_or_error(0x1B59_940C);
+                super::flow::flash(&mut session.banner, format!("{lost}\n{out}"), KNOCKOUT_SECS);
+            }
         }
         true
     }
@@ -269,5 +325,7 @@ impl FinalEffects for WorldFinal<'_> {
 
     fn total_racer(&mut self) {
         log::info!("final race: the racer is totalled");
+        let place = self.world.players.lead().map(|drive| drive.position());
+        self.world.post_moment("totalled", place);
     }
 }

@@ -59,3 +59,48 @@ fn locks_lights_nitro_and_revs_are_kept_until_changed() {
     assert_eq!(slot_name(0), "car1");
     assert_eq!(slot_name(15), "cop8");
 }
+
+#[test]
+fn neutral_revs_ramp_on_scene_time_and_zero_speed_sets_immediately() {
+    let mut car = CarMotion::default();
+    let rev = |throttle, speed| CarEvent::NeutralRev { on: true, throttle, speed };
+    car.apply(rev(1.0, 3.0), 0.0);
+    car.advance_rev(0.1);
+    assert_eq!(car.rev_input(), Some((0.3, 1.0)));
+    car.apply(rev(0.8, 0.0), 0.1);
+    car.advance_rev(0.0);
+    assert_eq!(car.rev_input(), Some((0.8, 0.8)));
+    car.apply(CarEvent::NeutralRev { on: false, throttle: 0.0, speed: 0.0 }, 0.2);
+    assert_eq!(car.rev_input(), None);
+}
+
+#[test]
+fn the_body_motion_clock_stops_during_a_release_and_resumes_once() {
+    let mut car = CarMotion::default();
+    car.apply(CarEvent::Pitch { dip: 0.2, length: 1.0 }, 0.0);
+    let at = |car: CarMotion, t| car.rotation(t, 2.5, 1.5);
+    let before = at(car, 0.25);
+    let next = at(car, 0.5);
+    assert_ne!(before, next);
+    car.apply(CarEvent::Detach, 0.25);
+    car.apply(CarEvent::Detach, 1.0);
+    assert_eq!(at(car, 2.0), before);
+    car.apply(CarEvent::Reattach { repair: false }, 2.25);
+    assert_eq!(at(car, 2.5), next);
+}
+
+#[test]
+fn the_opening_releases_a_stale_lock_when_physics_hands_the_car_back() {
+    let mut motion = CarMotion::default();
+    let lock = CarEvent::BrakeLock { front: false, rear: true };
+    let attach = CarEvent::Reattach { repair: false };
+    motion.apply_opening(lock, 0.0);
+    motion.apply_opening(attach, 0.1);
+    assert!(motion.locked(true));
+    motion.apply_opening(CarEvent::Detach, 0.2);
+    assert!(motion.locked(true));
+    motion.apply_opening(attach, 0.3);
+    assert!(!motion.locked(true));
+    motion.apply_opening(lock, 0.4);
+    assert!(motion.locked(true));
+}

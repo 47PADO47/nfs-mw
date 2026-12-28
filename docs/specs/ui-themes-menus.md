@@ -52,17 +52,22 @@ The first matching row wins. "Name" is the package file name, any case.
 |---|---|---|---|
 | `MainMenu` (20) | `MainMenu.fng` | none | `IconMenu` `Kind::Main` |
 | `SafeHouseMenu` (25) | `MainMenu_Sub.fng` | `args.safehouse` | `career_screens::safehouse_menu::make` → `Kind::SafeHouse` |
-| `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` | none | `blacklist::make` |
-| `CarLot` (41) | `Car_Select.fng` | none | `car_lot::make` |
-| `RapSheet` (42) | the 11 `RapSheet*.fng` of `rap_sheet::SCREENS` | none (see note) | `rap_sheet::make` |
-| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` | none | `region_unlock::make` |
+| `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` | a page that publishes a list | `blacklist::make` |
+| `CarLot` (41) | `Car_Select.fng`, `Quick_Race_Brief.fng` | none | `car_lot::make`, `QuickPlay` |
+| `RapSheet` (42) | the 11 `RapSheet*.fng` of `rap_sheet::SCREENS` | a page that publishes a list (see note) | `rap_sheet::make` |
+| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng`, `GameWon.fng` | a page that publishes a list | `region_unlock::make`, `end_game_page::make` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` | none | `save::make` |
-| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` | none | `sms::make` |
+| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` | a page that publishes a list | `sms::make` |
+| `Garage` (46) | the garage's pages of parts, with and without `_BACKROOM` | a page that publishes a list, or the Original look | `garage_ui::{Carousel, Palette}`, `garage_ui::table` |
+| `Loading` (47) | `WS_Loading.fng`, `Loading_Tips.fng`, `MW_LS_Splash.fng`, `WS_MW_LS_Splash.fng` | a page that publishes a list | `LoadingTips`, `Splash` |
+| `RaceResults` (33) | `PostRace_Results.fng`, `PostRace_Pursuit.fng`, `PostRace_MilestoneRewards.fng`, `Infractions.fng`, `SafehouseMarkers.fng` | a page that publishes a list | `post_race`, `pursuit_results`, `rewards`, `infractions`, `markers::make` |
+| `Photo` (48) | `InGamePhotoMaster.fng` | a page that publishes a list | `PhotoLogic` |
 | `Categories` (21) | `MainMenu_Sub.fng` | not `safehouse` | `IconMenu` `Kind::Categories { pause: false }` |
 | `Categories` (21) | `Pause_Main.fng` | `args.options` | `IconMenu` `Kind::Categories { pause: true }` |
 | `PauseMenu` (22) | `Pause_Main.fng` | not `options` | `IconMenu` `Kind::Pause` |
 | `OptionTable` (23) | `Options.fng`, `Pause_Options.fng` | none | `WidgetMenu` |
-| `TrackSelect` (24) | `Track_Select.fng` | none | `TrackSelect` |
+| `TrackSelect` (24) | `Track_Select.fng`, `Track_Options.fng`, `ChallengeSeries.fng`, and the pages about one rival (`factory::REPUTATION_PAGES`) | a page that publishes a list | `TrackSelect`, `TrackOptions`, `ChallengeSeries`, `reputation_overview`, `rep_sheets`, `rival_races` |
+| `Dialog` (27) | `InGameDialog.fng` (`Dialog.fng` is in confirmation-dialogs.md) | a page that publishes a list | `garage_ui::table::Dialog` |
 
 - **Shared packages.** `MainMenu_Sub.fng` serves `SafeHouseMenu` (with `safehouse`) and `Categories`. `Pause_Main.fng`
   serves `PauseMenu` and `Categories` (with `options`). The `Args` test is the only thing that tells them apart, so T12
@@ -73,9 +78,8 @@ The first matching row wins. "Name" is the package file name, any case.
 - **Fallbacks.** `safehouse_menu::make` returns `Plain` when no career is loaded, and `rap_sheet::make` returns `None`
   when the rap sheet is locked (`unlocked()`). The screen then runs as a plain package. Map by name and `Args` (the
   table), not by the logic type, so the slot is the same either way. The screen still has a tree to store.
-- **Not in any slot.** `Dialog.fng`, `Track_Options.fng`, `Options_PC_Controller.fng`, `Pause_PC_Controller.fng`,
-  `Credits.fng`, `EA_Trax_Jukebox.fng`, `WorldMapMain.fng`, `Infractions.fng`, `WS_Loading.fng`, and the splash
-  packages. They get no slot (ui-themes.md section 6), so the cell never holds their trees.
+- **Not in any slot.** `WorldMapMain.fng`, `Showcase.fng`, `CustomHUD.fng` and split screen's Press
+  Start. They get no slot (ui-themes.md section 6), so the cell never holds their trees.
 
 ## 4. Fill procedure (frontend plugin, as built in T12)
 

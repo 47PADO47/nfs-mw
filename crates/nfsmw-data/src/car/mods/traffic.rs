@@ -185,6 +185,7 @@ mod tests {
                 traffic: traffic.clone(),
                 geometry_in_mod: true,
                 stats: Default::default(),
+                original: Default::default(),
                 engine_sound: None,
                 car_effects: None,
             })

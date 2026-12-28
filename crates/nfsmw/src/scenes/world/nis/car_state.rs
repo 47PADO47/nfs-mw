@@ -10,11 +10,14 @@ impl WorldScene {
     /// frame. Nothing when its channel has no motion (no scene plays).
     pub(super) fn apply_nis_car_state(&mut self, target: Target, motion: Option<CarMotion>) {
         let Some(motion) = motion else { return };
-        let repair = self.nis.car_memory().is_some_and(|memory| memory.take_repair(target, motion.repairs));
+        // The opening processes its own temporary cars on the scene physics clock.
+        let fixed = matches!(target, Target::Spawned(_))
+            && self.nis.playing_name().is_some_and(|name| name.eq_ignore_ascii_case("IntroNisDD"));
+        let repair = !fixed && self.nis.car_memory().is_some_and(|memory| memory.take_repair(target, motion.repairs));
         match target {
             Target::Player => {
                 let Some(drive) = self.players.lead_mut() else { return };
-                drive.set_nis_headlights(motion.lights.map(|(_, head)| head));
+                drive.set_nis_lamps(motion.lights.map(|(_, head)| head), motion.brake_lock == (true, true));
                 if repair {
                     drive.repair();
                 }

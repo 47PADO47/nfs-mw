@@ -24,31 +24,34 @@ impl Resolve {
             label: Some("cascade visibility resolve"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("cascade visibility resolve"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
+        let pipeline = blackbox_gpu_passes::compile::render(
+            device,
+            &wgpu::RenderPipelineDescriptor {
+                label: Some("cascade visibility resolve"),
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba16Float,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
             },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         Self {
             size,
             raw: raw(device, size),
@@ -78,6 +81,9 @@ impl Resolve {
             ],
         });
         let maps = &r.shared.shadows;
+        // The receiver group keeps the final mask between frames. Use the raw
+        // contact input here only. With contact off, control.z prevents a read.
+        let contact = r.contact.as_ref().map_or(&maps.contact, |pass| pass.visibility_mask());
         let atlas = r.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("cascade visibility atlas"),
             layout: &self.pipeline.get_bind_group_layout(1),
@@ -85,7 +91,7 @@ impl Resolve {
                 wgpu::BindGroupEntry { binding: 1, resource: maps.buffer.as_entire_binding() },
                 texture(2, &maps.view),
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&maps.sampler) },
-                texture(4, &maps.contact),
+                texture(4, contact),
                 texture(6, &maps.detail),
             ],
         });

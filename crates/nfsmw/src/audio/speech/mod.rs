@@ -7,7 +7,7 @@
 //!
 //! What works: the queue and its rules (from the attribute database's `speech` events), the sentences (an event's
 //! phrases and, from the request's [`SpeechParams`], the variant of each that fits: the car, the direction, the
-//! unit calling), the speech volume. What does not: the radio click, the low-pass and panning, and the pursuit
+//! unit calling), the speech volume. What does not: the low-pass and panning, and the pursuit
 //! flows that decide what to ask for. Nobody has listened to the result.
 
 mod commands;
@@ -37,10 +37,23 @@ pub use sink::{KiraSink, Sink};
 
 use nfsmw_data::speech::{SpeechEvent, SpeechTune};
 
+use super::radio_static::Chirp;
+use super::stream_levels::Line;
 use random::Rng;
 
 /// Volumes below this switch speech off (it stops loading and requests are refused).
 const AUDIBLE: f32 = 0.001;
+/// The event that says a phone call or a message (`cell_call.rs`).
+const PHONE_CALL: &str = "cellcall";
+
+fn describe(event: &SpeechEvent, speaker: u16, params: &SpeechParams) -> Line {
+    let phone_call = event.name.eq_ignore_ascii_case(PHONE_CALL);
+    let double_level = phone_call
+        && speaker == 0
+        && params.get(Param::CellCallBucket) == Some(2)
+        && params.get(Param::CellCallNumber) == Some(0x40);
+    Line { speaker, clarity: event.clarity, phone_call, double_level }
+}
 
 /// The dispatcher, the recordings and the speech track.
 pub struct Speech {
@@ -48,9 +61,16 @@ pub struct Speech {
     lines: Box<dyn Lines>,
     sink: Box<dyn Sink>,
     context: Context,
+    /// The speech volume, and the authored level of the line under it.
+    volume: f32,
+    level: f32,
+    /// The event and the speaker of a line played outside the queue, while it may still sound.
+    by_hand: Option<Line>,
     /// Why the last line could not be said, for `speech`.
     last_error: Option<String>,
     said: u32,
+    /// The line in progress was stopped from outside, so its end is no end of a transmission.
+    cut: bool,
 }
 
 /// Plays the line a dispatcher asks for: takes it from the recordings and puts it on the sink.
@@ -102,8 +122,12 @@ impl Speech {
             lines,
             sink,
             context: Context::default(),
+            volume: 1.0,
+            level: 1.0,
+            by_hand: None,
             last_error: None,
             said: 0,
+            cut: false,
         }
     }
 
@@ -121,8 +145,27 @@ impl Speech {
 
     /// The speech volume (linear, 0 to 1). Zero switches speech off: requests are refused.
     pub fn set_volume(&mut self, amplitude: f32) {
-        self.sink.set_volume(amplitude);
+        self.volume = amplitude;
+        self.sink.set_volume(amplitude * self.level);
         self.dispatcher.set_enabled(amplitude > AUDIBLE);
+    }
+
+    /// The authored level of the line that sounds, under the speech volume.
+    pub fn set_level(&mut self, level: f32) {
+        if self.level == level {
+            return;
+        }
+        self.level = level;
+        self.sink.set_volume(self.volume * level);
+    }
+
+    /// The line the channel is busy with: the queue's, or one played by hand.
+    pub(in crate::audio) fn line(&self) -> Option<Line> {
+        if let Some(line) = self.by_hand.filter(|_| self.sink.busy()) {
+            return Some(line);
+        }
+        let (event, request) = self.dispatcher.channel()?;
+        Some(describe(self.dispatcher.event(event)?, request.speaker, &request.params))
     }
 
     /// The state of the game the rules look at.
@@ -149,11 +192,16 @@ impl Speech {
     /// `ClearPlayback`).
     pub fn clear_playback(&mut self) {
         self.sink.stop();
+        self.cut = true;
+        self.by_hand = None;
         self.dispatcher.clear_pending();
     }
 
-    /// Once per frame, with the time since the last one.
-    pub fn update(&mut self, dt: f32) {
+    /// Once per frame, with the time since the last one. Gives the radio static that a line's start or end calls for.
+    pub(in crate::audio) fn update(&mut self, dt: f32) -> Option<Chirp> {
+        let previous = self.said;
+        let cut = std::mem::take(&mut self.cut);
+        let ended = self.dispatcher.playing().map(|(event, _)| event).filter(|_| !cut && !self.sink.busy());
         let mut speaker = Speaker {
             lines: &mut *self.lines,
             sink: &mut *self.sink,
@@ -161,6 +209,19 @@ impl Speech {
             said: &mut self.said,
         };
         self.dispatcher.update(dt, self.context, &mut speaker);
+        if self.said != previous || !self.sink.busy() {
+            self.by_hand = None;
+        }
+        let started = self.dispatcher.current().filter(|_| self.said != previous);
+        let chirps = |event: Option<u32>| {
+            event.and_then(|event| self.dispatcher.event(event)).is_some_and(|event| event.radio_chirp)
+        };
+        // Only one sounds at a time, so the end of a line goes before the start of the next.
+        match (chirps(ended), chirps(started)) {
+            (true, _) => Some(Chirp::After),
+            (_, true) => Some(Chirp::Before),
+            _ => None,
+        }
     }
 
     /// Say `event` at once, outside the queue and its rules, cutting any line in progress. Returns the length in
@@ -170,12 +231,14 @@ impl Speech {
         let pcm = self.lines.take(event, speaker, &params::lib_params(name, speaker, params))?;
         self.sink.stop();
         self.sink.play(&pcm)?;
+        self.by_hand = self.dispatcher.event(event).map(|event| describe(event, speaker, params));
         Ok(pcm.frames() as f32 / pcm.sample_rate.max(1) as f32)
     }
 
     /// Play one recording by its place in the index, outside the queue. Returns the length in seconds.
     pub fn play_take(&mut self, bank: usize, take: usize) -> Result<f32, String> {
         let pcm = self.lines.bank_take(bank, take)?;
+        self.by_hand = None;
         self.sink.stop();
         self.sink.play(&pcm)?;
         Ok(pcm.frames() as f32 / pcm.sample_rate.max(1) as f32)
@@ -184,6 +247,7 @@ impl Speech {
     /// Stop the line that is sounding and withdraw every request.
     pub fn silence(&mut self) {
         self.sink.stop();
+        self.by_hand = None;
         self.dispatcher.reset();
     }
 

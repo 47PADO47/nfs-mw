@@ -1,6 +1,6 @@
 //! The race card for the HUD: the place, the lap, the clocks and the banner, built from the race each frame.
 
-use super::Stage;
+use super::{DragLoss, Stage};
 use crate::hud::{Count, LeaderEntry, LeaderRow, Leaders, Message, RaceCard, RaceHud, ResultCard};
 use crate::scenes::world::WorldScene;
 use nfsmw_data::gameplay::RaceType;
@@ -9,28 +9,46 @@ use nfsmw_data::gameplay::RaceType;
 const RESULT_SERIAL: u32 = 1 << 30;
 
 impl WorldScene {
-    /// The card of the race being run: what the HUD package has no object for (the points of a speed-trap race).
+    /// A physical drag wreck owns the camera until its return to the driving HUD.
+    pub(in crate::scenes::world) fn totalled_drag(&self) -> bool {
+        self.race.as_ref().is_some_and(|session| {
+            matches!(session.stage, Stage::Results { .. })
+                && session.result.is_some_and(|r| r.drag_loss == Some(DragLoss::Totalled))
+        })
+    }
+
+    /// The local speed sum after overtime, in the same km/h units as the HUD leaderboard.
     pub(in crate::scenes::world) fn race_card(&self) -> Option<RaceCard> {
         let session = self.race.as_ref()?;
         let engine = session.engine.as_ref()?;
-        let points = engine.config().rank_by_points.then(|| engine.standings()[0].points)?;
+        let points = engine.config().rank_by_points.then(|| points_kmh(engine.standings()[0].points))?;
         matches!(session.stage, Stage::Running).then_some(RaceCard { points: Some(points) })
     }
 
-    /// The line the HUD's generic message group shows: the banner (a checkpoint, a lap, a bonus), or the race-over message
+    /// The line the HUD's generic message group shows: the banner (a lap time, a time bonus), or the race-over message
     /// while it runs. The countdown numbers are the countdown group's.
     pub(in crate::scenes::world) fn race_message(&self) -> Option<Message> {
         self.race_message_for(0)
     }
 
-    /// The same for racer `racer`'s HUD (split screen): their own result, and the GO they share; the checkpoint and lap
-    /// flashes are the first player's.
+    /// The same for racer `racer`'s HUD (split screen): their own result, and the GO they share; the other
+    /// lines are the first player's.
     pub(in crate::scenes::world) fn race_message_for(&self, racer: usize) -> Option<Message> {
         let session = self.race.as_ref()?;
         if racer > 0 {
             return self.other_racer_message(session, racer);
         }
         if let (Stage::Results { .. }, Some(result)) = (&session.stage, session.result) {
+            if let Some(reason) = result.drag_loss {
+                if self.moment_shots.cams.hides_hud() {
+                    return None;
+                }
+                let line = match reason {
+                    DragLoss::Totalled => crate::hud::game_word(0x4BA0_D22F, "Totaled!"),
+                    DragLoss::BlownEngine => crate::hud::game_word(0x7449_D26D, "Blown Engine!"),
+                };
+                return Some(Message::of(RESULT_SERIAL, line, crate::hud::MessageKind::DragLoss));
+            }
             let card = ResultCard {
                 place: result.place,
                 racers: result.racers,
@@ -43,7 +61,8 @@ impl WorldScene {
         if matches!(session.stage, Stage::Results { .. } | Stage::PostRace { .. }) {
             return None;
         }
-        banner_message(&session.banner, &session.launch_banner)
+        let clock = session.engine.as_ref().and_then(|engine| super::lines::clock(session, engine));
+        clock.or_else(|| banner_message(&session.banner, &session.launch_banner))
     }
 
     /// What the HUD package shows of the race: the place, lap, clock, progress and the countdown step.
@@ -95,20 +114,34 @@ impl WorldScene {
         }
         let engine = session.engine.as_ref()?;
         let places = engine.places();
+        if session.origin.race.params.pursuit_race {
+            return None;
+        }
+        let scores = engine.config().rank_by_points.then(|| engine.standings());
         let alias = crate::career::CareerHandle::shared().with_loaded(|career| career.alias.clone());
         let entries = engine.racers().iter().enumerate().map(|(i, racer)| {
             let name = match (i, &alias) {
                 (0, Some(alias)) if session.plan.get(1).is_none_or(|plan| plan.person.is_none()) => alias.clone(),
                 _ => session.plan.get(i).map_or_else(String::new, |p| p.name.clone()),
             };
-            let points = racer.traps.total();
+            let points = scores.as_ref().map_or(0.0, |s| points_kmh(s[i].points));
             LeaderEntry {
                 place: places[i],
                 player: i == viewer,
-                row: LeaderRow { name, percent: racer.percent, points, out: racer.out_at.is_some(), busted: false },
+                row: LeaderRow {
+                    name,
+                    percent: racer.percent,
+                    points,
+                    out: racer.out_at.is_some(),
+                    busted: self.traffic.as_ref().is_some_and(|t| t.opponent_busted(i)),
+                },
             }
         });
-        Some(Leaders::pick(entries.collect(), engine.course().length(), engine.config().rank_by_points))
+        Some(Leaders::pick(
+            entries.collect(),
+            super::road_progress::length(session.route.as_deref(), engine.course()),
+            engine.config().rank_by_points,
+        ))
     }
 
     /// The line of a second person's HUD: the GO, and their own place once the race is over.
@@ -127,12 +160,21 @@ impl WorldScene {
         Some(Message::new(banner.serial, banner.text.clone()))
     }
 
-    /// Draws the race card over the frame.
+    /// The single-racer fallback has no alternating leaderboard.
+    pub(in crate::scenes::world) fn solo_race_card(&self) -> Option<RaceCard> {
+        let engine = self.race.as_ref()?.engine.as_ref()?;
+        (engine.racers().len() == 1).then(|| self.race_card()).flatten()
+    }
+
     pub(in crate::scenes::world) fn show_race_card(&self, ctx: &egui::Context) {
-        if let Some(card) = self.race_card() {
+        if let Some(card) = self.solo_race_card() {
             crate::hud::show_race_card(ctx, &card);
         }
     }
+}
+
+fn points_kmh(mps: f32) -> f32 {
+    mps / blackbox_race::KMH_TO_MS
 }
 
 fn banner_message(banner: &super::Banner, launch: &super::Banner) -> Option<Message> {
@@ -142,7 +184,16 @@ fn banner_message(banner: &super::Banner, launch: &super::Banner) -> Option<Mess
     if banner.left <= 0.0 || banner.count.is_some() {
         return None;
     }
-    Some(Message::new(banner.serial, banner.text.clone()))
+    Some(Message::of(banner.serial, banner.text.clone(), banner.kind))
+}
+
+#[test]
+fn points_use_the_same_speed_unit_as_the_camera_notice() {
+    let mut traps = blackbox_race::SpeedTraps::new(2);
+    traps.record(0, 257.0);
+    assert!((points_kmh(traps.total()) - 257.0).abs() < 0.001);
+    traps.record(1, 200.0);
+    assert!((points_kmh(traps.total()) - 457.0).abs() < 0.001);
 }
 
 #[cfg(test)]
@@ -157,9 +208,9 @@ mod launch_tests {
         assert_eq!(banner_message(&banner, &launch), Some(Message::new(5, "launch")));
         assert_eq!(banner.count, Some(Count::Go));
         banner.count = None;
-        banner.text = "checkpoint".into();
+        banner.text = "lap time".into();
         banner.serial = 6;
-        assert_eq!(banner_message(&banner, &launch), Some(Message::new(6, "checkpoint")));
+        assert_eq!(banner_message(&banner, &launch), Some(Message::new(6, "lap time")));
         banner.left = 0.0;
         assert_eq!(banner_message(&banner, &launch), None, "an expired newer notice must not revive the launch");
         launch.left = 0.0;

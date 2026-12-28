@@ -74,11 +74,17 @@ When a placed model is released (offscreen expiry, off-world expiry or
 `EKillObject`), compare its placement box with the placement boxes of the other
 placed models. It rests on one when the boxes touch (0.25 m tolerance) and it
 starts at least 0.5 m above that model's base; props standing on the same
-ground beside it never qualify. If at least one model it rests on is hidden
-and none of them is still in place (not hidden and within 0.5 m of its placed
-position), hide it instead of restoring it: it ends drawing and collision like
-`EHideObject`, and the section cache keeps it hidden with the structure, so both
-return together. This covers a stop sign that stood on the booth's lamp after the
+ground beside it never qualify. Where at least one support overlaps the
+footprint, ignore candidates across a horizontal gap. The tolerance still
+covers side-mounted arms without a base underneath. If none of the supports is still in place
+(visible and within 0.5 m of its placed position), suspend the restoration.
+This applies even when the lower object is still moving or has fallen elsewhere.
+Keep the upper object out of drawing and collision until a support returns.
+Resolve pending placements from the bottom up as supports are restored.
+When a structure disappears, wake unattached sleeping objects left on it
+without a second supporting base. Let them fall under their own physics.
+An attached object still needs its own breakaway impulse.
+Sections that unload keep their hidden overrides until the normal reset. This covers a stop sign that stood on the booth's lamp after the
 lamp was knocked off. A placement that also rests on a model still in place (an
 arm reaching the next booth) is restored as before. Installed check: every toll booth on the track, with
 nobody looking, leaves nothing at its original pose over the collapse.
@@ -96,6 +102,11 @@ preserves them. The race status's `ActivelyRacing` latch bypasses that expiry
 check; an ordinary free-roam pursuit does not. Time continues advancing;
 the gate does not pause the elapsed-time clock.
 
+Every placement that is drawn has its body and its trigger, whatever is loaded beside it. **[ours]** Should two loaded
+placements have one id, the later takes the id of a prop without a placement (its tile and place in it) and the log
+names it. It must not be left out: a breaker without a body is still drawn and marked on the map, but a car drives
+through it and it never fires.
+
 This cache applies to ordinary activated scenery as well as pursuit breakers;
 there is no separate six-second breaker respawn timer in these routines. Models
 that remain resident still use their authored lifetime/sequence behavior. An
@@ -104,6 +115,24 @@ expired or pristine reloaded section restores its breaker map icons; global
 The rewrite retains only hidden IDs and consumed-breaker metadata across tile
 unload, never meshes, bodies, textures or child ownership. The original's finite
 section-cache eviction policy and 2048-bit section limit remain separate limits.
+
+## Restoring every prop
+
+**[decomp + exe]** The global restore puts the whole world back: every scenery model restores its scene (placement,
+parts, hidden state), every explosion in progress is killed, all pursuit breaker icons come back, the world's
+animations are reset and the section cache above is cleared, so sections that are not loaded come back intact too.
+While the play mode is racing it also releases the models whose exclude flags have bit 4 (props kept out of races).
+
+It runs at two moments. **[lua]** The race graph fires the prop-reset event when it enters its intro state: once per
+race entry, for a race engaged in the world, a chained next event and a quick race alike, and not on a restart.
+**[exe]** The restart event runs the same restore itself, then removes the skid marks and flushes the traffic.
+A third caller in the executable was not identified.
+
+The rewrite restores at every race start, first or restart (`PropWorld::restore_all`, called from
+`ready_race_start`): bodies back at their placements and asleep, models reset and shown, released parts and debris
+removed, queued stimuli and explosion waves dropped, the record of unloaded sections cleared, all breaker icons
+shown. Not modelled: the race-excluded props and the animation reset. Pursuit challenges do not restore
+**[unconfirmed]** (their start in the original was not read).
 
 All clocks and sinking movement advance on the shared 60 Hz world timeline.
 Tests must cover visible/invisible transitions, exact expiry boundaries, resting

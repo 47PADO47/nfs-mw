@@ -59,8 +59,8 @@ fn instance_record(instance: &SceneryInstance, layout: &SceneryLayout) -> Vec<u8
     put(&mut record, l.position, &floats(instance.position));
     for (row, axis) in instance.rotation.iter().enumerate() {
         for (col, value) in axis.iter().enumerate() {
-            let stored = (value * l.rotation_scale).round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
-            put(&mut record, l.rotation + (row * 3 + col) * 2, &stored.to_le_bytes());
+            let at = l.rotation + (row * 3 + col) * l.rotation_values.size();
+            put(&mut record, at, &l.rotation_values.stored(*value));
         }
     }
     put(&mut record, l.info_index, &instance.info_index.to_le_bytes());

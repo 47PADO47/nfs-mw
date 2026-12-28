@@ -143,5 +143,6 @@ checkpoint and from their finish line.
 
 **Differences from the original:** a car is a point to the engine, where the original tests a sphere of its bounding radius
 (the slab is caught a metre or two earlier) **[unconfirmed]**; the online branch (a warp, no restart) is not modelled;
-the explosion that `16.1.0` fires on leaving `prerace` is not part of the rewrite's restart; the player's car is repaired on
-a restart, as the pause menu's restart does **[ours]**, while the original's `RestoreStartPositions` only places the cars.
+the explosion that `16.1.0` fires on leaving `prerace` is not part of the rewrite's restart. The player's car is repaired
+and refilled on a restart as at any start, which is what the original's `RestoreStartPositions` does
+([race-restart.md](race-restart.md) section 2).

@@ -24,18 +24,20 @@ fn seed(@builtin(global_invocation_id) id: vec3<u32>) {
     // Cover the source footprint before reducing it. Up to 8x8 source texels per output;
     // this is a bounded antialiasing filter, not point sampling a large capture into a small cube.
     let taps = u32(clamp(ceil(f32(textureDimensions(source).x) / size), 1.0, 8.0));
+    // Both material contracts use the same footprint. Fetch each texel once,
+    // keeping the linear decode inside the integral for bright subpixel detail.
     var color = vec3(0.0);
+    var linear = vec3(0.0);
     for (var y = 0u; y < taps; y++) {
         for (var x = 0u; x < taps; x++) {
             let uv = (vec2<f32>(id.xy) + (vec2<f32>(f32(x), f32(y)) + 0.5) / f32(taps)) / size;
-            var c = textureSampleLevel(source, source_sampler, direction(id.z % 6u, uv), 0.0).rgb;
-            if id.z >= 6u {
-                c = select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045));
-            }
+            let c = textureSampleLevel(source, source_sampler, direction(id.z, uv), 0.0).rgb;
+            linear += select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045));
             color += c;
         }
     }
     textureStore(output, vec2<i32>(id.xy), i32(id.z), vec4(color / f32(taps * taps), 1.0));
+    textureStore(output, vec2<i32>(id.xy), i32(id.z + 6u), vec4(linear / f32(taps * taps), 1.0));
 }
 
 @compute @workgroup_size(8, 8, 1)

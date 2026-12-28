@@ -1,11 +1,12 @@
 //! Shared RT scene bound once per car pass, never per material.
 use super::*;
 use crate::gpu::{
-    cull::{FACES, Face},
+    cull::Face,
     instances::INSTANCE_LAYOUT,
-    pipelines::{BLEND_ORDER, VERTEX_ATTRIBUTES},
+    pipelines::VERTEX_ATTRIBUTES,
     resources::DEPTH_FORMAT,
     targets::write_mask,
+    variants::{self, Builder, Kind, SLOTS, Variants, When},
 };
 use blackbox_gfx::{BlendMode, FrameParams, Vertex};
 use std::collections::HashMap;
@@ -13,135 +14,135 @@ use std::collections::HashMap;
 pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
-    scene_layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
-    pipelines: HashMap<(wgpu::TextureFormat, u8, Face), wgpu::RenderPipeline>,
+    groups: [wgpu::BindGroup; 2],
+    pipelines: HashMap<wgpu::TextureFormat, Variants>,
 }
 impl RayPass {
     fn new(
         device: &wgpu::Device,
         shared: &crate::gpu::resources::Shared,
         layouts: &Layouts,
-        bindings: &crate::gpu::ray_reflections::Bindings,
+        groups: &[wgpu::BindGroup; 2],
     ) -> Self {
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("car RT scene"),
-            entries: &crate::gpu::ray_reflections::layout_entries(),
-        });
-        let group = Self::group(device, &scene_layout, bindings, &shared.bindings.globals);
+        let [scene, uniforms] = crate::gpu::ray_reflections::layouts(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("car RT pipeline"),
             bind_group_layouts: &[
-                Some(&scene_layout),
+                Some(&scene),
                 Some(&shared.bindings.texture_layout),
                 Some(&layouts.scene),
                 Some(&layouts.material),
+                Some(&uniforms),
             ],
             immediate_size: 0,
         });
-        let source = super::RAY_SHADER;
+        let source = crate::gpu::ray_reflections::with_uniform_group(super::RAY_SHADER);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query;\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}",
                     source,
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     crate::shadow_receiver_source("3"),
                     include_str!("../../shaders/ray_reflection.wgsl")
                 )
                 .into(),
             ),
         });
-        Self { shader, layout, scene_layout, group, pipelines: HashMap::new() }
+        Self { shader, layout, groups: groups.clone(), pipelines: HashMap::new() }
     }
-    fn group(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        bindings: &crate::gpu::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shared car RT scene"),
-            layout,
-            entries: &bindings.entries(globals),
-        })
+    pub fn set_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
+        self.groups = groups.clone();
     }
-    pub fn set_scene(
+    /// Bind the ray scene, which no material changes.
+    pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let [scene, uniforms] = &self.groups;
+        pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, scene, &[]);
+        pass.set_bind_group(crate::gpu::ray_reflections::UNIFORM_GROUP, uniforms, &[]);
+    }
+    /// The table of `format`, which `builder` fills.
+    fn prepare(
         &mut self,
         device: &wgpu::Device,
-        bindings: &crate::gpu::ray_reflections::Bindings,
-        globals: &wgpu::Buffer,
+        format: wgpu::TextureFormat,
+        builder: &mut Builder,
+        cache: Option<&wgpu::PipelineCache>,
     ) {
-        self.group = Self::group(device, &self.scene_layout, bindings, globals);
-    }
-    fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        for mode in BLEND_ORDER {
-            for face in FACES {
-                let key = (format, mode as u8, face);
-                if self.pipelines.contains_key(&key) {
-                    continue;
-                }
-                let (entry, blend, write) = match mode {
-                    BlendMode::Opaque => ("fs_opaque", None, true),
-                    BlendMode::AlphaTest => ("fs_alpha_test", None, true),
-                    BlendMode::AlphaBlend | BlendMode::AlphaOverlay => {
-                        ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false)
-                    }
-                    BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
-                    BlendMode::Additive => (
-                        "fs_blend",
-                        Some(wgpu::BlendState {
-                            color: wgpu::BlendComponent {
-                                src_factor: wgpu::BlendFactor::SrcAlpha,
-                                dst_factor: wgpu::BlendFactor::One,
-                                operation: wgpu::BlendOperation::Add,
-                            },
-                            alpha: wgpu::BlendComponent::OVER,
-                        }),
-                        false,
-                    ),
-                };
-                let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("car RT material"),
-                    layout: Some(&self.layout),
-                    vertex: wgpu::VertexState {
-                        module: &self.shader,
-                        entry_point: Some("vs_main"),
-                        compilation_options: Default::default(),
-                        buffers: &[
-                            Some(wgpu::VertexBufferLayout {
-                                array_stride: std::mem::size_of::<Vertex>() as u64,
-                                step_mode: wgpu::VertexStepMode::Vertex,
-                                attributes: &VERTEX_ATTRIBUTES,
-                            }),
-                            Some(INSTANCE_LAYOUT),
-                        ],
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &self.shader,
-                        entry_point: Some(entry),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
-                    }),
-                    primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
-                    depth_stencil: Some(wgpu::DepthStencilState {
-                        format: DEPTH_FORMAT,
-                        depth_write_enabled: Some(write),
-                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                        stencil: Default::default(),
-                        bias: Default::default(),
-                    }),
-                    multisample: Default::default(),
-                    multiview_mask: None,
-                    cache: None,
-                });
-                self.pipelines.insert(key, pipeline);
-            }
-        }
+        self.pipelines.entry(format).or_insert_with(|| {
+            let (shader, layout) = (self.shader.clone(), self.layout.clone());
+            let (device, cache) = (device.clone(), cache.cloned());
+            builder.table((Kind::Glossy, When::Now), (SLOTS, variants::used_slot), move |slot| {
+                make(&device, (&shader, &layout), format, variants::key(slot), cache.as_ref())
+            })
+        });
     }
     pub fn get(&self, format: wgpu::TextureFormat, mode: BlendMode, face: Face) -> Option<&wgpu::RenderPipeline> {
-        self.pipelines.get(&(format, mode as u8, face))
+        Some(self.pipelines.get(&format)?.get(variants::slot(mode, face)))
     }
+}
+fn make(
+    device: &wgpu::Device,
+    (shader, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+    format: wgpu::TextureFormat,
+    (mode, face): (BlendMode, Face),
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::RenderPipeline {
+    let (entry, blend, write) = match mode {
+        BlendMode::Opaque => ("fs_opaque", None, true),
+        BlendMode::AlphaTest => ("fs_alpha_test", None, true),
+        BlendMode::AlphaBlend | BlendMode::AlphaOverlay => ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false),
+        BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
+        BlendMode::Additive => (
+            "fs_blend",
+            Some(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::SrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+                alpha: wgpu::BlendComponent::OVER,
+            }),
+            false,
+        ),
+    };
+    blackbox_gpu_passes::compile::render(
+        device,
+        &wgpu::RenderPipelineDescriptor {
+            label: Some("car RT material"),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &VERTEX_ATTRIBUTES,
+                    }),
+                    Some(INSTANCE_LAYOUT),
+                ],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
+            }),
+            primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(write),
+                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache,
+        },
+    )
 }
 impl Renderer {
     pub(in crate::gpu) fn ray_cars_active(&self, frame: &FrameParams) -> bool {
@@ -154,7 +155,7 @@ impl Renderer {
         let Some(rt) = &self.ray_reflections else { return };
         let Some(glossy) = &mut self.glossy else { return };
         let ray =
-            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.bindings));
-        ray.prepare(&self.device, format);
+            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.groups));
+        ray.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
     }
 }

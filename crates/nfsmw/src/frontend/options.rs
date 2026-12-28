@@ -1,24 +1,20 @@
 //! The rows of the option screens and how each changes a setting (docs/specs/frontend-menus.md, section 3.1).
-//! The labels are the original language keys where one exists; the rest are messages of the rewrite's catalogue
-//! (`i18n/en/options.ftl`, `options-graphics.ftl`).
+//! The labels are the original language keys where one exists, else messages (`i18n/en/options*.ftl`).
 
 use std::str::FromStr;
 
 use super::graphics_options::GraphicsSetting;
+use super::graphics_page::PageSetting;
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::input_options::InputSetting;
-#[cfg(test)]
-use super::logic::Category;
 use super::post_options::PostSetting;
 use super::renderer_options::RendererSetting;
 use crate::app::pacing::MaxFps;
 use crate::devtools::ShowMetrics;
 use crate::i18n::Args;
-#[cfg(test)]
-use crate::settings::Transmission;
 use crate::settings::{
-    CameraMode, HudLayout, MinimapMode, Partial, Percent, Settings, SmokeQuality, SpeedUnits, UiStyle, UiTheme,
-    UpscaleMode, WindowMode,
+    CameraMode, HudLayout, MinimapMode, Partial, Settings, SmokeQuality, SpeedUnits, UiStyle, UiTheme, UpscaleMode,
+    WindowMode,
 };
 
 /// A setting a row edits.
@@ -32,6 +28,9 @@ pub enum Setting {
     MenuMusicVolume,
     GameMusicVolume,
     SpeechVolume,
+    AudioOutput,
+    SpeakerTest,
+    MovieSurround,
     Vsync,
     MaxFps,
     Metrics,
@@ -43,8 +42,10 @@ pub enum Setting {
     SpeedTrails,
     SpeedTrailStyle,
     ExhaustFlames,
-    CustomFonts,
     TurnSignals,
+    TrafficLights,
+    BootToMenu,
+    Ug2Bonus,
     RiderGear,
     CopHealthBars,
     /// Steer a vehicle in the air (`air_control`, `docs/specs/air-control.md`).
@@ -62,12 +63,14 @@ pub enum Setting {
     /// The original's Game Moment Camera switch, and one kind of moment (`settings/game_moments.rs`).
     GameMomentCamera,
     GameMoment(crate::settings::game_moments::MomentKind),
+    /// A row of the original that `player_row_options.rs` holds.
+    Player(PlayerRow),
     Input(InputSetting),
-    Hd(hd_options::HdSetting),
     /// A row of the HUD page: a `[custom_hud]` key, or the map's orientation (`hud_options.rs`).
     CustomHud(hud_options::HudSetting),
     Post(PostSetting),
     Graphics(GraphicsSetting),
+    Page(PageSetting),
     Renderer(RendererSetting),
     HudLayout,
     UiStyle,
@@ -123,8 +126,7 @@ impl Title {
     }
 }
 
-/// What a row's data shows: a key of the language table, or text already in the current language (a catalogue
-/// message, a number, a name). Data is read each time the row is drawn, so a language change shows at once.
+/// The row's label or text, resolved on every draw so language changes show immediately.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Data {
     Label(u32),
@@ -170,19 +172,20 @@ mod category_rows;
 
 #[path = "autosave_option.rs"]
 pub(super) mod autosave;
-#[cfg_attr(not(test), allow(unused_imports))]
+#[cfg(test)]
 pub use sections::{page, rows};
 #[path = "options_caps.rs"]
 mod caps_rows;
-#[path = "hd_options.rs"]
-mod hd_options;
 #[path = "hud_options.rs"]
 pub(super) mod hud_options;
+#[path = "player_row_options.rs"]
+mod player_row_options;
 #[path = "rider_options.rs"]
 pub(super) mod rider_options;
+pub use player_row_options::PlayerRow;
 #[path = "options_steps.rs"]
 mod steps;
-use steps::{cycle, next_scale, nudge, on_off};
+use steps::{cycle, next_scale, nudge, on_off, turn};
 #[path = "options_data.rs"]
 mod data;
 #[path = "options_language.rs"]
@@ -191,6 +194,8 @@ mod language;
 mod map_options;
 #[path = "options_sections.rs"]
 pub mod sections;
+#[path = "video_rows.rs"]
+mod video_rows;
 #[path = "options_world.rs"]
 mod world;
 
@@ -204,7 +209,8 @@ const LABEL_MANUAL: u32 = 0x317D_3005;
 
 /// Frame limits the row cycles through.
 const FRAME_LIMITS: [&str; 6] = ["unlocked", "30", "60", "120", "144", "240"];
-const UPSCALERS: [UpscaleMode; 6] = [
+const UPSCALERS: [UpscaleMode; 7] = [
+    UpscaleMode::Auto,
     UpscaleMode::Off,
     UpscaleMode::Bilinear,
     UpscaleMode::Fsr1,
@@ -217,18 +223,7 @@ const WINDOW_MODES: [WindowMode; 3] = [WindowMode::Windowed, WindowMode::Borderl
 /// The most values any row cycles through; `advance` gives up after that many steps.
 const MAX_VALUES: usize = 16;
 
-fn percent_of(s: &Settings, setting: Setting) -> Option<Percent> {
-    Some(match setting {
-        Setting::MasterVolume => s.master_volume,
-        Setting::SfxVolume => s.sfx_volume,
-        Setting::EngineVolume => s.engine_volume,
-        Setting::MenuMusicVolume => s.menu_music_volume,
-        Setting::GameMusicVolume => s.game_music_volume,
-        Setting::SpeechVolume => s.speech_volume,
-        Setting::Graphics(GraphicsSetting::AoIntensity) => s.ao_intensity,
-        _ => return None,
-    })
-}
+use steps::percent_of;
 
 impl Setting {
     pub fn control(self, s: &Settings) -> Control {
@@ -238,8 +233,7 @@ impl Setting {
         percent_of(s, self).map_or(Control::Toggle, |p| Control::Slider(p.0))
     }
 
-    /// Whether the row can be changed now. A disabled row still shows its value, dimmed, and ignores left and right.
-    /// The row stays selectable so the whole list can be browsed, as the greyed-out icons are.
+    /// Whether the row can be changed now. A disabled one shows its value, dimmed, and can still be selected.
     pub fn enabled(self, s: &Settings) -> bool {
         match self {
             // With vsync on the display paces the frames, so the limiter is greyed out.
@@ -247,6 +241,7 @@ impl Setting {
             Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
             Setting::Custom(row) => super::custom_race::options::enabled(row),
             Setting::Graphics(setting) => setting.enabled(s),
+            Setting::Page(setting) => setting.enabled(s),
             Setting::Post(PostSetting::Aa) => !s.upscaler.upscaler().is_temporal(),
             Setting::SmokeQuality | Setting::SmokeColorMode => s.tire_smoke,
             Setting::SmokeColor => s.tire_smoke && s.smoke_color_mode != crate::settings::SmokeColorMode::Off,
@@ -254,6 +249,9 @@ impl Setting {
             Setting::DiscordTimePlayed | Setting::DiscordJoin => s.discord,
             // The kinds of game moment are dimmed while the Game Moment Camera is off.
             Setting::GameMoment(_) => s.game_moments.camera,
+            Setting::Player(PlayerRow::RaceInformation | PlayerRow::Leaderboard) if s.ui_style == UiStyle::Custom => {
+                s.hud_options.race_info
+            }
             Setting::CustomHud(setting) => setting.enabled(s),
             Setting::RenderScale => matches!(s.upscaler, UpscaleMode::Bilinear | UpscaleMode::Fsr1),
             // The upscalers that sharpen: FSR 1 (its RCAS pass) and FSR 3 (the RCAS of its own pipeline).
@@ -267,10 +265,7 @@ impl Setting {
     /// Returns whether the value changed (a slider at its end does not).
     #[cfg(test)]
     pub fn step(self, s: &mut Settings, changed: &mut Partial, forward: bool) -> bool {
-        if self == Setting::AdvancedGraphics {
-            return false;
-        }
-        if !self.enabled(s) {
+        if self == Setting::AdvancedGraphics || !self.enabled(s) {
             return false;
         }
         let moved = self.step_value(s, changed, forward);
@@ -291,19 +286,19 @@ impl Setting {
         let before = *s;
         match self {
             Setting::AdvancedGraphics | Setting::Autosave => return false,
-            // A Mods row's value lives in its mod (`mod_options.rs`), not in the settings. The theme choice lives in the
-            // bridge too.
+            // A Mods row's value lives in its mod (`mod_options.rs`), and the theme choice in the bridge.
             Setting::Mod(_) | Setting::ModManaged(_) | Setting::ModTheme | Setting::GameplayOption(_) => return false,
             Setting::Heading | Setting::ModHeading(_) => return false,
             Setting::Custom(row) => {
                 super::custom_race::options::step(row, forward);
                 return true;
             }
+            Setting::Player(row) => return row.step(s, changed, forward),
             Setting::Input(setting) => return setting.step(s, changed, forward),
             Setting::Post(setting) => return setting.step(s, changed, forward),
             Setting::Graphics(setting) => return setting.step(s, changed, forward),
+            Setting::Page(setting) => return setting.step(s, changed, forward),
             Setting::Renderer(setting) => return setting.step(s, changed, forward),
-            Setting::Hd(setting) => return setting.step(s, changed, forward),
             Setting::CustomHud(setting) => return setting.step(s, changed, forward),
             Setting::Language => return language::step(s, changed, forward),
             Setting::World => return world::step(s, changed, forward),
@@ -369,6 +364,12 @@ impl Setting {
                 s.game_music_volume = nudge(s.game_music_volume, forward);
                 changed.game_music_volume = Some(s.game_music_volume);
             }
+            Setting::AudioOutput => {
+                s.audio_output.step(forward);
+                changed.audio_output = Some(s.audio_output);
+            }
+            Setting::SpeakerTest => return false,
+            Setting::MovieSurround => toggle!(s, changed, movie_surround),
             Setting::SpeechVolume => {
                 s.speech_volume = nudge(s.speech_volume, forward);
                 changed.speech_volume = Some(s.speech_volume);
@@ -382,11 +383,13 @@ impl Setting {
                     (false, _) => 0,
                     (true, crate::settings::SparkStyle::OriginalPc) => 1,
                     (true, crate::settings::SparkStyle::RestoredExperimental) => 2,
+                    (true, crate::settings::SparkStyle::Enhanced) => 3,
                 };
-                let next = cycle(at, 3, forward);
+                let next = cycle(at, 4, forward);
                 s.collision_sparks = next != 0;
                 s.spark_style = match next {
                     2 => crate::settings::SparkStyle::RestoredExperimental,
+                    3 => crate::settings::SparkStyle::Enhanced,
                     _ => crate::settings::SparkStyle::OriginalPc,
                 };
                 changed.collision_sparks = Some(s.collision_sparks);
@@ -401,11 +404,10 @@ impl Setting {
                 changed.speed_trail_style = Some(s.speed_trail_style);
             }
             Setting::ExhaustFlames => toggle!(s, changed, exhaust_flames),
-            Setting::CustomFonts => {
-                s.custom_fonts.enabled = !s.custom_fonts.enabled;
-                changed.custom_fonts.enabled = Some(s.custom_fonts.enabled);
-            }
+            Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
+            Setting::Ug2Bonus => toggle!(s, changed, ug2_bonus),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),
+            Setting::TrafficLights => toggle!(s, changed, traffic_lights),
             Setting::RiderGear => toggle!(s, changed, rider_gear),
             Setting::CopHealthBars => toggle!(s, changed, cop_health_bars),
             Setting::AirControl => toggle!(s, changed, air_control),
@@ -465,22 +467,12 @@ impl Setting {
             }
             Setting::SmokeColorMode => {
                 let steps = crate::settings::SmokeColorMode::ALL.len();
-                for _ in 0..(match forward {
-                    true => 1,
-                    false => steps - 1,
-                }) {
-                    s.smoke_color_mode = s.smoke_color_mode.next();
-                }
+                s.smoke_color_mode = turn(s.smoke_color_mode, steps, forward, |mode| mode.next());
                 changed.smoke_color_mode = Some(s.smoke_color_mode);
             }
             Setting::SmokeColor => {
                 let steps = crate::settings::SMOKE_PALETTE.len();
-                for _ in 0..(match forward {
-                    true => 1,
-                    false => steps - 1,
-                }) {
-                    s.smoke_color = s.smoke_color.next();
-                }
+                s.smoke_color = turn(s.smoke_color, steps, forward, |color| color.next());
                 changed.smoke_color = Some(s.smoke_color);
             }
         }

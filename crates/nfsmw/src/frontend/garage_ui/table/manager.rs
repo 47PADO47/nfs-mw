@@ -1,11 +1,18 @@
 //! MyCarsManager's five-by-two array and the original add-car selector.
 
-use super::super::inspection::{manufacturer, pictures};
+use super::super::inspection::{manufacturer, pictures, slot_title as inspection_title};
 use super::super::{GarageUi, Page, Request, chrome};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
-use crate::garage::{Category, MenuEvent, Selection, menu_rows::Row};
-use blackbox_feng::{ObjectRef, fe_hash_upper, ids::*};
+use crate::frontend::car_card::{Press, press};
+use crate::frontend::career_screens::car_lot_look::hide_sample_names;
+use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
+use crate::frontend::scroll_bar::{self, Span};
+use crate::garage::{MenuEvent, Selection, menu_rows::Row};
+use crate::ui::{UiAssets, theme::MenuList};
+use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
+
+mod card;
+mod scrollbar;
 
 pub(super) struct Manager {
     handle: GarageUi,
@@ -14,10 +21,14 @@ pub(super) struct Manager {
     first_row: usize,
     objects: Vec<ObjectRef>,
     done: bool,
+    /// The car Accept was pressed on while it was still loading.
+    wanted: Option<usize>,
     failure: u64,
     mode: Option<bool>,
     entry: Selection,
     entry_slot: Option<String>,
+    /// Whether the look in use draws the page itself (`card.rs`).
+    listed: bool,
 }
 
 impl Manager {
@@ -31,10 +42,12 @@ impl Manager {
             first_row: 0,
             objects: Vec::new(),
             done: false,
+            wanted: None,
             failure,
             mode: None,
             entry: model.draft,
             entry_slot: model.custom_slot,
+            listed: false,
         }
     }
 
@@ -42,7 +55,7 @@ impl Manager {
         let model = self.handle.model();
         match self.page {
             Page::Manager => model.custom_slots.len() + usize::from(model.custom_slots.len() < model.custom_slot_limit),
-            _ => model.cars.iter().filter(|car| car.category == Category::Racing).count(),
+            _ => model.add_cars().count(),
         }
     }
 
@@ -53,6 +66,15 @@ impl Manager {
 
     fn slot(&self, index: usize) -> Option<(String, String)> {
         self.handle.model().custom_slots.get(index).cloned()
+    }
+
+    fn unavailable(&self) -> bool {
+        if self.page != Page::Manager {
+            return false;
+        }
+        let state = self.handle.0.lock().unwrap();
+        let model = &state.model;
+        model.custom_slots.get(self.picked).is_some_and(|(id, _)| !model.custom_slot_cars.contains_key(id))
     }
 
     fn can_showcase(&self) -> bool {
@@ -67,6 +89,7 @@ impl Manager {
             return;
         }
         self.picked = index;
+        self.wanted = None;
         if self.page == Page::Manager
             && let Some((id, _)) = self.slot(index)
         {
@@ -74,7 +97,7 @@ impl Manager {
         }
         if self.page == Page::AddCar {
             let model = self.handle.model();
-            if let Some(car) = model.cars.iter().filter(|car| car.category == Category::Racing).nth(index) {
+            if let Some(car) = model.add_cars().nth(index) {
                 let at = model.cars.iter().position(|entry| entry.folder == car.folder).unwrap_or(0);
                 self.handle.preview(Row::Car, at);
             }
@@ -94,6 +117,10 @@ impl Manager {
         }
         let len = self.len();
         if len == 0 {
+            return;
+        }
+        if self.listed {
+            self.choose(cx, (self.picked as isize + by).rem_euclid(len as isize) as usize);
             return;
         }
         let start = self.picked / 5 * 5;
@@ -126,103 +153,7 @@ impl Manager {
 
     fn refresh_scrollbar(&self, cx: &mut Cx) {
         let rows = self.len().div_ceil(5);
-        let shown = rows > 2;
-        for name in ["scrollbar_Backing", "scrollbar_Handle", "scrollbar_Arrow_1", "scrollbar_Arrow_2"] {
-            if let Some(object) = cx.named(name) {
-                cx.rt.set_hidden(object, !shown);
-            }
-        }
-        if !shown {
-            return;
-        }
-        let (Some(backing), Some(handle)) = (cx.named("scrollbar_Backing"), cx.named("scrollbar_Handle")) else {
-            return;
-        };
-        let (Some(at), Some(size), Some(width)) = (cx.rt.position(backing), cx.rt.size(backing), cx.rt.size(handle))
-        else {
-            return;
-        };
-        let height = size.y * 2.0 / rows as f32;
-        let top = at.y - size.y * 0.5;
-        let travel = (size.y - height) / (rows - 2) as f32;
-        cx.rt.set_size_xy(handle, width.x, height);
-        cx.rt.set_position_xy(handle, at.x, top + self.first_row as f32 * travel + height * 0.5);
-        for (name, dim) in [("scrollbar_Arrow_1", self.picked < 5), ("scrollbar_Arrow_2", self.picked / 5 == rows - 1)]
-        {
-            if let Some(object) = cx.named(name) {
-                let script = fe_hash_upper(match dim {
-                    true => "DIM",
-                    false => "NORMAL",
-                });
-                if cx.rt.script_of(object) != Some(script) {
-                    cx.rt.run_script(object, script);
-                }
-            }
-        }
-    }
-
-    fn click_scrollbar(&mut self, cx: &mut Cx, point: Vec2) -> bool {
-        if self.page != Page::Manager || self.done {
-            return false;
-        }
-        if self.click_scrollbar_track(cx, point) {
-            return true;
-        }
-        let mut controls = Vec::new();
-        for (name, by) in [("scrollbar_Arrow_1", -5), ("scrollbar_Arrow_2", 5)] {
-            let Some(group) = cx.named(name) else {
-                continue;
-            };
-            let Some(package) = cx.rt.package(cx.package) else {
-                continue;
-            };
-            let guid = package.objects[group.index].guid;
-            controls.push((group, by));
-            controls.extend(
-                package
-                    .objects
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, object)| object.parent == Some(guid))
-                    .map(|(index, _)| (ObjectRef { package: cx.package, index }, by)),
-            );
-        }
-        let objects: Vec<_> = controls.iter().map(|(object, _)| *object).collect();
-        let Some(hit) = cx.rt.object_at(&objects, point) else {
-            return false;
-        };
-        let Some((_, by)) = controls.iter().find(|(object, _)| *object == hit) else {
-            return false;
-        };
-        self.shift(cx, *by);
-        true
-    }
-
-    fn click_scrollbar_track(&mut self, cx: &mut Cx, point: Vec2) -> bool {
-        let (Some(backing), Some(handle)) = (cx.named("scrollbar_Backing"), cx.named("scrollbar_Handle")) else {
-            return false;
-        };
-        let Some(hit) = cx.rt.object_at(&[backing, handle], point) else {
-            return false;
-        };
-        if hit == handle {
-            self.accept();
-            return true;
-        }
-        let Some(quad) = cx.rt.object_quad(handle) else {
-            return false;
-        };
-        let edges = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)]
-            .map(|(x, y)| quad.transform_point3(glam::Vec3::new(x, y, 0.0)).y);
-        let top = edges.into_iter().fold(f32::INFINITY, f32::min);
-        let bottom = edges.into_iter().fold(f32::NEG_INFINITY, f32::max);
-        let by = match (point.y < top, point.y > bottom) {
-            (true, _) => -5,
-            (_, true) => 5,
-            _ => return false,
-        };
-        self.shift(cx, by);
-        true
+        scroll_bar::refresh(cx, Span { window: 2, rows, first: self.first_row, selected: self.picked / 5 });
     }
 
     fn refresh(&mut self, cx: &mut Cx) {
@@ -263,7 +194,7 @@ impl Manager {
             }
             let label = self
                 .slot(self.picked)
-                .map(|(id, label)| super::super::inspection::slot_title(&model, &id, label))
+                .map(|(id, label)| inspection_title(&model, &id, label))
                 .unwrap_or_else(|| "Add New Car".into());
             chrome::selection(cx, &label, self.picked + 1, self.len());
             let add = self.add_tile() && self.picked == model.custom_slots.len();
@@ -276,11 +207,12 @@ impl Manager {
                     false => 0x06d4_1ccc,
                 };
                 cx.rt.post_to_package(cx.package, message);
+                self.handle.manager_view(add);
                 self.mode = Some(add);
             }
             return;
         }
-        let Some(car) = model.cars.iter().filter(|car| car.category == Category::Racing).nth(self.picked) else {
+        let Some(car) = model.add_cars().nth(self.picked) else {
             return;
         };
         chrome::selection(cx, &car.name, self.picked + 1, self.len());
@@ -297,7 +229,11 @@ impl Manager {
     }
 
     fn accept(&mut self) {
-        if self.done || self.handle.model().preview_loading {
+        if self.done || self.unavailable() {
+            return;
+        }
+        if self.handle.model().preview_loading {
+            self.wanted = Some(self.picked);
             return;
         }
         if self.page == Page::Manager {
@@ -323,10 +259,46 @@ impl Manager {
 }
 
 impl ScreenLogic for Manager {
+    fn sound_trigger(
+        &mut self,
+        _: &blackbox_feng::Runtime,
+        _: blackbox_feng::PackageId,
+        message: u32,
+        cue: Option<i32>,
+    ) -> Option<i32> {
+        cue.filter(|_| self.page != Page::AddCar || !crate::frontend::sound_rules::vertical(message))
+    }
+
     fn covers_screens(&self) -> bool {
         true
     }
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| match self.page {
+            Page::Manager => self.garage_page(),
+            _ => self.car_page(),
+        })
+    }
+    /// The cars stand under each other; Add Car steps through them sideways.
+    fn rotate_pad(&self) -> bool {
+        self.listed && self.page == Page::Manager
+    }
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if self.page == Page::Manager {
+            self.pick_car(cx, row, pick);
+            return;
+        }
+        if let Some(Press::Step(forward)) = press(row, pick).filter(|_| !self.done) {
+            self.shift(cx, if forward { 1 } else { -1 });
+        }
+    }
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(match self.page {
+            Page::Manager => ListScreen::Garage,
+            _ => ListScreen::Cars,
+        });
         if self.page == Page::Manager {
             self.objects = (1..=10).filter_map(|index| cx.named(&format!("CAR_ICON_{index}"))).collect();
             let model = self.handle.model();
@@ -337,17 +309,19 @@ impl ScreenLogic for Manager {
                 .unwrap_or(0);
         }
         if self.page == Page::AddCar {
+            // Stock selection starts at the head unless the previous quick-race choice is itself stock.
             let model = self.handle.model();
-            self.picked = model
-                .cars
-                .iter()
-                .filter(|car| car.category == Category::Racing)
-                .position(|car| car.folder == model.draft.car)
-                .unwrap_or(0);
-            self.choose(cx, self.picked);
+            let at = crate::frontend::quick_play::pool::cars().and_then(|pool| {
+                let name = crate::frontend::custom_race::state::remembered_car(&pool, 0)?;
+                let chosen = pool.cars.iter().find(|car| car.name.eq_ignore_ascii_case(&name))?;
+                model.add_cars().position(|car| car.folder == chosen.folder)
+            });
+            self.choose(cx, at.unwrap_or(0));
         }
         self.refresh(cx);
-        self.handle.enter(self.page);
+        if self.page != Page::Manager {
+            self.handle.enter(self.page);
+        }
     }
     fn resume(&mut self, cx: &mut Cx) {
         chrome::restore(cx);
@@ -371,7 +345,9 @@ impl ScreenLogic for Manager {
         if let Some(object) = cx.rt.current_button(cx.package) {
             cx.rt.post(cx.package, BUTTON_HIGHLIGHT, Some(object));
         }
-        self.handle.enter(self.page);
+        if self.page != Page::Manager {
+            self.handle.enter(self.page);
+        }
     }
     fn message(&mut self, cx: &mut Cx, message: u32) {
         if self.done {
@@ -383,13 +359,13 @@ impl ScreenLogic for Manager {
             PAD_UP if self.page == Page::Manager => self.shift(cx, -5),
             PAD_DOWN if self.page == Page::Manager => self.shift(cx, 5),
             PAD_ACCEPT | BUTTON_PRESSED => {
-                if self.handle.model().preview_loading {
-                    cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
-                    return;
-                }
                 self.accept();
+                if self.wanted.is_some() {
+                    cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
+                }
             }
             PAD_BACK => {
+                self.wanted = None;
                 self.done = true;
                 if self.page == Page::AddCar {
                     if let Some(id) = self.entry_slot.clone() {
@@ -408,7 +384,7 @@ impl ScreenLogic for Manager {
     }
     fn pad_pressed(&mut self, _cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
-        if self.done || self.handle.model().preview_loading {
+        if self.done || self.handle.model().preview_loading || self.unavailable() {
             return;
         }
         if bits & (pad::BUTTON0 << 5) != 0 && self.slot(self.picked).is_some() {
@@ -449,7 +425,7 @@ impl ScreenLogic for Manager {
     }
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         if self.handle.recover(cx, &mut self.failure) {
-            self.done = false;
+            (self.done, self.wanted) = (false, None);
             let model = self.handle.model();
             if self.page == Page::Manager {
                 self.picked = model
@@ -459,18 +435,17 @@ impl ScreenLogic for Manager {
                     .unwrap_or(0);
             }
             if self.page == Page::AddCar {
-                self.picked = model
-                    .cars
-                    .iter()
-                    .filter(|car| car.category == Category::Racing)
-                    .position(|car| car.folder == model.draft.car)
-                    .unwrap_or(0);
+                self.picked = model.add_cars().position(|car| car.folder == model.draft.car).unwrap_or(0);
             }
+        }
+        // The car has loaded: an Accept that waited for it goes on, unless the selection moved since.
+        if self.wanted.is_some() && !self.handle.model().preview_loading && self.wanted.take() == Some(self.picked) {
+            self.accept();
         }
         self.refresh(cx);
     }
     fn footer(&self) -> Footer {
-        if self.handle.model().preview_loading {
+        if self.handle.model().preview_loading || self.unavailable() {
             return Footer::GarageLoading;
         }
         match self.page {
@@ -479,22 +454,5 @@ impl ScreenLogic for Manager {
             }
             _ => Footer::GarageManager { add: true, showcase: self.can_showcase() },
         }
-    }
-}
-
-/// Hide the two name strings of the `Car_Select` package: they hold the sample text `temp123` and `tempXXX`, and the screens
-/// name a car with the two pictures instead (`inspection::pictures`).
-fn hide_sample_names(cx: &mut Cx) {
-    let names: Vec<_> = cx
-        .rt
-        .package(cx.package)
-        .into_iter()
-        .flat_map(|package| package.objects.iter().enumerate())
-        .filter(|(_, object)| matches!(object.name_hash, 0xd6d3_2016 | 0x79d6_e45c))
-        .map(|(index, _)| ObjectRef { package: cx.package, index })
-        .collect();
-    for object in names {
-        cx.rt.set_hidden(object, true);
-        cx.rt.set_text(object, String::new());
     }
 }

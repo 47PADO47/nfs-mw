@@ -113,6 +113,8 @@ fn scene_filtering_changes_live_and_round_trips_retained_materials() {
             reflection: None,
             roughness: None,
             uv_offset: [0.0; 2],
+            surface: Default::default(),
+            road: Default::default(),
         })
         .unwrap();
     let reflected = r
@@ -124,6 +126,8 @@ fn scene_filtering_changes_live_and_round_trips_retained_materials() {
             reflection: None,
             roughness: None,
             uv_offset: [0.0; 2],
+            surface: Default::default(),
+            road: Default::default(),
         })
         .unwrap();
     let window = r.create_window_material(&WindowMaterialDesc { diffuse: texture, reflection: black }).unwrap();

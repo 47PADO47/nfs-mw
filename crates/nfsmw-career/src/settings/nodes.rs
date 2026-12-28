@@ -23,17 +23,16 @@ pub fn node_hash(event_id: &str) -> u32 {
     vlt_hash(event_id)
 }
 
-/// The state of one node: its flags, its best result and the two u16 values after the result. The meaning of `a`
-/// and `b` is not known.
+/// The state of one node. Race nodes store two speed records after the best result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NodeState {
     /// The state bits; see the associated constants. Unknown bits are kept as they are.
     pub flags: u32,
     /// The best result: a float time or score, or a u32 for one race kind. Kept as the raw u32.
     pub best: u32,
-    /// The first u16 after the best result. Its meaning is not known.
+    /// Race top speed in hundredths of a metre per second.
     pub a: u16,
-    /// The second u16 after the best result. Its meaning is not known.
+    /// Race average speed in hundredths of a metre per second.
     pub b: u16,
 }
 
@@ -42,16 +41,24 @@ impl NodeState {
     pub const WON_OUTSIDE_CAREER: u32 = 0x1;
     /// Bit 1 (`0x2`): won in the career. The completion test of story nodes such as `16.2.1` and `1.2.3`.
     pub const WON_IN_CAREER: u32 = 0x2;
-    /// Bit 2 (`0x4`): unlocked in the career.
-    pub const UNLOCKED_IN_CAREER: u32 = 0x4;
-    /// Bit 3 (`0x8`): unlocked for the quick race.
-    pub const UNLOCKED_QUICK_RACE: u32 = 0x8;
+    /// Bit 2 (0x4) opens the event in Quick Race.
+    pub const UNLOCKED_QUICK_RACE: u32 = 0x4;
+    /// Bit 3 (0x8) opens the event in the career.
+    pub const UNLOCKED_IN_CAREER: u32 = 0x8;
     /// Bit 4 (`0x10`): meaning not confirmed. Set on most nodes of an early save.
     pub const UNCONFIRMED: u32 = 0x10;
 
     /// True when the node was won in the career (bit 1).
     pub fn won_in_career(&self) -> bool {
         self.flags & Self::WON_IN_CAREER != 0
+    }
+
+    /// The two race records are in hundredths of a metre per second. Zero means no reading yet.
+    pub fn top_speed_kmh(&self) -> Option<f32> {
+        (self.a > 0).then(|| f32::from(self.a) * 0.036)
+    }
+    pub fn average_speed_kmh(&self) -> Option<f32> {
+        (self.b > 0).then(|| f32::from(self.b) * 0.036)
     }
 
     /// True when the node was won, in the career or outside it (bit 0 or bit 1).
@@ -129,9 +136,35 @@ impl NodeStates {
         self.update(event_id, |state| state.flags |= NodeState::WON_IN_CAREER)
     }
 
-    /// Unlocks the node for the career (`0x4`). When `quick_race` is true the node is also unlocked for the quick race
-    /// (`0x8`): the game leaves that bit out for races that are not in the quick race lists. Adds the record when it
-    /// has none, and fails with [`NodeListError::Full`] only in that case.
+    /// Keep a completed race's speed records, and its best time if the event scores time.
+    /// This does not award a win. The Blacklist applies its own finish and progression rules.
+    pub fn record_run(
+        &mut self,
+        event_id: &str,
+        seconds: Option<f32>,
+        top_mps: f32,
+        average_mps: f32,
+    ) -> Result<(), NodeListError> {
+        fn improved(old: u16, mps: f32) -> u16 {
+            match mps.is_finite() && mps > 0.0 {
+                true => old.max((mps * 100.0).round() as u16),
+                false => old,
+            }
+        }
+        self.update(event_id, |state| {
+            state.a = improved(state.a, top_mps);
+            state.b = improved(state.b, average_mps);
+            let old = f32::from_bits(state.best);
+            if let Some(time) = seconds.filter(|s| s.is_finite() && *s > 0.0)
+                && (!old.is_finite() || old <= 0.0 || time < old)
+            {
+                state.best = time.to_bits();
+            }
+        })
+    }
+
+    /// Unlocks the node in career (0x8) and optionally Quick Race (0x4). The latter is
+    /// absent for career-only events. Adds a record if there is space for it.
     pub fn unlock(&mut self, event_id: &str, quick_race: bool) -> Result<(), NodeListError> {
         let bits = if quick_race {
             NodeState::UNLOCKED_IN_CAREER | NodeState::UNLOCKED_QUICK_RACE
@@ -269,7 +302,29 @@ mod tests {
     }
 
     #[test]
+    fn runs_keep_independent_bests_and_do_not_change_unlocks_or_scores() {
+        let key = "3.3.1.r";
+        let record = NodeRecord {
+            hash: node_hash(key),
+            state: NodeState { flags: 0x1e, best: 132.923_f32.to_bits(), a: 10983, b: 6966 },
+        };
+        let mut nodes = NodeStates::parse(&block_with(&[record], 0));
+        let current = nodes.get(key).unwrap();
+        assert!((current.top_speed_kmh().unwrap() - 395.388).abs() < 0.001);
+        assert!((current.average_speed_kmh().unwrap() - 250.776).abs() < 0.001);
+        nodes.record_run(key, Some(133.0), 110.0, 60.0).unwrap();
+        nodes.record_run(key, Some(128.0), 85.0, 71.25).unwrap();
+        nodes.record_run(key, Some(f32::NAN), 0.0, f32::INFINITY).unwrap();
+        assert_eq!(nodes.get(key), Some(NodeState { flags: 0x1e, best: 128.0_f32.to_bits(), a: 11000, b: 7125 }));
+        nodes.record_run(key, None, 100.0, 10.0).unwrap();
+        assert_eq!(nodes.get(key).unwrap().best, 128.0_f32.to_bits());
+        assert_eq!(nodes.get("3.3.1"), None);
+    }
+
+    #[test]
     fn unlock_sets_career_bit_and_quick_race_bit_on_request() {
+        assert_eq!(NodeState::UNLOCKED_IN_CAREER, 8);
+        assert_eq!(NodeState::UNLOCKED_QUICK_RACE, 4);
         let mut nodes = NodeStates::default();
         nodes.unlock("1.2.3", false).unwrap();
         assert_eq!(nodes.get("1.2.3").unwrap().flags, NodeState::UNLOCKED_IN_CAREER);

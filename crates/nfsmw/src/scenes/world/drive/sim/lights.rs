@@ -13,6 +13,9 @@ impl CarSim {
     }
 
     pub fn lamp_brake(&self) -> f32 {
+        if self.parked && self.velocity().length() < 1.0 {
+            return 0.0;
+        }
         let on = match self.collision_role.player {
             true => self.controls().brake > 0.0,
             false => self.brake_lamp_age > 0.5,

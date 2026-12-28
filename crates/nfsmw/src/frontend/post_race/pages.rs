@@ -60,7 +60,7 @@ pub struct Table {
 }
 
 /// Language labels the pages use (`nfsmw strings 0xHASH` shows the text).
-mod label {
+pub(super) mod label {
     pub const STANDINGS_TITLE: u32 = 0xFF11_5FFF;
     pub const STATISTICS_TITLE: u32 = 0x4E70_6980;
     pub const STAGES_TITLE: u32 = 0x34BA_50FF;
@@ -75,7 +75,7 @@ mod label {
     pub const STANDINGS_BUTTON: u32 = 0x8159_A0B2;
     pub const POSITION: u32 = 0x96B0_5F47;
     pub const NAME: u32 = 0xCE67_8AD3;
-    pub const TIME: u32 = 0xB67D_A102;
+    pub(in super::super) const TIME: u32 = 0xB67D_A102;
     pub const SPEED: u32 = 0x7540_FB04;
     pub const STAGE: u32 = 0xE8B7_D527;
     pub const LAP: u32 = 0x0000_BF9C;
@@ -83,9 +83,10 @@ mod label {
     pub const SPEEDTRAP: u32 = 0xEE1E_DC76;
     pub const NONE: u32 = 0x0FC1_BF40;
     pub const KNOCKED_OUT: u32 = 0x5D82_DBA2;
+    pub const TOTALLED: u32 = 0xB7B7_5185;
     pub const MPH: u32 = 0x8569_AB44;
     pub const KMH: u32 = 0x8569_A25F;
-    pub const TOP_SPEED: u32 = 0x0EF3_4382;
+    pub(in super::super) const TOP_SPEED: u32 = 0x0EF3_4382;
     pub const AVERAGE_SPEED: u32 = 0x57F4_140A;
     pub const TIME_BEHIND: u32 = 0xAB44_ED8B;
     pub const LAP_VARIANCE: u32 = 0x4121_E8C4;
@@ -190,7 +191,7 @@ pub const STANDINGS_ROWS: usize = 10;
 
 /// The standings' racers: the first [`STANDINGS_ROWS`] by place. A player placed below them keeps the last row, so the
 /// page always has the player's own place (`racers[0]` is the player).
-fn standings_racers(report: &RaceReport) -> Vec<&ReportRacer> {
+pub(super) fn standings_racers(report: &RaceReport) -> Vec<&ReportRacer> {
     let placed = by_place(report);
     let mut shown: Vec<&ReportRacer> = placed.iter().take(STANDINGS_ROWS).copied().collect();
     let Some(player) = report.racers.first() else { return shown };
@@ -210,6 +211,7 @@ fn standings(report: &RaceReport, family: Family, units: SpeedUnits) -> Table {
             let last = match family {
                 Family::Trap => speed_cell(accumulated(racer), units),
                 _ if racer.knocked_out => Cell::Label(label::KNOCKED_OUT),
+                _ if racer.totalled => Cell::Label(label::TOTALLED),
                 _ => time_cell(racer.time),
             };
             [Cell::Text(racer.place.to_string()), Cell::Text(racer.name.clone()), last]
@@ -224,9 +226,10 @@ fn standings(report: &RaceReport, family: Family, units: SpeedUnits) -> Table {
     }
 }
 
-/// The sum of a racer's speed-trap speeds, m/s.
+/// A racer's score, m/s: the sum of its speed-trap speeds less what overtime took.
 fn accumulated(racer: &ReportRacer) -> f32 {
-    racer.traps.iter().flatten().sum()
+    let sum: f32 = racer.traps.iter().flatten().sum();
+    (sum - racer.points_lost).max(0.0)
 }
 
 /// The race's winner: the racer whose final place is first.
@@ -267,8 +270,10 @@ fn statistic_rows(report: &RaceReport, family: Family, racer: &ReportRacer, unit
             vec![
                 row(sixty, time_cell(racer.stats.sixty_at)),
                 row(quarter, time_cell(racer.stats.quarter_at)),
-                // The shift rating is not read, so no count is kept.
-                row(label::PERFECT_SHIFTS, Cell::Label(label::NONE)),
+                row(
+                    label::PERFECT_SHIFTS,
+                    racer.stats.perfect_shifts.map_or(Cell::Label(label::NONE), |n| Cell::Text(n.to_string())),
+                ),
                 behind,
                 collisions,
             ]

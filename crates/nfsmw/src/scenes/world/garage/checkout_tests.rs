@@ -4,19 +4,28 @@ use crate::viewer::Scene;
 use nfsmw_career::settings::{Flags, NewCareer};
 use nfsmw_career::stable::{CarRecord, CareerRecord, CustomizationRecord};
 
-struct Scratch(std::path::PathBuf);
+pub(super) struct Scratch(std::path::PathBuf);
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-#[test]
-#[ignore = "requires the installed game"]
-fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves() {
+/// A world with the car of a career just driven up to an auto shop, its profile in a folder of its own.
+pub(super) struct CareerShop {
+    pub scene: WorldScene,
+    pub renderer: crate::app::test_backend::NullBackend,
+    pub handle: CareerHandle,
+    pub profiles: ProfileDir,
+    pub baseline: Selection,
+    data: std::sync::Arc<CareerData>,
+    pub _scratch: Scratch,
+}
+
+pub(super) fn career_shop(name: &str) -> CareerShop {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("select an install")).unwrap();
     let scratch = Scratch(std::env::temp_dir().join(format!(
-        "garage-career-{}-{}",
+        "garage-career-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
     )));
@@ -34,7 +43,8 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
         },
     )
     .unwrap();
-    let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+    let mut renderer =
+        crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native()).with_mesh_tracking();
     scene.init(&mut renderer).unwrap();
     let baseline = Selection { car: "COBALTSS".into(), ..Default::default() };
     scene.apply_garage_selection(&mut renderer, baseline.clone()).unwrap();
@@ -60,6 +70,13 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     let handle = CareerHandle::default();
     handle.set(career);
     scene.set_career(handle.clone(), Some(profiles.clone()));
+    CareerShop { scene, renderer, handle, profiles, baseline, data, _scratch: scratch }
+}
+
+#[test]
+#[ignore = "requires the installed game"]
+fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves() {
+    let CareerShop { mut scene, mut renderer, handle, profiles, baseline, data, _scratch } = career_shop("checkout");
     let original = handle.with(|career| career.stable.clone()).unwrap();
     let file_before = profiles.read("GARAGETEST").unwrap();
     let mut desired = baseline.clone();
@@ -92,8 +109,27 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     assert!(scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").is_err());
     assert!(scene.garage_backdrop.is_none(), "a failed initial preview cannot publish an incomplete showroom");
     scene.garage.draft = valid_preview;
+    // Out of a downpour at night: the shop has its own surroundings, whatever the world set last.
+    let options = blackbox_gfx::RenderExperiments { full_day_night: true, ..renderer.render_experiments() };
+    renderer.set_render_experiments(options);
+    scene.set_environment(crate::viewer::Environment { hour: 0.0, ..Default::default() });
+    scene.wet_road.settle(1.0);
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    let outside = renderer.surroundings.clone();
+    assert!(outside.water.dampness > 0.5 && outside.night == Some(1.0) && outside.sun_glare, "{outside:?}");
+    renderer.surroundings.lens_drops = 3;
+    renderer.surroundings.lamps = 4;
+    renderer.surroundings.graded = true;
+    renderer.surroundings.focus.radial_blur = 0.5;
+    let indoors = crate::app::test_backend::Surroundings { night: Some(0.0), ..Default::default() };
     scene.garage_view(&mut renderer, crate::garage::View::Customization, "customize_customizemain").unwrap();
+    assert_eq!(renderer.surroundings, indoors, "set before the room takes its reflection");
+    // A changed setting refreshes the shop, not the world behind it.
+    scene.refresh_effects(&mut renderer);
     scene.update(&mut renderer, &crate::input::ActionState::default(), 1.0);
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    assert_eq!(renderer.surroundings.particles, 0, "the world's particles stay outside");
+    assert_eq!(renderer.surroundings, indoors);
     assert_eq!(scene.players.lead().unwrap().position(), position, "the shop keeps its resident world frozen");
     let (_, instances) = scene.frame(16.0 / 9.0);
     // Front-end shadow modes salt the upper two group bits; the room retains its lower identity bits.
@@ -105,6 +141,10 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     assert_eq!(handle.with(|career| career.stable.clone()).unwrap(), original);
     scene.cancel_garage(&mut renderer).unwrap();
     assert!(scene.garage_backdrop.is_none(), "leaving the shop restores the resident world");
+    scene.prepare_frame(&mut renderer, 16.0 / 9.0);
+    let back = &renderer.surroundings;
+    assert_eq!((back.water.dampness, back.night), (outside.water.dampness, outside.night), "the first frame outside");
+    assert_eq!((back.sky.night_amount, back.sun_glare), (outside.sky.night_amount, true));
     assert_eq!(scene.garage.applied, baseline);
     scene.begin_garage_session(&mut renderer).unwrap();
     scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();
@@ -196,4 +236,31 @@ fn quote_ones_digit_change(scene: &mut WorldScene, renderer: &mut dyn RenderBack
     );
     scene.career.garage.as_mut().unwrap().baseline = baseline.clone();
     scene.cancel_garage_session(renderer).unwrap();
+}
+
+#[test]
+#[ignore = "requires installed game and purchase data"]
+fn finish_lab_career_checkout_preserves_surfaces_and_native_fallback() {
+    use nfsmw_data::car::{customization::Category, finishes::Finish};
+    let CareerShop { mut scene, mut renderer, handle, profiles, baseline, data, _scratch } = career_shop("finish");
+    scene.begin_garage_session(&mut renderer).unwrap();
+    let mut desired = baseline.clone();
+    let catalog = scene.garage.selected().unwrap().parts.as_ref().unwrap();
+    desired.parts.parts[Category::Paint as usize] = catalog.choices[Category::Paint as usize]
+        .iter()
+        .find(|c| catalog.paint_families.get(&c.hash).is_some_and(|s| s.starts_with("MATTE")))
+        .map(|p| p.hash);
+    assert!(desired.parts.parts[Category::Paint as usize].is_some());
+    desired.parts.parts[Category::Vinyl as usize] = Some(catalog.choices[Category::Vinyl as usize][0].hash);
+    desired.parts.finishes.body = Some(Finish::Satin);
+    desired.parts.finishes.vinyl = Some(Finish::Metallic);
+    desired.color = Some([165, 20, 20]);
+    scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();
+    scene.confirm_garage_session(&mut renderer, desired.clone()).unwrap();
+    let loaded = Career::from_profile_bytes("GARAGETEST", &profiles.read("GARAGETEST").unwrap(), data).unwrap();
+    handle.set(loaded);
+    scene.apply_garage_selection(&mut renderer, baseline).unwrap();
+    scene.restore_career_garage(&mut renderer).unwrap();
+    assert_eq!(scene.garage.applied, desired);
+    assert_eq!(scene.players.lead().unwrap().test_model().finishes, desired.parts.finishes);
 }

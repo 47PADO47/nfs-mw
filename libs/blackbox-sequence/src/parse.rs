@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use blackbox_carp::{Carp, Record, tag4};
 
-use crate::{Action, Engine, Error, Event, Package, Response, Result, State, System};
+use crate::{Action, Engine, Error, Event, LAYOUT_2005, Layout, Package, Response, Result, State, System};
 
 fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
@@ -40,7 +40,7 @@ impl<'a> Bytes<'a> {
     }
 }
 
-struct Records<'a>(BTreeMap<u32, Record<'a>>);
+struct Records<'a>(BTreeMap<u32, Record<'a>>, Layout);
 
 impl<'a> Records<'a> {
     fn get(&self, tag: u32, kind: &[u8; 2]) -> Result<Bytes<'a>> {
@@ -59,11 +59,12 @@ impl<'a> Records<'a> {
 
     fn engine(&self, record: &Record<'_>) -> Result<Engine> {
         let b = Bytes(record.data);
-        let count = b.count(4, 8, 8)?;
+        let start = self.1.engine_header;
+        let count = b.count(4, start, 8)?;
         let mut systems = BTreeMap::new();
         for i in 0..count {
-            let key = b.word(8 + i * 4)?;
-            let system = self.system(b.word(8 + (count + i) * 4)?)?;
+            let key = b.word(start + i * 4)?;
+            let system = self.system(b.word(start + (count + i) * 4)?)?;
             if systems.insert(key, system).is_some() {
                 return Err(invalid("duplicate system name"));
             }
@@ -91,18 +92,23 @@ impl<'a> Records<'a> {
 
     fn state(&self, tag: u32) -> Result<State> {
         let b = self.get(tag, b"eT")?;
-        let count = b.count(0, 8, 12)?;
+        let start = self.1.state_header;
+        let count = b.count(0, start, 12)?;
         let filter = b.word(4)?;
         if filter != 0 && !self.0.contains_key(&filter) {
             return Err(invalid("state has missing filter"));
         }
+        // The 2006 layout's entry action (a tag at 8, a word at 12) is validated but not run.
+        if start > 8 && b.word(8)? != 0 {
+            self.get(b.word(8)?, b"eA")?;
+        }
         let mut responses = BTreeMap::new();
         for i in 0..count {
-            let at = 8 + count * 4 + i * 8;
+            let at = start + count * 4 + i * 8;
             let action = b.word(at + 4)?;
             self.get(action, b"eA")?;
             let response = Response { end_state: b.word(at)?, action };
-            if responses.insert(b.word(8 + i * 4)?, response).is_some() {
+            if responses.insert(b.word(start + i * 4)?, response).is_some() {
                 return Err(invalid("duplicate stimulus"));
             }
         }
@@ -140,14 +146,19 @@ impl<'a> Records<'a> {
 }
 
 impl Package {
-    /// A CARP blob, starting at the root group, without a chunk/runtime header.
+    /// A CARP blob, starting at the root group, without a chunk/runtime header, in the 2005 layout.
     pub fn parse(blob: &[u8]) -> Result<Self> {
+        Self::parse_with(blob, &LAYOUT_2005)
+    }
+
+    /// [`Self::parse`] with the record layout of another generation of the format.
+    pub fn parse_with(blob: &[u8], layout: &Layout) -> Result<Self> {
         let carp = Carp::new(blob);
         let root = carp.root()?;
         if root.tag != tag4(b"CARP") || root.group_count() != 0 {
             return Err(invalid("expected a flat CARP event group"));
         }
-        let mut records = Records(BTreeMap::new());
+        let mut records = Records(BTreeMap::new(), *layout);
         for record in root.records() {
             let record = record?;
             if records.0.insert(record.tag, record).is_some() {

@@ -93,3 +93,17 @@ constructors) and `0x008F6450` (Lua-callable wrappers). `EEnterBin` is index 141
 - Names of attributes `0xB39ED8C3`, `0x39509746`, `0x8CB01ABF`, `0xA4E6FCFD`, `0xE10FB7A3`, `0xA07AE814`,
   `0x1823B89E`, `0x8F186AC4`, `0xE8C24416`: not found by hashing words.
 - The `CareerModeHasBeenCompletedAtLeastOnce` store.
+
+## Race wins and road entries
+
+PC 1.3, static inspection. The placement check at `0x00611B11` in the finish handler bypasses the win
+block unless the player placed first. It refreshes the road icons at `0x00611CBF`. The refresh
+(`0x00602840`) enables both visibility bits only for an unlocked event (record bit 3) without
+the career win (bit 1). The trigger constructor (`0x00601790`) supplies its Position to the icon
+allocator, using type 7 for a boss and types 1 through 6 for ordinary races. See also
+[the map pools](world-map-ghidra.md) and [the engage script](../specs/career-scripts-events.md#51-bin-race-engage-15-instances-one-per-bin-verified).
+
+PC arrival path. The front-end request handler at `0x00623F80` sets the sequence context for the
+rival challenge. Widget setup at `0x00551A20` selects the stage and `0x00548020` marks completed
+legs. Bio setup at `0x00561320` uses the stage again and enters the first rank only at stage 16.
+The exact time of the later rank change remains open. See story-flow-2 sections 4.6 and 4.7.

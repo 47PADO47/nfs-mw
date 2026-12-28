@@ -11,15 +11,18 @@ use nfsmw_data::car::{
 };
 
 use super::WorldScene;
-use crate::garage::{Car, Category, Model, Selection};
+pub(super) use crate::garage::Model;
+use crate::garage::{Car, Category, Selection};
 
 mod camera;
 mod checkout;
 pub(super) mod command;
+mod driven;
 mod options;
 use crate::car_names as names;
 mod pause_tuning;
 mod persistence;
+pub(super) use persistence::current_career_car;
 pub(super) mod plate_command;
 mod quote;
 mod records;
@@ -53,15 +56,15 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         }
         let (name, manufacturer) =
             names::display(&car_type.type_name, &car_type.manufacturer, &brands, &crate::i18n::game);
-        let (name, manufacturer) = car_mods::titled(&folder, name, manufacturer);
         let original_color = stock_parts(&tables, car_type)[slot::BASE_PAINT].map(|part| Paint::of(&tables, &part).rgb);
         // A mod car's upgrades, bars and package texts come from its own stats (nothing of a stock car's record).
         let own_stats = car_mods::stats(&folder);
+        let record = car_mods::handling_record(&car_type.type_name);
         let performance = match own_stats {
             Some(stats) => car_mods::components::catalog::performance(&folder, stats),
-            None => PerformanceCatalog::read(physics.database(), &car_type.type_name)?,
+            None => PerformanceCatalog::read(physics.database(), record)?,
         };
-        let details_name = own_stats.map_or(car_type.type_name.as_str(), |_| folder.as_str());
+        let details_name = own_stats.map_or(record, |_| folder.as_str());
         let performance_details = nfsmw_data::car::physics::performance::PerformanceDetails::read(
             &frontend,
             details_name,
@@ -70,7 +73,7 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         );
         let performance_ratings = match own_stats {
             Some(stats) => ratings.for_stats(stats),
-            None => ratings.for_car(&car_type.type_name),
+            None => ratings.for_car(record),
         };
         cars.push(Car {
             folder,
@@ -90,7 +93,9 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         });
     }
     cars.sort_by(|a, b| (&a.manufacturer, &a.name).cmp(&(&b.manufacturer, &b.name)));
-    Ok(Model { cars, exhaust_style_path: crate::settings::Settings::config_path(), ..Model::default() })
+    let config = crate::settings::Settings::config_path();
+    let lighting = crate::garage::vehicle_lighting::Overrides::load(config.as_deref());
+    Ok(Model { cars, lighting, exhaust_style_path: config, ..Model::default() })
 }
 
 /// Imported original My Cars records retain their exact handle identity.
@@ -116,7 +121,7 @@ pub(crate) fn native_my_car_handle(
     Ok(Some(records::read(&record, &CarTables::load(dir)?, folder, model)?))
 }
 
-/// Decode a captured career slot with the same native/extension policy as the driving shop.
+/// Resolve an owned car for its preview or the road. An unavailable mod cannot hide a valid native car.
 pub(crate) fn career_preview_selection(
     dir: &GameDir,
     model: &Model,
@@ -126,15 +131,36 @@ pub(crate) fn career_preview_selection(
     record: &nfsmw_career::stable::CustomizationRecord,
     profiles: Option<&crate::career::ProfileDir>,
 ) -> Result<Selection> {
-    let mut selection = records::read(record, &CarTables::load(dir)?, folder, model)?;
-    if let Some(profiles) = profiles
-        && let Some(mut saved) = persistence::extension(profiles, alias, handle, record, model)?
-    {
-        ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
-        saved.inherit_native_color_parts(&selection);
-        selection = saved;
+    let native = records::read(record, &CarTables::load(dir)?, folder, model);
+    let Some(profiles) = profiles else { return native };
+    let mut saved = match persistence::extension(profiles, alias, handle, record, model) {
+        Ok(Some(saved)) => saved,
+        Ok(None) => return native,
+        Err(error) => {
+            log::warn!("garage extension unavailable for {folder}: {error:#}");
+            return native;
+        }
+    };
+    ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
+    // The extension names its parts. The record's indices move when a mod with parts is added or removed, so what they
+    // point at now cannot overrule it.
+    match native {
+        Ok(native) => saved.inherit_native_color_parts(&native),
+        Err(error) => log::warn!("{folder}: the native record does not fit the installed parts: {error:#}"),
     }
-    Ok(selection)
+    Ok(saved)
+}
+
+/// Finds the parts that fit the car in `folder`, once.
+pub(super) fn discover_parts(dir: &GameDir, garage: &mut Model, folder: &str) -> Result<()> {
+    let Some(car) = garage.cars.iter_mut().find(|car| car.folder == folder) else { return Ok(()) };
+    if car.parts.is_some() {
+        return Ok(());
+    }
+    let mut catalog = customization::Inventory::shared(dir)?.catalog(dir, folder)?;
+    crate::garage::listing::arrange(&mut catalog, &crate::i18n::game);
+    car.parts = Some(catalog.into());
+    Ok(())
 }
 
 #[cfg(test)]
@@ -142,23 +168,15 @@ mod checkout_tests;
 #[cfg(test)]
 mod customization_tests;
 #[cfg(test)]
+mod driven_tests;
+#[cfg(test)]
+mod room_light_tests;
+#[cfg(test)]
 mod tests;
 
 impl WorldScene {
     pub(super) fn discover_garage_parts(&mut self, folder: &str) -> Result<()> {
-        let Some(car) = self.garage.cars.iter_mut().find(|car| car.folder == folder) else { return Ok(()) };
-        if car.parts.is_some() {
-            return Ok(());
-        }
-        // A mod car published after the inventory was read is not in its tables: read it again.
-        if self.garage_parts.as_ref().is_none_or(|inventory| !inventory.knows(folder)) {
-            self.garage_parts = Some(customization::Inventory::load(&self.dir)?);
-        }
-        let mut catalog =
-            self.garage_parts.as_ref().context("part inventory unavailable")?.catalog(&self.dir, folder)?;
-        crate::garage::listing::arrange(&mut catalog, &crate::i18n::game);
-        car.parts = Some(catalog.into());
-        Ok(())
+        discover_parts(&self.dir, &mut self.garage, folder)
     }
 
     pub(super) fn apply_garage_selection(
@@ -166,44 +184,11 @@ impl WorldScene {
         renderer: &mut dyn RenderBackend,
         selection: Selection,
     ) -> Result<()> {
-        self.discover_garage_parts(&selection.car)?;
-        selection.exhaust.validate()?;
-        self.garage.castrol_unlocked = crate::career::CareerHandle::shared()
-            .with_loaded(|career| career.settings.flags.contains(nfsmw_career::settings::Flags::BONUS_CAR_0X34498EB2))
-            .unwrap_or(false);
-        let entry =
-            self.garage.cars.iter().find(|car| car.folder == selection.car).context("car is not in the garage")?;
-        ensure!(entry.unavailable.is_none(), "{}", entry.unavailable.as_deref().unwrap_or_default());
-        entry.parts.as_ref().context("customization catalog unavailable")?.validate(&selection.parts)?;
-        selection.gauges.validate(entry.parts.as_ref().context("customization catalog unavailable")?)?;
-        let tunings = selection.tuning.normalized()?;
-        let changed_performance = selection.performance != self.garage.applied.performance;
-        let changed_parts = selection.parts != self.garage.applied.parts;
-        // A part of a car with components can change a number of its physics (a bike's exhaust or brake discs), so its parts count.
-        let with_components = car_mods::components::of(&entry.folder).is_some();
-        let physics = match changed_performance || selection.car != self.last_car || (with_components && changed_parts)
-        {
-            true => Some(self.physics.car_with_customization(
-                &entry.physics_name,
-                selection.performance,
-                &selection.parts,
-            )?),
-            false => None,
-        };
-        if let Some(physics) = &physics {
-            self.garage.gauge_max_rpm = physics.spec.engine.max_rpm;
-            self.garage.gauge_has_turbo =
-                physics.spec.induction.kind() != blackbox_vehicle::induction::InductionKind::None;
-        }
-        if physics.is_none()
-            && let Some(hud) = self.players.lead().and_then(|drive| drive.hud_state())
-        {
-            self.garage.gauge_max_rpm = hud.max_rpm;
-            self.garage.gauge_has_turbo = hud.has_turbo;
-        }
+        let worn = self.garage.worn().clone();
+        let driven::Checked { tunings, physics, changed_parts } = self.check_garage_selection(&selection, &worn)?;
         if selection.car == self.last_car
             && !changed_parts
-            && selection.color == self.garage.applied.color
+            && selection.color == worn.color
             && let Some(drive) = self.players.lead_mut()
         {
             if let Some(physics) = physics {
@@ -226,15 +211,19 @@ impl WorldScene {
             return Ok(());
         }
         let folder = selection.car.clone();
-        let mut model = nfsmw_data::car::load_customized_driving(
-            &self.dir,
-            &folder,
-            &nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None },
-            &selection.parts,
-        )?;
+        let options = nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None };
+        let rebuild = blackbox_trace::scope("Garage: car rebuild");
+        let prepared = self.prepared_cars.take(&folder, None, &selection.parts);
+        let previews = self.career.garage.as_ref().map(|session| &session.previews);
+        let mut model = match (prepared, previews) {
+            (Some(model), _) => model,
+            (None, Some(previews)) => previews.load_driving(&self.dir, &folder, &options, &selection.parts)?,
+            (None, None) => nfsmw_data::car::load_customized_driving(&self.dir, &folder, &options, &selection.parts)?,
+        };
         if let Some(color) = selection.color {
             model.set_body_color(color)?;
         }
+        drop(rebuild);
         // Loading, paint validation and physics validation precede replacing the active rig.
         self.physics_of(&model)?;
         if folder == self.last_car
@@ -280,6 +269,7 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut() {
             drive.set_tuning(selection.tuning, tunings);
         }
+        self.garage.worn = None;
         self.garage.applied = selection.clone();
         self.garage.draft = selection;
     }

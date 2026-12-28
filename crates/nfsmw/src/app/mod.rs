@@ -7,7 +7,7 @@
 
 mod bench;
 mod cursor;
-mod graphics;
+pub(crate) mod graphics;
 mod host;
 mod latency;
 pub(crate) mod mirror;
@@ -20,11 +20,13 @@ pub mod pacing;
 pub(crate) mod render;
 mod screenshot;
 mod split;
+pub mod start_screen;
 mod streaks;
 #[cfg(test)]
 pub(crate) use null_backend as test_backend;
+pub use screenshot::Picture;
 #[cfg(test)]
-pub use screenshot::Plan;
+pub use screenshot::{Plan, save as save_picture};
 pub mod window;
 
 pub use cursor::update as cursor_update;
@@ -162,6 +164,7 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     // Screenshots, `--offscreen` and benchmarks run in a hidden window off the desktop: they never take the focus, and
     // a benchmark measures a fixed size (`--screenshot-size`, else 1920x1080) instead of whatever the monitor is.
     let hidden = screenshot.is_some() || offscreen || bench_seconds.is_some();
+    crate::out_of_memory::show_window(!hidden);
     if hidden {
         let default = match screenshot.is_none() && bench_seconds.is_some() {
             true => BENCH_SIZE,
@@ -173,6 +176,7 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
         window.position = bevy_window::WindowPosition::At([-32768, -32768].into());
         window.resolution = WindowResolution::new(w, h).with_scale_factor_override(1.0);
     }
+    start_screen::hide_behind(&mut window);
 
     // The renderer is fixed here, before the App exists: a bevy request this build or PC cannot satisfy falls back
     // to the native renderer, because Bevy panics when it finds no adapter once the app is built.
@@ -196,6 +200,7 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     .insert_resource(*settings)
     .insert_resource(render::ActiveRenderer(renderer))
     .insert_resource(window::WindowModes::new(hidden))
+    .insert_resource(frame_step())
     .insert_resource(Bindings::load(settings))
     .insert_resource(error.clone())
     // The theme registry (`ui/theme`). The HUD and menu presenters resolve their slots through it (`ui/theme/compose.rs`).
@@ -239,7 +244,10 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     .add_systems(Update, render::draw.in_set(FrameSet::Draw))
     .add_systems(bevy_app::First, latency::begin.before(bevy_time::TimeSystems).after(crate::devtools::trace::begin))
     .add_systems(bevy_app::PreUpdate, latency::input.after(bevy_input::InputSystems))
-    .add_systems(Last, pacing::end_of_frame);
+    // Before `Last`, where the change reaches the window: one update later there is none, because the loop then waits
+    // for the redraw of a window that is still hidden.
+    .add_systems(bevy_app::PostUpdate, start_screen::hand_over)
+    .add_systems(Last, (start_screen::hide_ended, pacing::end_of_frame));
     if bench_seconds.is_some() {
         // An unfocused window would otherwise be updated at 60 Hz, and the numbers would be the cap's.
         app.insert_resource(WinitSettings::continuous());
@@ -312,6 +320,16 @@ fn finish(exit: AppExit, error: Option<anyhow::Error>) -> Result<()> {
         AppExit::Success => error.map_or(Ok(()), Err),
         AppExit::Error(code) if code.get() == INTERRUPTED => error.map_or(Ok(()), Err),
         AppExit::Error(code) => Err(error.unwrap_or_else(|| anyhow!("the app exited with code {code}"))),
+    }
+}
+
+/// `NFSMW_LAB_FRAME_SECONDS` gives every frame the same length, however long it takes to draw. A recording that writes each
+/// frame then plays back at an even speed.
+fn frame_step() -> bevy_time::TimeUpdateStrategy {
+    let seconds = std::env::var("NFSMW_LAB_FRAME_SECONDS").ok().and_then(|text| text.parse::<f32>().ok());
+    match seconds.filter(|seconds| (0.001..=0.1).contains(seconds)) {
+        Some(seconds) => bevy_time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(seconds)),
+        None => bevy_time::TimeUpdateStrategy::Automatic,
     }
 }
 

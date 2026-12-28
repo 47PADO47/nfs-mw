@@ -32,6 +32,12 @@ impl SpeedBreaker {
         self.held = false;
     }
 
+    /// A race start: the meter is full and the Speedbreaker is off, as the original resets it for every start.
+    pub fn refill(&mut self) {
+        self.meter = 1.0;
+        self.cancel();
+    }
+
     /// The tunables the breaker and the physics read. Set each frame from the world settings.
     pub fn tuning(&self) -> SpeedbreakerTuning {
         self.tuning
@@ -101,6 +107,16 @@ mod tests {
         assert!(sb.step(true, 50.0, 0.0, 0.0));
         assert!(sb.step(false, 50.0, 0.0, 0.0));
         assert!(!sb.step(true, 50.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn a_race_start_fills_the_meter_and_switches_the_speedbreaker_off() {
+        let mut sb = SpeedBreaker::default();
+        assert!(sb.step(true, 50.0, 0.0, 1.0));
+        assert!(sb.meter < 1.0 && sb.active());
+        sb.refill();
+        assert_eq!((sb.meter, sb.active()), (1.0, false));
+        assert!(sb.step(true, 50.0, 0.0, 0.0), "the held button of the old run is forgotten: a press switches it on");
     }
 
     #[test]

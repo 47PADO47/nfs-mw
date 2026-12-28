@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{LayoutMemory, Mark, heat_level, mark};
+use super::{LayoutMemory, Mark, Marks, heat_level, mark};
 use crate::hud::{HudContext, HudState, NavMarker, NavMarkerKind, PursuitPhase, RaceHud, RaceStage};
 use crate::ui::theme::custom::feed::CustomFeed;
 use crate::ui::theme::custom::mode::HudMode;
@@ -50,7 +50,9 @@ fn returning_to_free_roam_resets_the_race_and_the_chase() {
     memory.frame(&feed(chase, 2.0));
     let free = memory.frame(&feed(HudState::default(), 3.0));
     assert_eq!(free.mode(), HudMode::FreeRoam);
-    assert_eq!(free.marks, Default::default(), "nothing of the race or the chase is kept");
+    // The police detector and the phone belong to free roam.
+    let marks = Marks { radar: free.marks.radar, letter: free.marks.letter, ..Marks::default() };
+    assert_eq!(free.marks, marks, "nothing of the race or the chase is kept");
     // A restarted race starts its strip afresh: its place is a first one, with no change to pulse.
     let restarted = memory.frame(&feed(racing(4), 4.0));
     assert_eq!(restarted.marks.place.map(|mark| mark.previous), Some(None));

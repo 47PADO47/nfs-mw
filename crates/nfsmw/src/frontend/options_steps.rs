@@ -63,6 +63,26 @@ pub(super) fn cycle(at: usize, len: usize, forward: bool) -> usize {
     if forward { (at + 1) % len } else { (at + len - 1) % len }
 }
 
+/// One step through `len` values that only know the one after them: back is all the others forward.
+pub(super) fn turn<T>(value: T, len: usize, forward: bool, next: impl Fn(T) -> T) -> T {
+    let steps = if forward { 1 } else { len - 1 };
+    (0..steps).fold(value, |value, _| next(value))
+}
+
+use super::{GraphicsSetting, Setting, Settings};
+pub(super) fn percent_of(s: &Settings, setting: Setting) -> Option<Percent> {
+    Some(match setting {
+        Setting::MasterVolume => s.master_volume,
+        Setting::SfxVolume => s.sfx_volume,
+        Setting::EngineVolume => s.engine_volume,
+        Setting::MenuMusicVolume => s.menu_music_volume,
+        Setting::GameMusicVolume => s.game_music_volume,
+        Setting::SpeechVolume => s.speech_volume,
+        Setting::Graphics(GraphicsSetting::AoIntensity) => s.ao_intensity,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::shown;

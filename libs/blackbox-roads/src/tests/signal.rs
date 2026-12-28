@@ -20,7 +20,7 @@ const SWEEP_STEP: f32 = 0.1;
 /// A junction with `arms` roads (1 to 4) along the axes. Nodes `0..arms` are the junction nodes, `arms..2 * arms`
 /// the far ends of the arms; segment `i` is the arm of node `i`, driven towards the junction, and the decision
 /// segments join every pair of junction nodes.
-fn junction(arms: usize) -> RoadNetwork {
+pub(super) fn junction(arms: usize) -> RoadNetwork {
     let at = |i: usize, radius: f32| DIRECTIONS[i] * radius;
     let mut nodes: Vec<RoadNode> =
         (0..arms).map(|i| RoadNode { position: at(i, NODE_RADIUS), profile: 0, segments: vec![i as u16] }).collect();

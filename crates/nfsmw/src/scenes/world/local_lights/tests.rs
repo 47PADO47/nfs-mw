@@ -1,4 +1,6 @@
 //! Installed fixed-view comparison; GPU timing includes local shadow passes and scene sampling.
+mod portal;
+mod projector;
 use super::super::*;
 use crate::viewer::Scene;
 use blackbox_gfx::{RenderBackend, RenderExperiments};
@@ -295,6 +297,12 @@ fn installed_streetlight_profiles_match_lens_geometry() {
             assert_eq!(fixtures.len(), if dual { 2 } else { 1 }, "{name} lens count");
             for fixture in &fixtures {
                 assert!(fixture.street && fixture.direction == Vec3::NEG_Z);
+                if let Some(lens) = &fixture.lens {
+                    let bottom = lens.iter().map(|point| point.z).fold(f32::INFINITY, f32::min);
+                    assert_eq!(fixture.glow_position.z, bottom);
+                    assert!((bottom - fixture.position.z - 0.08).abs() < 0.001);
+                    assert!(lens.len().is_multiple_of(3));
+                }
                 assert!(fixture.position.z > 7.0, "{name} light must be near the pole top");
             }
             if dual {
@@ -352,7 +360,7 @@ fn installed_full_cycle_tracks_time_and_player_lights() {
     let mut images = Vec::new();
     for (name, hour, headlights) in [
         ("noon", 12.0, false),
-        ("sunset", 18.0, false),
+        ("sunset", 18.0, true),
         ("night", 22.0, true),
         ("midnight", 0.0, true),
         ("dawn", 5.5, true),
@@ -361,6 +369,10 @@ fn installed_full_cycle_tracks_time_and_player_lights() {
         world.set_environment(crate::viewer::Environment { hour, ..Default::default() });
         world.update(&mut renderer, &ActionState::default(), 0.0);
         assert_eq!(world.players.lead().unwrap().headlights, headlights, "{name} automatic lights");
+        for _ in 0..12 {
+            world.update(&mut renderer, &ActionState::default(), 1.0 / 30.0);
+        }
+        assert_eq!(world.players.lead().unwrap().lamp_source().3.beam_level(), f32::from(headlights));
         for _ in 0..3 {
             let (frame, instances) = world.frame(size.0 as f32 / size.1 as f32);
             renderer.render(&frame, instances).unwrap();
@@ -377,8 +389,13 @@ fn installed_full_cycle_tracks_time_and_player_lights() {
         images.push(image.rgba);
     }
     assert_ne!(images[0], images[2], "night changes the installed scene");
-    world.players.lead_mut().unwrap().headlights = true;
-    world.update(&mut renderer, &ActionState::default(), 0.0);
+    let mut keys = crate::input::Snapshot::default();
+    keys.keys.insert(bevy_input::keyboard::KeyCode::KeyH);
+    let mut actions = ActionState::default();
+    actions.update(&crate::input::Bindings::default(), &keys, false);
+    world.update(&mut renderer, &actions, 1.0 / 60.0);
+    assert_eq!(world.players.lead().unwrap().lamp_source().3.beam_level(), 1.0, "H switches on immediately");
+    world.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
     assert!(world.players.lead().unwrap().headlights, "manual override remains between phase changes");
 }
 

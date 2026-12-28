@@ -1,4 +1,6 @@
 //! Backfire appearance is independent of the continuous NOS style.
+use crate::devtools::kit::{self, Fmt};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackfireEvent {
     Shift,
@@ -6,39 +8,27 @@ pub enum BackfireEvent {
 }
 
 pub(super) fn show(ui: &mut egui::Ui, model: &mut super::Model, settings: &mut crate::settings::Settings) {
-    let before = settings.backfire_style;
-    ui.collapsing("Backfire", |ui| {
-        ui.add_enabled_ui(settings.enhanced_exhaust && settings.exhaust_flames, |ui| {
-            ui.horizontal(|ui| {
-                for (label, event) in [("Preview shift", BackfireEvent::Shift), ("Preview pop", BackfireEvent::Pop)] {
-                    if ui.button(label).clicked() {
-                        model.exhaust_preview = false;
-                        model.backfire_preview = Some(event);
-                    }
-                }
-            });
-        });
-        let style = &mut settings.backfire_style;
-        ui.horizontal(|ui| {
-            ui.label("Root tint");
-            ui.color_edit_button_srgb(&mut style.root);
-        });
-        ui.horizontal(|ui| {
-            ui.label("Tail tint");
-            ui.color_edit_button_srgb(&mut style.tail);
-        });
-        for (label, field) in [
-            ("Size", &mut style.size),
-            ("Brightness", &mut style.brightness),
-            ("Duration", &mut style.duration),
-            ("Variation", &mut style.variation),
-        ] {
-            ui.add(egui::Slider::new(field, 0..=200).text(label).suffix("%"));
+    kit::heading(ui, "Backfire");
+    let ready = settings.enhanced_exhaust && settings.exhaust_flames;
+    kit::needs(ui, ready, "Turn on Enhanced exhaust and exhaust flames in Graphics, Effects.", |ui| {
+        let help = "One flash: the engine and the nitrous stay as they are.";
+        if let Some(at) = kit::buttons(ui, "Preview", &["Shift", "Pop"], help) {
+            model.exhaust_preview = false;
+            model.backfire_preview = Some([BackfireEvent::Shift, BackfireEvent::Pop][at]);
         }
-        if ui.button("Reset backfire").clicked() {
-            *style = Default::default();
-        }
-        ui.weak("Shared across cars. Preview flashes do not change the engine or consume NOS.");
     });
+    let before = settings.backfire_style;
+    let d = crate::settings::BackfireStyle::default();
+    let style = &mut settings.backfire_style;
+    kit::colour(ui, "Colour at the pipe", &mut style.root, d.root, "");
+    kit::colour(ui, "Colour at the tip", &mut style.tail, d.tail, "");
+    for (label, field, default) in [
+        ("Size", &mut style.size, d.size),
+        ("Brightness", &mut style.brightness, d.brightness),
+        ("Duration", &mut style.duration, d.duration),
+        ("Variation", &mut style.variation, d.variation),
+    ] {
+        kit::slider(ui, label, field, 0..=200, default, Fmt::PERCENT, "The same for every car.");
+    }
     model.exhaust_style_dirty |= before != settings.backfire_style;
 }

@@ -225,8 +225,8 @@ loader finds a track by the name `Track <n>`. Each 0x84-byte key:
 
 Scene space (3) is the scene's own frame: `+y` is the way the camera looks and `+z` is up; the NIS origin and heading
 place it in the world (`docs/specs/pursuit-breaker-moment.md` section 3). Evaluation (`blackbox_chunk::ice::Track`):
-cubic Hermite per interval with tangents `chord * tangent_length`, field of view `2 atan(15.96 / lens)`, dutch cut to
-an integer 16-bit angle, simulation speed `percent * 0.01` clamped to at least 0.01. Not applied: the smoothing of a
+cubic Hermite per interval with tangents `chord * tangent_length`, field of view `2 atan(15.96 / lens)`, dutch in turns scaled by
+65536 and truncated to a 16-bit angle, simulation speed `percent * 0.01` clamped to at least 0.01. Not applied: the smoothing of a
 key's tangents with its neighbours' (the engine does it for keys that continue each other), noise, depth of field,
 the hybrid and car spaces, and the lens-to-angle conversion of the lens tangent (the rewrite curves the lens, the
 engine curves the angle; the two agree when the lens does not change).

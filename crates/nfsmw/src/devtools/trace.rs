@@ -7,7 +7,7 @@ mod samples;
 #[cfg(test)]
 mod tests;
 
-use super::{GraphicsLab, logbuf};
+use super::{GraphicsLab, kit, logbuf};
 use bevy_app::{App, First, Last, PreUpdate};
 use bevy_ecs::prelude::*;
 use bevy_input::{ButtonInput, InputSystems, keyboard::KeyCode};
@@ -27,11 +27,27 @@ pub(super) struct Recorder {
     completed: Option<Instant>,
 }
 
+/// Seconds a trace that starts with the process may record: a first start builds its shaders for a minute or more.
+const LONGEST_START: u32 = 400;
+/// The trace [`start_with_process`] started, until the recorder takes it over.
+static FROM_START: std::sync::OnceLock<(Instant, u32)> = std::sync::OnceLock::new();
+
+/// `NFSMW_TRACE_START=<seconds>` records from the first moment of the process, before there is a window or a console to
+/// ask for a trace (docs/profiling.md).
+pub(crate) fn start_with_process() {
+    let asked = std::env::var("NFSMW_TRACE_START").ok().and_then(|text| text.parse::<u32>().ok());
+    let Some(seconds) = asked.filter(|seconds| (1..=LONGEST_START).contains(seconds)) else { return };
+    if blackbox_trace::global().start(blackbox_trace::MAX_EVENTS) {
+        let _ = FROM_START.set((Instant::now(), seconds));
+    }
+}
+
 impl Default for Recorder {
     fn default() -> Self {
+        let from_start = FROM_START.get().copied();
         Self {
-            seconds: 15,
-            started: None,
+            seconds: from_start.map_or(15, |(_, seconds)| seconds),
+            started: from_start.map(|(started, _)| started),
             writer: None,
             message: "Ready — F9 record / F10 bookmark".into(),
             last_path: None,
@@ -153,39 +169,36 @@ impl Recorder {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Performance trace");
-        ui.horizontal_wrapped(|ui| {
-            let label = match self.recording() {
-                true => "Stop & save (F9)",
-                false => "Record (F9)",
-            };
-            if ui.add_enabled(self.writer.is_none(), egui::Button::new(label)).clicked() {
+        kit::heading(ui, "Performance trace");
+        let verb = match self.recording() {
+            true => "Stop and save",
+            false => "Record",
+        };
+        let help = "Frame times, hitches, GPU activity and memory, for the Perfetto viewer. F9 does the same while playing. Nothing is uploaded.";
+        kit::needs(ui, self.writer.is_none(), "Still saving the last one.", |ui| {
+            if kit::action(ui, "Trace", verb, help) {
                 self.toggle();
             }
-            if ui.add_enabled(self.recording(), egui::Button::new("Bookmark (F10)")).clicked() {
+        });
+        kit::needs(ui, self.recording(), "Start a trace first.", |ui| {
+            if kit::action(ui, "Mark this moment", "Bookmark", "F10 does the same while playing.") {
                 self.bookmark();
             }
-            ui.add_enabled_ui(!self.recording(), |ui| {
-                egui::ComboBox::from_id_salt("trace_seconds")
-                    .selected_text(format!("{} seconds", self.seconds))
-                    .show_ui(ui, |ui| {
-                        for seconds in [5, 15, 30, 60] {
-                            ui.selectable_value(&mut self.seconds, seconds, format!("{seconds} seconds"));
-                        }
-                    });
-            });
         });
-        ui.small("Frame/wait timings, hitch markers, GPU/activity, resources and memory. A companion context JSON includes build identity and up to ten minutes of memory history. Export runs in the background.");
-        ui.label(&self.message);
-        if let Some(path) = &self.last_path {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Copy trace path").clicked() {
-                    ui.ctx().copy_text(path.display().to_string());
-                }
-                ui.hyperlink_to("Open Perfetto viewer", "https://ui.perfetto.dev");
-            });
+        kit::needs(ui, !self.recording(), "A trace is recording.", |ui| {
+            let name = |seconds: &u32| format!("{seconds} s");
+            kit::pick_named(ui, "Length", &mut self.seconds, &[5, 15, 30, 60], 15, name, "");
+        });
+        kit::note(ui, &self.message);
+        if let Some(path) = &self.last_path
+            && let Some(at) =
+                kit::buttons(ui, "Last trace", &["Copy path", "Open viewer"], "Open the file in the viewer.")
+        {
+            match at {
+                0 => ui.ctx().copy_text(path.display().to_string()),
+                _ => ui.ctx().open_url(egui::OpenUrl::new_tab("https://ui.perfetto.dev")),
+            }
         }
-        ui.small("Open the saved JSON file in Perfetto. No trace is uploaded automatically. Hotkeys work while the game window is focused, including during gameplay.");
     }
 }
 
@@ -235,40 +248,17 @@ pub(crate) fn begin(mut frame: NonSendMut<FrameScope>) {
     frame.0 = Some(blackbox_trace::scope("Frame"));
 }
 
-/// Whether the status indicator has something to say: a trace records or saves, or one finished a moment ago.
-pub(super) fn indicator_up(recorder: &Recorder) -> bool {
-    recorder.recording()
-        || recorder.writer.is_some()
-        || recorder.completed.is_some_and(|at| at.elapsed() < Duration::from_secs(8))
-}
-
-pub(super) fn indicator(ctx: &egui::Context, recorder: &Recorder) {
-    if !indicator_up(recorder) {
-        return;
+/// What the recorder has to say over the game, and whether it records: while it records or saves, and a moment after.
+pub(super) fn notice(recorder: &Recorder) -> Option<(String, bool)> {
+    if let Some(start) = recorder.started {
+        let elapsed = start.elapsed().as_secs_f32();
+        return Some((format!("● Trace {elapsed:.0} of {} s   F9 stop   F10 mark", recorder.seconds), true));
     }
-    egui::Area::new(egui::Id::new("trace_status"))
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12.0, 12.0))
-        .interactable(false)
-        .show(ctx, |ui| {
-            egui::Frame::window(&ctx.global_style()).show(ui, |ui| {
-                if let Some(start) = recorder.started {
-                    ui.colored_label(
-                        egui::Color32::LIGHT_RED,
-                        format!(
-                            "● Trace {:.1}/{} s · F9 stop · F10 bookmark",
-                            start.elapsed().as_secs_f32(),
-                            recorder.seconds
-                        ),
-                    );
-                    return;
-                }
-                if recorder.writer.is_some() {
-                    ui.label("Saving performance trace…");
-                    return;
-                }
-                ui.label("Trace finished — F8 Diagnostics for path/status");
-            });
-        });
+    if recorder.writer.is_some() {
+        return Some(("Saving the trace".into(), false));
+    }
+    let fresh = recorder.completed.is_some_and(|at| at.elapsed() < Duration::from_secs(8));
+    fresh.then(|| ("The trace is ready: Graphics, Diagnostics".into(), false))
 }
 
 pub(super) use samples::Samples;

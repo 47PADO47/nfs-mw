@@ -1,13 +1,20 @@
 //! Tests for free roam: the discovery chips' memory (nearest first, at most two, never twice), the chips' words and the
 //! extras line.
 
+use std::sync::Arc;
+
+use blackbox_ui::{BuildCx, DrawList, LayoutCx, Rect, Theme};
 use nfsmw_data::gameplay::RaceType;
 
 use super::chips::chip_words;
 use super::discovery::{Discovery, MAX_CHIPS, RADIUS_M};
-use super::extras::{ExtrasLine, along_route};
-use crate::hud::{HudContext, HudState, NavMarker, NavMarkerKind, NavRoute};
-use crate::settings::SpeedUnits;
+use super::extras::ExtrasLine;
+use crate::hud::{EntryPrompt, HudContext, HudState, NavMarker, NavMarkerKind};
+use crate::ui::present::Screen;
+use crate::ui::prompts::Prompt;
+use crate::ui::theme::ElementId;
+use crate::ui::theme::custom::tokens::{CustomLook, skin};
+use crate::ui::theme::custom::{CustomFeed, CustomFeedCell, CustomTheme, RadioFeedCell};
 
 const FADE: f32 = 0.25;
 
@@ -93,25 +100,41 @@ fn a_chip_says_a_races_type_or_that_a_place_is_near() {
 
 #[test]
 fn the_extras_line_shows_only_what_the_game_has() {
-    let none = HudState::default();
-    assert_eq!(ExtrasLine::of(&none).text(SpeedUnits::Metric), None, "outside a career, no cash or bounty");
+    assert!(ExtrasLine::of(&HudState::default()).is_empty(), "outside a career, no cash or bounty");
     let career = HudState { cash: Some(12500), career_bounty: Some(4500), ..HudState::default() };
-    assert_eq!(ExtrasLine::of(&career).text(SpeedUnits::Metric).as_deref(), Some("$12,500   Bounty 4,500"));
-    let routed = HudState {
-        route: Some(NavRoute {
-            path: vec![[0.0, 0.0], [1000.0, 0.0], [1000.0, 1500.0]],
-            target: [1000.0, 1500.0],
-            next_turn: None,
-        }),
-        context: HudContext { player: Some([0.0, 0.0]), ..HudContext::default() },
-        ..HudState::default()
-    };
-    assert_eq!(ExtrasLine::of(&routed).text(SpeedUnits::Metric).as_deref(), Some("GPS 2.5 km"));
+    assert_eq!(ExtrasLine::of(&career), ExtrasLine { cash: Some(12500), bounty: Some(4500) });
+    assert!(!ExtrasLine { cash: Some(0), bounty: None }.is_empty(), "no money is a value");
+}
+
+/// The words at the bottom centre `after` seconds in the state `arrived`, which came after its opposite.
+fn letter_words(arrived: bool, after: f32, entry: Option<EntryPrompt>) -> Vec<String> {
+    let cell = CustomFeedCell::new();
+    let screen = Screen { width: 1920.0, height: 1080.0, pixels_per_point: 1.0 };
+    for (now, message_arrived) in [(10.0, !arrived), (11.0, arrived), (11.0 + after, arrived)] {
+        let context = HudContext { message_arrived, entry: entry.clone(), ..HudContext::default() };
+        let hud = Arc::new(HudState { visible: true, context, ..HudState::default() });
+        let inbox = Some(Prompt::Key("Tab".into()));
+        cell.set(CustomFeed { hud, inbox, screen, elapsed_s: now, ..CustomFeed::default() });
+        cell.memory().frame(&cell.get());
+    }
+    let skin = skin(CustomLook::default(), [255, 200, 80, 255]);
+    let theme = CustomTheme::new(RadioFeedCell::default(), cell, Default::default());
+    let mut banner = theme.element(ElementId::Banner.slot(), &BuildCx::new(&skin)).expect("a component");
+    banner.layout(&LayoutCx::new(&skin, 0.0), Rect::SCREEN);
+    let mut out = DrawList::new();
+    banner.build(&mut out);
+    out.iter().filter_map(|node| node.text.as_deref().map(str::to_owned)).collect()
 }
 
 #[test]
-fn the_route_left_is_measured_from_its_nearest_point() {
-    let path = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]];
-    assert_eq!(along_route(&path, [100.0, 10.0]), Some(10.0 + 100.0), "from the corner on");
-    assert_eq!(along_route(&[], [0.0, 0.0]), None);
+fn a_new_message_shows_its_key_and_gives_way_to_a_places_prompt() {
+    let up = letter_words(true, 1.0, None);
+    for text in ["NEW MESSAGE", "READ"] {
+        assert!(up.iter().any(|word| word == text), "{text} in {up:?}");
+    }
+    let gone = letter_words(false, 1.0, None);
+    assert!(!gone.iter().any(|word| word == "NEW MESSAGE"), "{gone:?}");
+    let place = EntryPrompt { title: "Shop".into(), line: "Closed".into(), action: None, opacity: 1.0 };
+    let beside = letter_words(true, 1.0, Some(place));
+    assert!(beside.iter().any(|word| word == "SHOP") && !beside.iter().any(|word| word == "NEW MESSAGE"), "{beside:?}");
 }

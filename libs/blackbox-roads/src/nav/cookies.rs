@@ -1,9 +1,9 @@
 //! The cursor's look-ahead trail: recording cookies as it moves.
 //! Spec: `docs/specs/ai-road-nav-trail.md` (§1, §2).
 
-use super::{LaneType, NavKind, RoadNav};
+use super::{LaneType, NavKind, OffsetMode, RoadNav};
 use crate::lane::{lane_line_at_offsets, lane_line_from_endpoints};
-use crate::trail::{Cookie, DEFAULT_GAP, Trail, xz};
+use crate::trail::{Body, Cookie, DEFAULT_GAP, Neighbour, Occlusion, Trail, update_occluded_position, xz};
 use crate::{Bezier, RoadNetwork, lane_line, travel_profile};
 use glam::Vec3;
 
@@ -23,6 +23,20 @@ struct Endpoint {
 impl RoadNav {
     pub fn trail(&self) -> Option<&Trail> {
         self.trail.as_ref()
+    }
+
+    /// Refresh a lane driver's view, remembering how far it got along the trail.
+    /// This does not move the cursor or choose a new road.
+    pub fn update_traffic_occlusion(
+        &mut self,
+        car: &Body,
+        neighbours: impl IntoIterator<Item = Neighbour>,
+    ) -> Option<Occlusion> {
+        let trail = self.trail.as_mut()?;
+        let result =
+            update_occluded_position(trail, car, self.position, self.forward, neighbours, true, self.half_width)?;
+        trail.current_index = result.current_index;
+        Some(result)
     }
 
     /// Starts keeping a trail (and records its first cookie at the cursor).
@@ -104,7 +118,7 @@ impl RoadNav {
     pub(super) fn drive_line(&self, net: &RoadNetwork) -> Bezier {
         if self.trail.is_none() || self.kind == NavKind::Traffic {
             if let Some(offset) = self.lane_offset {
-                return lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
+                return self.offset_line(net, offset, offset);
             }
             return lane_line(net, self.segment, self.node_ind, self.lane);
         }
@@ -113,20 +127,42 @@ impl RoadNav {
             let endpoint = self.endpoint(net, end, margin);
             endpoint.offset.clamp(endpoint.left + CENTRE_INSET, endpoint.right - CENTRE_INSET)
         };
-        lane_line_at_offsets(net, self.segment, self.node_ind, offset(false), offset(true))
+        self.offset_line(net, offset(false), offset(true))
+    }
+
+    /// Road-position walks keep the packed directions' scale, even on a straight or a slope.
+    fn offset_line(&self, net: &RoadNetwork, a: f32, b: f32) -> Bezier {
+        let segment = net.segment(self.segment);
+        if self.offset_mode == OffsetMode::Join
+            && let Some(directions) = segment.packed_xz
+        {
+            let from = 1 - self.node_ind;
+            let right = |i: usize| {
+                let [x, z] = directions[i];
+                Vec3::new(f32::from(z), 0.0, -f32::from(x)) / 127.0
+            };
+            let start = net.node(segment.nodes[from]).position + right(from) * a;
+            let end = net.node(segment.nodes[self.node_ind]).position - right(self.node_ind) * b;
+            return lane_line_from_endpoints(net, self.segment, self.node_ind, start, end);
+        }
+        lane_line_at_offsets(net, self.segment, self.node_ind, a, b)
     }
 
     fn corridor_lines(&self, net: &RoadNetwork, margin: f32) -> [Bezier; 2] {
         let start = self.endpoint(net, false, margin);
         let end = self.endpoint(net, true, margin);
-        [(start.left, end.left), (start.right, end.right)]
-            .map(|(a, b)| lane_line_at_offsets(net, self.segment, self.node_ind, a, b))
+        [(start.left, end.left), (start.right, end.right)].map(|(a, b)| self.offset_line(net, a, b))
     }
 
     /// The cross-section of the corridor at the cursor.
     pub fn cookie(&self, net: &RoadNetwork) -> Cookie {
-        let [left, right] = self.bound_lines(net).map(|line| xz(line.position(self.t)));
+        let [left, right] = self.corridor_edges(net).map(xz);
         Cookie::new(self.position, left, right, self.curvature, self.segment)
+    }
+
+    /// The two driving bounds at the cursor with their spline heights, including clearance and joins.
+    pub fn corridor_edges(&self, net: &RoadNetwork) -> [Vec3; 2] {
+        self.bound_lines(net).map(|line| line.position(self.t))
     }
 
     /// Uninset drivable road edges at this cursor, for placing objects across the road.

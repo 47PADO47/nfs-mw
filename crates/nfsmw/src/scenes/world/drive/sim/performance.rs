@@ -40,6 +40,7 @@ impl CarSim {
         active: bool,
         physics: &PhysicsModifiers,
     ) {
+        self.vehicle.pause_drag_heat(active);
         self.vehicle.maneuver = match active {
             true => breaker_assist(physics),
             false => Default::default(),

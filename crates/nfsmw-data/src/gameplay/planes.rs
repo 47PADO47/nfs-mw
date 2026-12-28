@@ -41,7 +41,7 @@ pub(crate) fn planes(db: &Database) -> Vec<PlaneTrigger> {
     instances(db).filter(|c| inherits(*c, "planetrigger")).map(plane).collect()
 }
 
-fn plane(c: CollectionRef<'_>) -> PlaneTrigger {
+pub(super) fn plane(c: CollectionRef<'_>) -> PlaneTrigger {
     let p = placement(c);
     PlaneTrigger {
         key: c.key(),

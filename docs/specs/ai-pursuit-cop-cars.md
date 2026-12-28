@@ -150,7 +150,7 @@ Per-car numbers **[verified]**:
 threshold does nothing; the cars take roughly 5 to 10 solid hits. The helicopter's set has `HIT_POINTS` 0, so it cannot
 be damaged to destruction. [decomp][verified]
 
-**Flipped over.** `DamageCopCar` checks every 0.1 s while the cop is not destroyed, not animating and no cut-scene exists:
+**Flipped over.** `DamageCopCar` checks every ten updates (rate 0.1) while the cop is not destroyed, not animating and no cut-scene exists:
 if the body is simulated and not all wheels touch the ground, and `dot(up, ground_normal) < 0.5` and `up.y < 0.5`, a
 "flipped" timer accumulates `dT`, else it resets. After strictly more than 6.0 s the cop is destroyed. If it is flipped and the last cause of
 its motion (the causality chain) is the player's vehicle, it is destroyed at once. [decomp]

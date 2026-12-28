@@ -24,6 +24,7 @@ mod engine;
 pub mod hinged;
 pub mod lamp_flares;
 pub mod levels;
+mod original;
 pub(super) mod parts;
 pub mod traffic;
 pub mod wheel_layout;
@@ -34,6 +35,7 @@ pub use cop::{
 pub use engine::{
     CarEffects, CurveInput, EngineLayer, EngineSound, LayerCurve, LayerKind, LayerPitch, Overrun, SharedSound,
 };
+pub use original::{Original, handling, handling_record, has_own_sound, sound};
 pub use traffic::{
     TrafficClass, TrafficRule, TrafficUnit, is_traffic_car, traffic_cars, traffic_generation, traffic_rules,
     traffic_unit,
@@ -60,6 +62,8 @@ pub struct CarSpec {
     pub geometry_in_mod: bool,
     /// What the car is: its mass, engine, gearbox, tyres and brakes, from which its physics are built.
     pub stats: CarStats,
+    /// The installed cars it drives and sounds like, if the mod names any.
+    pub original: Original,
     /// The car's own engine loops, if the mod gives them.
     pub engine_sound: Option<EngineSound>,
     /// The car's own recordings of its shifts, turbo, backfire and pops, if the mod gives them.
@@ -79,8 +83,10 @@ pub struct ModCar {
     pub cop: Option<CopUnit>,
     /// How the car joins the traffic, or `None` for a car that is not traffic.
     pub traffic: Option<TrafficUnit>,
-    /// What the car is: its physics are built from these, not from any stock car's.
+    /// What the car is: its physics are built from these, not from any stock car's, unless `original` names one.
     pub stats: CarStats,
+    /// The installed cars it drives and sounds like, if the mod names any.
+    pub original: Original,
     /// The car's own engine loops, if the mod gives them.
     pub engine_sound: Option<EngineSound>,
     /// The car's own recordings of its shifts, turbo, backfire and pops, if the mod gives them.
@@ -98,6 +104,8 @@ pub enum Reason {
     NameTaken,
     /// A cop heat level the game does not have.
     NoSuchHeat(u32),
+    /// `handling` or `sound` names a car the install does not have.
+    NoSuchOriginal(String),
 }
 
 impl std::fmt::Display for Reason {
@@ -105,6 +113,7 @@ impl std::fmt::Display for Reason {
         match self {
             Self::NoGeometry => write!(f, "the mod's files have no CARS/<folder>/GEOMETRY.BIN for it"),
             Self::NameTaken => write!(f, "the folder is already a car"),
+            Self::NoSuchOriginal(name) => write!(f, "it drives or sounds like {name}, which is not an installed car"),
             Self::NoSuchHeat(level) => write!(f, "heat level {level} is not one of the game's {HEAT_LEVELS}"),
         }
     }
@@ -125,6 +134,11 @@ pub fn register(stock: &[CarTypeInfo], specs: &[CarSpec]) -> (Vec<ModCar>, Vec<R
     let mut cars: Vec<ModCar> = Vec::new();
     let mut rejected = Vec::new();
     for spec in specs {
+        if let Some(name) = spec.original.missing(stock) {
+            let reason = Reason::NoSuchOriginal(name.to_owned());
+            rejected.push(Rejected { folder: spec.folder.clone(), owner: spec.owner.clone(), reason });
+            continue;
+        }
         match admit(&types, &cars, spec) {
             Ok(car) => {
                 types.push(car.car_type.clone());
@@ -158,6 +172,7 @@ fn admit(types: &[CarTypeInfo], cars: &[ModCar], spec: &CarSpec) -> Result<ModCa
         cop: spec.cop.clone(),
         traffic: spec.traffic.clone(),
         stats: spec.stats.clone(),
+        original: spec.original.clone(),
         engine_sound: spec.engine_sound.clone(),
         car_effects: spec.car_effects.clone(),
         car_type: car_type_of(spec, types.len()),
@@ -264,9 +279,10 @@ pub fn manufacturer(folder: &str) -> Option<&'static str> {
     find_in(published(), folder).and_then(|car| car.manufacturer.as_deref())
 }
 
-/// The stats of the mod car in `folder`. `None` for a car that is not a mod car.
+/// The stats the mod car in `folder` is driven by. `None` for a car that is not a mod car, and for one that drives like an
+/// installed car: its vehicle data is under [`handling_record`].
 pub fn stats(folder: &str) -> Option<&'static CarStats> {
-    find_in(published(), folder).map(|car| &car.stats)
+    find_in(published(), folder).filter(|car| car.original.handling.is_none()).map(|car| &car.stats)
 }
 
 /// The engine loops a mod gave the car in `folder`. `None` for a car that is not a mod car or has no loops of its own.

@@ -14,6 +14,7 @@ fn to_render(p: Vec3) -> [f32; 2] {
 fn network() -> RoadNetwork {
     let node = |x: f32, z: f32| RoadNode { position: Vec3::new(x, 0.0, z), profile: 0, segments: Vec::new() };
     let segment = |nodes: [u16; 2]| RoadSegment {
+        packed_xz: None,
         nodes,
         length: 100.0,
         road: None,

@@ -128,3 +128,36 @@ reflections). Tried and not kept:
   a tree and the lamp pole in the night shot changed (mean 0.18/255 in a tree
   crop against a floor of 0.006), and road-on-road reflections would show the
   stand-in. Not worth 0.3 ms.
+
+## Wet film and puddle contours
+
+The Vulkan road ray shader with **Puddle contours and rain rings** gives a
+sharp hit zero weight outside the pools. The main view now finishes these
+pixels during its base draw. With a local car capture it uses the same
+night-adjusted sky colours as a missed road ray. A static environment keeps
+its directional sky texels. The base draw still binds no live capture images.
+
+The second pass discards unpooled film after the normal, curvature and
+coverage derivatives. This retains anti-aliasing along puddle edges and
+skips the second wet-light and glint calculations there. It also retains
+the interim light lenses on those pixels. Exact screen hits that see the
+unpooled road now read the final film background. Pools keep their previous
+ray count, range and detail. The renderer omits this road pass and its
+snapshot entirely when the reservoir is empty or coverage is disabled.
+The screen-space path and the RT mode without contours still draw wet film
+in the second pass. Only the RT path can skip the snapshot when screen
+colour reuse is zero.
+
+Independently, the road shader omits the three rotated texture reads where
+the aggregate detail weight is zero. It still applies unresolved slope variance
+to the highlight. Oil, rubber and skid noise run inside the support of their
+individual masks. The oil mean correction still applies throughout each lane.
+
+For parallax occlusion mapping, the UV gradients convert the ray displacement
+to a length in pixels. The height texture size gives its length in texels.
+The shorter length sets a target of four steps per unit, with a six-step
+floor under the existing angle-dependent maximum. The first crossing still
+uses secant interpolation. This reduces repeated anisotropic height samples
+on distant asphalt during both the base draw and the wet reflection redraw.
+Thin relief below the sampling interval may differ. Stock maps with uniform
+opaque alpha return the original coordinates at the first sample.

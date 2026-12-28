@@ -51,11 +51,17 @@ pub struct MapPosition {
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct HudState {
     pub vehicle_heat: f32,
+    /// The nearest cop or speed camera the police detector sees.
     pub radar: Option<super::RadarHud>,
     pub cops_engaged: u32,
     pub cops_damaged: u32,
     /// Draw the HUD at all.
     pub visible: bool,
+    /// The player switched the gauges off, or the race readout (`hud/player_rows.rs`).
+    pub gauges_hidden: bool,
+    pub race_info_hidden: bool,
+    /// The player switched Score off: no total bounty and no cost to state.
+    pub score_hidden: bool,
     /// Speed in metres per second.
     pub speed: f32,
     /// Show miles per hour instead of kilometres per hour.
@@ -103,7 +109,7 @@ pub struct HudState {
     pub second_player: Option<MapPosition>,
     /// The cops, racers, checkpoint and helicopter on the map (`docs/specs/hud-minimap.md` section 7).
     pub blips: Vec<MapBlip>,
-    /// A police car is near: the radar's green laser shows over the base radar. The world sets it while a chase is on.
+    /// The detector has a target: the radar's laser shows over the base radar.
     pub cop_nearby: bool,
     /// The chase the pursuit board shows (its timer, the cool-down bar); `None` while no cop chases the player.
     pub pursuit: Option<PursuitHud>,
@@ -134,6 +140,8 @@ pub struct HudState {
     pub milestone_board: Option<super::MilestoneBoard>,
     /// The race the player runs: the place, lap, clock and countdown. `None` outside a race.
     pub race: Option<super::race::RaceHud>,
+    /// A pursuit event uses the chase board even though a race session owns its start.
+    pub pursuit_event: bool,
     /// The leaderboard of the race (`HUD_SingleRace.fng`'s `LeaderBoardGroup`); `None` outside a race.
     pub leaders: Option<super::leaders::Leaders>,
     /// The race is a drag race: the HUD shows `HUD_Drag.fng` instead of `HUD_SingleRace.fng` (the layout number 2 of
@@ -172,8 +180,8 @@ pub struct HudState {
     /// The car's place for the Custom map. The HUD plugin copies it from `minimap` before the minimap setting is
     /// applied, so it stays when the minimap is off; its `orientation` is not read (the map turns by `minimap`'s).
     pub map_car: Option<MapPosition>,
-    /// The game's own map picture the minimap shows now (its tiles and calibration), for the Custom map to draw; the HUD
-    /// plugin sets it. `None` when the install has no minimap, and the Custom map draws its roads instead.
+    /// The game's own map, redrawn for the Custom on-screen map (`hud/map_ink`); the HUD plugin sets it. `None` under another
+    /// look, until it is ready and when the install has no minimap: the Custom map then draws the road network's lines.
     pub map_picture: Option<std::sync::Arc<super::MapPicture>>,
     /// What changed this frame, once per change (`scenes/world/feed/hud.rs`).
     pub events: Vec<HudEvent>,
@@ -194,6 +202,9 @@ impl Default for HudState {
             cops_engaged: 0,
             cops_damaged: 0,
             visible: true,
+            gauges_hidden: false,
+            race_info_hidden: false,
+            score_hidden: false,
             busted: 0.0,
             busted_overlay: false,
             message_card: false,
@@ -204,6 +215,7 @@ impl Default for HudState {
             total_bounty: None,
             milestone_board: None,
             race: None,
+            pursuit_event: false,
             leaders: None,
             drag: false,
             message: None,
@@ -254,6 +266,32 @@ impl Default for HudState {
 }
 
 impl HudState {
+    /// The speedometer goes with the gauges, except on the drag strip, where it belongs to the race readout.
+    pub fn speedometer_hidden(&self) -> bool {
+        match self.drag {
+            true => self.race_info_hidden,
+            false => self.gauges_hidden,
+        }
+    }
+
+    /// Position and standings take the board during an ordinary race, even with live police.
+    pub fn race_board(&self) -> bool {
+        self.race.is_some() && !self.pursuit_event
+    }
+
+    /// Keep the raw chase available to the radar and arrest even when its board is off.
+    pub fn pursuit_board(&self) -> Option<PursuitHud> {
+        self.pursuit.filter(|_| !self.race_board())
+    }
+
+    /// Apply the driver's units once when a scene hands its metric readout to the presenter.
+    pub(super) fn apply_units(&mut self, imperial: bool) {
+        self.use_mph = imperial;
+        if imperial && let Some(message) = &mut self.message {
+            message.use_imperial();
+        }
+    }
+
     /// The speed in the unit shown. The game shows whole units, cut off, not rounded (the digits are the integer
     /// parts of the speed), and three digits at most.
     pub fn display_speed(&self) -> u32 {

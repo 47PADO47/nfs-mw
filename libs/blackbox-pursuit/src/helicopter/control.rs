@@ -7,7 +7,7 @@
 //! confirm. A pool address is the float word in `speed.exe` (PC v1.3) that holds the value; "cluster-only" means the word
 //! sits near the heli constants but no use site was found.
 
-use glam::{Vec2, Vec3};
+use glam::Vec3;
 
 use super::camera::{self, Camera};
 use super::gains::Gains;
@@ -16,6 +16,16 @@ use super::gains::Gains;
 pub trait Heights {
     /// The floor elevation under `(x, z)`, or `None` where no sheet covers the point (no floor there).
     fn elevation(&self, x: f32, z: f32) -> Option<f32>;
+
+    /// The flight destination keeps its own terrain history, separate from a search point.
+    fn destination_height(&self, x: f32, z: f32) -> Option<f32> {
+        self.elevation(x, z)
+    }
+
+    /// The short lead has its own terrain history, independent of the farther look-ahead.
+    fn work_floor(&self, x: f32, z: f32) -> Option<Floor> {
+        self.floor(x, z)
+    }
 
     /// The floor under `(x, z)` with the normal of the surface that covers it. A source without normals keeps this
     /// default: a zero normal, which gives the steering no side push (see [`side_push`]).
@@ -68,10 +78,8 @@ pub struct Desired {
 const WORK_LEAD: f32 = 0.45;
 /// Seconds of velocity the look-ahead point leads by (`FarLeadPositionTime`). [decomp] 0.65, pool (cluster-only).
 const AHEAD_LEAD: f32 = 0.65;
-/// Side-push gain of the rising-roof rule (the look-ahead point). [decomp] 0.4, pool (also;
-/// [unconfirmed] which of the two words is this gain.
+/// Horizontal side-push gains for the two height samples (PC driving routine).
 const SHEET_STEER_AHEAD: f32 = 0.4;
-/// Side-push gain of the lead-point rule. [decomp] 0.3, pool (cluster-only); [unconfirmed] its use.
 const SHEET_STEER_LEAD: f32 = 0.3;
 /// Closing speed (m/s) above which the approach may brake hard. [decomp] 3, pool and.
 const CLOSING_BRAKE: f32 = 3.0;
@@ -105,7 +113,7 @@ pub fn desired(
     camera: Option<Camera>,
 ) -> Desired {
     let mut velocity = velocity;
-    let mut work = position + velocity * WORK_LEAD;
+    let work = position + velocity * WORK_LEAD;
     let dest_velocity_h = Vec3::new(goal.dest_velocity.x, 0.0, goal.dest_velocity.z);
     let mut dest = goal.drive + dest_velocity_h * WORK_LEAD;
     // Keep out of the camera's sphere before anything else moves the destination.
@@ -116,16 +124,17 @@ pub fn desired(
     }
     floor_point(&mut dest, heights);
     let roof_steer = ahead_roof(position, ahead_point(position, velocity), heights);
-    let body_velocity = lead_roof(position, velocity, &mut work, &mut dest, heights).or(kicked.map(|a| a.velocity));
+    let body_velocity = lead_roof(position, velocity, work, &mut dest, heights).or(kicked.map(|a| a.velocity));
+    let velocity = body_velocity.unwrap_or(velocity);
 
     let to = dest - work;
     let len = to.length();
     let mut yd = to.y;
     let mut move_h = Vec3::new(to.x, 0.0, to.z);
     let dir = move_h.normalize_or_zero();
-    let speed_h = Vec2::new(velocity.x, velocity.z).length();
+    let body_speed = velocity.length();
     let closing = (velocity - dest_velocity_h).dot(dir);
-    let (vmax, max_decel) = brake(goal.speed, closing, len, speed_h, velocity, dir, gains);
+    let (vmax, max_decel) = brake(goal.speed, closing, len, body_speed, velocity, dir, gains);
     if len > SPEED_SCALE_MIN {
         move_h *= vmax / len;
     }
@@ -142,13 +151,13 @@ pub fn ahead_point(position: Vec3, velocity: Vec3) -> Vec3 {
 
 /// Raises a point to the floor under it, if the heights cover it.
 fn floor_point(point: &mut Vec3, heights: &dyn Heights) {
-    let Some(floor) = heights.elevation(point.x, point.z) else { return };
+    let Some(floor) = heights.destination_height(point.x, point.z) else { return };
     point.y = point.y.max(floor);
 }
 
 /// The rising-roof rule (spec §4.2, the look-ahead point). If the floor under the look-ahead point is above it, the point
 /// is lifted to that floor and the steering direction is returned: the direction to the lifted point plus a side push
-/// from the surface normal. Zero when nothing rises. [unconfirmed] the side push's exact form (see [`side_push`]).
+/// from the surface normal. Zero when nothing rises.
 fn ahead_roof(position: Vec3, ahead: Vec3, heights: &dyn Heights) -> Vec3 {
     let Some(floor) = heights.floor(ahead.x, ahead.z) else { return Vec3::ZERO };
     if floor.height <= ahead.y {
@@ -159,47 +168,36 @@ fn ahead_roof(position: Vec3, ahead: Vec3, heights: &dyn Heights) -> Vec3 {
     dir + side_push(floor.normal, dir, SHEET_STEER_AHEAD)
 }
 
-/// The lead-point rule (spec §4.2, the work point). If the floor under the work point is above it, the work point is
-/// lifted to that floor, shortened to the destination's distance when it reaches past it, the destination is lifted to
-/// the work point, and the body velocity to set is returned: the direction to the work point plus a side push, at the
-/// body's present speed. [unconfirmed] the shortening: the spec's "scale to |dest - pos|" is read as "only when longer
-/// than the destination and over 0.2 m". Scaling it up always would lift the lead point far past the goal.
-fn lead_roof(position: Vec3, velocity: Vec3, work: &mut Vec3, dest: &mut Vec3, heights: &dyn Heights) -> Option<Vec3> {
-    let floor = heights.floor(work.x, work.z)?;
+/// Project the climb along the raised lead point, keeping the original work
+/// point for the steering error. Only the destination height can change here.
+fn lead_roof(position: Vec3, velocity: Vec3, work: Vec3, dest: &mut Vec3, heights: &dyn Heights) -> Option<Vec3> {
+    let floor = heights.work_floor(work.x, work.z)?;
     if floor.height <= work.y {
         return None;
     }
-    work.y = floor.height;
-    let to_dest = (*dest - position).length();
-    let offset = *work - position;
-    let to_work = offset.length();
-    if to_work > 0.2 && to_work > to_dest {
-        *work = position + offset * (to_dest / to_work);
-    }
-    dest.y = dest.y.max(work.y);
-    let dir = (*work - position).normalize_or_zero();
-    // [ours] The pushed direction is made a unit again: the spec scales the un-normalised sum by the speed, which run every
-    // physics step grows the speed by the push's share each step (the helicopter climbed over roofs at 130 m/s).
-    let dir = (dir + side_push(floor.normal, dir, SHEET_STEER_LEAD)).normalize_or_zero();
-    Some(dir * velocity.length())
+    let offset = work.with_y(floor.height) - position;
+    let length = offset.length();
+    let dir = offset.normalize_or_zero();
+    let height = match length > 0.2 {
+        true => position.y + dir.y * dest.distance(position),
+        false => floor.height,
+    };
+    dest.y = dest.y.max(height);
+    // Only the far steering blend uses a unit vector. The slope can add or remove speed here.
+    let redirected = dir + side_push(floor.normal, dir, SHEET_STEER_LEAD);
+    Some(redirected * velocity.length())
 }
 
-/// The side push of a steering rule: `n2 * gain * |n2 x dir|` with `n2` the surface normal's horizontal part. The spec
-/// writes `n2 = (-n.y, 0, n.x)` with `n` in the sheet's axes (sheet `x` is world `z`, sheet `y` is world `-x`), which is
-/// `(n.x, 0, n.z)` in world axes; the normal here is already in world axes. A level surface gives no push, a slope
-/// pushes away from where it rises. Zero for a zero normal. [unconfirmed] the reading of the spec's one line.
-///
-/// Fixed: the swap was applied a second time to the world normal, so a level roof (normal straight up) pushed the
-/// helicopter sideways along one world axis by 0.3 of its speed on every physics step, and it fell behind the chase.
+/// Only the horizontal component across the slope pushes the helicopter sideways.
 fn side_push(normal: Vec3, dir: Vec3, gain: f32) -> Vec3 {
-    let p = Vec3::new(normal.x, 0.0, normal.z);
-    p * (gain * p.cross(dir).length())
+    let lateral = normal.with_y(0.0);
+    lateral * (gain * lateral.cross(dir).y.abs())
 }
 
 /// Whether the approach brakes, and the speed it may use: braking hard at the goal cuts the speed, and a body moving
 /// against a near goal brakes at its maximum. Returns the speed and the max-deceleration flag.
-fn brake(speed: f32, closing: f32, len: f32, speed_h: f32, velocity: Vec3, dir: Vec3, gains: &Gains) -> (f32, bool) {
-    if closing > CLOSING_BRAKE && len <= braking_distance(closing, speed_h, gains) {
+fn brake(speed: f32, closing: f32, len: f32, body_speed: f32, velocity: Vec3, dir: Vec3, gains: &Gains) -> (f32, bool) {
+    if closing > CLOSING_BRAKE && len <= braking_distance(closing, body_speed, gains) {
         return (speed * gains.brake[1], true);
     }
     if closing <= CLOSING_BRAKE && velocity.dot(dir) < -1.0 && len < REVERSE_BRAKE_RANGE {
@@ -209,8 +207,8 @@ fn brake(speed: f32, closing: f32, len: f32, speed_h: f32, velocity: Vec3, dir: 
 }
 
 /// The distance needed to stop from `closing` m/s, with the acceleration the flight model allows.
-fn braking_distance(closing: f32, speed_h: f32, gains: &Gains) -> f32 {
-    let avail = (speed_h * 0.2 + gains.acceleration[1]).min(gains.acceleration[0]);
+fn braking_distance(closing: f32, body_speed: f32, gains: &Gains) -> f32 {
+    let avail = (body_speed * 0.2 + gains.acceleration[1]).min(gains.acceleration[0]);
     let used = (closing * 2.0).min(avail);
     closing * closing / (gains.brake[0] * used)
 }
@@ -313,8 +311,6 @@ mod tests {
 
     #[test]
     fn the_floor_under_the_destination_lifts_it_above_the_ground() {
-        // At rest at 5 m under a 30 m floor: the destination and the work point go to the floor, so the lead move is
-        // level. The look-ahead point is under the floor too, and its steer (straight up, no normal) lifts the move.
         let d = desired(Vec3::new(0.0, 5.0, 0.0), Vec3::ZERO, &goal(Vec3::new(100.0, 5.0, 0.0)), &Flat(30.0));
         assert!(d.velocity.y > 0.0, "{:?}", d.velocity);
         assert_eq!(d.body_velocity, Some(Vec3::ZERO), "the work point is lifted, the body speed is zero");
@@ -367,37 +363,44 @@ mod tests {
     }
 
     #[test]
-    fn the_side_push_is_horizontal_and_absent_without_a_normal() {
-        assert_eq!(side_push(Vec3::ZERO, Vec3::X, 0.4), Vec3::ZERO);
-        assert_eq!(side_push(Vec3::Y, Vec3::X, 0.4), Vec3::ZERO, "a level roof pushes nowhere");
-        // A slope rising towards -x: its normal leans to +x, and climbing straight up it is pushed off it along +x.
-        let push = side_push(Vec3::new(0.6, 0.8, 0.0), Vec3::Y, 0.4);
-        assert_eq!(push.y, 0.0);
-        assert!((push.x - 0.6 * 0.4 * 0.6).abs() < 1e-5 && push.z.abs() < 1e-6, "{push:?}");
+    fn climbing_along_a_slope_does_not_push_the_helicopter_back() {
+        let uphill = Vec3::new(-0.6, 0.8, 0.0);
+        assert_eq!(side_push(uphill, Vec3::Y, 0.4), Vec3::ZERO);
+        assert_eq!(side_push(uphill, Vec3::new(0.6, 0.8, 0.0), 0.4), Vec3::ZERO);
+        let push = side_push(uphill, Vec3::Z, 0.4);
+        assert!((push.x + 0.144).abs() < 1e-5);
     }
 
     #[test]
-    fn the_lead_point_is_not_carried_past_the_destination() {
-        let position = Vec3::new(0.0, 5.0, 0.0);
-        let velocity = Vec3::new(30.0, 0.0, 0.0);
-        let mut work = position + velocity * WORK_LEAD;
-        let mut dest = Vec3::new(5.0, 20.0, 0.0);
-        let body = lead_roof(position, velocity, &mut work, &mut dest, &Flat(20.0));
+    fn a_distant_goal_projects_the_climb_without_moving_the_steering_origin() {
+        let goal = Goal { speed: 100.0, ..goal(Vec3::new(300.0, 12.0, 0.0)) };
+        let velocity = Vec3::X * 20.0;
+        let level = desired(Vec3::ZERO, velocity, &goal, &Flat(12.0));
+        assert!(level.body_velocity.unwrap().distance(Vec3::new(12.0, 16.0, 0.0)) < 1e-4);
+        assert!(level.velocity.distance(Vec3::new(76.02959, 188.48274, 0.0)) < 1e-3);
+        let slope = Roof { edge: 0.0, top: 12.0, normal: Vec3::new(0.0, 0.8, 0.6) };
+        let banked = desired(Vec3::ZERO, velocity, &goal, &slope);
+        let redirected = Vec3::new(12.0, 16.0, 1.296);
+        assert!(banked.body_velocity.unwrap().distance(redirected) < 1e-4);
+        assert!(banked.velocity.distance(Vec3::new(75.9072, 188.3698, 3.15673)) < 1e-3);
+    }
+
+    #[test]
+    fn a_cross_slope_can_reduce_speed_without_shortening_the_climb() {
+        let roof = Roof { edge: 0.0, top: 12.0, normal: Vec3::new(-0.48, 0.8, 0.36) };
+        let mut dest = Vec3::new(300.0, 12.0, 0.0);
+        let body = lead_roof(Vec3::ZERO, Vec3::X * 20.0, Vec3::X * 9.0, &mut dest, &roof).unwrap();
+        assert!(body.distance(Vec3::new(11.37792, 16.0, 0.46656)) < 1e-4);
+        assert!(body.length() < 20.0);
+        assert!((dest.y - 240.19192).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_near_goal_limits_the_projected_height() {
+        let mut dest = Vec3::new(3.0, 1.0, 0.0);
+        let body = lead_roof(Vec3::ZERO, Vec3::X * 20.0, Vec3::X * 9.0, &mut dest, &Flat(12.0));
         assert!(body.is_some());
-        let limit = Vec3::new(5.0, 15.0, 0.0).length();
-        assert!(((work - position).length() - limit).abs() < 1e-3, "{work:?}");
-    }
-
-    #[test]
-    fn the_lead_point_keeps_its_length_when_the_destination_is_farther() {
-        let position = Vec3::new(0.0, 5.0, 0.0);
-        let velocity = Vec3::new(30.0, 0.0, 0.0);
-        let mut work = position + velocity * WORK_LEAD;
-        let mut dest = Vec3::new(100.0, 20.0, 0.0);
-        lead_roof(position, velocity, &mut work, &mut dest, &Flat(20.0));
-        let lifted = Vec3::new(13.5, 15.0, 0.0).length();
-        assert!(((work - position).length() - lifted).abs() < 1e-3, "{work:?}");
-        assert_eq!(dest.y, 20.0);
+        assert!((dest.y - 2.52982).abs() < 1e-4);
     }
 
     #[test]

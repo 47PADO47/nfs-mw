@@ -110,6 +110,7 @@ fn a_cop_sent_away_still_looks_and_its_sighting_counts_for_the_chase() {
     assert!(world.cars[0].is_fleeing());
     assert!(world.cars[0].sees_player(), "a fleeing cop keeps testing its sight");
     assert!(world.sighting(1).seen, "and its sighting is the chase's");
+    assert_eq!(world.cops_seeing_player().len(), 1, "and the pursuit-start shot may look at it");
 }
 
 #[test]

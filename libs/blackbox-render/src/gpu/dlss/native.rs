@@ -28,26 +28,37 @@ pub(super) struct Frame {
     mode: u32,
     reset: u32,
     model: u32,
+    world_to_camera: [f32; 16],
 }
 
 unsafe extern "C" {
     #[cfg(test)]
     pub(super) fn bb_sl_evaluations() -> u64;
+    #[cfg(test)]
+    pub(super) fn bb_sl_reconstructions() -> u64;
     fn bb_sl_init(directory: *const u16, logs: *const u16, api: u32) -> i32;
     fn bb_sl_shutdown();
     fn bb_sl_release();
+    fn bb_sl_release_reconstruction();
     fn bb_sl_supported(physical_device: *mut std::ffi::c_void) -> i32;
+    fn bb_sl_reconstruction_supported(physical_device: *mut std::ffi::c_void) -> i32;
     fn bb_sl_size(mode: u32, width: u32, height: u32, model: u32, size: *mut u32) -> i32;
-    fn bb_sl_evaluate(command: *mut std::ffi::c_void, images: *const Image, frame: *const Frame) -> i32;
+    fn bb_sl_evaluate(command: *mut std::ffi::c_void, images: *const Image, count: u32, frame: *const Frame) -> i32;
 }
 
-pub(super) fn release(device: &wgpu::Device) {
+/// Free the SDK resources of Ray Reconstruction (`reconstruction`) or Super Resolution, once the GPU is done with them.
+pub(super) fn release(device: &wgpu::Device, reconstruction: bool) {
     if let Err(error) = device.poll(wgpu::PollType::wait_indefinitely()) {
         log::error!("DLSS resource drain failed: {error}");
         return;
     }
     // SAFETY: DlssPass is destroyed before Runtime, after its GPU submissions have completed.
-    unsafe { bb_sl_release() };
+    unsafe {
+        match reconstruction {
+            true => bb_sl_release_reconstruction(),
+            false => bb_sl_release(),
+        }
+    };
 }
 
 fn wide(path: &Path) -> Vec<u16> {
@@ -82,6 +93,12 @@ pub(super) fn shutdown() {
 pub(super) fn supported(physical_device: u64) -> bool {
     // SAFETY: this physical-device handle came from the live HAL device.
     unsafe { bb_sl_supported(physical_device as *mut _) == 0 }
+}
+
+/// Whether the installed runtime and this adapter can run Ray Reconstruction.
+pub(super) fn reconstruction_supported(physical_device: u64) -> bool {
+    // SAFETY: this physical-device handle came from the live HAL device.
+    unsafe { bb_sl_reconstruction_supported(physical_device as *mut _) == 0 }
 }
 
 pub(super) fn optimal_size(mode: u32, output: (u32, u32), model: u32) -> Option<(u32, u32)> {
@@ -159,28 +176,33 @@ pub(super) fn image(view: &wgpu::TextureView, output: bool) -> Option<Image> {
     })
 }
 
+/// Position of the image the SDK writes among the views of [`evaluate`].
+const OUTPUT: usize = 3;
+
+/// Evaluate DLSS over `views`: colour, depth, motion and output for Super Resolution. Ray Reconstruction adds the
+/// packed normals and roughness, the diffuse albedo and the specular albedo.
 pub(super) fn evaluate(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     encoder: &mut wgpu::CommandEncoder,
-    views: [&wgpu::TextureView; 4],
+    views: &[&wgpu::TextureView],
     frame: &TemporalFrame,
     (mode, model): (u32, u32),
     prefix: Option<&super::super::pending::PendingCommands>,
 ) -> Result<(), String> {
     let images = views
-        .into_iter()
+        .iter()
         .enumerate()
-        .map(|(i, view)| image(view, i == 3))
+        .map(|(i, view)| image(view, i == OUTPUT))
         .collect::<Option<Vec<_>>>()
         .ok_or("DLSS needs supported native HDR/depth/motion images")?;
     encoder.transition_resources(
         std::iter::empty(),
-        views.into_iter().enumerate().map(|(i, v)| wgpu::TextureTransition {
+        views.iter().enumerate().map(|(i, v)| wgpu::TextureTransition {
             texture: v.texture(),
             selector: None,
             state: match i {
-                3 => wgpu::TextureUses::STORAGE_READ_WRITE,
+                OUTPUT => wgpu::TextureUses::STORAGE_READ_WRITE,
                 _ => wgpu::TextureUses::RESOURCE,
             },
         }),
@@ -216,7 +238,8 @@ pub(super) fn evaluate(
             let result = unsafe {
                 native.as_hal_mut::<wgpu::hal::api::Vulkan, _, _>(|hal| {
                     let Some(hal) = hal else { return -1 };
-                    bb_sl_evaluate(hal.raw_handle().as_raw() as *mut _, images.as_ptr(), &constants)
+                    let count = images.len() as u32;
+                    bb_sl_evaluate(hal.raw_handle().as_raw() as *mut _, images.as_ptr(), count, &constants)
                 })
             };
             queue.submit([native.finish()]);
@@ -225,7 +248,7 @@ pub(super) fn evaluate(
     };
     // The raw buffer cannot register wgpu resources. Retain them until its submission completes,
     // including when a following resize or settings change replaces the scene and output images.
-    let keepalive: Vec<_> = views.into_iter().cloned().collect();
+    let keepalive: Vec<_> = views.iter().map(|&view| view.clone()).collect();
     queue.on_submitted_work_done(move || drop(keepalive));
     if result != 0 {
         return Err(format!("slEvaluateFeature failed ({result})"));
@@ -250,5 +273,6 @@ pub(super) fn frame_data(frame: &TemporalFrame, mode: u32, model: u32) -> Frame 
         mode,
         reset: u32::from(frame.reset),
         model,
+        world_to_camera: frame.camera_to_world.inverse().to_cols_array(),
     }
 }

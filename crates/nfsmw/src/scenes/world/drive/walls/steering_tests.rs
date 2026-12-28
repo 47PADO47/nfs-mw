@@ -77,6 +77,12 @@ fn an_identical_rigid_prop_response_does_not_queue_world_steering() {
 }
 
 fn role_walls() -> CollisionWorld {
+    let mut world = CollisionWorld::new(None);
+    world.insert(role_pack());
+    world
+}
+
+fn role_pack() -> blackbox_collision::CollisionPack {
     use blackbox_collision::{Article, Barrier, CollisionPack, Instance};
 
     let mut pack = CollisionPack { section: 7, instances: vec![], articles: vec![], objects: vec![] };
@@ -109,9 +115,27 @@ fn role_walls() -> CollisionWorld {
             flags: 0,
         });
     }
+    pack
+}
+
+#[test]
+fn a_switched_on_group_wall_stops_the_player_and_lets_traffic_and_police_through() {
+    let mut pack = role_pack();
+    pack.apply_group_exclusion();
     let mut world = CollisionWorld::new(None);
     world.insert(pack);
-    world
+    world.set_group_enabled(1, true);
+    // The group's wall is at x=.2 now. Traffic also passes the wall flagged for it, police the one flagged for them.
+    for (mask, expected_instance, expected_x) in [(0, 0, 0.2), (0x40, 2, 0.6), (0x80, 1, 0.4)] {
+        let cast = world_cast_with_mask(&world, mask);
+        let hit = cast(Vec3::ZERO, Vec3::X * 2.0).unwrap();
+        assert_eq!(hit.info.unwrap().instance, expected_instance, "mask {mask:#x}");
+        assert!((hit.point.x - expected_x).abs() < 1e-5);
+        let mut car = car();
+        car.body_mut().linear_velocity = Vec3::X;
+        let impact = resolve(&mut car, &cast, &no_props, &WallSpec::default());
+        assert_eq!(impact.deepest.unwrap().1.unwrap().instance, expected_instance, "mask {mask:#x}");
+    }
 }
 
 #[test]

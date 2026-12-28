@@ -70,8 +70,16 @@ pub struct RimPaint {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tint {
     pub name: String,
-    pub color: [u8; 3],
-    pub opacity: f32,
+    pub glass: Glass,
+}
+
+/// How a window tint draws the glass.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Glass {
+    /// A colour and an opacity from 0 to 1.
+    Film { color: [u8; 3], opacity: f32 },
+    /// A light material of the installed game, by name.
+    Material(String),
 }
 
 /// A model of the car's own `GEOMETRY.BIN`: `model` is the solid name without its level-of-detail letter.
@@ -142,8 +150,21 @@ pub struct Customization {
     /// The position in `liveries` of the one the car wears until the player picks a vinyl or a livery: a police car's
     /// markings. `None`: the plain paint.
     pub default_livery: Option<usize>,
+    /// The paints reflect as the installed game's own paints of their finish do ([`Customization::paint_name`]).
+    pub stock_paint_surface: bool,
     /// The licence plate the player can type a text on; `None`: the car has none.
     pub plate: Option<Plate>,
+}
+
+impl Customization {
+    /// The name the painted model carries. The enhanced renderer finds a paint's surface by the prefix of the installed
+    /// paints' names (`METAL_L1_COLOR41`), so a car that asks for that surface puts its finish's family in front.
+    pub fn paint_name(&self, paint: &Paint) -> String {
+        match self.stock_paint_surface {
+            true => format!("{}_{}", paint.finish.family(), paint.name),
+            false => paint.name.clone(),
+        }
+    }
 }
 
 /// The vinyl channel colours of a car that lists none of its own: name and sRGB colour.

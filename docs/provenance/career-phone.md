@@ -64,11 +64,17 @@ When the constructor at `0x553260` receives a message ID, it skips the normal li
 ## Dead ends
 
 - The caller of the second flush path in the manager vtable: none needed; the update calls the flush directly.
-- The HUD "new message" icon: no string, widget or code besides the autosave overlay's `HIDE_INCOMING` /
-  `SHOW_INCOMING` and the list's `NEW_MESSAGE_ICON_<n>`. Not found does not prove absent in an FNG package; the packages
-  were not unpacked here.
 - The three player-car interface calls and the pursuit-count call in the can-show test (virtual calls, slots `+0xBC`,
   `+0x20`, `+0x5C`, `+0xAC` then `+0xA0`) were not resolved to names.
 - Mapping of the three screen-message hashes to physical controls.
 - `EShowMessageScreen` (message screen ids, for example `IntroMessageID` 2 in race `16.1.1`) is a different
   system (generic message screens), not the SMS inbox.
+
+## Pending messages and the phone cue
+
+Checked the PC pending-list update through the HUD interface. The virtual call after pushing the queue
+requests a phone logo. The HUD's engage widget consumes that flag once. When starting the animation it
+requests the common engage cue. This path uses a named interface and hashed objects, which the
+earlier search for inbox strings missed. The permission check compares the current speech request
+with the phone event. The speech playback and completion routines write and clear this pointer.
+There is no scan of the pending speech queue in that check.

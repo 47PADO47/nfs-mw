@@ -135,6 +135,7 @@ fn fixture(case: usize) -> Fixture {
         }
         26 => f.clip_scale = 2.0,
         28 => f.color[3] = 128,
+        29 => f.tangent = [f32::NAN, f32::NAN, f32::NAN, 0.0],
         _ => {}
     }
     f
@@ -162,6 +163,8 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode, supplied_refl
             reflection: supplied_reflection.then_some(handles[3]),
             roughness: None,
             uv_offset: f.uv_offset,
+            surface: Default::default(),
+            road: Default::default(),
         })
         .expect("reflective surface material");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
@@ -207,6 +210,8 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode, supplied_refl
             to_sun: Vec3::Z,
             distance_scale: 0.75,
             in_scatter_scale: 1.0,
+            fog: 0.0,
+            bank: Default::default(),
         }),
         surface_light: Some(SurfaceLight {
             shadow_strength: 1.0,
@@ -271,4 +276,33 @@ fn projected_reflective_surfaces_match_independent_original_shader_pixels() {
             );
         }
     }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_wet_road_is_dry_deep_under_its_roof_and_nowhere_else() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    renderer.set_render_experiments(RenderExperiments {
+        original_world_materials: true,
+        enhanced_wet_surfaces: true,
+        ..Default::default()
+    });
+    // The middle of the picture is the road at the origin, 1 m up.
+    let shot = |r: &mut Renderer, dampness: f32, roof: Option<([f32; 2], f32)>| {
+        r.set_surface_water(blackbox_gfx::SurfaceWater { dampness, pooling: dampness, ..Default::default() });
+        let roof = roof.map(|(depths, z)| blackbox_gfx::ShelteredRoad {
+            ends: [[-50.0, 0.0, z], [50.0, 0.0, z]],
+            depths,
+            half_width: 8.0,
+            half_height: 3.5,
+        });
+        r.set_sheltered_roads(roof.as_slice());
+        capture(r, &fixture(0), BlendMode::Opaque, false).pixel(32, 32).unwrap()
+    };
+    let (dry, wet) = (shot(&mut renderer, 0.0, None), shot(&mut renderer, 1.0, None));
+    assert_ne!(dry, wet, "rain shows on the road");
+    assert_eq!(shot(&mut renderer, 1.0, Some(([60.0; 2], 1.0))), dry, "no rain comes this far in");
+    assert_eq!(shot(&mut renderer, 1.0, Some(([0.0; 2], 1.0))), wet, "the mouth is in the weather");
+    assert_eq!(shot(&mut renderer, 1.0, Some(([60.0; 2], -6.0))), wet, "the street over the tunnel too");
 }

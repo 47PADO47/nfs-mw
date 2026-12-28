@@ -22,6 +22,21 @@ fn custom_casters_survive_a_real_zone_seam_without_expanding_colour_draws() {
 }
 
 #[test]
+fn a_backdrop_casts_only_while_it_is_drawn() {
+    let (mut residency, mut renderer) = fixture();
+    residency.sections[0].number = 190;
+    renderer.set_render_experiments(custom());
+    let casts = |residency: &Residency| residency.shadow_placed().any(|p| p.key == keys::tile(0, 0));
+    residency.update(&mut renderer, -1.0, 0.0);
+    assert!(residency.drawn.contains(&0) && casts(&residency), "a skyline in view shades like anything else");
+    residency.drawn.remove(&0);
+    assert!(residency.tiles.contains_key(&0) && !casts(&residency), "one that is only loaded shades nothing");
+    residency.update(&mut renderer, 1.0, 0.0);
+    assert_eq!(residency.zone().as_deref(), Some("A2"));
+    assert!(!residency.shadow_wanted.contains(&0), "and none is kept for its shadow");
+}
+
+#[test]
 fn retained_tiles_expire_on_distance_without_another_zone_change() {
     let (mut residency, mut renderer) = fixture();
     renderer.set_render_experiments(custom());

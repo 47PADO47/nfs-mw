@@ -27,12 +27,13 @@ fn every_key_reads_back_what_it_was_set_to() {
         ("custom_hud.fov_intensity", "0.5"),
         ("custom_hud.haptics", "off"),
         ("custom_hud.hud_volume", "0.25"),
+        ("custom_hud.sounds", "on"),
     ] {
         assert!(is_key(key), "{key}");
         assert_eq!(set(&mut s, key, value), Ok(()), "{key}");
         assert_eq!(get(&s, key), value, "{key}");
     }
-    assert_eq!(KEYS.len(), 20);
+    assert_eq!(KEYS.len(), 21);
 }
 
 #[test]

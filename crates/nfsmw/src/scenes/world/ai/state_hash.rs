@@ -12,9 +12,12 @@ impl TrafficWorld {
             hash.u64(stream.0);
         }
         hash.u32(self.next_entity);
-        hash.f32(self.signal_time);
+        hash.f32(self.junctions.time);
         hash.f32(self.spawn_timer);
         hash.f32(self.sight_clock);
+        self.instances.hash_into(hash);
+        self.drag_traffic.hash_into(hash);
+        hash.bool(self.race_roads.is_some());
         hash.bool(self.world_moment);
         hash.u32(self.event_density);
         hash.bool(self.event_pattern.is_some());
@@ -24,6 +27,9 @@ impl TrafficWorld {
         }
         hash.f32(self.hit_timer);
         hash.bool(self.seen_by_cops);
+        hash.bool(self.cops.dispatch_due());
+        hash.u32(u32::from(self.cops.zone_wait()));
+        self.cops.requests.hash_into(hash);
         hash.bool(self.pursuit.is_some());
         self.target_road.hash_into(hash);
         if let Some(pursuit) = &self.pursuit {
@@ -67,7 +73,7 @@ impl TrafficWorld {
             ),
             (
                 "clocks".to_owned(),
-                one(&|h| [self.signal_time, self.spawn_timer, self.sight_clock].iter().for_each(|&v| h.f32(v))),
+                one(&|h| [self.junctions.time, self.spawn_timer, self.sight_clock].iter().for_each(|&v| h.f32(v))),
             ),
             ("ids".to_owned(), u64::from(self.next_entity)),
             ("target road".to_owned(), one(&|h| self.target_road.hash_into(h))),

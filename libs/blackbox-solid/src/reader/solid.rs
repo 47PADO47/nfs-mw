@@ -4,13 +4,18 @@ use blackbox_chunk::{Chunk, ids};
 
 use crate::bytes::{cstr, f32_at, u16_at, u32_at, vec3_at};
 use crate::layout::MarkerLayout;
-use crate::layout::{self, VERSION_OFFSET};
+use crate::layout::{self, SolidLayout, VERSION_OFFSET};
 use crate::{Error, PositionMarker, Result, Solid};
 
 /// Parse one `SolidPack` (`0x80134010`) chunk.
 pub fn read_solid(pack: Chunk<'_>) -> Result<Solid> {
+    read_solid_as(pack, None)
+}
+
+/// [`read_solid`] in a given layout, or in the one its version byte selects.
+pub(super) fn read_solid_as(pack: Chunk<'_>, layout: Option<&'static SolidLayout>) -> Result<Solid> {
     let err = |detail: String| Error::Solid { offset: pack.offset, detail };
-    let (info, layout) = header(pack)?;
+    let (info, layout) = header(pack, layout)?;
     let version = layout.version;
     let l = &layout.info;
     let mut transform = [0f32; 16];
@@ -50,17 +55,20 @@ pub fn read_solid(pack: Chunk<'_>) -> Result<Solid> {
 }
 
 pub(super) fn name_hash(pack: Chunk<'_>) -> Result<u32> {
-    let (info, layout) = header(pack)?;
+    let (info, layout) = header(pack, None)?;
     Ok(u32_at(info, layout.info.name_hash))
 }
 
-fn header(pack: Chunk<'_>) -> Result<(&[u8], &'static layout::SolidLayout)> {
+fn header<'a>(pack: Chunk<'a>, given: Option<&'static SolidLayout>) -> Result<(&'a [u8], &'static SolidLayout)> {
     let err = |detail: String| Error::Solid { offset: pack.offset, detail };
     let info_chunk = pack.child(ids::SOLID_INFO).ok_or_else(|| err("no SolidInfo".into()))?;
     // Every known layout aligns SolidInfo to 0x10; the version byte then picks the layout.
     let info = info_chunk.aligned_payload(0x10);
     let version = *info.get(VERSION_OFFSET).ok_or_else(|| err("SolidInfo too short".into()))?;
-    let layout = layout::for_version(version).ok_or(Error::UnsupportedVersion { offset: pack.offset, version })?;
+    let layout = given
+        .filter(|l| l.version == version)
+        .or_else(|| layout::for_version(version))
+        .ok_or(Error::UnsupportedVersion { offset: pack.offset, version })?;
     let l = &layout.info;
     let info = info_chunk.aligned_payload(l.align);
     if info.len() < l.name {

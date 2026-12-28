@@ -31,7 +31,12 @@ fn page() -> LanPage {
             ],
             selected: 1,
             first: 0,
-            hints: vec![MenuHint { keys: vec![Prompt::Key("Enter".into())], label: "Select".into(), action: None }],
+            hints: vec![MenuHint {
+                keys: vec![Prompt::Key("Enter".into())],
+                label: "Select".into(),
+                action: None,
+                ..MenuHint::default()
+            }],
             style: MenuStyle::Sub,
             nudge: None,
             scroll: 0.0,
@@ -86,8 +91,9 @@ fn texts(nodes: &[UiNode]) -> Vec<&str> {
     nodes.iter().filter_map(|node| node.text.as_deref()).collect()
 }
 
+/// The node of `text` itself: a text over the world has its shadow drawn before it.
 fn text_at<'a>(nodes: &'a [UiNode], text: &str) -> &'a UiNode {
-    nodes.iter().find(|n| n.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
+    nodes.iter().rev().find(|n| n.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("no {text:?} drawn"))
 }
 
 #[test]
@@ -99,27 +105,27 @@ fn the_page_is_a_custom_list_with_its_status_failure_and_chat() {
     for text in [
         "HOST A LAN GAME",
         "Port 9750 as Ann",
-        "Room name",
-        "Ann's game_",
-        "Mode",
-        "Circuit",
-        "Start",
+        "ROOM NAME",
+        "ANN'S GAME_",
+        "MODE",
+        "CIRCUIT",
+        "START",
         "The port is taken",
         "CHAT",
         "Ann: hello",
         "Bob joined",
-        "Enter",
-        "Select",
+        "ENTER",
+        "SELECT",
     ] {
         assert!(shown.contains(&text), "{text:?} is drawn: {shown:?}");
     }
     let frame = MenuFrame::new(DEFAULT_ASPECT, 1.0);
-    for (i, label) in ["Room name", "Mode", "Start"].into_iter().enumerate() {
+    for (i, label) in ["ROOM NAME", "MODE", "START"].into_iter().enumerate() {
         assert!((text_at(&nodes, label).world.w_axis.y - frame.row_y(i)).abs() < 1e-3, "{label} on the Custom row");
     }
     assert_eq!(text_at(&nodes, "The port is taken").colour, Colours::BRIEF.danger, "the failure in the danger colour");
     assert!(
-        text_at(&nodes, "Ann: hello").world.w_axis.x > text_at(&nodes, "Mode").world.w_axis.x,
+        text_at(&nodes, "Ann: hello").world.w_axis.x > text_at(&nodes, "MODE").world.w_axis.x,
         "the chat is right of the rows"
     );
 }
@@ -131,7 +137,7 @@ fn the_side_column_gives_way_in_a_narrow_window() {
     lan.set_page(narrow);
     let nodes = built(ElementId::LanMenu, &lan, HudSettings::default());
     assert!(!texts(&nodes).contains(&"Ann: hello"), "no room for the chat");
-    assert!(texts(&nodes).contains(&"Room name"), "the rows stay");
+    assert!(texts(&nodes).contains(&"ROOM NAME"), "the rows stay");
 }
 
 #[test]

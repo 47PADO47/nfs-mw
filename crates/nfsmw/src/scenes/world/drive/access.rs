@@ -34,7 +34,6 @@ impl Drive {
                 }
                 0.0
             }),
-            throttle: self.cinematic_input.map_or(self.frame_input.throttle, |input| input.throttle),
         }
     }
 
@@ -91,5 +90,15 @@ impl Drive {
     /// The physics of the car, once it stands on a road, to change.
     pub(in crate::scenes::world) fn sim_mut(&mut self) -> Option<&mut CarSim> {
         self.sim.as_mut()
+    }
+}
+
+impl Drive {
+    pub(in crate::scenes::world) fn step_body_rain(
+        &mut self,
+        on: crate::scenes::world::vehicle_effects::body_rain::RainOnCar,
+        dt: f32,
+    ) {
+        self.vehicle_effects.body_rain.step(self.rig.model(), self.rig.scale(), on, dt);
     }
 }

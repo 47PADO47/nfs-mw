@@ -26,7 +26,10 @@ mod cop_blip;
 #[cfg(test)]
 mod cop_blip_tests;
 mod cost_to_state;
+mod custom_feed;
+mod drag;
 mod elements;
+mod engage;
 mod event_tiles;
 mod frame_cache;
 mod gauge_colors;
@@ -38,6 +41,9 @@ mod install_tests;
 mod interact_prompt;
 #[cfg(test)]
 mod interact_prompt_tests;
+/// The pictures of a world with NFS: Carbon's city joined to Rockport.
+pub(crate) mod joined_map;
+mod lan_layer;
 mod launch_needle;
 mod leaderboard;
 #[cfg(test)]
@@ -45,9 +51,14 @@ mod leaderboard_tests;
 mod leaders;
 #[cfg(test)]
 mod leaders_tests;
+/// The game's minimap for a look with a frame of its own.
+mod map_face;
+/// The game's map tiles redrawn for the Custom on-screen map.
+mod map_ink;
 /// The Custom map's keys, applied to the settings.
 mod map_keys;
-/// The map file's tiles and calibration, for the Custom map's picture.
+mod map_mode;
+/// A map file's tiles and calibration.
 mod map_picture;
 /// The roads the Custom map draws, built once per network.
 mod map_roads;
@@ -66,6 +77,8 @@ mod minimap_tests;
 mod mirror_install_tests;
 /// The notification manager: the frame's HUD events as prioritised notices.
 mod notify;
+mod passage;
+mod player_rows;
 mod plugin;
 pub(crate) mod police;
 
@@ -79,7 +92,7 @@ mod pursuit;
 #[cfg(test)]
 mod pursuit_install_tests;
 mod pursuit_meter;
-pub use police::RadarHud;
+pub use police::{RadarHud, RadarTarget};
 mod pursuit_end;
 #[cfg(test)]
 mod pursuit_tests;
@@ -94,6 +107,8 @@ pub(crate) mod roots;
 pub(crate) mod skin;
 mod speedbreaker;
 pub(crate) mod split;
+mod split_time;
+pub(crate) use split_time::time as short_time;
 mod state;
 pub(crate) mod takedown;
 mod total_bounty;
@@ -107,17 +122,21 @@ mod withdrawn;
 pub use blip_style::{MapBlip, TICK_SECONDS};
 pub use blip_styles::{
     AUTO_SHOP, AUTO_SHOP_TINT, CAR_LOT, CAR_LOT_TINT, CHECKPOINT, COP, GPS, HELICOPTER, HELICOPTER_CONE, HIDING_SPOT,
-    PURSUIT_BREAKER, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_SPEEDTRAP, RACE_SPRINT, RACE_TOLLBOOTH, RACER,
-    ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT,
+    PURSUIT_BREAKER, RACE_CAMERA, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_POOL, RACE_RIVAL, RACE_SPEEDTRAP,
+    RACE_SPRINT, RACE_TOLLBOOTH, RACER, ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT, SPEED_CAMERA,
 };
 pub use busted_line::ChaseSummary;
 pub use busted_overlay::OVERLAY_PACKAGE;
 pub use cards::{cards_routed, set_cards_routed};
 pub use cop_blip::{Bar as CopBar, bar as cop_bar, colour as cop_colour, step_at as cop_step_at};
+pub use infractions::name as infraction_name;
 pub use interact_prompt::{InteractPopup, Prompt, show as show_interact_prompt};
 pub use leaders::{
-    Entry as LeaderEntry, LABEL_BUSTED, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_MPH, LeaderRow, Leaders, game_word,
+    Entry as LeaderEntry, LABEL_BUSTED, LABEL_FEET, LABEL_KMH, LABEL_KNOCKED_OUT, LABEL_METRES, LABEL_MPH, LeaderRow,
+    Leaders, Words as LeaderWords, game_word,
 };
+pub use map_face::{MapFace, WINDOW as MAP_WINDOW};
+pub(crate) use map_mode::orientation as map_orientation;
 pub use map_picture::MapPicture;
 #[cfg(test)]
 pub use map_roads::MapRoad;
@@ -130,14 +149,14 @@ pub use message::{
     line as mod_message_line, set as set_mod_message, show as show_mod_message,
 };
 pub use message_card::{CARD_TEXT, CARD_TICKS, message_card_drawn};
-pub use milestone_board::{BoardSlot, Display as MilestoneDisplay, MilestoneBoard, SLOTS as MILESTONE_SLOTS};
+pub use milestone_board::{
+    BoardSlot, Display as MilestoneDisplay, MilestoneBoard, SLOTS as MILESTONE_SLOTS, progress as milestone_progress,
+};
 pub use notify::{Category as NoticeCategory, ChipKind, NoticeId};
 pub use plugin::HudPlugin;
 pub use pursuit::PursuitHud;
 pub use pursuit_end::{PursuitEndCard, SHOW_SECS as PURSUIT_END_SECS, show as show_pursuit_end};
-#[cfg(test)]
-pub use race::MessageKind;
-pub use race::{Count, Message, RaceHud};
+pub use race::{Count, LABEL_TOO_SLOW, Message, MessageKind, RaceHud, Wreck};
 pub use race_card::{RaceCard, ResultCard, show as show_race_card};
 pub use radio::{Card, RadioHud};
 pub use state::{

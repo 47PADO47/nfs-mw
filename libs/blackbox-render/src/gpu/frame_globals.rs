@@ -34,7 +34,7 @@ impl Renderer {
         let mip_bias = self.scene_mip_bias(reflection, offscreen);
         let (scatter_rayleigh, scatter_mie, to_sun) = match frame.scattering {
             Some(s) => (
-                [s.rayleigh[0], s.rayleigh[1], s.rayleigh[2], 1.0],
+                [s.rayleigh[0], s.rayleigh[1], s.rayleigh[2], 1.0 + s.fog.clamp(0.0, 1.0)],
                 [s.mie[0], s.mie[1], s.mie[2], s.g],
                 s.to_sun.normalize_or_zero().extend(s.distance_scale).to_array(),
             ),
@@ -52,10 +52,10 @@ impl Renderer {
                 false => self.world_to_clip(frame),
             }
             .to_cols_array_2d(),
-            // w is reserved for the HDR extension; reflection contracts stay SDR.
+            // w asks for what is brighter than white (HDR output, or a look with a tone curve); reflection contracts stay SDR.
             camera_pos: frame
                 .camera_position
-                .extend(match !reflection && self.post.display.is_some() {
+                .extend(match !reflection && self.post.keeps_highlights() {
                     true => 2.0,
                     false => 1.0,
                 })
@@ -99,11 +99,17 @@ impl Renderer {
                 },
             ],
             water: if self.experiments.enhanced_wet_surfaces {
-                [self.surface_water.dampness, self.surface_water.time, 0.0, 0.0]
+                [
+                    self.surface_water.car_wet,
+                    self.surface_water.time,
+                    self.surface_water.car_rain,
+                    self.surface_water.car_flow,
+                ]
             } else {
                 [0.0; 4]
             },
             clip_plane,
+            air: frame.scattering.map_or([0.0; 4], |s| [s.bank.base, s.bank.thinning, s.bank.sight, s.bank.glow]),
         }
     }
 }

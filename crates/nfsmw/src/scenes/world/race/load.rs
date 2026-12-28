@@ -6,7 +6,7 @@ use glam::Vec3;
 use nfsmw_data::car::physics::{CarPhysics, PerformanceCatalog, PhysicsData};
 use nfsmw_data::pursuit::ai_vehicle;
 
-use super::{RaceSession, Stage, intro, scripted_chase::CHASE_EVENT, shortcuts};
+use super::{RaceSession, Stage, adaptive, intro, shortcuts};
 use crate::scenes::world::ai::{ModelState, RacerSpawn};
 use crate::scenes::world::{WorldScene, space};
 
@@ -20,6 +20,7 @@ impl WorldScene {
     pub(super) fn race_loading(&mut self, session: &mut RaceSession, dt: f32) -> bool {
         let Stage::Loading { waited } = session.stage else { return true };
         session.stage = Stage::Loading { waited: waited + dt };
+        self.read_first_nis(session);
         if !self.players.lead().is_some_and(|d| d.has_sim() && d.waiting_for_road().is_none()) {
             return true;
         }
@@ -40,20 +41,22 @@ impl WorldScene {
             session.plan.truncate(1);
             return true;
         };
-        let mut ready = true;
+        let mut ready = give_up || traffic.drag_models_ready();
         let mut dropped = Vec::new();
         for (i, plan) in session.plan.iter_mut().enumerate().skip(1) {
             let Some(model) = plan.model.clone() else { continue };
-            match traffic.racer_model_state(&model) {
+            let key = plan.appearance.as_deref().unwrap_or(&model);
+            match traffic.racer_model_state(key) {
                 ModelState::Loaded => {}
                 ModelState::Pending => {
-                    traffic.request_racer_model(&model);
+                    traffic.request_racer_model(key);
                     ready = false;
                     if give_up {
                         dropped.push(i);
                     }
                 }
                 ModelState::Failed => {
+                    plan.appearance = None;
                     plan.tried.push(model);
                     let next = session.pool.iter().find(|c| !plan.tried.contains(c)).cloned();
                     match (next, plan.tried.len() <= FALLBACKS) {
@@ -79,11 +82,12 @@ impl WorldScene {
                 self.race_people.remove(i - 1);
             }
             session.plan.remove(i);
-            ready = session
-                .plan
-                .iter()
-                .skip(1)
-                .all(|p| p.model.as_deref().is_none_or(|m| traffic.racer_model_state(m) == ModelState::Loaded));
+            ready = session.plan.iter().skip(1).all(|p| {
+                p.appearance
+                    .as_deref()
+                    .or(p.model.as_deref())
+                    .is_none_or(|m| traffic.racer_model_state(m) == ModelState::Loaded)
+            });
         }
         ready
     }
@@ -96,49 +100,50 @@ impl WorldScene {
         let player_physics = Vec3::from(space::to_physics(session.plan[0].spawn.position));
         let player_perf = drive.ai_performance();
         let player_nitrous = drive.nitrous_hardware();
-        if !session.options.career {
-            session.player_top_speed_rating = nfsmw_data::car::physics::ratings::RatingBook::load(&self.dir)
-                .ok()
-                .and_then(|book| book.for_car(&drive.car_name))
-                .map_or(1.0, |endpoints| endpoints.rating(drive.performance)[0]);
-        }
+        let player_rating = nfsmw_data::car::physics::ratings::RatingBook::load(&self.dir)
+            .ok()
+            .and_then(|book| book.for_car(&drive.car_name))
+            .map_or([1.0; 3], |endpoints| endpoints.rating(drive.performance));
+        session.player_top_speed_rating = player_rating[0];
+        let bonus = match session.options.career {
+            true => self.career.handle.with(|c| c.settings.adaptive_difficulty()).unwrap_or_default(),
+            false => 0.0,
+        };
         let speed = if prep.rolling { prep.initial_speed } else { 0.0 };
+        session.shortcut_seed = session.origin.race.key ^ self.rules.name_seed();
         let mut kept = vec![session.plan[0].clone()];
         let mut grid = vec![(!self.race_lead_idle, player_physics)];
         if let Some(traffic) = self.traffic.as_mut() {
             let collision = self.residency.collision();
             // Searched at the start with the walls up (`start.rs`): an intro scene may have put them down since.
             let shortcuts = std::mem::take(&mut session.shortcuts);
+            let alternatives = shortcuts::alternatives(session.route.as_deref(), &shortcuts);
             // The people of the grid are the first racers after the lead; one that cannot stand there is dropped from
             // `race_people` so the next person keeps their racer number.
             let mut seated_people = 0;
             for plan in session.plan.iter().skip(1) {
                 let Some(model) = plan.model.clone() else { continue };
                 let car_type = model.split(':').next().unwrap_or(&model);
-                let physics = matched_racer_physics(
-                    &self.physics,
-                    session.options.career,
-                    &session.event,
-                    &model,
-                    plan.person.is_some(),
-                )
-                .and_then(|result| match result {
-                    Ok(physics) => Some(physics),
-                    Err(error) => {
-                        log::warn!("race: {model} keeps original equipment: {error:#}");
-                        None
-                    }
-                });
+                let physics =
+                    matched_racer_physics(&self.physics, &model, plan.person.is_some()).and_then(
+                        |result| match result {
+                            Ok(physics) => Some(physics),
+                            Err(error) => {
+                                log::warn!("race: {model} keeps original equipment: {error:#}");
+                                None
+                            }
+                        },
+                    );
                 let spec = RacerSpawn {
                     id: kept.len(),
                     ai: ai_vehicle(self.physics.database(), car_type),
                     physics,
-                    model,
+                    model: plan.appearance.clone().unwrap_or(model),
                     spawn: plan.spawn,
                     player: player_perf,
                     player_nitrous,
-                    bias: plan.bias,
-                    base_skill: plan.skill,
+                    bias: matching_weights(plan.bias, player_rating),
+                    base_skill: adaptive::base_skill(plan.skill, bonus),
                     speed: if plan.rolling_speed.is_some() { 0.0 } else { speed },
                     held: !prep.rolling || plan.rolling_speed.is_some(),
                     person: plan.person,
@@ -154,13 +159,16 @@ impl WorldScene {
                     seated_people += 1;
                 }
                 if let Some(state) = traffic.racer_mut(spec.id) {
+                    state.alternatives = alternatives.clone();
                     state.drag = session.kind == nfsmw_data::gameplay::RaceType::Drag;
+                    if session.kind == nfsmw_data::gameplay::RaceType::SpeedTrap {
+                        state.speed_traps = prep.course.traps.iter().map(|trap| trap.zone.centre).collect();
+                    }
                 }
                 if let Some(base) = &session.route {
                     let id = kept.len();
-                    let taken =
-                        shortcuts::rolls(&shortcuts, plan.skill, shortcuts::seed_of(session.origin.race.key, id));
-                    traffic.set_racer_route(id, shortcuts::racer_route(traffic, base, &shortcuts, &taken));
+                    traffic.set_racer_route(id, std::sync::Arc::clone(base));
+                    shortcuts::choose(traffic, session.shortcut_seed, id, 0, &shortcuts);
                 }
                 grid.push((plan.person.is_some(), Vec3::from(space::to_physics(plan.spawn.position))));
                 kept.push(plan.clone());
@@ -177,11 +185,12 @@ impl WorldScene {
             .traffic
             .as_mut()
             .map_or_else(|| vec![0.0; grid.len()], |traffic| traffic.race_catch_up_phases(grid.len()));
-        // The career's adaptive bonus is the profile's stored value; no retail path was found that raises it from zero
-        // (`ai-racers-catchup.md` section 4).
-        let context = match session.options.career {
-            true => super::catch_up::Context::Career { adaptive: 0.0, boss: session.origin.race.story.boss_race },
-            false => super::catch_up::Context::Quick { difficulty },
+        let context = match (session.options.career, session.options.drivers) {
+            (true, _) => {
+                super::catch_up::Context::Career { adaptive: bonus, boss: session.origin.race.story.boss_race }
+            }
+            (false, Some(drivers)) => super::catch_up::Context::Career { adaptive: drivers.adaptive, boss: false },
+            (false, None) => super::catch_up::Context::Quick { difficulty },
         };
         session.glue = phases.into_iter().map(|phase| super::catch_up::Glue::new(context).with_phase(phase)).collect();
         let lead = match prep.rolling {
@@ -209,16 +218,17 @@ impl WorldScene {
     }
 }
 
-/// Native race-vehicle matching gives quick opponents maximum ordinary hardware. The same
-/// request is verified on Razor's scripted second race; his named preset still supplies the looks.
-fn matched_racer_physics(
-    data: &PhysicsData,
-    career: bool,
-    event: &str,
-    model: &str,
-    human: bool,
-) -> Option<anyhow::Result<CarPhysics>> {
-    if human || (career && !(event == CHASE_EVENT && model.eq_ignore_ascii_case("mustanggt:razormustang"))) {
+/// How far to mix toward each of the rival's own performance axes. The underlying
+/// vehicle still carries the matched hardware, even when a weight is zero.
+fn matching_weights(minimum: f32, player: [f32; 3]) -> [f32; 3] {
+    player.map(|rating| {
+        if minimum > rating && rating < 1.0 { ((minimum - rating) / (1.0 - rating)).clamp(0.0, 1.0) } else { 0.0 }
+    })
+}
+
+/// The same three full-scale performance requests follow both preset and generic AI picks.
+fn matched_racer_physics(data: &PhysicsData, model: &str, human: bool) -> Option<anyhow::Result<CarPhysics>> {
+    if human {
         return None;
     }
     let car_type = model.split(':').next().unwrap_or(model);
@@ -239,7 +249,7 @@ mod tests {
         let data = PhysicsData::load(&dir).unwrap();
         let model = "mustanggt:RAZORMUSTANG";
         let stock = data.car("mustanggt").unwrap().spec;
-        let matched = matched_racer_physics(&data, true, CHASE_EVENT, model, false).unwrap().unwrap().spec;
+        let matched = matched_racer_physics(&data, model, false).unwrap().unwrap().spec;
 
         // Native live engine produced 646.04 hp: its upper ordinary torque endpoint multiplied
         // by its high-RPM induction boost. The transmission had six forward gears.
@@ -249,8 +259,27 @@ mod tests {
         assert_eq!(matched.transmission.gear_ratio.len(), 8);
         assert_eq!(stock.transmission.gear_ratio.len(), 7);
         assert_eq!(stock.induction.high_boost, 0.0);
-        assert!(matched_racer_physics(&data, true, "16.1.0", model, false).is_none());
-        assert!(matched_racer_physics(&data, true, CHASE_EVENT, model, true).is_none());
-        assert!(matched_racer_physics(&data, true, CHASE_EVENT, "gto", false).is_none());
+        assert!(matched_racer_physics(&data, model, true).is_none());
+    }
+
+    #[test]
+    fn ratings_constrain_the_three_character_minima_independently() {
+        assert_eq!(matching_weights(0.75, [0.5, 0.75, 1.0]), [0.5, 0.0, 0.0]);
+        assert_eq!(matching_weights(0.0, [0.0, 0.25, 0.3]), [0.0; 3]);
+        assert_eq!(matching_weights(1.0, [0.0, 0.5, 0.1]), [1.0; 3]);
+    }
+
+    #[test]
+    #[ignore = "requires installed career opponent equipment tables"]
+    fn installed_first_blacklist_grid_matches_observed_engine_power() {
+        let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let data = PhysicsData::load(&dir).unwrap();
+        for (model, hp) in [("gti", 608.23), ("a4", 707.61), ("punto", 538.08)] {
+            let matched = matched_racer_physics(&data, model, false).unwrap().unwrap().spec;
+            let peak = matched.engine.torque.last().unwrap() * matched.engine.max_rpm / 5252.0
+                * (1.0 + matched.induction.high_boost);
+            assert!((peak - hp).abs() < 0.2, "{model}: {peak} vs {hp}");
+            assert!(matched_racer_physics(&data, model, true).is_none());
+        }
     }
 }

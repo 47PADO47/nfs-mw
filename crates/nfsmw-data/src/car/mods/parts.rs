@@ -10,8 +10,9 @@
 //! brakes of a car's kind; each placement is posed like a brake: the fork's steers and travels with the front wheel, the
 //! bars' only steers, neither spins; docs/modding/bikes.md). A car whose `GEOMETRY.BIN`
 //! has no driver solid draws no driver: a part names its models, and a slot whose model is not among the loaded solids
-//! draws nothing. Every other slot stays empty: the car has no brakes apart from the wheel solid's own, no hood, spoiler,
-//! damage overlay or decal part, and its paint, window tint, rims and vinyls come from its `[customization]` table
+//! draws nothing. A car may have brakes that do not spin with the wheel (`<FOLDER>_KIT00_FRONT_BRAKE_<A..D>`, and
+//! `_REAR_BRAKE_` where the rear one differs) and scuffs, `<FOLDER>_KIT00_DAMAGE0_<ZONE>_<A..D>`, that show once their zone is
+//! dented. Every other slot stays empty: the car has no hood, spoiler or decal part, and its paint, window tint, rims and vinyls come from its `[customization]` table
 //! (`mods/custom`).
 
 use anyhow::{Context, Result};
@@ -22,6 +23,19 @@ use crate::car::tables::{LAYOUT, slot};
 
 /// The levels of detail a mod car's solids may have, as the letters of their names. `E` is the coarsest and absent.
 const LEVELS: [char; 4] = ['A', 'B', 'C', 'D'];
+
+/// The parts of a four-wheeled car that its `GEOMETRY.BIN` may leave out, with the name of their solids after `_KIT00_`: the
+/// brake beside each wheel, which steers with it but does not spin, and the scuffs each damaged zone reveals.
+const OPTIONAL: [(usize, &str); 8] = [
+    (slot::FRONT_BRAKE, "FRONT_BRAKE"),
+    (slot::REAR_BRAKE, "REAR_BRAKE"),
+    (slot::DAMAGE0_FRONT, "DAMAGE0_FRONT"),
+    (slot::DAMAGE0_FRONT_LEFT, "DAMAGE0_FRONTLEFT"),
+    (slot::DAMAGE0_FRONT_RIGHT, "DAMAGE0_FRONTRIGHT"),
+    (slot::DAMAGE0_REAR, "DAMAGE0_REAR"),
+    (slot::DAMAGE0_REAR_LEFT, "DAMAGE0_REARLEFT"),
+    (slot::DAMAGE0_REAR_RIGHT, "DAMAGE0_REARRIGHT"),
+];
 
 /// The hash of each level of the solid `<base>_<letter>`; the levels a car lacks name no solid.
 fn level_hashes(base: &str) -> [u32; 5] {
@@ -110,6 +124,27 @@ fn add(parts: &mut PartsDb, car: &CarTypeInfo) -> Result<()> {
             attributes: &[],
         });
     }
+    // A car's brakes (calipers) and its scuffs are optional too: a solid the car lacks draws nothing.
+    let optional: Vec<(usize, String, [u32; 5])> = match super::bike::is_bike(folder) {
+        true => Vec::new(),
+        false => OPTIONAL
+            .iter()
+            .map(|&(slot, part)| {
+                // Named as the game names its own kit parts: the scuffs are found by that name (`stock::fill_from_body`).
+                let name = format!("{folder}_KIT00_{part}");
+                let models = level_hashes(&name);
+                (slot, name, models)
+            })
+            .collect(),
+    };
+    news.extend(optional.iter().map(|(slot, name, models)| NewPart {
+        type_name_hash: car.type_name_hash,
+        part_id: LAYOUT.slots[*slot].part_id,
+        name,
+        upgrade_level: 0,
+        models,
+        attributes: &[],
+    }));
     parts.push_parts(&news).with_context(|| format!("adding the parts of {folder}"))?;
     Ok(())
 }
@@ -137,13 +172,13 @@ mod tests {
 
     /// The stored parts database names at most 256 car types and groups (a byte), and the game uses about 106; the in-memory
     /// database does not stop there, so a game with the 93 cars of the 2012 mod and the 317 bikes of the RIDE 6 mod
-    /// (410 mod cars, 2,460 parts) gives every car its body, wheel and driver (docs/specs/car-parts-capacity.md).
+    /// (410 mod cars, and the optional parts of each) gives every car its parts (docs/specs/car-parts-capacity.md).
     #[test]
     fn four_hundred_mod_cars_all_get_their_parts() {
         let mut db = PartsDb::default();
         let cars: Vec<CarTypeInfo> = (0..410).map(|i| car(&format!("MODCAR{i:03}"))).collect();
         extend(&mut db, &cars);
-        assert_eq!(db.parts().len(), 410 * 3);
+        assert_eq!(db.parts().len(), 410 * (3 + OPTIONAL.len()));
         assert_eq!(db.type_names().len(), 410);
         for car in &cars {
             let body = db.find(&PartQuery::new(LAYOUT.slots[slot::BODY].part_id, car.type_name_hash)).unwrap();

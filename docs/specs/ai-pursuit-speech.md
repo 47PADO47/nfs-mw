@@ -129,7 +129,7 @@ tables are generated; the **parameter names** are facts): **[decomp]**
 | Event family | Parameters |
 |---|---|
 | attempt vehicle stop | `pursuit_type` (generic speeder, possible wanted, reckless, hit and run, unit rammed), `num_suspects` (one / multiple), `speaker_battalion`, `speaker_call_sign_id` |
-| vehicle report | `car_type` (the car's `pvehicle.VerbalType`), `car_color` (from the paint's speech colour), `speed` (steps of 20 from 100 to 300 in the player's unit; below 100: "over the speed limit"), `measurement` (imperial / metric / generic) |
+| vehicle report | `car_type` (the car's `pvehicle.VerbalType`), `car_color` (from the paint's speech colour), `speed` (steps of 20 from 100 to 300 in the player's unit, using 1.60931 km/h per mph in the metric report; below 100: "over the speed limit"), `measurement` (imperial / metric / generic) |
 | location report, 911 report, break-away | `direction` (N, S, E, W bits from the smoothed heading), `location_region`, `location` (from the road's speech id), `encounter` (first / subsequent), `address_group_type` |
 | backup | `code` (10-code, usually none), `backup_type` (all units, air support, Rhino units), `disp_backup_eta` (15 s, 30 s, 1 min, 1:30, 2 min, over 2) |
 | strategy | `self_strategy_type` (pit, self pit, side ram, ram, rolling roadblock, herding), strategy formation number |
@@ -231,7 +231,7 @@ location and heading. **[decomp]**
 
 Notes on the lost sequence **[decomp]**: the quadrant lines are said from `SyncPursuit` itself (not from a flow), while the strategy flow sits in its "lost" state, which only ends it (to its terminal, that
 resets it). The "time expired" line needs the pursuit to be gone (null) or in the evaded state **and** the quadrant sequence expired; in the decompiled branch order the same condition that says the quadrant lines is tried first, so the
-line comes when the channel is busy (a line sounds or holds) or after 153 s; the Rust port treats an evaded pursuit like a finished one (it says "time expired" at once when the sequence has expired). **[inferred]**
+line comes when the channel is busy (a line sounds or holds) or after 153 s; a still-present evaded pursuit fails the outer check. The world drops the pursuit on escape. See [the channel rules](world-return-radio-and-rides.md). **[PC binary]**
 When the focus is Lost and the pursuit comes back within 153 s the opening flow runs again with the cause "reacquired" ("re-initiate pursuit" by the closest cop, or "spotted"/"regain visual" when the loss was under 3 s).
 
 ### 6.3 Dead air (`DealWithDeadAir`)
@@ -365,12 +365,12 @@ change what is said. Each trace sample also carries the machine's focus, pursuit
   machine a free-roam frame (the player, the heat, the lockout, the props smashed and the traffic hits since the last frame, a restart
   after a lockout); the machine says the report and `Audio::take_911_call` returns `Lifetime911` to the world. See
   [ai-pursuit-heat.md](ai-pursuit-heat.md) section 5.3.
-- **Not supplied by the world, so unset:** the off-road places (the track's "Speech" parameter map is installed and
-  holds the place ids, but the id-to-place table of the original was not available), AI racers (this world has none). **Never raised by the original:** the helicopter
+- **Session state:** `ChaseRadio` counts the chases since the world was loaded; the world supplies the nearest racer, the pursuit race,
+  the off-road place and the player's speed unit. **Never raised by the original:** the helicopter
   joining a roadblock (`ReqHeliJoin` has no sender), the guardrail, train and spin-out variants of a crash. Dispatch's "no" to a heavy or leader support request has no recording (event 184 has only the
   "no units" version), so it is not heard, as in the original.
 - The siren state and the pursuit music (section 9, 10) are separate and unchanged. The busted level for the radio's muffling and the 911 call's `Lifetime911` leave the machine as effects and are held by `ChaseRadio` (the
-  speech sink plays a line at the speech volume only: the radio chirp, clarity, pan and the busted muffling go through the dynamic mixer's speech object, see
+  speech sink plays a line at the speech volume only: the radio static around it is `audio/radio_static.rs`; clarity, pan and the busted muffling go through the dynamic mixer's speech object, see
   [ai-pursuit-speech-world.md](ai-pursuit-speech-world.md) section 5).
 - Voices and call signs use a seeded generator; the shuffling is cosmetic.
 

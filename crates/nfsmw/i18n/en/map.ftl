@@ -39,4 +39,11 @@ map-player = Player
 map-compass-north = N
 # The Custom map's legend row for the GPS route, and the focused place's card line on how to route to it.
 map-route = GPS route
-map-card-gps = Click or press accept to set the GPS
+map-card-gps = Confirm to set the GPS
+map-icon = Icon
+map-set = Set GPS
+map-clear = Clear GPS
+map-icons = Visibility
+map-show-type = Show { $name }
+map-hide-type = Hide { $name }
+map-type-hidden = { $name } (off)

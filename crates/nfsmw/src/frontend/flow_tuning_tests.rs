@@ -156,6 +156,7 @@ fn installed_race_play_path_stock_tuning_opens_and_returns_to_pause() {
             press(fe, host, env, pad::RIGHT);
         }
         assert!(selected(fe), "the test must select Performance Tuning");
+        let before = fe.screens.top_package();
         press(fe, host, env, pad::ACCEPT);
         assert_eq!(
             fe.screens.top(),
@@ -164,6 +165,14 @@ fn installed_race_play_path_stock_tuning_opens_and_returns_to_pause() {
         );
         press(fe, host, env, pad::BACK);
         assert_eq!(fe.screens.top(), Some(screen::PAUSE_MENU));
+        let after = fe.screens.top_package();
+        assert!(after.is_some() && after != before, "the faded pause package must be replaced");
+        assert!(
+            fe.screens.trees().iter().any(|tree| tree.nodes.iter().any(|node| {
+                node.name_hash == crate::frontend::ids::ICON_TITLE && node.visible && node.world_colour[3] > 0
+            })),
+            "the returned pause title must be visible"
+        );
         press(fe, host, env, pad::BACK);
         assert_ne!(fe.stage, Stage::Paused, "an unavailable stock-car tuning entry must not disable Back");
     });

@@ -451,3 +451,30 @@ fn launch_needle_complements_current_gauge_color_and_restores_it_without_flicker
     binding.finish_frame(&mut rt, &state);
     assert_eq!(rt.colour_rgba(needle), Some([original[0], original[1], original[2], 255]));
 }
+
+#[test]
+fn hidden_gauges_leave_the_rest_and_come_back() {
+    let (mut rt, id, mut binding) = setup();
+    // Past the mirror's fade, so only the switch can hide anything.
+    binding.advance_mirror_fade(1.0);
+    let mut state = HudState { has_nos: true, has_turbo: true, gauges_hidden: true, ..Default::default() };
+    let gauges = [1, 5, 15, 17, 18, 24, 27];
+    for _ in 0..3 {
+        binding.apply(&mut rt, &state);
+        rt.update(1.0 / 60.0);
+        binding.finish_frame(&mut rt, &state);
+        assert!(gauges.iter().all(|&guid| !visible(&rt, id, guid)));
+        assert!(visible(&rt, id, 21), "the mirror stays");
+    }
+    // On the drag strip the speedometer goes with the race readout, not with the gauges.
+    state.drag = true;
+    binding.apply(&mut rt, &state);
+    assert!(visible(&rt, id, 1) && !visible(&rt, id, 5));
+    (state.gauges_hidden, state.race_info_hidden) = (false, true);
+    binding.apply(&mut rt, &state);
+    binding.finish_frame(&mut rt, &state);
+    assert!(!visible(&rt, id, 1) && visible(&rt, id, 5));
+    (state.drag, state.race_info_hidden) = (false, false);
+    binding.apply(&mut rt, &state);
+    assert!([1, 5, 15, 18, 24].iter().all(|&guid| visible(&rt, id, guid)));
+}

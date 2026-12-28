@@ -90,7 +90,11 @@ fn ask(scene: &mut WorldScene, request: Request, job: Job) {
 
 /// The job for a traffic car: its model, and the model of the trailer it pulls when it is a semi tractor.
 fn traffic_job(scene: &WorldScene, vehicle: &str) -> Job {
-    let trailer = scene.physics.trailer_of(vehicle).map(|name| lookup(scene, &name));
+    let vehicle_name = super::asked::unpainted(vehicle);
+    let trailer = match super::super::racer_appearance::variant(vehicle) {
+        Some(_) => None,
+        None => scene.physics.trailer_of(vehicle_name).map(|name| lookup(scene, &name)),
+    };
     Job::Traffic { vehicle: lookup(scene, vehicle), trailer }
 }
 
@@ -357,6 +361,15 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
     };
     let spike = rig(scene, renderer, models.spike);
     let sawhorse = rig(scene, renderer, models.sawhorse);
+    if let Some(traffic) = scene.traffic.as_mut() {
+        traffic.set_roadblock_models(spike, sawhorse);
+    }
+    take_shared_props(scene);
+}
+
+/// Takes the parts of the sawhorse and the mesh of the spike strip from the shared scenery: when their rigs are in, and again when a
+/// mod's models change it (`residency/shared_models.rs`).
+pub(in crate::scenes::world) fn take_shared_props(scene: &mut WorldScene) {
     let parts = scene.residency.fragment_parts(crate::scenes::world::ai::roadblock::props::SAWHORSE_MODEL);
     let spike_mesh = scene.residency.shared_mesh(crate::scenes::world::ai::roadblock::props::SPIKE_MODEL);
     if spike_mesh.is_none() || parts.is_none() {
@@ -367,7 +380,6 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
         );
     }
     if let Some(traffic) = scene.traffic.as_mut() {
-        traffic.set_roadblock_models(spike, sawhorse);
         traffic.set_sawhorse_parts(parts);
         traffic.set_spike_mesh(spike_mesh);
     }
@@ -375,8 +387,10 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
 
 /// The physics of a traffic car, which the scene's physics data makes (its `pvehicle` first, then its model's type).
 fn car_parts(scene: &mut WorldScene, vehicle: &str, model: CarModel) -> Result<CarParts, String> {
-    let car_type = vehicle.split(':').next().unwrap_or(vehicle);
-    let package = vehicle
+    let base = super::asked::unpainted(vehicle);
+    let base = super::super::racer_appearance::variant(base).map_or(base, |(name, _)| name);
+    let car_type = base.split(':').next().unwrap_or(base);
+    let package = base
         .split_once(':')
         .map(|(_, preset)| {
             nfsmw_data::car::physics::performance::preset::read(scene.physics.database(), car_type, preset)

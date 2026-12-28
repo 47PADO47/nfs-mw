@@ -45,7 +45,7 @@ road-network code are only listed. **[verified]** values, **[decomp]** meanings.
 | `FullEngagementRadius` | 50 x7, 200, 50, 200 m | a cop within this distance counts as "fully engaged" (HUD cop count, evaded-cop count) |
 | `NumCopsToTriggerBackup` | 2 x7, 3, 5, 5 | when the remaining required cops drop to this number, the backup countdown starts |
 | `BackupCallTimer` | 180, 120, 120, 120, 90, 90, 90, 60, 45, 60 s | length of the backup countdown (HUD "backup in"; ends by re-locking the wave) |
-| `NumPatrolCars` | 1 x7, 2, 8, 2 | patrol cars in free roam (cop manager); also the cop count wanted during cool-down |
+| `NumPatrolCars` | 1 x7, 2, 8, 2 | patrol cars in free roam (cop manager); also the cop count wanted during cool-down. The race table's rows hold 2 at every level |
 | `TimeBetweenFirstFourSpawn` | 40, 30, 20, 15, 10 x5 s | wait after a cop joins while fewer than 3 cops have been involved |
 | `TimeBetweenCopSpawn` | 10, 10, 5, 5, 2, 5, 2, 2, 2, 2 s | wait after a cop joins once 3 or more have been involved; also the cap when cool-down starts |
 | `TimeBetweenHeliActive` | 0, 0, 120, 180, 180, 180, 180, 120, 60, 5 s | delay before a new helicopter after one leaves |
@@ -207,9 +207,9 @@ raise the heat cap to the requested level, and an explicit F8 heat cap can expos
 
 | Bit | Name | `infractions` fine **[verified]** | Raised by |
 |---|---|---|---|
-| 1 | speeding | 150 | not in the sources read (stripped) |
-| 2 | racing | 350 | not in the sources read |
-| 4 | reckless driving | 1000 | not in the sources read |
+| 1 | speeding (worded "Excessive Speeding") | 150 | over 80.5 m/s with the nearest cop under 25 m **[exe]** |
+| 2 | racing (worded "Speeding") | 350 | over 67 m/s with the nearest cop under 25 m **[exe]** |
+| 4 | reckless driving | 1000 | over 89.4 m/s with the nearest cop under 25 m **[exe]** |
 | 8 | assault (on police) | 350 | a deliberate hit on a cop in the player's pursuit that damages it for the first time |
 | 16 | hit and run | 300 | a deliberate hit on a traffic car (closing speed > 4 m/s) while a cop sees the player and the nearest cop is under 25 m, in the player's pursuit |
 | 32 | damage to property | 100 | a deliberate, direct hit on a root smackable object under the same conditions |
@@ -218,8 +218,8 @@ raise the heat cap to the requested level, and an explicit F8 heat cap can expos
 
 The manager is cleared when a player pursuit starts (`PursuitStarted`). The HUD shows each new infraction as a line
 (four slots) with a running count, through a radio-detector-style group; the text strings are front-end data. The
-detection thresholds for speeding, racing and reckless driving (`GetSpeedLimit`, `GetRacingSpeedLimit`,
-`GetRecklessSpeedThreshold`) are declared but empty in the decomp. **[unconfirmed]** The cop-side "pursuit type" text
+three speed limits need no sight, only a pursuit that has not ended, and a fast car commits all the kinds it is over.
+**[exe]** The cop-side "pursuit type" text
 (speeding, hit-and-run, reckless, rammed) is picked by the speech system from the last infraction message
 (`MMiscSound` on channel `Infraction`).
 
@@ -362,7 +362,6 @@ car select screen (x0.95); get busted three times and confirm the impound.
 ## Open questions
 
 - Where the player's starting heat is loaded and how `RacePreparationInfo.HeatLevel` is filled.
-- Detection rules for speeding, racing and reckless driving infractions (stripped from the decomp).
 - Whether `RepPointsPerMinute` is truly added every 10 s (`kSecondsPerRepUpdate`) as the code reads.
 - (Answered in [career-cooling.md](career-cooling.md): the `fecooling` values and the rule that applies them.)
 - The HUD feeder (pursuit values to elements) and the radar detector's target source.

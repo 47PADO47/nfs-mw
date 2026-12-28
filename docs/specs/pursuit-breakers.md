@@ -17,9 +17,10 @@ that sphere; it must not be replaced by a generic collapse command. In particula
 gas-station roofs count repeated support events before their collapse sequence.
 An attached body's actual release emits `WORLD_DETACHED`. Impact and explosion
 stimuli retain the original hashes (`IMPACT_1`, `EXPLOSION`, `EXPLOSION_DAMAGE`).
-The rewrite's initial trigger-to-model adapter sends `IMPACT_1` on first
-substantial contact; its thresholds and original static-trigger behavior still
-need a live comparison. Unconfirmed trigger rules must remain documented.
+For vehicle against prop and prop against prop, the impact callback requires at least
+1 m/s of closing speed along the contact normal. Sliding along a support does not count
+towards this threshold. Actual detachment remains independent. The port sends `IMPACT_1`
+on the first qualifying hit. Higher impact tiers and repeated stimuli remain unverified.
 
 `ESpawnFragment` selects named render and collision children of the current
 model. Match both; missing art or bounds must not hide an intact parent. Use the

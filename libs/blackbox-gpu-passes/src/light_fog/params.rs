@@ -89,7 +89,7 @@ impl Params {
             params.directions[i] = direction.extend(light.outer_cos).to_array();
             params.colors[i] = [light.color[0], light.color[1], light.color[2], light.inner_cos];
             if let Some(up) = light.upper_plane {
-                params.uppers[i] = Vec3::from_array(up).normalize_or_zero().extend(1.0).to_array();
+                params.uppers[i] = Vec3::from_array(up.normal).normalize_or_zero().extend(1.0).to_array();
             }
         }
         for (out, shelter) in params.shelters.iter_mut().zip(shelters) {
@@ -116,7 +116,7 @@ mod tests {
             outer_cos: 0.2,
             inner_cos: 0.7,
             color: [1.0; 3],
-            upper_plane: Some([0.0, 3.0, 0.0]),
+            upper_plane: Some([0.0, 3.0, 0.0].into()),
             casts_shadow: false,
             shadow_exclude: None,
         };

@@ -4,9 +4,10 @@
 //! is laid over the paint colour by its alpha: where it is opaque it replaces the paint, where it is transparent the
 //! paint shows (the rule of the 2012 game's livery shader, docs/formats/chameleon-customization.md). The shop lists a
 //! livery among the vinyls, because both are pictures over the paint; the result is the same flat-skin texture a vinyl
-//! gives the paint surfaces, so [`crate::car::vinyl::repaint`] draws it.
+//! gives the paint surfaces, so it is drawn as a vinyl is ([`CarModel::vinyl_skin`]).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use blackbox_hash::bstring_hash;
@@ -79,8 +80,7 @@ pub(super) fn apply(dir: &GameDir, folder: &str, livery: &Livery, model: &mut Ca
     let picture = found.get(&wanted).context("the livery picture is missing from TEXTURES.BIN")?;
     let paint = model.paint.as_ref().context("a livery needs the body paint")?;
     let layer = layer(picture, paint.texture(crate::car::vinyl::LAYER))?;
-    model.textures.insert(layer.name_hash, layer);
-    crate::car::vinyl::repaint(model)
+    crate::car::vinyl::drape(model, Arc::new(layer))
 }
 
 /// The picture as the vinyl layer: its colours and its alpha, written over `template`, a texture to take the result.

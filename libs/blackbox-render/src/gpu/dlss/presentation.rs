@@ -127,6 +127,8 @@ impl Renderer {
         let request = self.presentation.request;
         let allowed = !self.presentation.failed
             && request.gameplay
+            // Nothing is presented while the display is off, and generated frames come out of presenting.
+            && !crate::gpu::display_power::asleep()
             && request.generated_frames > 0
             && request.generated_frames <= self.presentation.status.max_generated_frames
             && matches!(config.present_mode, wgpu::PresentMode::AutoNoVsync | wgpu::PresentMode::Immediate)

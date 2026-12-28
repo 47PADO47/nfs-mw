@@ -38,18 +38,34 @@ impl TrafficWorld {
             || self.pursuit.as_ref().is_some_and(|pursuit| pursuit.cop_due)
     }
 
-    /// The traffic budget: every car but the racers, which the race puts on its own grid. Counting them would leave a race of
-    /// sixteen no traffic at the low settings **[ours]**. The helicopter counts as a vehicle.
+    /// The opponents that take a place in the traffic budget. At the original's budget of 20 every vehicle in the world counts.
+    /// Any other budget is the player's own number of traffic cars, so a race keeps it whole **[ours]**.
+    pub(super) fn racer_slots(&self) -> usize {
+        if self.target != crate::settings::DEFAULT_TRAFFIC as usize || !self.native_instances() {
+            return 0;
+        }
+        self.cars.iter().filter(|c| c.is_racer()).count()
+    }
+
+    /// Every vehicle the traffic manager counts against its budget: those of the police's budget and the opponents.
+    pub(super) fn traffic_slots(&self, focus: Focus) -> usize {
+        self.population_slots(focus) + self.racer_slots()
+    }
+
+    /// The vehicles on the road but the racers, which the race puts on its own grid: a chase's budget does not count them
+    /// **[ours]**. The helicopter counts as a vehicle.
     pub(super) fn population_slots(&self, focus: Focus) -> usize {
-        let traffic = self.cars.iter().filter(|c| !c.is_racer()).count();
-        traffic
-            + self.cars.iter().filter(|c| c.trailer().is_some()).count()
+        // A car the player parked is no part of the traffic.
+        let traffic = self.cars.iter().filter(|c| !c.is_racer() && !c.is_parked());
+        traffic.map(|c| 1 + usize::from(c.trailer().is_some())).sum::<usize>()
             + self.fixed_slots(focus)
             + self.parked_police()
     }
 
+    /// The vehicles that are no traffic cars: what the types' shares leave out.
     pub(super) fn other_slots(&self, focus: Focus) -> usize {
-        self.cars.iter().filter(|c| c.is_cop() || c.is_patrol()).count()
+        self.racer_slots()
+            + self.cars.iter().filter(|c| c.is_cop() || c.is_patrol() || c.rival_unit).count()
             + self.cars.iter().filter(|c| c.trailer().is_some()).count()
             + self.fixed_slots(focus)
             + self.parked_police()

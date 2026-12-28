@@ -6,6 +6,7 @@ mod solid;
 
 use blackbox_chunk::{Chunk, ids};
 
+use crate::layout::SolidLayout;
 use crate::{Error, Result, Solid};
 
 pub use solid::read_solid;
@@ -22,7 +23,7 @@ pub fn read_solids(data: &[u8]) -> Result<Vec<Solid>> {
 /// Like [`read_solids`], but reject models by their header name hash before decoding mesh data.
 /// Chunk structure and solid headers are still validated. Rejected mesh data is not parsed.
 pub fn read_solids_filtered(data: &[u8], keep: impl Fn(u32) -> bool) -> Result<Vec<Solid>> {
-    let (solids, mut failed) = read_filtered(data, &keep)?;
+    let (solids, mut failed) = read_filtered(data, None, &keep)?;
     match failed.is_empty() {
         true => Ok(solids),
         false => Err(failed.swap_remove(0)),
@@ -33,11 +34,25 @@ pub fn read_solids_filtered(data: &[u8], keep: impl Fn(u32) -> bool) -> Result<V
 /// Add-on cars can carry a few broken solids (the install's `CORVETTE` has 8 aftermarket hoods with a vertex buffer that
 /// fits no vertex count); the rest of the car is still good. A file whose chunks cannot be walked is still an error.
 pub fn read_solids_lossy(data: &[u8]) -> Result<(Vec<Solid>, Vec<Error>)> {
-    read_filtered(data, &|_| true)
+    read_filtered(data, None, &|_| true)
 }
 
-fn read_filtered(data: &[u8], keep: &impl Fn(u32) -> bool) -> Result<(Vec<Solid>, Vec<Error>)> {
-    let mut found = Found::default();
+/// Every solid of `data`, which is known to be in `layout`: for a game whose solids carry another game's version byte
+/// ([`crate::layout::CARBON`]).
+pub fn read_solids_as(data: &[u8], layout: &'static SolidLayout) -> Result<Vec<Solid>> {
+    let (solids, mut failed) = read_filtered(data, Some(layout), &|_| true)?;
+    match failed.is_empty() {
+        true => Ok(solids),
+        false => Err(failed.swap_remove(0)),
+    }
+}
+
+fn read_filtered(
+    data: &[u8],
+    layout: Option<&'static SolidLayout>,
+    keep: &impl Fn(u32) -> bool,
+) -> Result<(Vec<Solid>, Vec<Error>)> {
+    let mut found = Found { layout, ..Found::default() };
     for pack in blackbox_chunk::find_all(data, ids::GEOMETRY_PACK) {
         for child in pack.children() {
             read_member(child?, &mut found, keep)?;
@@ -51,6 +66,8 @@ fn read_filtered(data: &[u8], keep: &impl Fn(u32) -> bool) -> Result<(Vec<Solid>
 
 #[derive(Default)]
 struct Found {
+    /// The layout of every solid, when the caller gave one.
+    layout: Option<&'static SolidLayout>,
     solids: Vec<Solid>,
     failed: Vec<Error>,
 }
@@ -58,7 +75,7 @@ struct Found {
 impl Found {
     fn read(&mut self, pack: Chunk<'_>, keep: &impl Fn(u32) -> bool) {
         match solid::name_hash(pack).map(keep) {
-            Ok(true) => self.push(read_solid(pack)),
+            Ok(true) => self.push(solid::read_solid_as(pack, self.layout)),
             Ok(false) => (),
             Err(error) => self.failed.push(error),
         }

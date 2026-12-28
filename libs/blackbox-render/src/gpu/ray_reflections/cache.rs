@@ -1,5 +1,5 @@
 //! Stable, material-independent selection for a bounded reflection texture cache.
-use super::mesh::Mesh;
+use super::{FastMap, mesh::Mesh};
 use blackbox_gfx::Instance;
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
@@ -12,10 +12,12 @@ pub(super) fn budget(quality: u32) -> (u32, u32) {
         _ => (1024, 384),
     }
 }
-fn score(distance: f32, radius: f32, resolution: u32, resident: bool) -> f32 {
+/// How prominent a mesh of `radius` metres is `distance` metres away.
+fn proximity(distance: f32, radius: f32) -> f32 {
     // Bound the size bonus so a huge terrain mesh cannot monopolize the cache.
-    let extent = radius.clamp(1.0, 30.0);
-    let proximity = extent / (distance.max(0.0) + 10.0);
+    radius.clamp(1.0, 30.0) / (distance.max(0.0) + 10.0)
+}
+fn score(proximity: f32, resolution: u32, resident: bool) -> f32 {
     let detail = (resolution as f32 / 128.0).log2().clamp(1.0, 4.0);
     proximity
         * detail
@@ -24,20 +26,21 @@ fn score(distance: f32, radius: f32, resolution: u32, resident: bool) -> f32 {
             false => 1.0,
         }
 }
-fn ranked(scores: HashMap<usize, f32>, capacity: usize) -> HashSet<usize> {
+fn ranked(scores: FastMap<usize, f32>, capacity: usize) -> HashSet<usize> {
     let mut entries: Vec<_> = scores.into_iter().collect();
     entries.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     entries.into_iter().take(capacity).map(|(id, _)| id).collect()
 }
 pub(super) fn select<'a>(
-    meshes: &HashMap<usize, Mesh>,
+    meshes: &FastMap<usize, Mesh>,
     instances: impl Iterator<Item = &'a Instance>,
     views: &HashMap<usize, wgpu::TextureView>,
     camera: Vec3,
     capacity: usize,
     resident: &HashSet<usize>,
 ) -> HashSet<usize> {
-    let mut scores = HashMap::<usize, f32>::new();
+    // A texture's best score comes from the most prominent instance of each mesh that uses it.
+    let mut nearest = FastMap::<usize, f32>::default();
     for instance in instances {
         let Some(mesh) = meshes.get(&instance.mesh.raw()) else { continue };
         let center = instance.transform.transform_point3(mesh.center);
@@ -50,13 +53,18 @@ pub(super) fn select<'a>(
             .max(instance.transform.z_axis.truncate().length());
         let radius = mesh.radius * scale;
         let distance = (center.distance(camera) - radius).max(0.0);
-        for &handle in &mesh.textures {
+        let value = proximity(distance, radius);
+        nearest.entry(instance.mesh.raw()).and_modify(|best| *best = best.max(value)).or_insert(value);
+    }
+    let mut scores = FastMap::<usize, f32>::default();
+    for (id, proximity) in nearest {
+        for &handle in &meshes[&id].textures {
             let Some(view) = views.get(&handle) else { continue };
             let resolution = view.texture().width().max(view.texture().height());
             if resolution <= 128 {
                 continue;
             }
-            let value = score(distance, radius, resolution, resident.contains(&handle));
+            let value = score(proximity, resolution, resident.contains(&handle));
             scores.entry(handle).and_modify(|s| *s = s.max(value)).or_insert(value);
         }
     }
@@ -77,13 +85,15 @@ mod tests {
     }
     #[test]
     fn nearby_detail_wins_without_material_or_part_names() {
-        let scores = [(1, score(5.0, 3.0, 1024, false)), (2, score(200.0, 3.0, 1024, true))].into();
+        let scores = [(1, score(proximity(5.0, 3.0), 1024, false)), (2, score(proximity(200.0, 3.0), 1024, true))]
+            .into_iter()
+            .collect();
         assert_eq!(ranked(scores, 1), HashSet::from([1]));
     }
     #[test]
     fn stable_ties_and_retention_prevent_small_distance_churn() {
-        assert!(score(11.0, 2.0, 512, true) > score(10.0, 2.0, 512, false));
-        assert_eq!(ranked([(2, 1.0), (1, 1.0), (3, 1.0)].into(), 2), HashSet::from([1, 2]));
-        assert!(ranked([(1, 1.0)].into(), 0).is_empty());
+        assert!(score(proximity(11.0, 2.0), 512, true) > score(proximity(10.0, 2.0), 512, false));
+        assert_eq!(ranked([(2, 1.0), (1, 1.0), (3, 1.0)].into_iter().collect(), 2), HashSet::from([1, 2]));
+        assert!(ranked([(1, 1.0)].into_iter().collect(), 0).is_empty());
     }
 }

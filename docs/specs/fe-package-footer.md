@@ -8,6 +8,15 @@ screen dump"), with the number of runs. The remake's code: `crates/nfsmw/src/fro
 `frontend/screens/pause_background.rs`, `frontend/career_screens/sms_message.rs`, `audio/cell_call.rs`,
 `frontend/flow_sms.rs`.
 
+## Replacement caption alignment
+
+**[exe]** Centre a line using half the font line height, then place the glyphs with their own bearings.
+A descender changes the ink below the baseline without moving the other letters. **[live, one PC controller run]**
+The pause package places the Accept and Back groups at local y 36 and 37. Both captions sit at y 0 within
+their group and share a scale. **[host]** Keep that group difference on the pause controller row, in package
+units before the parent transform. The extra Map caption shares Accept's origin. Generated keyboard hints
+and other rows share a single line origin. Keep the existing key and icon centres and click regions.
+
 ## 1. Two copies of every footer button
 
 A package with a footer holds each button twice, side by side on the same line:
@@ -47,6 +56,14 @@ no keyboard button for the marker). Every other screen keeps the host's hint row
 | `SMS_Message.fng` | Done `0x523250E9` / `0x1C7FCF8B` back; Delete `0xC1C190EB` / `0xD18B818D` button 5 (key 1); Re-Play `0x914614E5` / `0x2A631207` button 4 (key 2) |
 | `SMS_MailBoxes.fng` | Read `0x9502D148` / `0x23AFB3F6` accept; Done `0x523250E9` / `0x1C7FCF8B` back; Delete `0xC1C190EB` / `0xD18B818D` button 5 |
 | `Car_Select.fng` | Back `0xC0A32823` / `0x02DDF58C`; Accept `0x73DCB662` / `0x7379349B`; Showcase `0x18A4384F` / `0x4B890CDB` button 3; unused Sell `0xD6463100` / `0xD42F677B`, Load Cars `0x5F34A28C` |
+
+**[exe, package]** The controller and keyboard versions of a button are alternative subtrees. Hide
+the inactive button from its identified root, including its backing images, even when only its children
+carry the device flag. Recompute the visible actions from the screen state on each device change.
+An unrelated start-hidden panel is not a keyboard button. The first purchase refuses Back on both devices.
+**[host]** Name the purchase Buy Car on both devices, using the lot's caption. Stock PC keyboard uses Accept.
+Hide unusable purchase and Showcase prompts on locked cars on both devices. The PC first lot leaves
+Buy Car on the controller and both captions on the keyboard ([observations](../provenance/fe-package-footer.md#first-car-lot-layout)).
 
 The first-car lot uses the package's authored `POS2` footer layout. Back moves below the screen and Accept moves
 into the left slot. Showcase keeps its position. See
@@ -158,3 +175,21 @@ both strings the same depth, so the display order decides which is visible at ov
 5. The two conditions of `HIDE_INCOMING`; the original's delivery popup itself is not captured (the inbox route is).
 6. The panel's darkness: the remake's centre is lighter than the owner's original picture (modded install, other
    lighting); an unmodded picture of the same moment would settle it.
+
+## Race caption ordering
+
+In the presented finish photo draw the picture behind the result strip, including its text. The border
+and worn texture can otherwise mask parts of the letters. The keyboard and pad share this rule. Keep
+the foreground of the pad page caption over its offset shadow on both the photo and the standings.
+Neither change should affect the text chosen by the active page or which device copy is visible.
+
+## Reassigned controls on package buttons
+
+**[host]** Keep the package's complete button and its original key picture while the keyboard binding
+matches the default. When a binding changes, replace the picture within the same space with the current
+key name. Keep the original caption, animation and click rectangle. A controller binding that has no
+available icon also needs its current text. Refresh these on device and binding changes even if the
+screen never closes. Do not create another row of buttons for a package already drawing one.
+
+On car selection, the controller Back button and its hit area belong to the footer.
+Only button art takes a controller glyph. Keep the shading behind Showcase.

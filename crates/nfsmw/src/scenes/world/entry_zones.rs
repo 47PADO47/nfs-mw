@@ -4,8 +4,9 @@
 //! `docs/specs/world-markers.md`.
 
 use glam::Vec3;
-use nfsmw_data::gameplay::{ActivityKind, GameplayData};
+use nfsmw_data::gameplay::{ActivityKind, GameplayData, Race};
 
+use super::road::Spawn;
 use super::space;
 use crate::modding::content::interior::ModInterior;
 
@@ -46,7 +47,7 @@ pub struct Zone {
     pub centre: Vec3,
     pub radius: f32,
     /// Where the car is put after the zone (its `respawn` marker), in render space; races have none.
-    pub respawn: Option<Vec3>,
+    pub respawn: Option<Spawn>,
 }
 
 /// Every entry zone of the world, in data order, and the mods' interiors (their own zones, tested after the stock ones).
@@ -59,7 +60,16 @@ pub struct EntryZones {
     /// The mods' interiors: each has an entry zone in render space (`ModInterior::entry`).
     pub(super) interiors: Vec<ModInterior>,
     /// The career's start point (`career_start_<region>`), in render space: where a world starts when no zone was visited.
-    pub career_start: Option<Vec3>,
+    pub career_start: Option<Spawn>,
+}
+
+/// Shared by the road, GPS and map icons. Only data sets without triggers use a grid fallback.
+pub(super) fn race_entry_sphere(data: &GameplayData, race: &Race) -> Option<(Vec3, f32)> {
+    if data.engages.is_empty() {
+        return Some((race.start?.position, RACE_RADIUS));
+    }
+    let entry = data.engages.iter().find(|entry| entry.target == race.key)?;
+    Some((entry.position, entry.radius))
 }
 
 impl EntryZones {
@@ -77,16 +87,11 @@ impl EntryZones {
                 name: m.name.clone(),
                 centre: render(m.position),
                 radius: m.radius,
-                respawn: m.respawn.map(|placement| render(placement.position)),
+                respawn: m.respawn.map(exit_spawn),
             }
         });
         let races = data.races.iter().filter_map(|race| {
-            let engage = data.engages.iter().find(|entry| entry.target == race.key);
-            let (position, radius) = match engage {
-                Some(entry) => (entry.position, entry.radius),
-                None if data.engages.is_empty() => (race.start?.position, RACE_RADIUS),
-                None => return None,
-            };
+            let (position, radius) = race_entry_sphere(data, race)?;
             Some(Zone {
                 kind: ZoneKind::Race,
                 race_type: race.race_type,
@@ -105,7 +110,7 @@ impl EntryZones {
                 .collect(),
             zones: interiors.chain(races).collect(),
             interiors: Vec::new(),
-            career_start: data.career_start.map(|placement| render(placement.position)),
+            career_start: data.career_start.map(exit_spawn),
         }
     }
 
@@ -141,6 +146,11 @@ impl EntryZones {
 }
 
 /// A gameplay position (physics space, as `nfsmw_data::gameplay` stores it) in render space.
+/// The exit marker uses the same rotation as a grid start, independently of the nearest road.
+pub(super) fn exit_spawn(marker: nfsmw_data::gameplay::Placement) -> Spawn {
+    Spawn { position: render(marker.position), heading: marker.heading_deg.to_radians() }
+}
+
 fn render(physics: Vec3) -> Vec3 {
     space::to_render(physics.to_array())
 }

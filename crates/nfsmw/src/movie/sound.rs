@@ -57,7 +57,7 @@ impl Drop for SoundDecoder {
 
 /// The sound of the movie, decoded: the interleaved samples of every audio block. The file is read in blocks, and
 /// only the audio is kept.
-fn decode(path: &Path, cancel: &AtomicBool) -> Result<Option<Pcm>> {
+pub(super) fn decode(path: &Path, cancel: &AtomicBool) -> Result<Option<Pcm>> {
     let _trace = blackbox_trace::scope("Movie: decode the sound");
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut demuxer = Demuxer::new(BufReader::with_capacity(READ_BUFFER, file)).context("reading the movie")?;

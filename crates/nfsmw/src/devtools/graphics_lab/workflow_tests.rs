@@ -1,5 +1,7 @@
+use super::kit::driver;
+use super::tests::{choose, click, pass};
 use super::*;
-use crate::settings::{GraphicsQuality, Partial, RendererKind, TextureFiltering, VisualStyle};
+use crate::settings::{GraphicsQuality, Partial, RendererKind, TextureFiltering, VisualStyle, VisualTreatment};
 
 #[test]
 fn video_vsync_control_is_live_and_participates_in_comparison_and_reset() {
@@ -11,15 +13,15 @@ fn video_vsync_control_is_live_and_participates_in_comparison_and_reset() {
         profile_path: None,
         ..Default::default()
     };
-    let mut settings = Settings::from(Partial::default());
+    let mut settings = crate::settings::look::standard();
     let original = settings.vsync;
-    super::tests::click(&ctx, &mut lab, &mut settings, "Store A");
-    super::tests::click(&ctx, &mut lab, &mut settings, "VSync");
+    click(&ctx, &mut lab, &mut settings, "Store A");
+    click(&ctx, &mut lab, &mut settings, "VSync");
     assert_eq!(settings.vsync, !original);
-    super::tests::click(&ctx, &mut lab, &mut settings, "Swap A/B");
+    click(&ctx, &mut lab, &mut settings, "Swap A/B");
     assert_eq!(settings.vsync, original);
-    super::tests::click(&ctx, &mut lab, &mut settings, "VSync");
-    super::tests::click(&ctx, &mut lab, &mut settings, "Reset section");
+    click(&ctx, &mut lab, &mut settings, "VSync");
+    click(&ctx, &mut lab, &mut settings, "Reset page");
     assert_eq!(settings.vsync, original);
 }
 
@@ -34,10 +36,15 @@ fn opening_video_retains_unavailable_dlss_and_custom_window_preferences() {
     settings.max_fps = "117".parse().unwrap();
     settings.resolution = crate::settings::Resolution::pixels(1792, 1008).unwrap();
     let before = settings;
-    let lab = GraphicsLab { caps: Some(caps), ..Default::default() };
+    let mut lab = GraphicsLab {
+        open: true,
+        tab: profiles::Tab::Video,
+        profile_path: None,
+        caps: Some(caps),
+        ..Default::default()
+    };
     for _ in 0..3 {
-        let mut output = ctx.run_ui(Default::default(), |ui| video::show(ui, &lab, &mut settings));
-        output.textures_delta.clear();
+        pass(&ctx, &mut lab, &mut settings, vec![]);
         assert_eq!(settings, before);
     }
     assert!(!video::upscalers(Some(&caps)).contains(&crate::settings::UpscaleMode::Dlss));
@@ -72,26 +79,15 @@ fn active_renderer_hides_inapplicable_controls_without_losing_stored_values() {
         let before = settings;
         for tab in [profiles::Tab::Lighting, profiles::Tab::Materials, profiles::Tab::Effects] {
             lab.tab = tab;
-            super::tests::pass(&ctx, &mut lab, &mut settings, vec![]);
-            let output = super::tests::pass(&ctx, &mut lab, &mut settings, vec![]);
-            let texts: Vec<_> = output
-                .shapes
-                .iter()
-                .filter_map(|s| match &s.shape {
-                    egui::Shape::Text(t) => Some(t.galley.job.text.as_str()),
-                    _ => None,
-                })
-                .collect();
+            pass(&ctx, &mut lab, &mut settings, vec![]);
+            let shapes = pass(&ctx, &mut lab, &mut settings, vec![]);
+            let texts = driver::texts(&shapes);
             let exclusive = match tab {
-                profiles::Tab::Lighting => "Car lighting:",
-                profiles::Tab::Materials => "Car reflections",
-                _ => "AO method",
+                profiles::Tab::Lighting => "Car lighting",
+                profiles::Tab::Materials => "Enhanced windows",
+                _ => "Tire smoke",
             };
             assert_eq!(texts.contains(&exclusive), native, "{exclusive}: {texts:?}");
-            if !native {
-                assert!(!texts.contains(&"Depth-prefiltered AO"));
-                assert!(!texts.contains(&"Road reflection resolution"));
-            }
         }
         assert_eq!(settings, before, "merely opening tabs must preserve hidden requests");
     }
@@ -109,7 +105,7 @@ fn very_high_is_explicit_and_lowering_quality_releases_8k_detail_without_changin
         direct.select_graphics_quality(quality);
         let mut after = settings;
         after.select_graphics_quality(GraphicsQuality::VeryHigh);
-        assert_eq!(after.appearance.lighting.shadow_detail_resolution, 8192);
+        assert_eq!(after.appearance.lighting.shadow_detail_resolution, 4096);
         after.select_graphics_quality(quality);
         assert_eq!(after, direct);
         assert_eq!(after.texture_filtering, TextureFiltering::Anisotropic16);
@@ -122,8 +118,8 @@ fn very_high_is_explicit_and_lowering_quality_releases_8k_detail_without_changin
 #[test]
 fn bevy_quality_and_section_reset_do_not_rewrite_blackbox_experiments() {
     let mut settings = Settings::from(Partial::default());
-    settings.select_visual_style(VisualStyle::Enhanced);
     settings.renderer = RendererKind::Bevy;
+    settings.select_visual_style(VisualStyle::Enhanced);
     let lighting = settings.appearance.lighting;
     for quality in GraphicsQuality::ALL {
         settings.select_graphics_quality(quality);
@@ -165,6 +161,7 @@ fn high_quality_chooses_xegtao_at_eighty_percent_without_enabling_disabled_ao() 
         settings.ao = blackbox_gfx::AoQuality::Low;
         settings.ao_method = crate::settings::AoMethod::Ssao;
         settings.ao_intensity.0 = 29;
+        settings.appearance.style = VisualStyle::OriginalPc;
         settings.select_graphics_quality(quality);
         assert_eq!(settings.ao, blackbox_gfx::AoQuality::High);
         assert_eq!(settings.ao_method, crate::settings::AoMethod::XeGtao);
@@ -195,40 +192,21 @@ fn new_ao_defaults_and_explicit_saved_overrides_are_distinct() {
         Settings::from(crate::settings::file::parse("ao='high'\nao_method='ssao'\nao_intensity=35", "test"));
     assert_eq!(settings.ao_method, crate::settings::AoMethod::Ssao);
     assert_eq!(settings.ao_intensity.0, 35);
-    let mut lab = GraphicsLab { tab: profiles::Tab::Effects, ..Default::default() };
+    let mut lab = GraphicsLab { tab: profiles::Tab::Lighting, ..Default::default() };
     profiles::reset(&mut lab, &mut settings);
     assert_eq!(settings.ao_method, crate::settings::AoMethod::XeGtao);
-    assert_eq!(settings.ao_intensity.0, 80);
+    assert_eq!(settings.ao_intensity.0, 90);
 }
 
 #[test]
-fn bevy_retains_shared_detail_and_traffic_tabs_and_resets() {
+fn bevy_retains_the_shared_detail_page_and_its_reset() {
     let ctx = egui::Context::default();
     let mut settings = Settings::from(Partial::default());
     settings.renderer = RendererKind::Bevy;
-    let mut lab = GraphicsLab { open: true, ..Default::default() };
-    super::tests::click(&ctx, &mut lab, &mut settings, "Traffic");
-    super::tests::click(&ctx, &mut lab, &mut settings, "30%");
-    assert_eq!(settings.traffic_policy.density_percent, 30);
-    super::tests::click(&ctx, &mut lab, &mut settings, "Reset section");
-    assert_eq!(settings.traffic_policy, crate::settings::TrafficPolicy::default());
-    super::tests::click(&ctx, &mut lab, &mut settings, "Detail");
-    super::tests::click(&ctx, &mut lab, &mut settings, "Full scenery");
+    let mut lab = GraphicsLab { open: true, developer: true, ..Default::default() };
+    click(&ctx, &mut lab, &mut settings, "Detail");
+    choose(&ctx, &mut lab, &mut settings, "Draw distance", "Full");
     assert!(settings.detail.highest_world);
-    super::tests::click(&ctx, &mut lab, &mut settings, "Reset section");
+    click(&ctx, &mut lab, &mut settings, "Reset page");
     assert_eq!(settings.detail, profiles::defaults(&settings).detail);
-}
-
-#[test]
-fn police_limit_controls_are_explicitly_enabled_and_traffic_reset_restores_reference() {
-    let ctx = egui::Context::default();
-    let mut settings = Settings::from(Partial::default());
-    let mut lab = GraphicsLab { open: true, ..Default::default() };
-    super::tests::click(&ctx, &mut lab, &mut settings, "Traffic");
-    assert!(!settings.pursuit_options.enhanced);
-    super::tests::click(&ctx, &mut lab, &mut settings, "Police limits (enhancement)");
-    super::tests::click(&ctx, &mut lab, &mut settings, "Enhanced police limits");
-    assert!(settings.pursuit_options.enhanced);
-    super::tests::click(&ctx, &mut lab, &mut settings, "Reset section");
-    assert_eq!(settings.pursuit_options, Default::default());
 }

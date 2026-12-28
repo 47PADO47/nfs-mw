@@ -1,0 +1,44 @@
+# What a new profile starts with beyond the first standard look (`standard_look.toml`): values tuned by playing. A profile from
+# before this file keeps what it had (`settings/look.rs`, docs/graphics-menu.md). Not here: how much the graphics card has to do
+# (the quality choices, ray tracing), and what is about one PC, such as the monitor. The upscaler is "auto", so each PC gets what
+# suits it.
+
+camera_mode = "close"
+hud_layout = "xbox360"
+rain_droplet_scale = 1.0
+show_metrics = "off"
+show_readout = "off"
+upscale_quality = "by-resolution"
+upscaler = "auto"
+vsync = false
+window_mode = "borderless"
+
+[appearance]
+treatment_strength = 0.4
+
+[appearance.colour]
+subtle = 0.4
+
+[appearance.lighting]
+local_light_fog = 0.85
+sun_shafts = true
+surface_wear = 1.0
+
+[custom_hud]
+haptics = true
+
+[enhanced_weather]
+car_rain = true
+lens_drops = true
+lightning = true
+mode = "original"
+rain_style = "new"
+reduced_flashes = false
+
+[modern_motion_blur]
+camera_turns = 0.15
+enabled = true
+strength = 0.2
+
+[navigation]
+gps_guidance = "road-trail"

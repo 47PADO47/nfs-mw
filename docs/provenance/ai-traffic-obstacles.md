@@ -133,7 +133,21 @@ class.
 - `car/hits.rs`: `on_hit(traffic && !patrol, tractor)` and the camera distance argument. The gate on the other party's
   class and speed was not read in the caller.
 - `car.rs`: the cops' stuck and reverse code. It is for cops only.
-- `stop.rs`: traffic lights (a rewrite extension, not in the original).
+- `manners/` and `junctions.rs`: traffic lights and indicators (a rewrite extension, not in the original; see
+  [traffic-signals.md](../specs/traffic-signals.md)).
+
+## Scenery in the traffic corridor
+
+PC 1.3, same executable as above. The model constructor reads `AI_AVOIDABLE` (0x6722c0),
+installs the avoidance object (0x672220, 0x66b400) and publishes its transform and dimensions
+(0x66b4a0, 0x672630). The placement routine (0x672840) and update (0x66b1d0) supply the sweep.
+The attribute name is from the CC0 generated smackable class.
+
+In a controlled free-roam run, start a station wagon on the approach before the road narrows
+and observe the obstacle list and section cuts at the construction scaffold. The three static
+entries in the obstacle pass (0x775be0) matched the installed support centres and dimensions.
+The leading car stopped before reaching the loose barrel. No fragment or police stop message
+was observed. Placement and model selection were controlled. Driving was unmodified.
 
 ## Open
 

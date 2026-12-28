@@ -1,5 +1,5 @@
 //! The Visual section's entries: the pages every vehicle has (paint, vinyls, rim paint, window tint, decals, numbers, plate,
-//! gauges), the rider's gear of a bike in a career shop, and the component slots only a vehicle's components know.
+//! gauges where the HUD draws them), the rider's gear of a bike in a career shop, and the component slots only a vehicle's components know.
 
 use super::{Item, Model, Page, Part, Row, slots};
 use nfsmw_data::car::customization::Catalog;
@@ -43,8 +43,9 @@ pub(super) fn visual(model: &Model, backroom: bool) -> Vec<Item> {
             result.push(Item::page(
                 "Rim Paint",
                 0xd223_f84a,
+                // With the stock rims the entry opens a notice instead (`Carousel::accept`).
                 Page::Paint { color: 1, backroom },
-                Row::Color(1).enabled(model),
+                !own || Row::Color(1).enabled(model),
             ));
         }
         if has(Part::WindowTint) {
@@ -75,8 +76,9 @@ pub(super) fn visual(model: &Model, backroom: bool) -> Vec<Item> {
         }
         result.extend(plate_pages(model.selected().and_then(|car| car.parts.as_deref())));
     }
+    // What the car has stays on it and comes back with a HUD that draws it.
     let gauges = !own || catalog.is_some_and(|catalog| catalog.gauge_skins.iter().any(|skin| *skin != 0));
-    if gauges {
+    if gauges && model.lists_gauges(backroom) {
         result.push(Item::page(
             "Custom Gauges",
             match backroom {

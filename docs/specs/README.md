@@ -42,7 +42,7 @@ remains separate from its synthetic road tests.
 [Physical player city acceptance](ai-pursuit-physical-target-acceptance.md) uses
 the BMW's real physics while retaining the separate recorded-target stress.
 
-Mods: [mod-manager.md](mod-manager.md) (the Mods page of the options: the listed mods, their on/off switches and when they take effect). [mod-save-data.md](mod-save-data.md) (per-profile data a mod keeps in the save: the `bb.saves` interface, the file, save and delete).
+Mods: [mod-manager.md](mod-manager.md) (the Mods page of the options: the listed mods, their on/off switches and when they take effect). [mod-requirements.md](mod-requirements.md) (other games, parts of the game and other mods a mod needs; the settings a manifest declares). [mod-save-data.md](mod-save-data.md) (per-profile data a mod keeps in the save: the `bb.saves` interface, the file, save and delete).
 
 Rendering: [backface-culling.md](backface-culling.md) (which faces the original draws: texture flags, the car effect,
 mirrored scenery and reflection views).
@@ -54,6 +54,7 @@ sections are loaded and drawn), [car-assembly.md](car-assembly.md) (stock parts,
 texture swaps, the car shader), [car-parts-capacity.md](car-parts-capacity.md) (how many mod cars the parts database takes) and vehicle physics: [vehicle-engine-drivetrain.md](vehicle-engine-drivetrain.md),
 [vehicle-input-induction-brakes.md](vehicle-input-induction-brakes.md),
 [vehicle-manual-shifting.md](vehicle-manual-shifting.md) (the transmission setting, manual mode, the limiter),
+[engine-sabotage.md](engine-sabotage.md) (an engine that a race script breaks),
 [vehicle-suspension-tires.md](vehicle-suspension-tires.md),
 [vehicle-steering-assists-aero.md](vehicle-steering-assists-aero.md) and
 [vehicle-rigid-body.md](vehicle-rigid-body.md) (and [vehicle-calibration.md](vehicle-calibration.md), the model checked against the running game); two-wheel vehicles: [vehicle-two-wheel.md](vehicle-two-wheel.md) (the dynamics) and [vehicle-two-wheel-integration.md](vehicle-two-wheel-integration.md) (the body double, the wheel rig, the input and the limits); car sound: [engine-sound.md](engine-sound.md) (files, telemetry,
@@ -65,7 +66,8 @@ dynamic mixer: [dynamic-mixer.md](dynamic-mixer.md) (evaluating a mixer map) and
 the sputters, the sweeteners); the radio: [music-graph.md](music-graph.md) (the PathFinder graph of `MW_Music.mpf`,
 the song events and the play lists) and [interactive-music.md](interactive-music.md) (the pursuit sets, the game state that
 drives them, the cross-fades); speech: [speech.md](speech.md) (the dispatch queue, when a line may be said,
-the recordings) and [speech-sentences.md](speech-sentences.md) (which recordings say a line for its parameters); [exhaust-flames.md](exhaust-flames.md) (the tail-pipe particle effects for nitrous and gear changes); the HUD minimap: [hud-minimap.md](hud-minimap.md) (the projection, the tiles around the player, the turning, the missing speed zoom) [race-minimap.md](race-minimap.md) (the map file of a running race: the event's baked route tiles, read on demand) and [hud-cop-blips.md](hud-cop-blips.md) (the police car icon: white when normal, the blue and red light bar in a pursuit), [hud-milestone-board.md](hud-milestone-board.md) (the pursuit HUD's milestone icons and progress line); the user interface: [feng-runtime.md](feng-runtime.md) (scripts, messages,
+the recordings) and [speech-sentences.md](speech-sentences.md) (which recordings say a line for its parameters); the levels of music, speech and cut-scene audio:
+[stream-levels.md](stream-levels.md); [exhaust-flames.md](exhaust-flames.md) (the tail-pipe particle effects for nitrous and gear changes); the HUD minimap: [hud-minimap.md](hud-minimap.md) (the projection, the tiles around the player, the turning, the missing speed zoom) [race-minimap.md](race-minimap.md) (the map file of a running race: the event's baked route tiles, read on demand) and [hud-cop-blips.md](hud-cop-blips.md) (the police car icon: white when normal, the blue and red light bar in a pursuit), [hud-milestone-board.md](hud-milestone-board.md) (the pursuit HUD's milestone icons and progress line); the user interface: [feng-runtime.md](feng-runtime.md) (scripts, messages,
 drawing), [feng-input.md](feng-input.md) (pad messages, focus, navigation) and [frontend-menus.md](frontend-menus.md)
 (the screens, the option rows, the game flow).
 
@@ -170,6 +172,7 @@ remaining clock, geometry, context and live-comparison limits.
 - [career-rapsheet.md](career-rapsheet.md) and [career-rapsheet-2.md](career-rapsheet-2.md): the rap sheet screens, ranks, history, end game.
 - [career-reputation-overview.md](career-reputation-overview.md): the Original look's Blacklist page behind the safe house item (rival panel, options, key 2).
 - [career-rep-sheets.md](career-rep-sheets.md): the race events, milestones and bounty pages behind it, the jump to an event, and the saved Blacklist progress.
+- [career-rival-races.md](career-rival-races.md): the page of a rival's races between two of them and at the start point on the road.
 - [career-save-screens.md](career-save-screens.md) and [career-save-screens-2.md](career-save-screens-2.md): manual save, autosave gate and triggers, the file write, load checks.
 - [boot-profile-prompt.md](boot-profile-prompt.md): the profile step after the title screen: the load list of saved profiles (this build's and the original's, read only), or the create question and name prompt when none is saved; how `play` starts.
 - [career-parity-menus.md](career-parity-menus.md): the start-up alias list, the main menu card, the alias manager (Create, Load, Save, Delete), the career menu, the Quick Race menu, the pause menu and the safe house menu before the world.
@@ -186,6 +189,9 @@ remaining clock, geometry, context and live-comparison limits.
 - [ai-pursuit-support.md](ai-pursuit-support.md): the support cars of a pursuit: heavy SUVs (ram, roadblock) and the cross cars.
 - [ai-traffic-obstacles.md](ai-traffic-obstacles.md): what an ordinary traffic car does when a car, wreck, roadblock or the
   player is in its lane, and how it recovers when stuck.
+- [traffic-race-driving.md](traffic-race-driving.md): opponents in the traffic budget, who a traffic car notices, stopped cars
+- [traffic-race-population.md](traffic-race-population.md): traffic on the race's roads only, the reset at a race start, idle
+  vehicles and the instance limit.
 - [busted-sequence.md](busted-sequence.md): from the busted meter filling to the career screen (arrest scene, packages, choices).
 - [busted-aftermath.md](busted-aftermath.md): after the ticket: the impound notices, the career car select, the release, the game over and the return to free roam.
 - [career-cooling.md](career-cooling.md): the `fecooling` table, paint cooling of the car's heat and the heat meter.
@@ -194,6 +200,7 @@ remaining clock, geometry, context and live-comparison limits.
 ## Vehicles
 
 - [player-launch.md](player-launch.md): configurable player race staging, launch-band strength, timed peak torque and traction assistance.
+- [drag-chassis.md](drag-chassis.md): fixed grip, traction, downforce and yaw rules of every car in a drag race, and the engine of a computer driver.
 - [vehicle-tire-capture-corrections.md](vehicle-tire-capture-corrections.md): near-zero patch friction and locked-wheel direction history from exact tire-call replay.
 - [player-timestep.md](player-timestep.md): explicit per-car integration delta and body-probe timing, prerequisites for the shared clock.
 - [shared-physics-clock.md](shared-physics-clock.md): steady 60/144 Hz offline cadence, per-tick Speedbreaker deltas and network 60-Hz isolation.
@@ -244,6 +251,9 @@ sequence and the final race. Its record is [../provenance/story-flow.md](../prov
   sync model, bandwidth, transport, integration, online phases and the security design (see its own index).
 - [telemetry/README.md](telemetry/README.md): the optional telemetry server (milestone 13): channels, transport and privacy,
   control endpoints, the HTTP API and what carries over to multiplayer (see its own index).
+- [player-options.md](player-options.md): the Player page and the original's switches, with
+  [split-time.md](split-time.md) (the gap line of a race) and
+  [career-player-options.md](career-player-options.md) (the settings a career keeps for itself).
 - [custom-race.md](custom-race.md): the Custom Race chain (mode select, track list, options, car select, Showcase, transmission),
   with its record in [../provenance/custom-race.md](../provenance/custom-race.md).
 - [quick-play.md](quick-play.md): the Quick Play brief (random car and race by Blacklist stage, Randomize, Accept), with its

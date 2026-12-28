@@ -1,4 +1,5 @@
 use super::*;
+use nfsmw_career::blacklist::BinState;
 use nfsmw_career::phone::is_known;
 
 fn inbox() -> SmsInbox {
@@ -54,17 +55,22 @@ fn a_queued_message_waits_until_the_world_is_clear_then_lands_unread() {
     let mut phone = PhoneState::default();
     let mut inbox = inbox();
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::Queued);
+    assert!(!phone.logo_due());
 
     let chase = flush_context(&PhoneFacts { pursuing: true, ..clear() });
     assert!(phone.flush(&mut inbox, &chase).is_none());
-    assert_eq!(phone.queue.pending(), &[15]);
+    assert_eq!(inbox.pending(), &[15]);
     assert_eq!(inbox.slots[15].state, 0);
 
     let outcome = phone.flush(&mut inbox, &flush_context(&clear())).expect("the world is clear");
     assert_eq!(outcome.delivered, vec![15]);
     assert_eq!(outcome.open_at, 15);
     assert_eq!(inbox.slots[15].state, 2, "delivered and unread");
-    assert!(phone.queue.pending().is_empty());
+    assert!(inbox.pending().is_empty());
+    phone.pass(5.9);
+    assert!(phone.logo_due(), "the logo stays for six seconds");
+    phone.pass(0.2);
+    assert!(!phone.logo_due());
 }
 
 #[test]
@@ -75,7 +81,7 @@ fn a_repeated_send_queues_once_and_a_delivered_message_is_ignored() {
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::AlreadyPending);
     phone.flush(&mut inbox, &flush_context(&clear()));
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::Ignored);
-    assert!(phone.queue.pending().is_empty());
+    assert!(inbox.pending().is_empty());
 }
 
 #[test]
@@ -85,7 +91,7 @@ fn an_immediate_id_is_delivered_at_once_and_its_call_waits_for_processing() {
     let outcome = phone.add_sms(&mut inbox, 11);
     assert_eq!(outcome, AddOutcome::Delivered { call: CellCallRequest { id: 11 } });
     assert_eq!(inbox.slots[11].state, 2);
-    assert!(phone.queue.pending().is_empty());
+    assert!(inbox.pending().is_empty());
     assert_eq!(phone.take_calls(), vec![CellCallRequest { id: 11 }]);
     assert!(phone.take_calls().is_empty(), "the calls are taken once");
 }
@@ -95,7 +101,7 @@ fn queue_bin_messages_counts_only_the_newly_queued_ids() {
     let mut phone = PhoneState::default();
     let mut inbox = inbox();
     assert_eq!(phone.queue_bin_messages(&mut inbox, &[30, 31, 30]), 2);
-    assert_eq!(phone.queue.pending(), &[30, 31]);
+    assert_eq!(inbox.pending(), &[30, 31]);
 }
 
 #[test]
@@ -104,7 +110,7 @@ fn queue_bin_messages_skips_what_the_inbox_already_has() {
     let mut inbox = inbox();
     inbox.deliver(30);
     assert_eq!(phone.queue_bin_messages(&mut inbox, &[30, 31]), 1);
-    assert_eq!(phone.queue.pending(), &[31]);
+    assert_eq!(inbox.pending(), &[31]);
 }
 
 /// A Blacklist snapshot with `current` as the current bin and the bins in `bins` unlocked.
@@ -159,19 +165,36 @@ fn rival_unlocked_counts_the_unlocked_and_done_states_only() {
 
 #[test]
 fn note_bins_queues_each_change_once_and_skips_the_first_frame() {
+    let mut seen = None;
     let mut phone = PhoneState::default();
     let mut inbox = inbox();
-    phone.note_bins(&mut inbox, at(15, &[]));
-    assert!(phone.queue.pending().is_empty(), "the first frame records the state only");
+    phone.note_bins(&mut inbox, &mut seen, at(15, &[]));
+    assert!(inbox.pending().is_empty(), "the first frame records the state only");
 
-    phone.note_bins(&mut inbox, at(14, &[]));
-    assert_eq!(phone.queue.pending(), &[125, 126]);
+    phone.note_bins(&mut inbox, &mut seen, at(14, &[]));
+    assert_eq!(inbox.pending(), &[125, 126]);
 
-    phone.note_bins(&mut inbox, at(14, &[]));
-    assert_eq!(phone.queue.pending(), &[125, 126], "an unchanged frame queues nothing new");
+    phone.note_bins(&mut inbox, &mut seen, at(14, &[]));
+    assert_eq!(inbox.pending(), &[125, 126], "an unchanged frame queues nothing new");
 
-    phone.note_bins(&mut inbox, at(14, &[14]));
-    assert_eq!(phone.queue.pending(), &[125, 126, 29]);
+    phone.note_bins(&mut inbox, &mut seen, at(14, &[14]));
+    assert_eq!(inbox.pending(), &[125, 126, 29]);
+}
+
+#[test]
+fn a_waiting_message_and_the_bins_seen_outlive_the_world() {
+    let (mut inbox, mut seen) = (inbox(), None);
+    let chase = flush_context(&PhoneFacts { pursuing: true, ..clear() });
+    let mut phone = PhoneState::default();
+    phone.note_bins(&mut inbox, &mut seen, at(12, &[]));
+    phone.note_bins(&mut inbox, &mut seen, at(12, &[12]));
+    assert!(phone.flush(&mut inbox, &chase).is_none(), "the police still search");
+
+    // The safe house replaces the world, and its phone with it.
+    let mut phone = PhoneState::default();
+    phone.note_bins(&mut inbox, &mut seen, at(12, &[12]));
+    let flush = phone.flush(&mut inbox, &flush_context(&clear())).expect("the next free roam");
+    assert_eq!(flush.delivered, [41]);
 }
 
 #[test]
@@ -225,4 +248,19 @@ fn the_popup_reads_its_message_and_a_resend_then_does_nothing() {
     assert!(inbox.open_message(15).is_some(), "the popup opens the message");
     assert_eq!(inbox.slots[15].state, 4, "read");
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::Ignored, "a read message is not sent again");
+}
+
+#[test]
+fn an_active_call_defers_a_batch_and_the_batch_sounds_once() {
+    let _ = crate::audio::menu::take();
+    let mut phone = PhoneState::default();
+    let mut inbox = inbox();
+    assert_eq!(phone.queue_bin_messages(&mut inbox, &[30, 31]), 2);
+    let busy = flush_context(&PhoneFacts { call_active: true, ..clear() });
+    assert!(phone.flush(&mut inbox, &busy).is_none());
+    assert!(crate::audio::menu::take().is_empty());
+    let ctx = flush_context(&clear());
+    assert_eq!(phone.flush(&mut inbox, &ctx).unwrap().delivered, [30, 31]);
+    assert!(phone.flush(&mut inbox, &ctx).is_none());
+    assert_eq!(crate::audio::menu::take(), [19]);
 }

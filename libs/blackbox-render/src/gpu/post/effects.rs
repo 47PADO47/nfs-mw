@@ -54,12 +54,14 @@ impl PostChain {
     /// every pass the display mapping. Used when the effect list is invalid: a profile or a display change.
     pub(super) fn rebuild_effects(&mut self, device: &wgpu::Device) {
         // The adapted exposure survives the rebuild: changing any post setting must not reset or re-adapt it.
+        self.dormant_bloom = None;
         let carry = self.passes[..self.effect_count].iter_mut().find_map(|pass| pass.take_exposure());
         let fresh =
             build(device, &self.settings, self.profile.as_ref(), self.display.is_some(), self.cache.as_ref(), carry);
         let count = fresh.len();
         self.passes.splice(..self.effect_count, fresh);
         self.effect_count = count;
+        self.set_picture(device, self.settings.picture);
         for pass in &mut self.passes[..count] {
             pass.set_look(&self.look);
         }
@@ -96,9 +98,43 @@ impl PostChain {
         if settings == self.settings {
             return false;
         }
+        self.set_film(device, settings.film);
+        self.set_picture(device, settings.picture);
+        self.settings.film = settings.film;
+        self.settings.picture = settings.picture;
+        // The scene draws sun glare before the post chain and reads its strength each frame. Pausing changes
+        // that strength, but no effect pass. Still report the change so the renderer checks its HDR targets.
+        self.settings.sun_glare = settings.sun_glare;
+        if self.settings == settings {
+            return true;
+        }
+        let bloom_edit = PostSettings { physical_bloom: settings.physical_bloom, ..self.settings } == settings;
         self.settings = settings;
+        if bloom_edit {
+            self.update_bloom(device);
+            return true;
+        }
         self.rebuild_effects(device);
         true
+    }
+
+    fn update_bloom(&mut self, device: &wgpu::Device) {
+        let effects = &self.passes[..self.effect_count];
+        if let Some(i) = effects.iter().position(|p| p.name() == "bloom") {
+            self.dormant_bloom = Some(self.passes.remove(i));
+            self.effect_count -= 1;
+        }
+        if self.settings.physical_bloom <= 0.0 {
+            return;
+        }
+        let index = self.passes[..self.effect_count].iter().take_while(|pass| pass.name() == "auto-exposure").count();
+        let mut pass = self
+            .dormant_bloom
+            .take()
+            .unwrap_or_else(|| Box::new(BloomPass::new(device, &self.settings, self.cache.as_ref())));
+        pass.set_bloom(&self.settings);
+        self.passes.insert(index, pass);
+        self.effect_count += 1;
     }
 
     pub(in crate::gpu) fn effect_settings(&self) -> PostSettings {

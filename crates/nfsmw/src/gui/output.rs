@@ -27,6 +27,22 @@ pub struct UiOutput {
     pub freed: Vec<UiTextureId>,
     /// The newest layer; `None` when nothing changed since the bridge took it.
     pub layer: Option<UiLayer>,
+    /// What stays on screen while the interface is hidden for a screenshot.
+    pub kept: Option<UiLayer>,
+}
+
+/// Bring a layer drawn `zoom` times larger back to the window's points.
+pub(super) fn scale(layer: &mut UiLayer, zoom: f32) {
+    if zoom == 1.0 {
+        return;
+    }
+    layer.pixels_per_point /= zoom;
+    for mesh in &mut layer.meshes {
+        for vertex in &mut mesh.vertices {
+            vertex.position = vertex.position.map(|at| at * zoom);
+        }
+        mesh.clip = mesh.clip.map(|at| at * zoom);
+    }
 }
 
 fn texture_id(id: egui::TextureId) -> UiTextureId {

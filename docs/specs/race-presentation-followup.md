@@ -36,17 +36,20 @@ text must reach visible held states, rather than fading back out.
 Replacement controller/keyboard prompts inherit the native footer backing's
 fade (normalized to its authored alpha 180), including its initially hidden state.
 
-At sequence start, request the installed `game_camera` moment stream at the
-listener. Keep its authored mixer and recording selection. At entrance,
+At sequence start, request the installed `game_camera` moment stream with no
+place, so that it follows the player's car ([shared moment
+stream](scenery-effect-audio.md#shared-moment-stream)). Keep its authored mixer and recording selection. At entrance,
 request the authored `FX_Camera` sound in
 `IG_GLOBAL/FX_Camera.abk` once. It uses eight class words, selector zero and
-SFX volume. **[PC static]** This is misc sound 2, separate from menu acceptance
+the common effects volume from mixer object 4, slot 0 (−9 dB base and
+−2.88 dB preset at full volume). **[PC static]** This is misc sound 2, separate from menu acceptance
 and the speedbreaker's `FX_UVES` class. From install data, the class's graph
 starts three voices of the bank's one recording (1.44 s at 36 kHz) at 1.0, 1.07
 and 0.5 of its rate, panned apart, and its destroy node stops them: keep the
 module until its voices have run out, and do not release it after its first
 tick as the menu sounds are. The `game_camera` moment is not positioned
-(`IsPositioned` false); request it at the camera. Keep the existing audio master/SFX buses.
+(`IsPositioned` false): it is not panned, but its level follows the distance
+from the camera to the car. Keep the existing audio master/SFX buses.
 Do not replace absent data with an invented sound.
 
 Returning from standings to the existing photo should retain its completed
@@ -82,3 +85,11 @@ See [provenance](../provenance/race-presentation-followup.md). Installed tests
 must check visible frame alpha over time, input gating, primary actor identity,
 grid restoration and positive audio output. Structural tests alone do not
 establish perceptual parity for every camera, vehicle or race type.
+
+### Photo mix
+
+**[install]** The transition moment uses the effects path of moment volume
+slot 12. This path follows the movie gate, independently of the world gate.
+The freeze at photo entrance silences ordinary driving effects while the
+transition recording and the shutter can still finish. Keep the stream's
+single-voice arbitration for this transition.

@@ -56,6 +56,7 @@ fn register(game: &GameDir, mod_dir: &Path) {
         cop: None,
         geometry_in_mod: true,
         stats: CarStats::from(&manifest.stats),
+        original: car_mods::Original { handling: manifest.handling, sound: manifest.sound },
         engine_sound: None,
         car_effects: None,
         traffic: None,
@@ -80,6 +81,7 @@ fn register(game: &GameDir, mod_dir: &Path) {
         CAR,
         custom::Customization {
             paints,
+            stock_paint_surface: table.stock_paint_surface,
             default_paint: table.default_paint,
             rim_paints: Vec::new(),
             tints: Vec::new(),

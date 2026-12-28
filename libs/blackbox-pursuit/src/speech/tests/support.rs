@@ -126,8 +126,10 @@ impl Radio {
         }
         for effect in &out.effects {
             self.effects.push(*effect);
-            if matches!(effect, Effect::ClearQueue) {
+            if matches!(effect, Effect::ClearQueue | Effect::ClearWaiting) {
                 self.pending.clear();
+            }
+            if matches!(effect, Effect::ClearQueue) {
                 self.sounding = None;
             }
             if let Effect::Recall(line) = effect {

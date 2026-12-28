@@ -47,6 +47,7 @@ fn career() -> Career {
         heat: None,
         ranks: None,
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     };
     let mut career = Career::new("mwo", Arc::new(data), &NewCareer::default()).unwrap();
     career.stable.cars[0] = CarRecord {
@@ -251,4 +252,51 @@ fn plain_list_is_unchanged() {
     career.stable.career_for_handle_mut(9).unwrap().enter_impound(ImpoundState::LimitReached);
     let rows = items(&career, Tab::Owned);
     assert_eq!(choices(rows.clone(), &career, false), rows, "the career's own list keeps every car");
+}
+
+#[test]
+fn the_car_switcher_wraps_both_ways() {
+    assert_eq!(wrap_step(8, 9, true), 0, "after the ninth car comes the first");
+    assert_eq!(wrap_step(0, 9, false), 8, "before the first car comes the last");
+    assert_eq!(wrap_step(3, 9, true), 4);
+    assert_eq!(wrap_step(0, 1, true), 0, "a single car stays put");
+    assert_eq!(wrap_step(0, 0, false), 0);
+}
+
+#[test]
+fn sale_refuses_the_last_driveable_car_and_an_impounded_car() {
+    use super::super::car_lot::{Start, sell_start};
+    let mut c = career();
+    assert_eq!(sell_start(&c, HANDLE), Start::Nothing, "prologue");
+    c.settings.stage = 15;
+    add_owned(&mut c, 1, 8);
+    c.stable.career_for_handle_mut(8).unwrap().enter_impound(ImpoundState::LimitReached);
+    assert_eq!(sell_start(&c, HANDLE), Start::Refused(Text::Game(blackbox_text::label_hash("CL_LAST_CAR"))));
+    assert_eq!(sell_start(&c, 8), Start::Refused(Text::Game(blackbox_text::label_hash("CS_NO_DELETE_IMPOUNDED_CAR"))));
+}
+
+#[test]
+fn the_showroom_page_says_what_the_record_of_the_car_says() {
+    use crate::frontend::career_screens::car_lot::{Tab, items};
+    use crate::frontend::career_screens::car_select_card::select_page;
+    use crate::ui::theme::{CarCard, MenuStyle, MenuValue};
+    let card = |career: &Career| -> CarCard {
+        let page = select_page(career, &items(career, Tab::Owned), 0, "Car select".into());
+        assert_eq!((page.style, page.title.as_str()), (MenuStyle::Showroom, "Car select"));
+        match &page.entries[0].value {
+            MenuValue::Car(card) => (**card).clone(),
+            other => panic!("no car: {other:?}"),
+        }
+    };
+    let mut career = career();
+    career.stable.careers[0].strikes = 2;
+    let free = card(&career);
+    assert_eq!((free.place, free.count), (1, 1));
+    assert_eq!(free.strikes, Some((2, 3)));
+    assert!(!free.impounded && free.locked.is_none() && free.tabs.is_empty());
+    assert_eq!(free.facts.len(), 2, "the bounty and the fines");
+    assert_eq!(free.heat.map(|heat| heat.level), Some(1));
+
+    let none = select_page(&career, &[], 0, String::new());
+    assert!(matches!(&none.entries[0].value, MenuValue::Car(card) if card.count == 0));
 }

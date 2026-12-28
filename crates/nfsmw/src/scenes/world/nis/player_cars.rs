@@ -1,13 +1,45 @@
 //! The NIS player's side of the scene's cars: linking the car channels to the world's cars, their poses, and where
 //! they are left when the scene ends.
 
+use glam::{Quat, Vec3};
+
 use super::{CarMemory, CarSpot, CopWait, NisPlayer, Playing, Target};
 
 impl NisPlayer {
     pub fn car_motion(&self, target: Target) -> Option<(super::super::car_events::CarMotion, f32)> {
         let playing = self.play.as_ref()?;
         let slot = playing.links.as_ref()?.iter().find(|(_, linked)| *linked == target)?.0;
-        Some((playing.motion[slot], playing.run.elapsed()))
+        let mut motion = playing.motion[slot];
+        // The prologue's daylight encounters light the player's BMW alone. Police and
+        // traffic keep their own controls. An explicit channel switch always wins.
+        if slot < super::super::cars::CAR_SLOTS / 2 {
+            let daylight = ["IntroNis05", "IntroNis10", "EndingNis03"]
+                .iter()
+                .any(|scene| playing.name.eq_ignore_ascii_case(scene));
+            if daylight || self.player_stays || playing.name.eq_ignore_ascii_case("IntroNisDD") {
+                motion.lights.get_or_insert((false, !daylight || target == Target::Player));
+            }
+        }
+        Some((motion, playing.run.elapsed()))
+    }
+
+    /// The primary channel also supplies a cue when a custom starting slot has no curve.
+    pub fn player_rev(&self) -> Option<nfsmw_data::sound::NisRev> {
+        self.actor_rev(Target::Player).or_else(|| {
+            let playing = self.play.as_ref().filter(|_| self.player_stays)?;
+            playing.revs.as_ref()?.sample(0, playing.run.elapsed())
+        })
+    }
+
+    pub(in crate::scenes::world::nis) fn actor_for(&self, system: u32) -> Option<Target> {
+        let slot = super::super::car_events::slot_of(system)?;
+        self.play.as_ref()?.links.as_ref()?.iter().find(|(i, _)| *i == slot).map(|p| p.1)
+    }
+
+    pub fn actor_rev(&self, target: Target) -> Option<nfsmw_data::sound::NisRev> {
+        let playing = self.play.as_ref()?;
+        let slot = playing.links.as_ref()?.iter().find(|(_, linked)| *linked == target)?.0;
+        playing.revs.as_ref()?.sample(slot, playing.run.elapsed())
     }
 
     /// Whether a scene plays and its car channels still wait for their real cars (see [`NisPlayer::set_links`]).
@@ -78,6 +110,15 @@ impl NisPlayer {
         self.play.as_ref().map_or_else(Vec::new, Playing::spots)
     }
 
+    pub(in crate::scenes::world::nis) fn collision_sample(
+        &self,
+        (time, motion): super::super::opening_crash::Tick,
+    ) -> Vec<super::super::opening_crash::Sample> {
+        let Some(scene) = self.play.as_ref() else { return Vec::new() };
+        let links = scene.links.as_deref().unwrap_or_default();
+        scene.spots_at(links, time).map(|(slot, target, spot)| (target, spot, motion[slot])).collect()
+    }
+
     /// The playing scene's memory of its cars; `None` when no scene plays.
     pub fn car_memory(&mut self) -> Option<&mut CarMemory> {
         self.play.as_mut().map(|playing| &mut playing.memory)
@@ -94,13 +135,45 @@ impl NisPlayer {
         self.player_stays && self.play.is_some()
     }
 
-    /// The car the camera's car-space keys follow: the scene pose of channel [`CAMERA_SLOT`]. `None` when no scene
-    /// plays or the scene has no such channel.
+    /// The car the camera's car-space keys follow: the car of channel [`CAMERA_SLOT`] as it stands on the road, or the
+    /// channel's own pose until the car is placed. `None` when no scene plays or the scene has no such channel.
     pub fn camera_car(&self) -> Option<CarSpot> {
         let playing = self.play.as_ref()?;
+        if playing.memory.camera_car.is_some() {
+            return playing.memory.camera_car;
+        }
         let slot = camera_slot();
         let car = playing.cars.iter().find(|car| car.slot == slot)?;
         Some(car.spot(&playing.anchor, playing.run.scene_time()))
+    }
+
+    /// The linked car the camera follows: the player's, or the camera channel's in a scene without the player.
+    pub(in crate::scenes::world::nis) fn camera_target(&self) -> Option<Target> {
+        let links = self.play.as_ref()?.links.as_ref()?;
+        let player = links.iter().find(|&&(_, target)| target == Target::Player);
+        player.or_else(|| links.iter().find(|&&(slot, _)| slot == camera_slot())).map(|&(_, target)| target)
+    }
+
+    /// The car's frame for the camera's points now: its position, and its rotation or the one it had when the shot
+    /// began, for a key that keeps it (`docs/specs/nis-events-3.md` section 4).
+    pub fn camera_frame(&self) -> Option<(Vec3, Quat)> {
+        let spot = self.camera_car()?;
+        let kept = || {
+            let sample = self.sample().filter(|sample| sample.keeps_orientation)?;
+            self.play.as_ref()?.memory.shot_car.filter(|&(shot, _)| shot == sample.shot)
+        };
+        Some((spot.position, kept().map_or(spot.rotation, |(_, rotation)| rotation)))
+    }
+
+    /// Stands the camera's car at `spot`: its placed pose, about its centre of gravity. Once per frame.
+    pub(in crate::scenes::world::nis) fn set_camera_car(&mut self, spot: CarSpot) {
+        let shot = self.sample().map(|sample| sample.shot);
+        if let Some(playing) = self.play.as_mut() {
+            playing.memory.camera_car = Some(spot);
+            if shot != playing.memory.shot_car.map(|(shot, _)| shot) {
+                playing.memory.shot_car = shot.map(|shot| (shot, spot.rotation));
+            }
+        }
     }
 
     /// The overlay byte of the camera key now (`blackbox_chunk::ice::Key::overlay`); `None` with no camera sample.
@@ -130,7 +203,7 @@ pub(super) fn handed_back(spots: Vec<(Target, CarSpot)>, player_stays: bool) -> 
 
 /// The channel slot the camera's car-space keys follow. Which car the original's camera follows is not in the specs;
 /// `NFSMW_NIS_CAMERA_SLOT` overrides the choice for comparing captures with the original.
-fn camera_slot() -> usize {
+pub(super) fn camera_slot() -> usize {
     std::env::var("NFSMW_NIS_CAMERA_SLOT").ok().and_then(|value| value.parse().ok()).unwrap_or(CAMERA_SLOT)
 }
 

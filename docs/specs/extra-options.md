@@ -46,8 +46,7 @@ parser is pure text in, typed values out; the file read is the only I/O). The Sp
 | `[Gameplay] SBRechargeSpeedLimit` | Speedbreaker passive recharge: the speed in mph above which the meter refills; 0 to 1000 | Fallback for `[Recharging] minCarSpeed`, converted from mph. The file's key wins. Same recharge rule as `SBRechargeTime`. The mod's default (100) is the vanilla value. |
 | `[Gameplay] SBMassMultiplier` | the car's collision mass scale while the Speedbreaker is active; 0 to 100 | Fallback for `[Physics] carMassScale`. The file's key wins. The mod's default (2) is the vanilla value. |
 | `[Pursuit] HeatLevelOverride`, `MinimumHeatLevel`, `MaximumHeatLevel` | with the override on, every chase starts at the minimum heat and is held to the maximum | Levels round to whole numbers from 1 to 10; an absent end keeps the vanilla 1 or 10. The range is read when a chase begins (`ai/police.rs`, `begin`). The override off, or absent, keeps the vanilla range. |
-| `[Pursuit] SpeedingLimit` | the speed (m/s) over which the Speeding infraction is recorded; 0 to 1000 | Replaces the port's threshold for the infraction only. The pursuit trigger (`ai/traffic_events.rs`, 29.06 m/s) is unchanged. Absent keeps 29.06. The mod's default of 67 is higher than the port's 29.06, so the mod's default is not applied. See open questions. |
-| `[Pursuit] RecklessDrivingLimit` | the speed (m/s) over which the Reckless Driving infraction is recorded; 0 to 1000 | The port has the infraction and its fine but no speed rule for it, so this option adds the rule. Absent, no Reckless Driving is recorded. The mod's default of 89.4 is not applied. |
+| `[Pursuit] SpeedingLimit`, `ExcessiveSpeedingLimit`, `RecklessDrivingLimit` | the speeds (m/s) over which Speeding, Excessive Speeding and Reckless Driving are recorded in a chase; 0 to 1000 | Absent keeps the game's own 67, 80.5 and 89.4, which are the mod's defaults too ([ai-pursuit-heat.md](ai-pursuit-heat.md) section 4). The pursuit trigger (`ai/traffic_events.rs`, 29.06 m/s) is unchanged. |
 
 Headlights are toggled with the `ToggleHeadlights` action (H by default, rebindable like the others).
 The look-back control is the `LookBack` action (B by default).
@@ -74,7 +73,6 @@ hook sits outside the files of the pass that made this table; the hook is named)
 | Pursuit | `PursuitActionMode` | not audited | Roadblocks and support units exist (`blackbox-pursuit`); the mod's harder-pursuit values are not mapped yet. |
 | Pursuit | `ShowPursuitCops`, `ShowNonPursuitCops` | not audited | The minimap has modes (`settings/minimap.rs`); the cop-blip filter is not mapped yet. |
 | Pursuit | `ShowBustedScreenFrame`, `UncensoredBustedScreen` | blocked | The busted cutscene's frame and censor are not in the port. |
-| Pursuit | `ExcessiveSpeedingLimit` | blocked | The port has no Excessive Speeding infraction (`blackbox-pursuit/src/infraction.rs` lists eight, none of them this one). Adding one is a change to the infraction set and its fines. |
 | Weather | `RainSize`, `RainSpeed`, `RainIntensity` | mappable, hook not made | `weather/rain.rs` and `weather/drops.rs`: `RainSpeed` onto the fall speed (`FALL_SPEED`), `RainIntensity` onto the spawn rate, `RainSize` onto the streak size (`STREAK_HALF_WIDTH`). Each as a ratio to the mod's default, the way `WorldAnimationSpeed` is done. The hook is in `weather/`, not in this pass. |
 | Weather | `RainCrossing` | blocked | The drop pool's wind is `wind_scale`, which is not the mod's crossing amount; the meaning is not confirmed. |
 | Weather | `RainGravity` | blocked | The drop pool has no gravity term; it falls at a fixed speed. |
@@ -87,10 +85,6 @@ hook sits outside the files of the pass that made this table; the hook is named)
 
 ## Open questions
 
-- The mod's default speeding limits (67, 80.5, 89.4 m/s) are 241, 290 and 322 km/h. The port's own speeding
-  threshold is 29.06 m/s (65 mph). Either the mod's unit or its meaning differs from the port's; the port
-  takes the file's number as m/s, as the mod's documentation states, and keeps 29.06 when absent. Check the
-  values in-game before using them.
 - `SpeedingLimit` changes the infraction only. The mod may also use it for the pursuit trigger; the port
   keeps its own trigger.
 - The forced heat range and infraction limits are read through the `active()` cache, so a unit test that starts a

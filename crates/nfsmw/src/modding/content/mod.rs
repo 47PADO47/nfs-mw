@@ -7,6 +7,7 @@
 
 mod bike_camera;
 mod bike_dash;
+pub(crate) mod career_mods;
 mod cars;
 mod components;
 mod engine_layers;
@@ -16,7 +17,9 @@ pub(crate) mod manufacturers;
 mod music;
 mod racers;
 pub(crate) mod replace;
+pub(crate) mod roads;
 pub mod scenery;
+pub(crate) mod surfaces;
 pub mod worlds;
 
 pub(crate) use worlds::WORLD_CAPABILITIES;
@@ -27,19 +30,21 @@ pub(crate) use racers::names as racer_names;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use blackbox_modding::host::Candidate;
+use blackbox_modding::host::{Candidate, Setting};
 use game_install::GameDir;
 
 /// The loaded mods of this run, sealed by [`register`]. The world reads them when it opens.
 static MODS: OnceLock<Vec<ModDir>> = OnceLock::new();
 
 /// A loaded mod and the folder it was found in: where its `cars/` and its `mod.toml` (with `[music]`) are.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ModDir {
     pub id: String,
     pub dir: PathBuf,
     /// The mod's `[content] priority`: where its `files/` layer sits above the install.
     pub priority: i32,
+    /// The settings its manifest declares.
+    pub settings: Vec<Setting>,
 }
 
 /// The loaded mods that have a folder, in load order. A mod that is not loaded declares nothing.
@@ -48,7 +53,13 @@ pub fn plan(loaded: &[String], candidates: &[Candidate]) -> Vec<ModDir> {
         .iter()
         .filter_map(|id| {
             let candidate = candidates.iter().find(|candidate| &candidate.manifest.id == id)?;
-            Some(ModDir { id: id.clone(), dir: candidate.dir.clone(), priority: candidate.manifest.priority })
+            let manifest = &candidate.manifest;
+            Some(ModDir {
+                id: id.clone(),
+                dir: candidate.dir.clone(),
+                priority: manifest.priority,
+                settings: manifest.settings.clone(),
+            })
         })
         .collect()
 }
@@ -56,10 +67,12 @@ pub fn plan(loaded: &[String], candidates: &[Candidate]) -> Vec<ModDir> {
 /// Read the declarations of `mods` and seal them: the mod cars into the car tables, the music sources into the custom
 /// music library. `dir` is the install with the mods' layers in place, which says which car files a mod supplies.
 pub fn register(dir: &GameDir, mods: &[ModDir]) {
+    career_mods::register(mods);
     manufacturers::register(mods);
     cars::register(dir, mods);
     music::register(mods);
     racers::register(mods);
+    surfaces::register(dir);
     if MODS.set(mods.to_vec()).is_err() {
         log::warn!("mod content was already registered for this run; the first list is kept");
     }
@@ -102,7 +115,7 @@ pub fn mod_dirs() -> &'static [ModDir] {
 mod rescan_tests;
 
 /// The `.toml` files directly in `folder`, sorted by name. A missing folder has none.
-fn toml_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+pub(super) fn toml_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
     let mut files: Vec<std::path::PathBuf> = entries
         .filter_map(Result::ok)

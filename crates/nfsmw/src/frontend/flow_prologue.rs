@@ -18,17 +18,14 @@ use crate::frontend::look::{CarLook, DEFAULT_CAR};
 use crate::scenes::world::RaceOptions;
 
 use super::Frontend;
-use super::flow_loading::LoadingScreen;
-
-/// The car lot zone the first drive starts from (`menu_gate_carlot/zone_carlot_1`): the player leaves the lot there.
-const FIRST_CAR_LOT_ZONE: &str = "menu_gate_carlot/zone_carlot_1";
+use super::flow_loading::{LoadingScreen, SafeHouseStart};
 
 /// The prologue race a new career starts with (`16.1.0`, section 2.3 rule 1).
 pub(super) const FIRST_PROLOGUE_RACE: &str = "16.1.0";
 
 /// The car a race forces on the player, as the world names a car (`folder:preset`): the race's preset ride,
 /// `RaceStory.player_car_type` (`M3GTRCAREERSTART` on all six prologue races), on the folder of the car type the preset is
-/// made for (`folder_of`). A preset only resolves under its own car type (`menu-backdrop.md`): on free roam's `BMWM3GTR`
+/// made for (`folder_of`). A preset only resolves under its own car type (`menu-backdrop.md`): on the street `BMWM3GTR`
 /// its parts name solids that folder does not have, and the car is built with nothing to draw. `None` when the race forces
 /// no car or is not in the data.
 pub(super) fn forced_car(
@@ -81,7 +78,7 @@ pub(super) fn finish_prologue(career: &mut Career) -> u32 {
             bounty_total: None,
             challenge_series_complete: false,
         };
-        apply_event_result(
+        let outcome = apply_event_result(
             &mut career.settings,
             &mut career.blacklist,
             &mut career.milestones,
@@ -89,6 +86,7 @@ pub(super) fn finish_prologue(career: &mut Career) -> u32 {
             &mut career.stable,
             &result,
         );
+        career.award_bins(&outcome.bins_entered);
         let mut nodes = career.settings.nodes();
         if let Err(e) = nodes.set_won_in_career(event) {
             log::warn!("career run: the race record of {event} is not written: {e}");
@@ -191,6 +189,8 @@ impl Frontend {
     /// Back out of the car lot a free-roam zone opened: the world starts again at that zone.
     pub(super) fn leave_car_lot(&mut self, host: &mut Host, env: &mut Env) {
         self.save_settings(env.changed);
+        self.quick_car = Some(self.profile_car());
+        self.free_roam_autosave(nfsmw_career::savefile::Trigger::RoamingStart);
         self.safe_house_start.pending = true;
         self.origin = QuitTo::Career;
         self.start_free_roam(LoadingScreen::Tips, host, env);
@@ -206,9 +206,7 @@ impl Frontend {
         self.leave_safe_house();
         self.origin = QuitTo::Career;
         self.quick_car = Some(self.profile_car());
-        // The drive starts where the player leaves the lot, not at the career's start point.
-        self.safe_house_start.lot = Some(FIRST_CAR_LOT_ZONE.to_owned());
-        self.safe_house_start.pending = true;
+        self.safe_house_start = SafeHouseStart::first_drive();
         self.drive_to_safe_house = true;
         self.start_free_roam(LoadingScreen::Tips, host, env);
     }

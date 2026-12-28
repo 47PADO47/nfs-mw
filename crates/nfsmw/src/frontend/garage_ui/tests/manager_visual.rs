@@ -51,9 +51,13 @@ fn installed_garage_add_tile_hides_car_actions_and_cannot_inspect_previous_car()
     model.custom_slot = Some("saved".into());
     let mut h = Harness::open(Page::Manager, model);
     let assert_actions = |h: &Harness, car: bool| {
-        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+        for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard] {
             let trees = h.screens.presented(&Bindings::default(), device);
             let tree = &trees.last().unwrap().tree;
+            let y = |word| {
+                tree.nodes.iter().rev().find(|n| n.visible && n.text.as_deref() == Some(word)).unwrap().world.w_axis.y
+            };
+            assert_eq!(y("Back"), y(if car { "Customize Car" } else { "Add New Car" }));
             for caption in ["Showcase", "Delete Car"] {
                 let count = tree.nodes.iter().filter(|n| n.visible && n.text.as_deref() == Some(caption)).count();
                 assert_eq!(count, usize::from(car), "{caption} for {device:?}, selected car={car}");
@@ -66,11 +70,13 @@ fn installed_garage_add_tile_hides_car_actions_and_cannot_inspect_previous_car()
     h.press(pad::RIGHT);
     h.run(0, 90);
     assert_actions(&h, false);
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::EmptyCars));
     h.press(pad::BUTTON0);
     assert_eq!(h.top(), "MyCarsManager.fng", "Add must not inspect the previously selected car");
     h.press(pad::LEFT);
     h.run(0, 90);
     assert_actions(&h, true);
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::Cars));
     h.press(pad::BUTTON0);
     assert_eq!(h.top(), "Showcase.fng", "saved-car inspection remains available");
 }
@@ -368,4 +374,21 @@ fn installed_garage_add_car_starts_stock_and_cancel_restores_fitted_record_and_p
     assert_ne!(added, "fitted");
     assert_eq!(h.slot_selections[added], stock, "confirmation creates an independent stock record");
     assert_eq!(h.slot_selections["fitted"], fitted);
+}
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn installed_garage_missing_slot_cannot_commit_the_display_ride() {
+    let mut model = model();
+    model.custom_slots_enabled = true;
+    model.custom_slots.push(("missing".into(), "Unavailable car".into()));
+    let mut h = Harness::open(Page::Manager, model);
+    h.press(pad::ACCEPT);
+    h.press(pad::BUTTON0 << 5);
+    assert_eq!(h.top(), Page::Manager.package());
+    assert!(h.events.is_empty());
+    assert!(h.saved.is_empty());
+    h.press(pad::RIGHT);
+    h.press(pad::ACCEPT);
+    assert_eq!(h.top(), Page::AddCar.package());
 }

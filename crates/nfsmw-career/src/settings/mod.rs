@@ -44,7 +44,7 @@ mod at {
     pub const CAR: usize = 0x4000;
     pub const STAGE: usize = 0x4004;
     pub const CASH: usize = 0x4005;
-    pub const UNKNOWN: usize = 0x4009;
+    pub const ADAPTIVE_BONUS: usize = 0x4009;
     pub const FLAGS: usize = 0x400B;
     pub const SMS_TABLE: usize = 0x400F;
     pub const SMS_COUNTER: usize = 0x4267;
@@ -77,8 +77,8 @@ pub struct CareerSettings {
     pub stage: u8,
     /// Cash. Spent with [`CareerSettings::spend_cash`], which clamps at 0.
     pub cash: u32,
-    /// The u16 at settings `+0x10`; its meaning is not known (0 in two saves, 30,372 in a third).
-    pub unknown_0x10: u16,
+    /// Signed adaptive difficulty, normalized by 32767 (career-racer-matching.md).
+    pub adaptive_bonus: i16,
     /// The flags word.
     pub flags: Flags,
     /// The 150-slot SMS inbox and its counter.
@@ -97,6 +97,18 @@ pub struct CareerSettings {
 }
 
 impl CareerSettings {
+    /// Skill input at race start, kept separate from the in-race catch-up offset.
+    pub fn adaptive_difficulty(&self) -> f32 {
+        (f32::from(self.adaptive_bonus) / f32::from(i16::MAX)).max(-1.0)
+    }
+
+    /// The original profile truncates the signed scaled value when a race decides the new bonus.
+    pub fn set_adaptive_difficulty(&mut self, value: f32) {
+        if value.is_finite() {
+            self.adaptive_bonus = (value.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
+        }
+    }
+
     /// The settings of a new career (`career-flow.md` section 3): the starter car, flags with only "career
     /// started", stage 16, cash 0, an inbox with every slot numbered and the counter at 0.
     ///
@@ -111,7 +123,7 @@ impl CareerSettings {
             car_handle: STARTER_CAR_HANDLE,
             stage: PROLOGUE_STAGE,
             cash: 0,
-            unknown_0x10: 0,
+            adaptive_bonus: 0,
             flags: Flags::CAREER_STARTED,
             sms: SmsInbox::new(),
             serial: [0; 16],
@@ -129,7 +141,7 @@ impl CareerSettings {
             car_handle: u32_at(block, at::CAR),
             stage: block[at::STAGE],
             cash: u32_at(block, at::CASH),
-            unknown_0x10: u16_at(block, at::UNKNOWN),
+            adaptive_bonus: u16_at(block, at::ADAPTIVE_BONUS) as i16,
             flags: Flags(u32_at(block, at::FLAGS)),
             sms: SmsInbox::from_parts(
                 &block[at::SMS_TABLE..at::SMS_TABLE + SMS_TABLE_LEN],
@@ -156,7 +168,7 @@ impl CareerSettings {
         put_u32(&mut block, at::CAR, self.car_handle);
         block[at::STAGE] = self.stage;
         put_u32(&mut block, at::CASH, self.cash);
-        put_u16(&mut block, at::UNKNOWN, self.unknown_0x10);
+        put_u16(&mut block, at::ADAPTIVE_BONUS, self.adaptive_bonus as u16);
         put_u32(&mut block, at::FLAGS, self.flags.0);
         let (table, rest) = block[at::SMS_TABLE..].split_at_mut(SMS_TABLE_LEN);
         self.sms.write_parts(table, &mut rest[..2]);

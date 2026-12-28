@@ -1,0 +1,50 @@
+[package]
+name = "nfsmw-launcher"
+description = "The launcher of the NFS: Most Wanted rewrite: finds the player's own game files, keeps the settings and mods, checks for updates and starts the game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+blackbox-chunk.workspace = true
+blackbox-hash.workspace = true
+blackbox-tpk.workspace = true
+ea-compress.workspace = true
+rayon.workspace = true
+blackbox-modding = { workspace = true, features = ["host"] }
+disc-image.workspace = true
+eframe.workspace = true
+flate2.workspace = true
+game-install.workspace = true
+gilrs.workspace = true
+image.workspace = true
+log.workspace = true
+nfsmw-config.workspace = true
+nfsmw-data.workspace = true
+rfd.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+ureq.workspace = true
+zip.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, features = ["x11"] }
+rfd = { workspace = true, features = ["xdg-portal"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", default-features = false, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Security_WinTrust",
+    "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
+
+[build-dependencies]
+winresource.workspace = true
+
+[lints]
+workspace = true

@@ -60,7 +60,11 @@ impl ShadingKind {
             // This backend has no vertex-lit model: a character is lit again like a car.
             Shading::Character => Self::Lit,
             Shading::Glossy(_) => Self::Glossy,
-            Shading::World | Shading::WorldDistant | Shading::WorldEmissive => Self::World,
+            Shading::World
+            | Shading::WorldMarker
+            | Shading::WorldFoliage
+            | Shading::WorldDistant
+            | Shading::WorldEmissive => Self::World,
             Shading::PrelitDistant => Self::Prelit,
             // Registration returns None on this backend. Keep externally supplied
             // unsupported handles on the same explicit legacy fallback.
@@ -439,6 +443,8 @@ mod tests {
             to_sun: Vec3::Z,
             distance_scale: 0.8,
             in_scatter_scale: 0.9,
+            fog: 0.0,
+            bank: Default::default(),
         });
         let params = Params::of(&frame);
         assert_eq!(params.surface_ambient.w, 0.4);

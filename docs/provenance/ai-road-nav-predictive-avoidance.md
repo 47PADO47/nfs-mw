@@ -26,3 +26,13 @@ vehicles. No game traces or original executable code are included.
 This evidence establishes the predicted longitudinal start of the cut. It
 does not settle every side-choice, overlap, tail-length or formation-exclusion
 rule in the larger avoidance routine. Those remain separate checks.
+
+### Additional race traffic checks
+
+The PC closest-approach calculation uses all three velocity and separation components. Inspection
+of the visibility loop confirmed its early exit on crossing limits, last-visible cursor test,
+height from the limiting road section and the width cap on both sides of the avoidable correction.
+The curvature routine searches the original trail for the apex and projects velocity toward the
+adjusted target. The two projections serve different purposes. Compared with section 4–6 of the
+road navigation trail specification and the existing CC0 reference. Runtime observations on a
+career sprint motivate the checks. The moving grid and vehicle interactions can still diverge.

@@ -34,6 +34,11 @@ pub(super) const FAMILIES: &[Family] = &[
         limits: "Speedbreaker begin/end and visual pulse controllers; moment stream callers remain incomplete",
     },
     Family {
+        class: "FX_Radar",
+        route: "authored",
+        limits: "detector click on ground police; speed cameras are no targets yet",
+    },
+    Family {
         class: "FX_NITROUS",
         route: "authored",
         limits: "backend DSP and controlled original comparison required",
@@ -58,8 +63,8 @@ pub(super) const FAMILIES: &[Family] = &[
     },
     Family {
         class: "AEMS_StichStatic",
-        route: "missing",
-        limits: "radio chirp producer and other static callers not integrated; captured caller attribution unverified",
+        route: "authored",
+        limits: "the police radio's static; other static callers not integrated",
     },
     Family {
         class: "FX_TURBO_01",

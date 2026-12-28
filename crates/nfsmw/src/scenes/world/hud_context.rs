@@ -21,6 +21,8 @@ impl WorldScene {
             race_intro: self.hud_race_intro(),
             race_points: self.race_card().and_then(|card| card.points),
             entry: entry_prompt(&self.entry.popup),
+            engage_texture: self.entry.popup.engage_texture(),
+            message_arrived: self.career.phone.logo_due(),
             pursuit_end: self.pursuit_end(),
             chase_bounty: self.career.hud.chase_bounty(),
             mod_message: crate::hud::mod_message_line(),
@@ -47,7 +49,7 @@ impl WorldScene {
 /// tracks; `None` when the language has no such label.
 fn track_name(event: &str) -> Option<String> {
     let key = format!("TRACKNAME_{}", event.replace('.', "_"));
-    crate::i18n::game(blackbox_text::label_hash(&key))
+    crate::i18n::game(blackbox_text::label_hash(&key)).or_else(|| crate::palmont::track_name(event))
 }
 
 /// The stage of a race as the HUD lays itself out for it.

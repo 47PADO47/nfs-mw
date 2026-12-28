@@ -77,12 +77,11 @@ fn a_named_effect_asks_the_world_to_play_it_at_its_point() {
 fn the_events_the_player_only_logs_ask_the_world_for_nothing() {
     let mut screen = NisScreen::default();
     assert_eq!(dispatch(NisEvent::Rain(-1.0), &mut screen), Some(Request::Rain(-1.0)));
+    assert_eq!(dispatch(NisEvent::DDaySpeech, &mut screen), Some(Request::DDaySpeech));
     let logged = [
         NisEvent::HideCharacter { name: "Cop".into(), show: false },
         NisEvent::Freeze(true),
         NisEvent::CopLights(true),
-        NisEvent::PhotoFinish,
-        NisEvent::DDaySpeech,
         NisEvent::Inert("ENISFakeFar"),
         NisEvent::Other(7),
     ];
@@ -98,7 +97,7 @@ fn the_black_fade_message_fades_the_screen_to_black_and_the_end_holds_it() {
     let fade = NisEvent::Overlay { package: "BLACK_FADE_OUT.fng".into(), message: "15_OUT".into() };
     dispatch(fade, &mut screen);
     assert_eq!(screen.black_alpha(), 0.0, "the fade starts clear");
-    screen.advance(0.15625);
+    screen.advance(0.125);
     assert!((screen.black_alpha() - 0.5).abs() < 1e-4, "half way at half its 300 ticks");
     assert!(screen.is_showing());
     screen.advance(1.0);
@@ -118,7 +117,7 @@ fn a_scene_that_did_not_reach_black_holds_nothing_and_other_messages_fade_nothin
     assert!(!screen.take_held_black());
     dispatch(NisEvent::Overlay { package: "BUSTED_OVERLAY.fng".into(), message: "15_OUT".into() }, &mut screen);
     assert_eq!(screen.black_alpha(), 0.0, "only the black fade package fades");
-    assert_eq!(black_fade("30_IN"), Some((1.0, 0.0, 0.625)));
+    assert_eq!(black_fade("30_IN"), Some((1.0, 0.0, 0.5)));
     assert_eq!(black_fade("FLASHTRIGGER"), None);
 }
 
@@ -131,4 +130,68 @@ fn the_motion_blur_event_holds_the_blur_off_and_stop_effects_asks_the_world() {
     dispatch(NisEvent::MotionBlur(true), &mut screen);
     assert!(!screen.motion_blur_off());
     assert_eq!(dispatch(NisEvent::StopEffects, &mut screen), Some(Request::StopEffects));
+}
+
+#[test]
+fn photo_pulses_only_in_duels_and_restarts_on_each_exposure() {
+    let mut screen = NisScreen::default();
+    assert_eq!(dispatch(NisEvent::PhotoFinish, &mut screen), Some(Request::PhotoPulse));
+    for count in [0, 1, 3, 4] {
+        screen.camera_photo(count);
+        assert!(screen.photo_age().is_none());
+    }
+    screen.camera_photo(2);
+    screen.advance(0.25);
+    assert_eq!(screen.photo_age(), Some(0.25));
+    screen.camera_photo(2);
+    assert_eq!(screen.photo_age(), Some(0.0));
+    screen.end();
+    assert!(screen.photo_age().is_none());
+}
+
+#[test]
+fn the_scene_panel_uses_its_script_times_and_never_holds_a_pulse() {
+    let ticks = crate::ui::TICKS_PER_SECOND;
+    let mut screen = NisScreen::default();
+    for message in ["FLASH", "WHITE_FLASH"] {
+        screen.show_overlay(BLACK_FADE_PACKAGE.into(), message.into());
+        assert!(!screen.is_showing());
+        screen.advance(60.0 / ticks);
+        assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 0.5);
+        assert_eq!(screen.pulse.as_ref().unwrap().white, message == "WHITE_FLASH");
+        screen.advance(90.0 / ticks);
+        assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 1.0);
+        screen.end();
+        assert!(!screen.take_held_black());
+    }
+    screen.show_overlay(BLACK_FADE_PACKAGE.into(), "FADE_FROM_WHITE_3SEC".into());
+    screen.advance(1800.0 / ticks);
+    assert_eq!(screen.pulse.as_ref().unwrap().alpha(), 0.5);
+    screen.advance(1800.0 / ticks);
+    assert!(!screen.is_showing());
+}
+
+#[test]
+fn road_noise_cue_is_cleared_on_release_or_scene_end() {
+    let mut screen = NisScreen::default();
+    for off in [true, false, true] {
+        assert_eq!(dispatch(NisEvent::RoadNoise(off), &mut screen), None);
+        assert_eq!(screen.road_noise_off(), off);
+    }
+    screen.end();
+    assert!(!screen.road_noise_off());
+}
+
+#[test]
+fn a_scene_opens_from_black_and_never_leaves_that_black_behind() {
+    let mut screen = NisScreen::default();
+    screen.open_from_black();
+    assert_eq!(screen.black_alpha(), 1.0);
+    screen.advance(0.25);
+    assert!((screen.black_alpha() - 0.75).abs() < 1e-4, "two panels, each half open");
+    screen.advance(0.25);
+    assert_eq!(screen.black_alpha(), 0.0);
+    screen.open_from_black();
+    screen.end();
+    assert!(!screen.take_held_black(), "a scene skipped at its start gives the picture back");
 }

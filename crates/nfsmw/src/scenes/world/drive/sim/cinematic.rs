@@ -7,10 +7,49 @@ use blackbox_vehicle::ControlConfig;
 use blackbox_vehicle::steering::SteeringDevice;
 use blackbox_vehicle::vehicle::SimpleChassisConfig;
 
+use super::{BodyGeometryFrame, Impact, PropWorld};
+
 /// The player's own controls, chassis and tire choice, kept while the cut owns the car.
 pub(super) type Saved = (ControlConfig, Option<SimpleChassisConfig>, bool);
 
 impl super::CarSim {
+    /// Temporary collision car for an actor borrowed from a race. Use its actual
+    /// tuned chassis and model dimensions without moving or damaging the live car.
+    pub(in crate::scenes::world) fn scene_copy(&self) -> Self {
+        let physics = super::CarPhysics {
+            spec: self.vehicle.spec().clone(),
+            effect_source: self.effect_source,
+            tire_integration: self.vehicle.tire_integration(),
+            jump_config: self.vehicle.jump_config,
+            bounds: nfsmw_data::car::physics::CarBounds {
+                half_dimensions: self.vehicle.spec().dimension,
+                pivot: self.pivot,
+            },
+            walls: self.walls,
+            geometry: self.geometry.clone(),
+            reactions: self.reactions.clone(),
+            events: None,
+            bike: None,
+        };
+        let mut sim = Self::new(physics, self.rest_height);
+        sim.vehicle.config = self.vehicle.config;
+        sim.vehicle.config.auto_reverse = false;
+        sim.vehicle.tunings = self.vehicle.tunings;
+        sim.vehicle.set_simple_chassis(self.vehicle.simple_chassis());
+        sim.vehicle.set_simple_tires(self.vehicle.simple_tires());
+        sim.collision_role = self.collision_role;
+        sim.collision_racer = self.collision_racer;
+        sim
+    }
+
+    pub(in crate::scenes::world) fn prepare_scene_wheels(
+        &mut self,
+        dt: f32,
+        ground: &dyn blackbox_vehicle::ground::Ground,
+    ) {
+        self.vehicle.prepare_scene_wheels(dt, ground);
+    }
+
     /// Place a scene-owned car from its animated model origin and carry the channel's velocity into physics.
     pub(in crate::scenes::world) fn place_scene_body(
         &mut self,
@@ -22,6 +61,18 @@ impl super::CarSim {
         self.vehicle.place_moving(position, orientation, velocity.dot(orientation * glam::Vec3::Z));
         self.vehicle.body_mut().linear_velocity = velocity;
         self.previous_contact_pose = (position, orientation);
+    }
+
+    /// The street furniture a car on its clip drives into, after [`Self::place_scene_body`]: a post or a mailbox flies off
+    /// with the car's speed. The car itself keeps to its clip: the next step places it again.
+    pub(in crate::scenes::world) fn strike_scene_props(&mut self, props: &mut PropWorld) {
+        let geometry = self.geometry.clone();
+        let previous = self.previous_contact_pose;
+        let frame = geometry.as_ref().map(|g| BodyGeometryFrame { geometry: &g.body, previous });
+        let mut impact = Impact::default();
+        let player = self.collision_role.player;
+        props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut impact, self.sound_identity, player, || true);
+        self.queue_body_effects(&impact);
     }
 
     pub fn cinematic_control(&mut self, active: bool) {

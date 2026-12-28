@@ -18,7 +18,7 @@ pub struct LaunchConfig {
     pub cancel_on_shift: bool,
 }
 
-/// Previous completed engine observations and current vehicle context.
+/// What the engine shows at the end of the tick, and the vehicle context.
 pub struct LaunchInput {
     pub dt: f32,
     pub first_gear: bool,
@@ -51,7 +51,14 @@ impl LaunchState {
     }
 
     pub fn set_staging(&mut self, staging: bool) {
+        if staging && !self.staging {
+            self.reset();
+        }
         self.staging = staging;
+    }
+
+    pub(crate) fn configured(&self) -> bool {
+        self.config.is_some()
     }
 
     pub fn staging(&self) -> bool {

@@ -25,10 +25,14 @@ impl PropWorld {
             let Some(b) = c.body.as_mut() else { continue };
             b.previous = (b.rigid.position, b.rigid.orientation);
             b.object_contact = false;
-            if b.rigid.state != BodyState::Awake || b.attached || b.lifetime.sinking {
+            if b.attached || b.lifetime.sinking || b.rigid.state == BodyState::Frozen {
                 continue;
             }
+            // Sleeping integration clears residual motion before another object can strike this body.
             b.rigid.begin_frame(dt);
+            if b.rigid.state != BodyState::Awake {
+                continue;
+            }
             active.push(id);
         }
         active.sort_unstable();
@@ -85,7 +89,9 @@ impl PropWorld {
                     &mut self.sound_contacts,
                     &mut visuals,
                 );
-                for raw in visuals {
+                for mut raw in visuals {
+                    self.scenery.surface_hit(id, false, raw.closing.length());
+                    raw.own_surface = spec.base_surface;
                     effects::push(
                         &mut self.effect_contacts,
                         spec.sound_profile,
@@ -96,6 +102,7 @@ impl PropWorld {
                 }
                 for contact in &mut self.sound_contacts[start..] {
                     contact.identity = u64::from(id);
+                    contact.body_pair = Some([u64::from(id), 0]);
                 }
             }
             let contact = ground::step(prop, ground, dt, &mut self.contact_scratch);
@@ -104,7 +111,9 @@ impl PropWorld {
             if let Some(contact) = contact
                 && let Some(spec) = &collider.shape.dynamics
             {
-                let raw = super::super::impact_effects::RawContact::ground(&contact, prop.rigid.linear_velocity);
+                self.scenery.surface_hit(id, true, contact.closing_speed);
+                let mut raw = super::super::impact_effects::RawContact::ground(&contact, prop.rigid.linear_velocity);
+                raw.own_surface = spec.base_surface;
                 effects::push(
                     &mut self.effect_contacts,
                     spec.sound_profile,
@@ -116,6 +125,7 @@ impl PropWorld {
                     continue;
                 }
                 self.sound_contacts.push(CarContact {
+                    body_pair: Some([u64::from(id), 0]),
                     sound_profile: spec.sound_profile,
                     vehicle: None,
                     audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(

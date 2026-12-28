@@ -69,29 +69,15 @@ boxes are the race route's, which the game does not use as entries. The rule:
   AI racers on the install). Open question 1 of the format doc remains open until the trigger test is read from
   `speed.exe` (`EGTriggerInternal`, no symbols in the Ghidra project).
 
-## 4. The interact card
+## 4. The entry prompt
 
-A card at the top left of the screen says what the car is in, and how to enter. It is drawn with egui by the world
-scene (`Scene::ui`), not with FEng: the original card's package is not located yet.
-
-- **Text.** The title is the place (`Auto shop`, `Safe house`, `Race`); the line is `Press Enter to go in`
-  **[unconfirmed]**. The game's own shop prompt copy is `Enter Shop / Engage Event` (language table, label
-  `0xab1032fa`, read from the install) [verified]; the card does not use it yet.
-- **Animation.** Fades in over 0.2 s while it slides in from 24 points to the left, and fades out over 0.2 s when the
-  car leaves the zone or another zone takes over (the old card goes out before the new one comes in)
-  **[unconfirmed]**.
-- **Where.** 24 points from the top left of the window, the same corner as the radio card; not placed by the HUD
-  layout setting **[unconfirmed]**.
-- **Scope.** Only while the car drives in the chase view. In the fly view or with no car, the card is hidden.
-
-### 4a. The enter icon (not located)
-
-The original also shows an animated enter icon (a pulsing circle with cars and an up arrow) while the car is in a zone.
-It is not drawn yet. Its FEng object, package and script are **not located**: no dumped screen (all 197 of the
-install's catalogue) has a matching object, and about 40 candidate names hash to nothing. The zone code that drives it is
-partly read: the handler opens the front-end screens of each zone (`MainMenu_Sub.fng`, `Car_Select.fng`,
-`CustomizeMain.fng`). What was checked and what is left is in [provenance/world-entry-zones.md](../provenance/world-entry-zones.md).
-The card and the ground disc stay as the only entry feedback until it is found.
+[PC binary, installed package] The single-player HUD uses its Engage_Mechanic
+ring, the upward button and EventIcon. The trigger assigns the texture for the
+place or race discipline, animates the icon and pulses the top segment. The
+ring also belongs to infractions. Preserve that use when the prompt closes.
+Sound 19 plays once on entry. Leaving plays the authored exit scripts.
+The Custom HUD retains its own action chip. Mod interiors and failure messages
+keep their text where no event texture exists.
 
 ## 5. The Interact button
 
@@ -101,7 +87,7 @@ these hold this frame (`entry.rs`, `enter_wanted`):
 1. The car is in a zone (chase view, driving).
 2. The card is up: its target is the zone's prompt and it is at least half faded in. A press during the fade is
    ignored.
-3. The card is not holding a placeholder (a flashed prompt, see section 6).
+3. The card is not holding a temporary message.
 4. Interact went down this frame (`just_pressed`).
 
 **Overlaps.**
@@ -113,22 +99,24 @@ these hold this frame (`entry.rs`, `enter_wanted`):
 - **The console** takes the keyboard (`ui_focus`), and `ActionState` reads every game action as released then, so no
   entry happens while typing.
 
-## 6. The stub entry
+## 6. Available entries
 
-Until the destinations exist, entering logs and shows a placeholder:
+Only offer entries that can open. Safe houses and lots need a career.
+Use the same bin threshold and chase permissions as the visible markers.
+During cooldown the safe house can be entered. A declined entry never
+displays the development placeholder. Custom interior labels and genuine
+failure messages still use text.
 
-- Log: `entering <kind> <collection name> (stub: the destination is not built yet)`, at info level.
-- Card: the title `Entering <kind>` and the line `Not built yet` for 2 s. While it shows, the zone's own prompt does
-  not change the card and a second Interact does nothing.
-
-A **race** zone is no stub any more: Interact starts the race (`entry.rs`, `enter_race_zone`; `docs/specs/race-mode.md`),
+A **race** zone starts the race (`entry.rs`, `enter_race_zone`; `docs/specs/race-mode.md`),
 in the career when the Blacklist has opened the race, and while a race runs every other card and zone is held. A race
 the Blacklist lists and has not opened shows no race icon, road disc, or entry prompt. In career, a roaming race
 needs an authored engage trigger and its exact stored event ID must be open in the Blacklist or side-event ladder.
-The three first ordinary entries are `15.1.1`, `15.2.1` and `15.3.1`. An open rival with an authored trigger can
-still be entered from the road. In the original the ordinary race-icon pools leave out rival events, which have their
-own stock icon type (`MINIMAP_ICON_EVENT_RIVAL`). The rewrite does not draw that icon yet, so an open rival shows
-with its race type's icon **[ours]**. The standalone free-roam marker path and the event launchers in the front end have
+The three first ordinary entries are `15.1.1`, `15.2.1` and `15.3.1`. A win removes that exact event from the
+map and the road, including while its bin stays locked. Unfinished events of entered bins remain.
+Use the trigger position on the map. A rival uses the single dedicated rival icon when unlocked.
+Replays from the Blacklist pages are independent of road entry. **[exe]** See
+[PC evidence](../provenance/career-blacklist.md#race-wins-and-road-entries).
+The standalone free-roam marker path and the event launchers in the front end have
 their own selection rules. No start icon shows during a race. The
 safe house and the auto shop keep their own handlers. During a race the rewrite also hides the garage, car lot and safe house
 icons, the free-roam speed-trap icons and every entry disc on the road (`hud.rs`, `effects/world.rs`) **[ours]**.
@@ -138,7 +126,7 @@ icons, the free-roam speed-trap icons and every entry disc on the road (`hud.rs`
 - The disc: drive to a safe house or an auto shop (the positions are in the blip test, `hud.rs`
   `the_install_has_race_and_interior_blips`). The disc should sit on the road under the car, not floating and not
   buried; its edge should match the zone's radius when the car drives through it.
-- The card: the title and the line appear as the car crosses the disc and leave when it does, with the slide.
+- Check the HUD ring, the upper pulse and the changing centre image at a shop, house and race start.
 - The original's marker: take a screenshot in the game at a safe house and compare the disc's size, colour and
   fade with this rewrite's. The size is verified by the radius; the colour, fade and pulse are not.
 - The box test: a checkpoint's gate in the game should be crossed by a car going along the heading. Check the first
@@ -150,6 +138,4 @@ icons, the free-roam speed-trap icons and every entry disc on the road (`hud.rs`
    footprint). Until read, section 3 is **[unconfirmed]**.
 2. The original marker's colour, fade, pulse and size per kind (the disc is a guess; section 1).
 3. The race entry's own radius (6 m is a guess) and whether the race start is the entry or the event's own trigger.
-4. The original card's package and placement (section 4), and the enter icon's object, package and script (section 4a).
-   The copy is partly known: `Enter Shop / Engage Event` is the shop prompt's label.
-5. Which button the pad's South should do when both Handbrake and Interact are bound to it (section 5).
+4. Which button the pad's South should do when both Handbrake and Interact are bound to it (section 5).

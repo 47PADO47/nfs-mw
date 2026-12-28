@@ -101,21 +101,23 @@ pub(super) fn path() -> Option<PathBuf> {
     Some(slots.with_file_name(name))
 }
 
-/// What the file at `path` holds (the rider's own gear and nothing owned when it is missing or does not read).
-pub(super) fn read_kept(path: &Path) -> Kept {
-    let Ok(text) = std::fs::read_to_string(path) else { return Kept::default() };
-    let Ok(file) = text.parse::<toml::Table>() else {
-        log::warn!("{}: the rider's gear does not read", path.display());
-        return Kept::default();
-    };
-    let table = file.get(TABLE).and_then(toml::Value::as_table);
+/// What the file at `path` holds: the rider's own gear and nothing owned when it is missing, or damaged and so put aside
+/// ([`crate::player_file`]).
+pub(super) fn read_kept(path: &Path) -> Result<Kept> {
+    Ok(crate::player_file::read(path, parse)?.unwrap_or_default())
+}
+
+fn parse(text: &str) -> Result<Kept> {
+    let file: toml::Table = text.parse()?;
+    let table = file.get(TABLE).map(|table| table.as_table().context("`gear` is not a table")).transpose()?;
     let mut choice = Choice::default();
     for part in Part::ALL {
         let id = table.and_then(|table| table.get(part.key())).and_then(toml::Value::as_str);
         choice.set(part, id.unwrap_or_default());
     }
-    let owned = file.get(OWNED).and_then(toml::Value::as_array).into_iter().flatten();
-    Kept { choice, owned: owned.filter_map(|key| key.as_str().map(str::to_owned)).collect() }
+    let owned = file.get(OWNED).map(|owned| owned.as_array().context("`owned` is not a list")).transpose()?;
+    let owned = owned.into_iter().flatten().filter_map(|key| key.as_str().map(str::to_owned)).collect();
+    Ok(Kept { choice, owned })
 }
 
 /// The file replaced atomically, as the My Cars slots are. Parts that wear the rider's own gear are left out.
@@ -135,7 +137,5 @@ pub(super) fn write_kept(path: &Path, kept: &Kept) -> Result<()> {
     let text = toml::to_string(&file).context("Serializing the rider's gear")?;
     let parent = path.parent().context("Missing rider gear folder")?;
     std::fs::create_dir_all(parent).context("Creating the rider gear folder")?;
-    let temporary = path.with_extension("toml.tmp");
-    std::fs::write(&temporary, text).context("Staging the rider's gear")?;
-    std::fs::rename(temporary, path).context("Replacing the rider's gear")
+    save_store::replace_file(path, text.as_bytes()).context("Replacing the rider's gear")
 }

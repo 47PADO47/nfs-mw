@@ -89,8 +89,10 @@ pub struct ExtraOptions {
     /// `[Pursuit] MinimumHeatLevel` and `MaximumHeatLevel`: the forced heat range, when the override is on.
     pub heat_min: Option<f32>,
     pub heat_max: Option<f32>,
-    /// `[Pursuit] SpeedingLimit`: the speed (m/s) over which the Speeding infraction is recorded.
+    /// `[Pursuit] SpeedingLimit`: the speed (m/s) over which plain speeding is recorded.
     pub speeding_limit_mps: Option<f32>,
+    /// `[Pursuit] ExcessiveSpeedingLimit`: the speed (m/s) over which excessive speeding is recorded.
+    pub excessive_limit_mps: Option<f32>,
     /// `[Pursuit] RecklessDrivingLimit`: the speed (m/s) over which the Reckless Driving infraction is recorded.
     pub reckless_limit_mps: Option<f32>,
 }
@@ -130,6 +132,7 @@ impl ExtraOptions {
                 ("Pursuit", "MinimumHeatLevel") => options.heat_min = number(&entry.value),
                 ("Pursuit", "MaximumHeatLevel") => options.heat_max = number(&entry.value),
                 ("Pursuit", "SpeedingLimit") => options.speeding_limit_mps = number(&entry.value),
+                ("Pursuit", "ExcessiveSpeedingLimit") => options.excessive_limit_mps = number(&entry.value),
                 ("Pursuit", "RecklessDrivingLimit") => options.reckless_limit_mps = number(&entry.value),
                 _ => parsed.unsupported.push(format!("{}.{}", entry.section, entry.key)),
             }

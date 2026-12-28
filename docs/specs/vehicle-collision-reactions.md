@@ -53,7 +53,10 @@ vehicles have more than two wheels on the ground: temporary local centre y is
 AI against AI uses ordinary material unless the other driver is a racer.
 
 Runtime free-roaming traffic and ordinary chasing/patrol cops use their default
-profile. Active pit, ram (box-in and rolling-block), pull-over and static-roadblock
+profile. A race opponent holds the goal `AIGoalRacer` for the whole race and uses the
+profile its record names (`racing` in the shipped data). **[verified]** In a live
+original race a player's push on the rear side of an opponent met twice its mass and
+inertia, and a push on its front side its ordinary mass. Active pit, ram (box-in and rolling-block), pull-over and static-roadblock
 states select their authored goal override. A failed or ended goal clears that
 selection. This does not implement the complete original roadblock state machine.
 Stun fields are parsed for audit, but their original AI state effects remain open.

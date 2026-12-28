@@ -122,3 +122,20 @@ fn installed_garage_add_header_binds_native_manufacturer_and_hides_all_debug_nam
     assert_eq!(h.top(), "Car_Select.fng");
     check(&h, "CARSELECT_MANUFACTURER_FORD", "SECONDARY_LOGO_MUSTANGGT");
 }
+
+#[test]
+fn add_car_suppresses_vertical_navigation_sounds_but_the_grid_keeps_them() {
+    use blackbox_feng::{PackageId, Runtime, ids::*};
+    let ui = super::super::GarageUi::new();
+    let mut add = ui.logic(Page::AddCar);
+    let mut grid = ui.logic(Page::Manager);
+    let rt = Runtime::new();
+    let package = PackageId(0);
+    for message in [PAD_UP, PAD_DOWN, 0x480D_F13F, 0xB205_316C] {
+        assert_eq!(add.sound_trigger(&rt, package, message, Some(0)), None);
+        assert_eq!(grid.sound_trigger(&rt, package, message, Some(0)), Some(0));
+    }
+    assert_eq!(add.sound_trigger(&rt, package, PAD_RIGHT, Some(0)), Some(0));
+    assert_eq!(add.sound_trigger(&rt, package, PAD_ACCEPT, Some(4)), Some(4));
+    assert_eq!(add.sound_trigger(&rt, package, PAD_LEFT, None), None);
+}

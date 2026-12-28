@@ -104,3 +104,10 @@ the photo opens. A modded PC run independently confirms the resulting saved stat
 The statistic updater resolves the name with Attrib StringToKey. In the same save, all 30 nodes match the named
 statistics in ascending key order. The camera statistic stores 185.175 km/h and the completed entry stores
 51.4379 m/s. All eight distinct milestone statistic keys also resolve in that table.
+
+### Speed camera feedback in free roam
+
+The trigger and label follow [the speed trap script](../specs/career-scripts-events.md).
+Only armed, unfinished cameras warn on a miss in the remake. The standard HUD reuses the race speed camera
+flasher in `HUD_SingleRace.fng` and the Custom HUD already consumes the event. The choice of animation for
+this free-roam message is ours. Its exact timing and icon in the original have not been verified.

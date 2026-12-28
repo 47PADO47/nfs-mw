@@ -41,7 +41,7 @@ fn installed_fixed_livery_traffic_gets_finish_without_changing_original_material
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let options = nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None };
     let mut enhanced_paints = 0;
-    for folder in ["MINIVAN", "TAXI", "COPMIDSIZE"] {
+    for folder in ["MINIVAN", "TAXI", "COPMIDSIZE", "TRAFPIZZA", "TRAF4DSEDA", "TRAFPICKUPA"] {
         let model = nfsmw_data::car::load(&dir, folder, &options).unwrap();
         let paint = model.paint.as_ref().expect("installed base paint");
         eprintln!("{folder}: paint {} paintable={} material={:?}", paint.name, model.paintable, paint.light_material);
@@ -49,9 +49,10 @@ fn installed_fixed_livery_traffic_gets_finish_without_changing_original_material
             let mut renderer = NullBackend::new(crate::settings::test_caps::native()).with_glossy_tracking();
             let materials = CarMaterials::upload_with_background_policy(&mut renderer, &model, mode, Vec3::Z, true);
             let hash = paint.light_material.expect("installed paint material");
-            let actual = renderer.glossy_materials[&materials.glossy[&hash]];
+            let actual = renderer.glossy_materials[&materials.glossy(Slot::Authored(hash)).unwrap()];
             assert_eq!(actual.background_actor, mode == CarShading::Glossy);
-            for (&key, handle) in &materials.glossy {
+            for (&slot, (_, handle)) in &materials.glossy {
+                let Slot::Authored(key) = slot else { continue };
                 if key == hash {
                     continue;
                 }
@@ -67,15 +68,17 @@ fn installed_fixed_livery_traffic_gets_finish_without_changing_original_material
             if mode == CarShading::Glossy {
                 let expected = super::super::paint_surface::response(paint);
                 assert_eq!(actual.surface, expected);
+                assert_eq!(actual.wettable, expected.is_some());
                 enhanced_paints += usize::from(actual.surface.is_some());
             }
             if mode == CarShading::Original {
                 assert_eq!(actual.surface, None);
+                assert!(!actual.wettable);
                 assert_eq!(actual.model, GlossyModel::Shadowed);
             }
             materials.destroy(&mut renderer);
             assert!(renderer.glossy_materials.is_empty());
         }
     }
-    assert_eq!(enhanced_paints, 3, "all installed fixtures must receive the finish");
+    assert_eq!(enhanced_paints, 6, "all installed fixtures must receive the finish");
 }

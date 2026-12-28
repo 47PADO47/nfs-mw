@@ -9,10 +9,13 @@
 //! mouse, go as on the overview: Back returns to it, at the rival the sheet was opened for.
 
 mod bounty;
+mod common;
+pub(crate) mod engage;
 mod icons;
 #[cfg(test)]
 mod install_tests;
 mod milestones;
+mod page;
 mod pin;
 #[cfg(test)]
 pub(super) mod playtest;
@@ -29,7 +32,9 @@ use crate::frontend::challenge_series::{Crop, Maps, Zoom};
 use crate::frontend::confirm::Confirm;
 use crate::frontend::ids::screen;
 use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
-use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue};
+use crate::settings::SpeedUnits;
+use crate::ui::theme::remastered::menu::layout::window_start;
+use crate::ui::theme::{MenuList, PartCard};
 use crate::ui::{Text, UiAssets};
 
 /// Objects every sheet package has, by name hash: the page counter ("n / m": the primary strings are static, the shadows
@@ -93,11 +98,12 @@ pub trait Page: Send + Sync {
     fn status(&self, at: usize) -> Status;
     /// Installed artwork for this entry, shared by its grid slot and detail panel.
     fn icon(&self, at: usize) -> Option<u32>;
-    /// The entry's name in the vertical list.
+    /// The entry's name in a list.
     fn name(&self, at: usize) -> String;
-    /// The text to the right of the name in the vertical list.
-    fn summary(&self, at: usize) -> String;
-    /// The language label of the vertical list's title.
+    /// What a list says beside its rows about the entry, speeds and lengths in the player's unit (`metric` or not). The
+    /// sheet adds the map.
+    fn card(&self, at: usize, metric: bool) -> PartCard;
+    /// The language label of a list's title.
     fn heading(&self) -> u32;
     /// Writes the entry's panel into the package.
     fn fill(&self, cx: &mut Cx, at: usize);
@@ -134,9 +140,11 @@ impl Kind {
     pub fn of(name: &str) -> Option<Kind> {
         [
             (Kind::Race, screen::SAFE_HOUSE_RACE_SHEET),
+            (Kind::Race, screen::IN_GAME_RACE_SHEET),
             (Kind::Milestones, screen::SAFE_HOUSE_MILESTONES),
             (Kind::Milestones, screen::IN_GAME_MILESTONES),
             (Kind::Bounty, screen::SAFE_HOUSE_BOUNTY),
+            (Kind::Bounty, screen::IN_GAME_BOUNTY),
         ]
         .into_iter()
         .find(|(_, package)| package.to_ascii_lowercase() == name)
@@ -174,6 +182,10 @@ struct Sheet {
     zoom: Zoom,
     shown_map: Option<usize>,
     vertical: bool,
+    /// The first row of a list's window.
+    first: usize,
+    /// Whether the player reads kilometres.
+    metric: bool,
     /// What the sheet was opened with, for the screens it goes back to.
     args: Args,
 }
@@ -181,7 +193,11 @@ struct Sheet {
 impl Sheet {
     fn new(kind: Kind, args: Args) -> Sheet {
         let current = super::blacklist::current_bin().unwrap_or(nfsmw_career::settings::FIRST_RIVAL_STAGE);
-        let bin = reputation_overview::first_shown(args.rival, reputation_overview::lowest(current));
+        // The overview gives the rival it shows; without one it is the career's own.
+        let bin = match args.rival {
+            0 => reputation_overview::lowest(current),
+            asked => reputation_overview::first_shown(asked, 1),
+        };
         let page = open_page(kind, bin);
         let at = page.first();
         Sheet {
@@ -196,6 +212,8 @@ impl Sheet {
             zoom: Zoom::at(Crop::WHOLE),
             shown_map: None,
             vertical: false,
+            first: 0,
+            metric: true,
             args,
         }
     }
@@ -237,6 +255,8 @@ impl Sheet {
     /// Writes the counter and the selected entry's panel.
     fn refresh(&mut self, cx: &mut Cx) {
         cx.memory.insert(self.memory_key(), self.at);
+        self.first = window_start(self.first, self.at, self.len());
+        self.metric = cx.settings.speed_units == SpeedUnits::Metric;
         for hidden in COUNTER_STATIC {
             cx.hide(hidden, true);
         }
@@ -245,6 +265,12 @@ impl Sheet {
         let now = if self.len() == 0 { 0 } else { self.at + 1 };
         cx.text_object(COUNTER_NOW, &now.to_string());
         cx.text_object(COUNTER_OF, &self.len().to_string());
+        if self.args.pause {
+            common::title(cx, self.kind);
+        }
+        if self.args.pause || self.kind == Kind::Race {
+            common::ticker(cx);
+        }
         if self.len() > 0 {
             self.page.fill(cx, self.at);
         }
@@ -375,31 +401,11 @@ impl ScreenLogic for Sheet {
         self.vertical
     }
 
-    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+    fn list(&self, assets: &UiAssets) -> Option<MenuList> {
         if !self.vertical {
             return None;
         }
-        let entries = (0..self.len())
-            .map(|at| MenuEntry {
-                label: self.page.name(at),
-                enabled: self.page.status(at) != Status::Locked,
-                value: MenuValue::Choice { text: self.page.summary(at), arrows: false },
-                icon: None,
-                flags: crate::ui::theme::EntryFlags::ROW,
-            })
-            .collect();
-        Some(MenuList {
-            title: Text::Game(self.page.heading()).show(),
-            message: String::new(),
-            entries,
-            selected: self.at,
-            first: 0,
-            hints: Vec::new(),
-            style: MenuStyle::Sub,
-            nudge: None,
-            scroll: 0.0,
-            aspect: DEFAULT_ASPECT,
-        })
+        Some(self.rows(assets))
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {

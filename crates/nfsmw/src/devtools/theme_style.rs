@@ -5,26 +5,31 @@
 //! the game's fonts are FEng bitmaps, not the TTF files egui loads, so the panels keep egui's font.
 
 use blackbox_ui::{Skin, token_keys};
-use egui::{Color32, CornerRadius, FontId, Margin, Stroke, Style, Visuals};
+use egui::{Color32, CornerRadius, FontId, Margin, Stroke, Style, TextStyle, Visuals};
 
-/// The window fill the devtools used before they followed a theme: a dark panel behind the text.
-const FALLBACK_FILL: Color32 = Color32::from_black_alpha(170);
+/// The fill of a panel whose theme has none of its own: dark, and solid enough to read over a bright road.
+const FALLBACK_FILL: Color32 = Color32::from_rgba_premultiplied(14, 15, 19, 240);
+/// A theme's fill is never clearer than this, for the same reason.
+const LEAST_ALPHA: u8 = 225;
+/// The corners and the room round a button of a theme that declares neither.
+const LEAST_RADIUS: u8 = 4;
+const LEAST_PADDING: f32 = 6.0;
 
 /// The egui style the devtools draw with, built from the active theme's skin.
 pub fn style_from(skin: &Skin) -> Style {
-    let mut style = Style::default();
+    let mut style = Style { text_styles: text_styles(), ..Style::default() };
     let visuals = &mut style.visuals;
     let primary = colour(skin, token_keys::PRIMARY);
     let secondary = colour(skin, token_keys::SECONDARY);
     let border = colour(skin, token_keys::BORDER);
-    let radius = metric(skin, token_keys::RADIUS).map_or(0, |r| r.round().clamp(0.0, 255.0) as u8);
+    let radius = metric(skin, token_keys::RADIUS).map_or(0, |r| r.round().clamp(0.0, 255.0) as u8).max(LEAST_RADIUS);
     apply_palette(visuals, skin, primary, secondary, border);
     apply_radius(visuals, radius);
-    if let Some(padding) = metric(skin, token_keys::PADDING) {
-        let pad = padding.round().clamp(0.0, 127.0) as i8;
-        style.spacing.window_margin = Margin::same(pad);
-        style.spacing.button_padding = egui::vec2(f32::from(pad), f32::from(pad) / 2.0);
-    }
+    let padding = metric(skin, token_keys::PADDING).unwrap_or_default().max(LEAST_PADDING);
+    let pad = padding.round().clamp(0.0, 127.0) as i8;
+    style.spacing.window_margin = Margin::same(pad);
+    style.spacing.button_padding = egui::vec2(f32::from(pad) + 2.0, f32::from(pad) / 2.0);
+    style.spacing.scroll = egui::style::ScrollStyle::thin();
     if let Some(scale) = metric(skin, token_keys::TEXT_SCALE) {
         scale_text(&mut style, scale.max(0.5));
     }
@@ -50,10 +55,39 @@ fn apply_palette(
         visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, rule);
     }
     // A transparent background token means "no fill of its own": keep the devtools' dark panel.
-    let background = colour(skin, token_keys::BACKGROUND).filter(|c| c.a() > 0);
-    let fill = background.unwrap_or(FALLBACK_FILL);
+    let background = skin.colour(token_keys::BACKGROUND).filter(|[.., a]| *a > 0);
+    let solid = |[r, g, b, a]: [u8; 4]| Color32::from_rgba_unmultiplied(r, g, b, a.max(LEAST_ALPHA));
+    let fill = background.map_or(FALLBACK_FILL, solid);
     visuals.window_fill = fill;
     visuals.panel_fill = fill;
+    visuals.extreme_bg_color = Color32::from_black_alpha(110);
+    visuals.text_edit_bg_color = Some(Color32::from_white_alpha(14));
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.popup_shadow = egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(140) };
+    let controls = [
+        (&mut visuals.widgets.inactive, 16),
+        (&mut visuals.widgets.hovered, 30),
+        (&mut visuals.widgets.active, 44),
+        (&mut visuals.widgets.open, 30),
+    ];
+    for (widget, light) in controls {
+        widget.bg_fill = Color32::from_white_alpha(light);
+        widget.weak_bg_fill = Color32::from_white_alpha(light);
+        widget.bg_stroke = Stroke::NONE;
+        widget.expansion = 0.0;
+    }
+}
+
+/// The sizes of the panels' text before the theme scales them.
+fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
+    [
+        (TextStyle::Heading, FontId::proportional(19.0)),
+        (TextStyle::Body, FontId::proportional(14.5)),
+        (TextStyle::Button, FontId::proportional(14.5)),
+        (TextStyle::Monospace, FontId::monospace(13.0)),
+        (TextStyle::Small, FontId::proportional(12.0)),
+    ]
+    .into()
 }
 
 fn apply_radius(visuals: &mut Visuals, radius: u8) {
@@ -91,7 +125,6 @@ fn metric(skin: &Skin, key: &str) -> Option<f32> {
 mod tests {
     use super::*;
     use blackbox_ui::Tokens;
-    use egui::TextStyle;
 
     fn skin_with(tokens: Tokens) -> Skin {
         tokens.skin()
@@ -123,7 +156,7 @@ mod tests {
 
     #[test]
     fn text_scale_resizes_every_text_style() {
-        let base = Style::default();
+        let base = style_from(&skin_with(Tokens::default()));
         let tokens = Tokens { text_scale: 2.0, ..Tokens::default() };
         let style = style_from(&skin_with(tokens));
         let before = base.text_styles[&TextStyle::Body].size;

@@ -11,7 +11,8 @@ impl Career {
             false => self.profile.clone(),
         };
         stored.set_autosave_enabled(enabled);
-        profiles.write(&self.alias, &stored.to_bytes())?;
+        profiles.recover_extensions(&self.alias)?;
+        profiles.replace_profile(&self.alias, &stored.to_bytes())?;
         self.profile.set_autosave_enabled(enabled);
         self.autosave.option_on = enabled;
         self.autosave.pending = false;

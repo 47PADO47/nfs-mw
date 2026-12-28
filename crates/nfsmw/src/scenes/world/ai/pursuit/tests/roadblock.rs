@@ -1,6 +1,6 @@
 //! The roadblocks in a chase: built whole, kept while their cars stand, dodged, recruited from, released and asked for
-//! again. Spec: `docs/specs/ai-pursuit-roadblocks.md`. The road is 2 km long along z with a 4 m lane either side (a 9 m
-//! road with the metre the rule adds), and the player drives along it from z = -150, so the site is about z = 100.
+//! again. Spec: `docs/specs/ai-pursuit-roadblocks.md`. The four-lane road is 2 km long along z with room for
+//! a spike layout. The player drives from z = -150, so the site is about z = 100.
 
 use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::EndReason;
@@ -9,6 +9,8 @@ use super::free_roam::see;
 use super::*;
 use crate::scenes::world::ai::PlayerView;
 use crate::scenes::world::ai::roadblock::Cause;
+
+mod dispatch;
 
 fn view_at(z: f32) -> PlayerView {
     PlayerView {
@@ -19,12 +21,11 @@ fn view_at(z: f32) -> PlayerView {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     }
 }
 
 fn chase(heat: u32) -> TrafficWorld {
-    let mut world = TrafficWorld::new(straight_road(1000.0));
+    let mut world = TrafficWorld::new(roadblock_road());
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     world.add_cop_model(cop_model(&mut renderer, "copx", player()));
     world.police.set_forced_pursuit(true);
@@ -38,6 +39,8 @@ fn build(world: &mut TrafficWorld, cause: Cause) -> Result<usize, String> {
 }
 
 fn run(world: &mut TrafficWorld, dt: f32, z: f32) {
+    world.roadblocks.tick_lottery(dt);
+    world.sample_roadblocks(dt, Vec3::new(0.0, 0.0, z));
     world.update_roadblocks(dt, view_at(z), &floor(), None, &SurfaceTable::default());
 }
 
@@ -179,13 +182,38 @@ fn a_target_that_stays_near_the_roadblock_makes_it_recruit_one_car() {
 }
 
 #[test]
-fn a_roadblock_within_sixty_metres_sees_the_player_and_a_hiding_spot_does_not_hide_it() {
+fn a_roadblock_within_sixty_metres_sees_the_exposed_player() {
     let mut world = chase(5);
     build(&mut world, Cause::Console).unwrap();
     run(&mut world, 0.25, -150.0);
     assert!(!world.roadblocks.sees_player(), "250 m away is out of its sight");
     run(&mut world, 0.25, 60.0);
     assert!(world.roadblocks.sees_player(), "within 60 m it sees the player");
+}
+
+#[test]
+fn a_hidden_player_does_not_arm_a_roadblock_or_give_it_arrest_distance() {
+    use crate::scenes::world::ai::cop_manager::square_zone;
+    let mut world = chase(5);
+    world.stop_pursuit();
+    world.police.set_hidden_zones(vec![square_zone(200.0)]);
+    world.update_police(0.25, &view_at(60.0), &|_, _| true);
+    assert!(world.hidden_from_cars());
+    world.start_pursuit(5, vec![wave()], player());
+    build(&mut world, Cause::Console).unwrap();
+    let at = Vec3::new(0.0, 0.0, 60.0);
+    world.update_budget(0.1, support_focus(60.0));
+    world.sample_roadblocks(21.0, at);
+    assert!(!world.roadblocks.sees_player());
+    assert_eq!(world.roadblocks.stats().recruited, 0);
+    assert!(world.nearest_matched_cop_position(at).is_none());
+    assert!(world.cars.iter().all(|car| !car.was_engaged()));
+    world.police.set_hidden_zones(Vec::new());
+    world.update_police(0.1, &view_at(60.0), &|_, _| true);
+    world.sample_roadblocks(0.1, at);
+    assert!(world.roadblocks.sees_player());
+    assert_eq!(world.roadblocks.stats().recruited, 0);
+    assert!(world.nearest_matched_cop_position(at).is_some());
 }
 
 #[test]
@@ -220,34 +248,91 @@ fn roadblock_cars_do_not_look_for_the_player_themselves() {
     assert!(!world.sighting(9).seen, "a roadblock car is not a sighting cop; the roadblock's own rule sees");
 }
 
-/// A chase with a roaming patrol 330 m down the road from the player, unseen for `unseen` seconds.
-fn chase_with_a_far_patrol(unseen: f32) -> TrafficWorld {
-    let mut world = chase(5);
+/// Roaming patrols beyond the site. At heat one the site always takes a two-car plain layout.
+fn chase_with_far_patrols(unseen: f32) -> TrafficWorld {
+    let mut world = chase(1);
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 180.0));
-    for _ in 0..(unseen * 60.0) as usize {
-        world.cars[0].note_views(1.0 / 60.0, |_, _| false);
+    super::free_roam::patrol(&mut world, &mut renderer, Vec3::new(2.0, 0.0, 160.0));
+    // The patrol fixture pushes unnumbered cars. The manager identifies transfers by their world entity id.
+    for mut car in std::mem::take(&mut world.cars) {
+        for _ in 0..(unseen * 60.0) as usize {
+            car.note_views(1.0 / 60.0, |_, _| false);
+        }
+        world.admit(car);
     }
     world
 }
 
+fn retry_lottery(world: &mut TrafficWorld) -> usize {
+    for _ in 0..6 {
+        match build(world, Cause::Lottery) {
+            Ok(placed) => return placed,
+            Err(error) => assert_eq!(error, "waiting for roadblock cars"),
+        }
+    }
+    panic!("a roadblock should have enough cars by now");
+}
+
+#[test]
+fn the_lottery_keeps_loading_cars_between_retries_and_uses_spares_first() {
+    let mut world = chase(1);
+    for _ in 0..3 {
+        assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+        assert!(world.cars.is_empty());
+    }
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap(), 2);
+    world.cars.clear();
+    run(&mut world, 0.6, -150.0);
+    // Two of the four requests were left over. Add a third, as if a patrol had retired.
+    world.roadblocks.reserve.retire("copx".into());
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap(), 2);
+    world.roadblocks.end_chase();
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+}
+
+#[test]
+fn the_first_loading_model_holds_the_request_until_it_arrives() {
+    let mut world = chase(1);
+    world.pursuit.as_mut().unwrap().rows[0].cops = vec![
+        CopRecord { name: "copx".into(), count: 0, chance: 100 },
+        CopRecord { name: "copheli".into(), count: 5, chance: 100 },
+        CopRecord { name: "copy".into(), count: 2, chance: 0 },
+    ];
+    world.take_model_requests();
+    assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+    assert_eq!(world.take_model_requests(), [ModelRequest::Support("copy".into())]);
+    let before = world.rng.roadblock.0;
+    for _ in 0..5 {
+        assert_eq!(build(&mut world, Cause::Lottery).unwrap_err(), "waiting for roadblock cars");
+    }
+    assert_eq!(world.rng.roadblock.0, before, "the pending model keeps its place");
+    let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
+    world.add_cop_model(cop_model(&mut renderer, "copy", player()));
+    assert_eq!(retry_lottery(&mut world), 2);
+    assert!(world.cars.iter().all(|car| car.name.eq_ignore_ascii_case("copy")));
+}
+
 #[test]
 fn a_lottery_roadblock_takes_a_cop_that_has_been_out_of_view_and_far_away() {
-    let mut world = chase_with_a_far_patrol(6.0);
+    let mut world = chase_with_far_patrols(6.0);
     let patrol_key = world.cars[0].key();
+    let nearer = world.cars[1].key();
+    assert_ne!(patrol_key, nearer);
     let before = world.cars.len();
-    let placed = build(&mut world, Cause::Lottery).unwrap();
+    let placed = retry_lottery(&mut world);
     assert!(!world.cars.iter().any(|car| car.key() == patrol_key), "the patrol was taken for the roadblock");
+    assert!(world.cars.iter().any(|car| car.key() == nearer && car.is_patrol()), "the nearer patrol stays");
     assert_eq!(world.cars.len(), before - 1 + placed, "one of the roadblock's cars is the stolen one");
 }
 
 #[test]
 fn a_cop_seen_a_moment_ago_or_a_console_roadblock_takes_nothing() {
-    let mut world = chase_with_a_far_patrol(2.0);
+    let mut world = chase_with_far_patrols(2.0);
     let before = world.cars.len();
-    let placed = build(&mut world, Cause::Lottery).unwrap();
+    let placed = retry_lottery(&mut world);
     assert_eq!(world.cars.len(), before + placed, "a cop out of view for 2 s stays");
-    let mut world = chase_with_a_far_patrol(6.0);
+    let mut world = chase_with_far_patrols(6.0);
     let before = world.cars.len();
     let placed = build(&mut world, Cause::Console).unwrap();
     assert_eq!(world.cars.len(), before + placed, "the console builds new cars");

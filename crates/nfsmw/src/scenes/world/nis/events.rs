@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use blackbox_sequence::{Event, Package, Player, QueueMode};
-use nfsmw_data::world::sequences::TAGS;
+use nfsmw_data::world::sequences::{TAGS, WorldEvent};
 
 use super::car_events::CarEvent;
 
@@ -25,6 +25,14 @@ pub struct SceneLighting {
 /// One event emitted by the scene sequence.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NisEvent {
+    Geometry {
+        name: String,
+        enabled: bool,
+    },
+    Object {
+        system: u32,
+        cue: WorldEvent,
+    },
     Car {
         system: u32,
         event: CarEvent,
@@ -191,6 +199,7 @@ impl NisEvents {
                     log::debug!("NIS event {id:08X} has no handler; it is ignored");
                 }
             }
+            Some(NisEvent::Object { cue, .. }) => fired.push(NisEvent::Object { system, cue }),
             Some(NisEvent::Car { event, .. }) => fired.push(NisEvent::Car { system, event }),
             Some(decoded) => fired.push(decoded),
             None => log::warn!("NIS event {:08X} is malformed; it is skipped", event.id),
@@ -205,6 +214,10 @@ pub fn decode(package: &Package, event: &Event) -> Option<NisEvent> {
         return Some(NisEvent::Car { system: 0, event: car? });
     }
     let decoded = match event.id {
+        0x5096_49B1 => NisEvent::Geometry { name: fields.text(4)?, enabled: fields.word(8)? != 0 },
+        0xC1AF_4FDD | 0x3338_EFB8 => {
+            NisEvent::Object { system: 0, cue: WorldEvent::decode(event).ok()?.resolve_strings(package) }
+        }
         ids::CELL_CALL => NisEvent::CellCall(fields.word(4)?),
         ids::SCREEN_FLASH => NisEvent::ScreenFlash { length: fields.number(4)? },
         ids::OVERLAY_MESSAGE => NisEvent::Overlay { package: fields.text(4)?, message: fields.text(8)? },
@@ -244,6 +257,9 @@ fn decode_car(fields: &Fields<'_>, id: u32) -> Option<Option<CarEvent>> {
         0xA18E_1896 => fields.number(4).zip(fields.number(8)).map(|(dip, length)| CarEvent::Pitch { dip, length }),
         0x3081_837D => fields.number(4).zip(fields.number(8)).map(|(dip, length)| CarEvent::Roll { dip, length }),
         0x6A52_65B2 => fields.number(4).map(CarEvent::Burnout),
+        0x7282_975D => {
+            fields.number(4).zip(fields.number(8)).map(|(degrees, blend)| CarEvent::Steering { degrees, blend })
+        }
         ids::CAR_SHAKE => (|| {
             Some(CarEvent::Shake {
                 dip: fields.number(4)?,

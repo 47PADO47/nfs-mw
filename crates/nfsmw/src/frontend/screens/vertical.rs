@@ -4,9 +4,13 @@
 
 use glam::Vec2;
 
-use super::{Env, Pick, Screen, Screens};
-use crate::frontend::logic::Way;
-use crate::ui::theme::{MenuHint, MenuList};
+use super::geometry::ListGeometry;
+use super::{Env, Pick, Screen, Screens, legend};
+use crate::frontend::logic::{Footer, Way};
+use crate::frontend::prompts::HintLabel;
+use crate::input::Action;
+use crate::ui::prompts::Prompt;
+use crate::ui::theme::{MenuHint, MenuList, MenuStyle, Tabs};
 
 impl Screens {
     /// The screen's list with the footer hints and the window's aspect filled in.
@@ -17,18 +21,51 @@ impl Screens {
         device: crate::input::InputDevice,
     ) -> Option<MenuList> {
         let mut list = screen.logic.list(&self.assets)?;
+        let custom = matches!(self.geometry, ListGeometry::Custom { .. });
+        let word = match custom {
+            true => legend::accept_word(&list),
+            false => HintLabel::Accept,
+        };
+        let said = |label| match label {
+            HintLabel::Accept => word,
+            other => other,
+        };
         list.hints = crate::frontend::prompts::hint_set(&screen.name, screen.logic.footer(), bindings, device)
             .into_iter()
-            .map(|(keys, label, action)| MenuHint { keys, label: label.text(), action })
+            .map(|(keys, label, action)| MenuHint { keys, label: said(label).text(), action, ..MenuHint::default() })
             .collect();
         list.aspect = self.aspect;
+        if offers_accept(&list, screen.logic.footer()) {
+            let keys = vec![crate::ui::prompts::for_action(bindings, Action::MenuAccept, device)];
+            let label = word.text();
+            list.hints.insert(0, MenuHint { keys, label, action: Some(Action::MenuAccept), ..MenuHint::default() });
+        }
+        if custom {
+            legend::in_order(&mut list.hints);
+        }
+        let key = |action| (crate::ui::prompts::for_action(bindings, action, device), action);
+        self.add_tabs(screen, &mut list, [key(Action::MenuTriggerLeft), key(Action::MenuTriggerRight)]);
         Some(list)
+    }
+
+    /// Puts the page's tabs among its hints when the look in use has places for them.
+    fn add_tabs(&self, screen: &Screen, list: &mut MenuList, keys: [(Prompt, Action); 2]) {
+        if !matches!(self.geometry, ListGeometry::Custom { .. }) {
+            return;
+        }
+        let Some(tabs) = screen.logic.tabs().or_else(|| Tabs::of(list)) else { return };
+        // The keys at the ends of the tabs say what a hint at the foot would say again.
+        list.hints.retain(|hint| hint.keys != [keys[0].0.clone(), keys[1].0.clone()]);
+        list.hints.extend(tabs.hints(keys));
     }
 
     /// The entry of the top screen's vertical list under a point, when the top screen is one.
     pub(super) fn row_at(&self, point: Vec2) -> Option<usize> {
         let top = self.stack.last().filter(|top| top.logic.vertical())?;
-        let list = top.logic.list(&self.assets)?;
+        let mut list = top.logic.list(&self.assets)?;
+        // A tab lies where it does whatever key is beside it.
+        let key = |action| (Prompt::Key(String::new()), action);
+        self.add_tabs(top, &mut list, [key(Action::MenuTriggerLeft), key(Action::MenuTriggerRight)]);
         self.geometry.row_at(point, &list, self.aspect)
     }
 
@@ -43,7 +80,7 @@ impl Screens {
     }
 
     /// Whether the top screen is a vertical list: the package's own icons are not on screen then, so they take no clicks.
-    pub(super) fn top_is_vertical(&self) -> bool {
+    pub(in crate::frontend) fn top_is_vertical(&self) -> bool {
         self.stack.last().is_some_and(|top| top.logic.vertical())
     }
 
@@ -61,9 +98,21 @@ impl Screens {
     }
 }
 
-/// The pad a vertical menu sees: Up and Down do what Left and Right do on the icon row, and Left and Right nothing. The
-/// runtime then repeats a held direction and plays the menu's sounds as it always did.
-pub(super) fn vertical_pad(mask: u32) -> u32 {
+/// Whether the footer of `list` has to add Accept to what `footer` gives: a menu of places to go says how to go there,
+/// also where the original's footer leaves it out (its main menu shows only Quit).
+fn offers_accept(list: &MenuList, footer: Footer) -> bool {
+    let menu = matches!(list.style, MenuStyle::Main | MenuStyle::Sub | MenuStyle::Pause);
+    let known = list.hints.iter().any(|hint| hint.action == Some(Action::MenuAccept));
+    menu && !known
+        && !list.has_values()
+        && !list.entries.is_empty()
+        && matches!(footer, Footer::Standard | Footer::BackOnly)
+}
+
+/// The pad a vertical menu sees: Up and Down do what Left and Right do on the icon row, and Left and Right
+/// nothing, or what the triggers do on a page with `filters`. The runtime then repeats a held direction and plays the
+/// menu's sounds as it always did.
+pub(super) fn vertical_pad(mask: u32, filters: bool) -> u32 {
     use blackbox_feng::runtime::pad;
     let mut out = mask & !(pad::UP | pad::DOWN | pad::LEFT | pad::RIGHT);
     if mask & pad::UP != 0 {
@@ -71,6 +120,12 @@ pub(super) fn vertical_pad(mask: u32) -> u32 {
     }
     if mask & pad::DOWN != 0 {
         out |= pad::RIGHT;
+    }
+    if filters && mask & pad::LEFT != 0 {
+        out |= pad::LTRIGGER;
+    }
+    if filters && mask & pad::RIGHT != 0 {
+        out |= pad::RTRIGGER;
     }
     out
 }
@@ -82,9 +137,11 @@ mod tests {
 
     #[test]
     fn up_and_down_become_left_and_right_and_the_sideways_keys_do_nothing() {
-        assert_eq!(vertical_pad(pad::UP), pad::LEFT);
-        assert_eq!(vertical_pad(pad::DOWN), pad::RIGHT);
-        assert_eq!(vertical_pad(pad::LEFT | pad::RIGHT), 0, "a vertical list has no sideways");
-        assert_eq!(vertical_pad(pad::ACCEPT | pad::DOWN), pad::ACCEPT | pad::RIGHT, "the other buttons pass");
+        assert_eq!(vertical_pad(pad::UP, false), pad::LEFT);
+        assert_eq!(vertical_pad(pad::DOWN, false), pad::RIGHT);
+        assert_eq!(vertical_pad(pad::LEFT | pad::RIGHT, false), 0, "a vertical list has no sideways");
+        assert_eq!(vertical_pad(pad::ACCEPT | pad::DOWN, false), pad::ACCEPT | pad::RIGHT, "the other buttons pass");
+        assert_eq!(vertical_pad(pad::LEFT, true), pad::LTRIGGER, "a page with filters steps through them");
+        assert_eq!(vertical_pad(pad::RIGHT | pad::UP, true), pad::RTRIGGER | pad::LEFT);
     }
 }

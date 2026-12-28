@@ -63,8 +63,8 @@ activation.
 Built and unit tested: manifest, catalog, options, merge, four fits, textures, trees through the one mechanism, report text.
 `[[add]]` is built: `replace/adds.rs` groups a set's objects by 512 m cell and makes one synthetic map pack per cell (`scenery::synthetic_pack`:
 the set's geometry file on disk, the next free section of the 2700 band, an anchor round the objects), added to the city's and the
-alternative maps' packs when the world opens (`open.rs`); the textures are the set's, shared. Open: (1) the shared sets' models and the global
-textures in a drive (the shared textures are done, by redirect); (2) a `replace` console command listing sets (the report text is the data); (3) lazy geometry files for `[[add]]`;
+alternative maps' packs when the world opens (`open.rs`); the textures are the set's, shared. Open: (1) the global
+textures in a drive (the shared sets are done: textures by redirect, models by `residency/shared_models.rs`); (2) a `replace` console command listing sets (the report text is the data); (3) lazy geometry files for `[[add]]`;
 (4) collision `prop` for added objects; (5) the options group "variants" has no heading in the Gameplay page yet (the rows follow the
 game's own, labelled by the kind).
 

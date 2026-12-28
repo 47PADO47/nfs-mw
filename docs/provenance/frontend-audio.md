@@ -80,6 +80,9 @@
   `0x0058ECA0` and `0x0057DDA0`. Movie completion at `0x00542C50`
   clears the player's Pause state. The installed mixer graph connects bits
   3–5 to world attenuation and bit 6 to FEHUD suppression.
+  The four installed PC output maps bind state 0 event 29 to controller 1,
+  input 12. Its attack is 59 ticks with shape 8 and a -100 dB swing.
+  Release is zero ticks. This is separate from the pause input on index 6.
   Stream initialization at `0x004C7D20` identifies the first three actions
   as Pathfinder music, speech and NIS/SFX pause ownership.
   The generic in-game constructor at `0x0058F180` has no direct FMV state
@@ -93,3 +96,53 @@
   per-tick scroll flag and value-change check express the same conditions.
 - Movie state source (2026-11-19, ours): only a scene playing a movie with
   sound counts as a movie for the front-end cue mute (AUDIO-030).
+
+## HUD cues and the radar click
+
+Read on 2026-12-16 in the PC 1.3 binary (SHA-256 80774c2e…); no run of the original was made for this section.
+
+- The generic sound switch was run over every sound post the installed packages author (100 hashes) and compared with
+  the rewrite's table. One entry was missing: `5C928AC2` gives 14. An earlier private recording of the original's
+  prologue shows trigger 14 half a second after the card opens, once.
+- Meter flip: the pursuit board update at `0x0057AEE0`. Engage prompt: the zone trigger handlers at `0x00569370`,
+  `0x0057BD10` and `0x0057BDE0`. The trigger player at `0x004B9900` holds the extra mixer input of trigger 19.
+- Radar: the detector update at `0x00566170` sends misc sound 0 where it restarts its timer, and the receiver at
+  `0x004B9810` replaces the held instance and fills its five words. `MAPOUTPUT.mxb` and its three variants give
+  output 3 its base and preset. The PC detector target setter also publishes
+  the range argument to the master-volume controller, which writes the fraction
+  scaled by 32767 to slot 10. The normal map reads this slot with control 15
+  and feeds the result to the HUD channel for output 3.
+- The CC0 `dbalatoni13/nfsmw` `FePursuitBoard.cpp`, `FeMenuZoneTrigger.cpp` and `FeRadarDetector.cpp` show the same
+  conditions.
+
+### Boot, Options and race pause
+
+The PC UI sound call was recorded alongside menu selection changes. The Options category
+was entered twice, scrolled both ways and left with Back. The profile entry and title
+requests were also sampled on several independent boots. The PC mixer was measured
+before Windows session mute using short stereo energy windows only. In both career and
+custom races the paused intervals away from menu transitions were silent, with the
+simulation clock held, and the navigation cues remained audible. The mixer's individual
+channel playheads were not observed directly. Holding each gameplay track is a local
+implementation of this behaviour.
+
+The PC pending SMS update calls the engage widget through its interface after delivery. Starting the phone
+indicator animation reaches the same common sound request as entering a zone. The sound player also
+pulses mixer input 4 on trigger 19. In the installed output map, event 31 of state zero uses this input.
+No other event, control, submix or output master in any of the thirteen states takes this event as input.
+
+### Pause, pending streams and focus
+
+PC 1.3 sound control at 0x4B9080 combines active reasons and changes
+the hold on music, speech and the NIS/effects channel only on action
+edges (0x4B2510 and 0x4B24F0). The legacy pause call at 0x4AF1E0 is
+empty. The front end's first pause owner sets the all-systems reason
+(0x542530, 0x525760) and the last releases it (0x525790). Window
+deactivation and activation at 0x6DB702 also set and clear this sound
+reason. The window handler alone does not establish a simulation pause.
+
+Two early race pause recordings each contain two intervals with no
+measurable output between UI cues. They establish the mix at that
+point, not individual channel offsets, every cinematic, or speaker
+configuration. The [host clock and cleanup](../specs/gameplay-pause.md) are integration
+choices. No change to mixer gain curves.

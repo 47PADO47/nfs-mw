@@ -8,7 +8,7 @@ use crate::app::test_backend::NullBackend;
 use crate::frontend::camera_rig::CameraRig;
 use crate::frontend::look::CarLook;
 use crate::frontend::stage::Stage;
-use crate::input::ActionState;
+use crate::input::{Action, ActionState};
 
 fn install() -> Option<GameDir> {
     let dir = std::env::var_os("NFSMW_GAME_DIR")?;
@@ -45,7 +45,7 @@ fn every_look_builds_draws_and_frees_what_it_uploaded() {
     let Some(dir) = install() else { return };
     for look in [
         Look::Main,
-        Look::Car(CarLook::default_car()),
+        Look::Car(CarLook::named("BMWM3GTRE46", None)),
         Look::Car(CarLook::career_start()),
         Look::SafeHouse(CarLook::default_car()),
         Look::SafeHouse(CarLook::named("TT", None)),
@@ -72,6 +72,12 @@ fn eye_after(menu: &mut MenuScene, renderer: &mut NullBackend, seconds: f32) -> 
     menu.frame(16.0 / 9.0).0.camera_position
 }
 
+/// The eye of the pose the screen collection `name` refers to, and the seconds the move to it takes with a moment more.
+fn screen_pose(dir: &GameDir, name: &str) -> (glam::Vec3, f32) {
+    let angle = nfsmw_data::frontend_camera::PoseBook::load(dir).unwrap().screen(name).unwrap();
+    (crate::frontend::camera_pose::CameraPose::from_angle(&angle).eye(), angle.duration + 0.2)
+}
+
 /// The eye of the pose collection `name` in the install's `FE_ATTRIB.bin`.
 fn eye_of(dir: &GameDir, name: &str) -> glam::Vec3 {
     let angle = nfsmw_data::frontend_camera::load(dir, &[name]).unwrap()[0];
@@ -94,6 +100,16 @@ fn the_safe_house_camera_moves_onto_its_pose() {
     assert!((half - rest).length() > 0.1 && (half - start).length() > 0.1, "is on its way: {half:?}");
     let end = eye_after(&mut menu, &mut renderer, 2.0);
     assert!((end - rest).length() < 1e-3, "and ends on the final pose: {end:?}");
+    // Free roam parks the menu with its camera at rest. The room is not initialised twice.
+    menu.parked(&mut renderer);
+    menu.reattached(&mut renderer);
+    rig.show("career_mainmenu_sub");
+    let again = eye_after(&mut menu, &mut renderer, 0.0);
+    assert!((again - start).length() < 1e-3, "the jump starts at the entry pose: {again:?}");
+    let turning = eye_after(&mut menu, &mut renderer, 1.5);
+    assert!((turning - half).length() < 1e-3, "the same move on return");
+    rig.show("career_mainmenu_sub");
+    assert!((eye_after(&mut menu, &mut renderer, 2.0) - rest).length() < 1e-3);
     menu.close(&mut renderer);
 }
 
@@ -125,17 +141,41 @@ fn the_crib_camera_plays_its_intro_then_follows_the_screens_and_survives_a_chang
 }
 
 #[test]
-fn the_showcase_keeps_the_orbit_camera() {
+fn the_showcase_turns_by_hand_and_by_itself_and_gives_the_camera_back() {
     let Some(dir) = install() else { return };
     let mut renderer = backend();
     let rig = CameraRig::default();
-    let mut menu = menu_on(&dir, Look::Main, &rig, &mut renderer);
-    let main = eye_after(&mut menu, &mut renderer, 7.0);
+    let mut menu = menu_on(&dir, Look::Car(CarLook::default_car()), &rig, &mut renderer);
+    rig.show("quickrace_car_select");
+    eye_after(&mut menu, &mut renderer, 7.0);
+    assert!(menu.retarget_menu(Look::Showcase(CarLook::default_car())), "both looks stand in the crib");
+    menu.settle(&mut renderer);
+    rig.show("quickrace_showcase");
+    let (own, own_seconds) = screen_pose(&dir, "quickrace_showcase");
+    let eye = eye_after(&mut menu, &mut renderer, own_seconds);
+    assert!((eye - own).length() < 1e-2, "the Showcase has its own pose: {eye:?}, not {own:?}");
+    // An arrow held for a second turns the camera sixty degrees round the car.
+    let mut held = ActionState::default();
+    held.update_menu_buttons(&[Action::MenuRight]);
+    let before = rig.pose().unwrap();
+    for _ in 0..60 {
+        menu.update(&mut renderer, &held, 1.0 / 60.0);
+    }
+    let turned = menu.inspection.pose().expect("the player has the camera");
+    assert!(((before.yaw - turned.yaw).rem_euclid(360.0) - 60.0).abs() < 0.1, "{} to {}", before.yaw, turned.yaw);
+    // Left alone it goes back after five seconds, then turns by itself.
+    eye_after(&mut menu, &mut renderer, 5.2);
+    assert!(menu.inspection.pose().is_none(), "on its way back");
+    let first = eye_after(&mut menu, &mut renderer, own_seconds);
+    assert!((eye_after(&mut menu, &mut renderer, 1.0) - first).length() > 1.0, "it turns by itself");
+    // The car select takes the camera back.
+    assert!(menu.retarget_menu(Look::Car(CarLook::default_car())));
+    menu.settle(&mut renderer);
+    rig.show("quickrace_car_select");
+    let (select, select_seconds) = screen_pose(&dir, "quickrace_car_select");
+    let eye = eye_after(&mut menu, &mut renderer, select_seconds);
+    assert!((eye - select).length() < 1e-2, "{eye:?}, not {select:?}");
     menu.close(&mut renderer);
-    let mut showcase = menu_on(&dir, Look::Showcase(CarLook::default_car()), &rig, &mut renderer);
-    let eye = eye_after(&mut showcase, &mut renderer, 1.0);
-    assert!((eye - main).length() > 0.5, "the Showcase does not use the front end's camera: {eye:?}");
-    showcase.close(&mut renderer);
 }
 
 #[test]
@@ -419,4 +459,25 @@ fn floor_receiver_rejects_nonplanar_replacement_geometry_and_crib_helpers_are_hi
     assert!(!room.shadow_casters().is_empty());
     room.destroy(&mut renderer);
     assert!(renderer.mesh_labels.is_empty());
+}
+
+#[test]
+fn empty_selector_hides_the_car_and_restores_the_same_ride_on_return() {
+    let Some(dir) = install() else { return };
+    let mut renderer = backend();
+    let rig = CameraRig::default();
+    let mut menu = menu_on(&dir, Look::Main, &rig, &mut renderer);
+    let ride = Look::Car(CarLook::named("IS300", None));
+    assert!(menu.retarget_menu(ride.clone()));
+    assert!(menu.retarget_menu(Look::EmptyCars));
+    menu.settle(&mut renderer);
+    menu.update(&mut renderer, &ActionState::default(), 1.0);
+    assert!(menu.ready());
+    let (_, parts) = menu.frame(16.0 / 9.0);
+    assert!(!parts.is_empty());
+    assert!(parts.iter().all(|part| part.key.parts().0 & 0x3fff_ffff == (u32::MAX - 2) & 0x3fff_ffff));
+    assert!(menu.retarget_menu(ride));
+    menu.settle(&mut renderer);
+    assert!(!menu.car_hidden());
+    menu.close(&mut renderer);
 }

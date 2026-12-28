@@ -20,12 +20,18 @@ impl Drive {
         if pose.is_none() {
             self.nis_body_tilt = glam::Quat::IDENTITY;
             self.nis_headlights = None;
+            self.nis_braking = false;
         }
     }
 
-    /// The head lights a NIS scene sets, or the player's own switch again with `None`.
-    pub fn set_nis_headlights(&mut self, on: Option<bool>) {
-        self.nis_headlights = on;
+    /// The scene can borrow the driver's headlight switch, but never the parked car's pedals.
+    pub fn set_nis_lamps(&mut self, headlights: Option<bool>, braking: bool) {
+        self.nis_headlights = headlights;
+        self.nis_braking = braking;
+    }
+
+    pub(in crate::scenes::world) fn visible_brake(&self) -> f32 {
+        if self.nis_pose.is_some() { f32::from(self.nis_braking) } else { self.brake_lamp }
     }
 
     pub fn set_nis_body_tilt(&mut self, tilt: glam::Quat) {

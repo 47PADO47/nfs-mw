@@ -17,7 +17,7 @@ use crate::scenes::world::vehicle_effects::geometry;
 const DRAW_DISTANCE: f32 = 300.0;
 /// The lamp on a matched prop's head: edge length and glow radius, metres.
 const HEAD_SIZE: f32 = 0.35;
-const HEAD_GLOW: f32 = 0.6;
+const HEAD_GLOW: f32 = 0.47;
 /// Vertex colours, B G R A: the world is pre-lit with 0x80 as full brightness.
 const GREEN: [u8; 4] = [0x20, 0x80, 0x20, 0xFF];
 const AMBER: [u8; 4] = [0x10, 0x70, 0x80, 0xFF];
@@ -98,6 +98,18 @@ fn near(point: Vec3, camera: Vec3) -> bool {
 }
 
 impl TrafficWorld {
+    pub(in crate::scenes::world) fn update_running_lights(
+        &mut self,
+        night: Option<f32>,
+        rain: f32,
+        dt: f32,
+        map: Option<&crate::audio::environment_context::EnvironmentMap>,
+    ) {
+        for car in &mut self.cars {
+            car.sense_lights(night, rain, dt, map);
+        }
+    }
+
     /// Appends nearby traffic beams, fading both the range and count boundary.
     pub(in crate::scenes::world) fn local_headlights(
         &self,
@@ -110,7 +122,7 @@ impl TrafficWorld {
             .cars
             .iter()
             .map(|car| {
-                let distance = car.pose(self.alpha).transform().w_axis.truncate().distance_squared(camera);
+                let distance = car.render_pose(self.alpha).position.distance_squared(camera);
                 (distance, car.key(), car)
             })
             .filter(|(distance, _, car)| *distance < 150.0 * 150.0 && car.has_local_headlights())
@@ -137,27 +149,34 @@ impl TrafficWorld {
 
     /// The colour the lamp of an approach is shown in: its own, or the one `signals force` asks for.
     fn signal_light(&self, index: usize) -> Light {
-        self.signal_force.unwrap_or_else(|| self.signals.state(index, self.signal_time))
+        self.junctions.force.unwrap_or_else(|| self.junctions.controller.state(index, self.junctions.time))
     }
 
-    /// The lamp an approach shows, if any. A matched prop that is knocked over shows nothing at all.
-    fn shown(&self, index: usize, props: &PropWorld) -> Option<super::signal_props::Lamp> {
-        let lamp = self.signal_lamps.lamp(index)?;
-        let knocked = lamp.prop.is_some_and(|id| props.hidden(id));
-        (!knocked).then_some(lamp)
+    fn visible_lamps<'a>(
+        &'a self,
+        camera: Vec3,
+        props: &'a PropWorld,
+    ) -> impl Iterator<Item = (super::signal_props::Lamp, Light, f32)> + 'a {
+        self.junctions.lamps.lights().filter_map(move |(index, lamp)| {
+            // A released head can still be drawn as debris away from the cached signal position.
+            if !near(lamp.position, camera) || lamp.prop.is_some_and(|id| !props.fixture_powered(id)) {
+                return None;
+            }
+            let cosine = lamp.forward.dot((camera - lamp.position).normalize_or_zero());
+            let fade = ((cosine - 0.03) / 0.38).clamp(0.0, 1.0);
+            (fade > 0.0).then(|| (lamp, self.signal_light(index), fade))
+        })
     }
 
     /// Appends a glow over each signal lamp within sight, in the colour it shows, on the matched prop's head.
     pub fn lamp_glows(&self, camera: Vec3, forward: Vec3, props: &PropWorld, out: &mut Vec<EffectVertex>) {
-        for index in 0..self.signals.approaches().len() {
-            let Some(lamp) = self.shown(index, props).filter(|lamp| near(lamp.position, camera)) else { continue };
-            let light = self.signal_light(index);
+        for (lamp, light, fade) in self.visible_lamps(camera, props) {
             let colour = glow_colour(light);
             geometry::glow(
                 out,
                 lit_position(&lamp, light),
                 HEAD_GLOW,
-                geometry::color(colour, GLOW_BRIGHTNESS),
+                geometry::color(colour, GLOW_BRIGHTNESS * fade),
                 camera,
                 forward,
             );
@@ -175,16 +194,14 @@ impl TrafficWorld {
     ) {
         let Some(meshes) = meshes else { return };
         let up = Vec3::Z;
-        for index in 0..self.signals.approaches().len() {
-            let Some(lamp) = self.shown(index, props).filter(|lamp| near(lamp.position, camera)) else { continue };
-            let light = self.signal_light(index);
+        for (lamp, light, _) in self.visible_lamps(camera, props) {
             out.push(Instance {
                 mesh: meshes.lamp(light),
                 transform: oriented_box(
                     lit_position(&lamp, light) - up * (HEAD_SIZE / 2.0),
                     up,
                     lamp.forward,
-                    Vec3::splat(HEAD_SIZE),
+                    Vec3::new(HEAD_SIZE, 0.035, HEAD_SIZE),
                 ),
                 key: blackbox_gfx::InstanceKey::TRANSIENT,
                 shadow: Default::default(),

@@ -10,7 +10,9 @@ use super::fit;
 use super::places;
 use super::{FullMapCell, FullMapSnapshot};
 use crate::frontend::world_map::control::{CHECKPOINT_ICON, icon_name};
-use crate::frontend::world_map::{Camera, Chrome, Filter, LiveBlip, PlacedBlip, PlayerMark, WorldMap, WorldMapFrame};
+use crate::frontend::world_map::{
+    Camera, Chrome, Filter, LiveBlip, MapInput, PlacedBlip, PlayerMark, WorldMap, WorldMapFrame,
+};
 use crate::hud::{AUTO_SHOP, COP, HELICOPTER, NavRoute, RACE_SPRINT, ROADBLOCK, SAFE_HOUSE};
 use crate::input::Action;
 use crate::ui::prompts::Prompt;
@@ -53,11 +55,20 @@ fn map(filter: Filter, attached: Option<usize>) -> WorldMapFrame {
 }
 
 fn hints() -> Vec<MenuHint> {
-    vec![MenuHint { keys: vec![Prompt::Key("Esc".into())], label: "Back".into(), action: Some(Action::MenuBack) }]
+    vec![MenuHint {
+        keys: vec![Prompt::Key("Esc".into())],
+        label: "Back".into(),
+        action: Some(Action::MenuBack),
+        ..MenuHint::default()
+    }]
 }
 
 fn snapshot(frame: WorldMapFrame) -> FullMapSnapshot {
-    FullMapSnapshot { frame, hints: hints(), aspect: ASPECT }
+    let bindings = crate::input::Bindings::default();
+    let device = crate::input::InputDevice::Xbox;
+    let mut shown = crate::frontend::world_map::control::with_tabs(Vec::new(), frame.session.filter, &bindings, device);
+    shown.extend(hints());
+    FullMapSnapshot { frame, hints: shown, aspect: ASPECT }
 }
 
 fn skin() -> Skin {
@@ -212,7 +223,7 @@ fn the_custom_theme_claims_the_world_map_slot_and_a_closed_map_draws_nothing() {
 fn an_open_map_draws_the_title_the_tabs_the_footer_and_the_legend_of_the_current_tab() {
     let nodes = built(Some(snapshot(map(Filter::Locations, None))));
     let shown = texts(&nodes);
-    for word in ["MAP", "LOCATIONS", "RACES", "PURSUIT", "Back", "Safe house", "Auto shop", "Player"] {
+    for word in ["MAP", "LOCATIONS", "RACES", "PURSUIT", "BACK", "Safe house", "Auto shop", "Player"] {
         assert!(shown.contains(&word), "{word} is drawn: {shown:?}");
     }
     assert!(!shown.contains(&"Sprint"), "a race is not in the Locations legend");
@@ -239,4 +250,27 @@ fn the_focused_blip_has_a_card_with_its_distance_from_the_player() {
     assert!(!texts(&unfocused).contains(&"1.0 km"), "no card without a focused blip");
     let nowhere = WorldMapFrame { player_mark: None, ..map(Filter::Locations, Some(1)) };
     assert!(!texts(&built(Some(snapshot(nowhere)))).contains(&"1.0 km"), "no distance without the player's place");
+}
+
+#[test]
+fn a_click_on_a_tab_opens_it_and_leaves_the_map_alone() {
+    let cell = FullMapCell::new();
+    cell.set(snapshot(map(Filter::Locations, None)));
+    let skin = skin();
+    let mut drawn = super::FullMap::new(cell.clone());
+    blackbox_ui::Component::layout(&mut drawn, &LayoutCx::new(&skin, 0.0), Rect::SCREEN);
+    let mut list = DrawList::new();
+    blackbox_ui::Component::build(&drawn, &mut list);
+    let nodes = list.iter().cloned().collect::<Vec<_>>();
+    let on = |word: &str| {
+        let node = nodes.iter().find(|node| node.text.as_deref() == Some(word)).expect("the tab");
+        Some(glam::Vec2::new(node.world.w_axis.x, node.world.w_axis.y))
+    };
+    let click = MapInput { click: true, ..MapInput::default() };
+    let races = cell.take_click(click, on("RACES"));
+    assert_eq!((races.filter, races.click), (Some(1), false));
+    let mut open = WorldMap::new();
+    open.frame(&races, &[]);
+    assert_eq!(open.filter, Filter::Races);
+    assert_eq!(cell.take_click(click, Some(glam::Vec2::ZERO)), click, "a click on the map is the map's");
 }

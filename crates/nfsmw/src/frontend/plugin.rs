@@ -14,30 +14,31 @@ use blackbox_feng::runtime::pad;
 use game_install::GameDir;
 use glam::Vec2;
 
-use super::browse::Browse;
 use super::flow::{Boot, Frontend, Stage, Start};
 use super::logic::{Command, Env};
 use super::plugin_keys::{TypedKeys, collect_typed, pad_mask, text_mask};
 use super::pointer::{self, feng_point};
-use super::screens::{MenuLayers, Presented};
 use super::script::{self, UiScript};
 use super::world_map::{Chrome, WorldMapOverlay, control, layout};
+use super::{browse::Browse, career_settings};
 use crate::app::{FrameSet, Host};
 use crate::devtools::Console;
-use crate::gui::UiOutput;
 use crate::hud::HudPresent;
 use crate::input::{Action, ActionState, Bindings, InputDevice, InputPresentation, MouseCapture};
 use crate::settings::Settings;
-use crate::ui::present::{FENG_HEIGHT, Screen};
+use crate::ui::SharedAssets;
+use crate::ui::present::FENG_HEIGHT;
+use crate::ui::theme::UiThemes;
 use crate::ui::theme::custom::FullMapSnapshot;
 use crate::ui::theme::remastered::MapSnapshot;
-use crate::ui::theme::{ElementId, UiThemes, slot_layer};
-use crate::ui::{Presenter, SharedAssets};
 
 #[path = "plugin_pointer.rs"]
 mod pointer_input;
 pub use pointer_input::map_pointer_on_picture;
 use pointer_input::{Press, press_at};
+#[path = "plugin_present.rs"]
+mod screens_on_frame;
+use screens_on_frame::present;
 
 /// Longest step the screens' clock takes, so a stall does not skip animations.
 const MAX_STEP: f32 = 0.1;
@@ -70,29 +71,21 @@ impl Plugin for FrontendPlugin {
             .init_resource::<Assets<Image>>()
             .init_resource::<TypedKeys>()
             .add_systems(Update, collect_typed.before(update).run_if(ready))
-            .add_systems(Update, update.in_set(FrameSet::Frontend).run_if(ready))
+            .add_systems(
+                Update,
+                super::career_screens::rep_sheets::engage::guard_input
+                    .before(update)
+                    .in_set(FrameSet::Frontend)
+                    .run_if(ready),
+            )
+            .add_systems(Update, (update, career_settings::follow).chain().in_set(FrameSet::Frontend).run_if(ready))
             .add_systems(Update, present.in_set(FrameSet::Hud).before(HudPresent).run_if(ready).run_if(assets))
             .add_systems(Update, pointer::apply.run_if(assets));
         super::lan::build(app);
     }
 }
 
-/// What the world map needs, grouped so the frame system stays within Bevy's parameter limit.
-#[derive(SystemParam)]
-struct MapParams<'w, 's> {
-    overlay: ResMut<'w, WorldMapOverlay>,
-    mouse: Res<'w, ButtonInput<MouseButton>>,
-    /// The theme registry: whether the active theme draws the map chrome, and the feed that chrome reads.
-    themes: Res<'w, UiThemes>,
-    /// The mods, for the rows of the options' Mods page (`bb.menus`); absent without mods.
-    mods: Option<NonSend<'w, crate::modding::Mods>>,
-    /// The keys typed this frame, for a screen that takes text.
-    typed: ResMut<'w, TypedKeys>,
-    /// Split screen: the device whose Start went down, and the seats of a race (`flow_split.rs`).
-    split: ResMut<'w, crate::input::SplitInput>,
-    /// The connected pads, for a co-op guest on a pad.
-    pads: Query<'w, 's, (Entity, &'static Gamepad)>,
-}
+use pointer_input::MapParams;
 
 #[allow(clippy::too_many_arguments)]
 fn update(
@@ -114,6 +107,17 @@ fn update(
     mut map: MapParams,
 ) {
     let _trace = blackbox_trace::scope("Frontend: update");
+    // Keep an inactive offline window's scene clock together with its audio.
+    let hold = focus_hold(&fe.stage, &window, host.scene.runs_while_paused());
+    if hold != fe.focus_hold {
+        fe.focus_hold = hold;
+        if fe.stage == Stage::Playing {
+            fe.paused.set(hold);
+        }
+    }
+    if hold {
+        return;
+    }
     let (mut garage, mut lab, mut focus) = overlays;
     if fe.graphics_requested {
         fe.graphics_requested = false;
@@ -182,7 +186,6 @@ fn update(
     fe.console_was_open = console.open;
     host.cancel_handled = !console.open;
     host.flow_driven = true;
-    // A script replaces the input and the clock.
     let top = fe.screens.top().map(str::to_owned);
     let scripted = fe.script.as_mut().and_then(|script| script.next_mask_on(top.as_deref()));
     // A screenshot waits for the world while the loading screen is up (the world is not in the window until it is built).
@@ -194,6 +197,7 @@ fn update(
     // The pointer on the screen (FEng units): a scripted run sets it (`pointer X Y`), else it is the window's.
     let pointer = fe.script.as_ref().and_then(UiScript::pointer).or_else(|| feng_point(&window));
     let device = fe.script.as_ref().and_then(|s| s.device).unwrap_or(input.device);
+    fe.screens.set_input_device(device);
     fe.screens.trace_device(device, input.active_pad.is_some(), input.disconnected, scripted.is_some());
     let remapping = super::controller_remap::update(fe, &mut bindings, &keys, script_key, input.active_pad, &map.pads);
     let controller_wait = fe.controller_remap.as_ref().map(|capture| (capture.control, capture.slot, capture.hint()));
@@ -219,13 +223,16 @@ fn update(
     // The GPS Yes/No dialog is the one menu that opens over the map; it takes the menu click and pad handling too.
     let dialog_over_map = matches!(fe.stage, Stage::Map) && fe.screens.top() == Some(super::ids::screen::DIALOG);
     // The GPS dialog follows the pointer with its focus, so the answer under it shows as selected before a click.
-    if dialog_over_map && let Some(point) = pointer {
+    if dialog_over_map
+        && device == InputDevice::Keyboard
+        && let Some(point) = pointer
+    {
         fe.screens.hover(point, &mut env);
     }
     if !remapping && (matches!(fe.stage, Stage::Menus | Stage::Paused) || dialog_over_map) {
         // A vertical menu follows the pointer's movement: the row under it is selected, as the keys would.
         if !on_list {
-            fe.screens.hover_row(pointer, &mut env);
+            fe.screens.hover_row(pointer.filter(|_| !dialog_over_map || device == InputDevice::Keyboard), &mut env);
         }
         if actions.just_pressed(Action::Click)
             && !on_list
@@ -281,14 +288,7 @@ fn update(
         let commands = fe.screens.scroll(notches, &mut env);
         fe.apply(commands, host, &mut env);
     }
-    fe.latch |= remapping;
-    if fe.latch {
-        if mask != 0 || remapping {
-            mask = 0;
-        } else {
-            fe.latch = false;
-        }
-    }
+    mask = super::plugin_keys::after_transition(fe, mask, remapping, env.custom_look());
     match fe.stage {
         Stage::Boot(Boot::Movie { bypass, .. }) => {
             let skip = bypass
@@ -306,6 +306,7 @@ fn update(
             // The GPS dialog's Yes resumes the game; the map overlay it left open is cleared here.
             if map.overlay.open {
                 map.overlay.close(fe.screens.assets());
+                fe.screens.set_world_map(None);
                 map.themes.custom_world_map().clear();
                 map.themes.world_map_view().clear();
             }
@@ -326,16 +327,36 @@ fn update(
                     || (!console_had_it
                         && (actions.just_pressed(Action::Cancel)
                             || actions.just_pressed(Action::MenuStart)
-                            || scripted_start)));
+                            || scripted_start)
+                        && manual_pause_allowed(host.scene.as_ref())));
             if pause {
                 capture.0 = false;
                 fe.pause(host, &mut env);
+                if input.disconnected {
+                    use super::controller_unplugged::{PACKAGE, Unplugged};
+                    let connected = map.pads.iter().map(|(id, _)| id).collect();
+                    let seat = map.split.lost_pad(&connected).unwrap_or(0);
+                    let commands = fe.screens.open_with(PACKAGE, Box::new(Unplugged::new(seat)), false, &mut env);
+                    fe.apply(commands, host, &mut env);
+                }
             }
-            let map_key = actions.just_pressed(Action::Map) || script_key == Some(KeyCode::KeyM);
+            let map_key = actions.just_pressed(Action::Map)
+                || script_key == Some(KeyCode::KeyM)
+                || (device == InputDevice::Xbox && scripted.is_some() && mask & !fe.last_mask & pad::LEFT != 0);
             if playing && !pause && !console_had_it && map_key {
                 control::open(fe, &mut map.overlay, host, &mut env);
             }
-            fe.poll_inbox(playing && !pause && !console_had_it && !map_key, &actions, script_key, host, &mut env);
+            fe.poll_hud_keys(playing && !pause && !console_had_it && !map_key, &actions, script_key, host, &mut env);
+        }
+        Stage::Paused
+            if !console_had_it
+                && !fe.latch
+                && fe.screens.offers_pause_map()
+                && (mask & !fe.last_mask & (pad::BUTTON0 << 4) != 0
+                    || script_key == Some(KeyCode::KeyM)
+                    || (device == InputDevice::Keyboard && actions.just_pressed(Action::Map))) =>
+        {
+            control::open(fe, &mut map.overlay, host, &mut env);
         }
         Stage::Map if dialog_over_map => {
             // The GPS Yes/No dialog is over the map: it takes the input (handled above), the map stays frozen behind.
@@ -350,22 +371,13 @@ fn update(
             let picture = chrome.picture();
             let side = picture.side * window.height() / FENG_HEIGHT;
             let cursor = pointer.map(|point| picture.view_of(point));
-            let map_input = control::input(&actions, &keys, script_key, &map.mouse, cursor, side, chrome);
+            let controls =
+                control::Controls { key: script_key, script: scripted.map(|_| mask & !fe.last_mask), device, dt };
+            let map_input = control::input(&actions, &keys, controls, &map.mouse, cursor, side, chrome);
+            let custom = map.themes.custom_world_map();
+            let map_input = custom.take_click(map_input, pointer.filter(|_| env.custom_look()));
             control::step(fe, &mut map.overlay, map_input, dt, chrome, host, &mut env);
-            let (custom, view) = (map.themes.custom_world_map(), map.themes.world_map_view());
-            match (chrome, map.overlay.open) {
-                (Chrome::Drawn, true) => {
-                    // Each theme reads its own cell; the one not active is never drawn, so both carry the same frame.
-                    let (hints, aspect) = (control::hints(&bindings, device), window.width() / window.height());
-                    let frame = map.overlay.frame(chrome);
-                    custom.set(FullMapSnapshot { frame: frame.clone(), hints: hints.clone(), aspect });
-                    view.set(MapSnapshot { frame, hints, aspect });
-                }
-                _ => {
-                    custom.clear();
-                    view.clear();
-                }
-            }
+            pointer_input::present_map(&map, chrome, &bindings, device, window.width() / window.height());
         }
         Stage::Boot(Boot::Splash) | Stage::Menus | Stage::Paused => {
             if (actions.just_pressed(Action::MenuQuit) || press_quit)
@@ -389,7 +401,7 @@ fn update(
             phases.end("startup");
             fe.end_game_frame(host, &mut env);
             phases.end("end of game");
-            fe.sync_backdrop(host);
+            fe.frame_backdrop(host, env.settings.ui_style);
             fe.sync_car_loading(host);
             phases.end("backdrop");
             // A menu step that stalls the frame is worth a line in the log: it says which screen it started on and which
@@ -417,84 +429,15 @@ fn update(
     fe.changed = changed;
 }
 
-/// Draws the screens through the theme composer. Each screen with a menu slot fills that slot's cell once per frame
-/// (the tree the presenter gets), and a slot another screen already took keeps its own tree. The menu slots are cleared
-/// first, so a closed screen leaves no tree behind (`docs/specs/ui-themes-menus.md`, section 4).
-#[allow(clippy::too_many_arguments)]
-fn present(
-    fe: Res<Frontend>,
-    assets: Res<SharedAssets>,
-    mut presenter: ResMut<Presenter>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut out: ResMut<UiOutput>,
-    bindings: Res<Bindings>,
-    input: Res<InputPresentation>,
-    themes: Res<UiThemes>,
-    time: Res<Time>,
-    mut layers: Local<MenuLayers>,
-) {
-    let _trace = blackbox_trace::scope("Frontend: present");
-    let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
-    // The presenter puts what it draws below what is already there, so the top screen goes first.
-    let device = fe.script.as_ref().and_then(|s| s.device).unwrap_or(input.device);
-    let frame = themes.frame();
-    let lists = themes.menu_lists();
-    lists.clear();
-    let time_s = time.elapsed_secs();
-    // A theme that recolours the FEng map draws its chrome over it. The presenter puts each call below the calls before
-    // it (`movie` inserts its backdrop at the front for the same reason), so the chrome is presented FIRST to sit on top
-    // of the map screen, which the loop presents after it. A screen stacked over the map (the GPS Yes/No `Dialog.fng`)
-    // must stay on top, so the chrome is skipped while the map is not the top screen; the frozen map shows behind it.
-    // No built-in theme recolours the map today: Remastered and Custom draw it whole (below).
-    let map_on_top = fe.screens.top() == Some(super::ids::screen::WORLD_MAP);
-    let chrome = themes.world_map_chrome();
-    if chrome == Chrome::Recoloured && matches!(fe.stage, Stage::Map) && map_on_top {
-        let legend = slot_layer(&themes, ElementId::WorldMapChrome, time_s);
-        if !legend.nodes.is_empty() {
-            presenter.0.present(&legend, &assets.0, screen, &mut out);
-        }
-    }
-    // A LAN page covers the front end: it is drawn, the screens under it are composed (their cells stay current) but not
-    // presented (`frontend/lan`).
-    let lan_page = frame.lan().has_page();
-    if lan_page {
-        presenter.0.present(&slot_layer(&themes, ElementId::LanMenu, time_s), &assets.0, screen, &mut out);
-    }
-    let mut claimed: Vec<ElementId> = Vec::new();
-    let reusable = themes.menus_are_static();
-    let mut dumped = crate::parity::fe_dump::enabled().then(Vec::new);
-    for Presented { tree, serial, slot, list, name } in fe.screens.presented(&bindings, device).into_iter().rev() {
-        // The themed full-screen map replaces the FEng map screen, in its place in the stack (a dialog over it stays on top).
-        if chrome == Chrome::Drawn && name.eq_ignore_ascii_case(super::ids::screen::WORLD_MAP) {
-            presenter.0.present(&slot_layer(&themes, ElementId::WorldMapChrome, time_s), &assets.0, screen, &mut out);
-            continue;
-        }
-        let layer = match slot {
-            // The topmost screen on a slot takes it. A screen under it on the same slot is drawn as its own tree.
-            Some(slot) if !claimed.contains(&slot) => {
-                claimed.push(slot);
-                if let Some(list) = list {
-                    lists.set(slot.slot(), list);
-                }
-                frame.set_menu(slot.slot(), tree);
-                // Under the Original theme the layer is the screen's tree, so it is composed again only for a new tree.
-                layers.layer(slot, serial, reusable, || slot_layer(&themes, slot, time_s))
-            }
-            _ => tree,
-        };
-        if lan_page {
-            continue;
-        }
-        presenter.0.present(&layer, &assets.0, screen, &mut out);
-        if let Some(d) = dumped.as_mut() {
-            d.insert(0, (name, layer));
-        }
-    }
-    dumped.iter().for_each(|d| fe.screens.dump_frame(d));
-    // A closed screen leaves no tree behind: the menu slots no screen took this frame are emptied (a slot that is not
-    // set leaves the cell, and its generation, as it was).
-    layers.keep_only(&claimed);
-    for slot in ElementId::ALL.iter().filter(|slot| slot.is_menu() && !claimed.contains(slot)) {
-        frame.clear_menu(slot.slot());
-    }
+fn focus_hold(stage: &Stage, window: &Window, runs_while_paused: bool) -> bool {
+    *stage == Stage::Playing && window.visible && !window.focused && !runs_while_paused
 }
+
+/// The time card is already an in-game screen. Only forced dialogs may interrupt it.
+fn manual_pause_allowed(scene: &dyn crate::viewer::Scene) -> bool {
+    !scene.race_staging() && !scene.hud_state().is_some_and(|state| state.message_card)
+}
+
+#[cfg(test)]
+#[path = "plugin_pause_tests.rs"]
+mod pause_tests;

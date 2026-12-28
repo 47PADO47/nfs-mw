@@ -1,7 +1,6 @@
 //! Fusing the tone-mapping pass into the pass before it. Bloom's composite and the colour treatment's composite
 //! each write a full-size image that the tone mapping then reads back and rewrites; run as one draw, the pair
-//! costs one full-screen pass less. The treatment cannot join the bloom: the bloom chain reads the graded image
-//! itself, so the grade has to be written first.
+//! costs one full-screen pass less. The treatment cannot join the bloom: it reads the finished bloom image.
 //!
 //! The passes stay in the chain under their own names (so the settings, `names()` and the tests see the same
 //! list); only the encoding of a frame skips the absorbed pass.
@@ -19,6 +18,36 @@ pub(super) fn fuse_tonemap(chain: &mut Vec<&mut dyn PostPass>, enabled: bool) {
         index += 1;
         if fused && next.is_some() {
             chain.remove(index);
+        }
+    }
+}
+
+/// With a neutral screen mask, the two full-size images between treatment, vignette and mask
+/// have no other reader. Round both intermediate colours in the composite just as the FP16 targets
+/// do. Keep the separate pipelines warm for an active mask and leave the other chains alone.
+pub(super) fn fuse_edges(
+    chain: &mut Vec<&mut dyn PostPass>,
+    ctx: &super::PassContext<'_>,
+    enabled: bool,
+    strength: f32,
+) {
+    let eligible = enabled
+        && !ctx.warming
+        && !ctx.secondary_view
+        && !ctx.frame_generation
+        && ctx.scene.color_format == wgpu::TextureFormat::Rgba16Float
+        && strength > 0.0;
+    for i in 0..chain.len() {
+        let combine = eligible
+            && chain.get(i + 1).is_some_and(|p| p.name() == "vignette")
+            && chain.get(i + 2).is_some_and(|p| p.idle_mask());
+        let intensity = match combine {
+            true => strength,
+            false => 0.0,
+        };
+        if chain[i].absorb_vignette(intensity) && combine {
+            chain.drain(i + 1..i + 3);
+            return;
         }
     }
 }

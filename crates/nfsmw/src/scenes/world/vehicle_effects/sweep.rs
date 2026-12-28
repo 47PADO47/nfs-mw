@@ -2,7 +2,7 @@
 use blackbox_collision::{BARRIER_TWO_SIDED, CollisionWorld, GROUP_EXCLUSION, Hit, HitKind, RayOptions};
 use glam::Vec3;
 
-pub(super) fn world_hit(world: &CollisionWorld, from: Vec3, to: Vec3) -> Option<Hit> {
+pub(in crate::scenes::world) fn world_hit(world: &CollisionWorld, from: Vec3, to: Vec3) -> Option<Hit> {
     let options = RayOptions { exclude: u32::from(GROUP_EXCLUSION), ..RayOptions::default() };
     nearest(from, to, |start, end| world.ray_cast(start.to_array(), end.to_array(), &options))
 }

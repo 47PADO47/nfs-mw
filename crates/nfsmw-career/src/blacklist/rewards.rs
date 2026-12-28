@@ -77,6 +77,8 @@ pub enum RewardEffect {
     /// The preset car is already in the stable (`owns_preset`), or an earlier reward of the same list granted it.
     /// Nothing is added.
     CarAlreadyOwned { preset: String },
+    /// The game could not resolve the preset or allocate its garage records.
+    CarUnavailable { preset: String },
     /// The reward went to the popup queue because the race is deferred.
     Queued(Reward),
     /// The popup queue had no free slot. The reward was not queued and is returned here.

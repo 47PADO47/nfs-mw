@@ -1,23 +1,33 @@
-//! Developer tools: the performance overlay now, the F12 console next. Their state is plain data; the
-//! panels that draw it are thin egui views, so a full Bevy move changes the views, not the tools.
+//! Developer tools: the panels (F5, F6, F7, F8, F11 and F12, F3 for the mods; L3+R3 for the first page), drawn with one set of widgets (`kit`), and the
+//! overlays over the game (`overlay.rs`). `docs/devtools.md` says how they fit together.
 
 pub(crate) mod car_list;
 mod console;
 mod extra_options;
 mod graphics_lab;
 pub(crate) mod hud_scenarios;
+pub(crate) mod kit;
 mod logbuf;
 mod logfile;
 mod menu;
 mod metrics;
+mod mods_panel;
+mod notices;
 mod overlay;
 pub(crate) mod pad_nav;
 pub(crate) mod panels;
+pub(crate) mod picture;
+mod prefs;
 mod readout;
+mod shot;
+mod show;
 mod theme_style;
 pub(crate) mod trace;
 mod ui_gate;
 mod vehicle;
+mod world_panel;
+
+pub(crate) use trace::start_with_process as trace_from_start;
 
 use bevy_app::{App, Last, Plugin, Update};
 use bevy_ecs::prelude::*;
@@ -25,7 +35,7 @@ use bevy_time::{Real, Time};
 use bevy_window::{PrimaryWindow, Window};
 
 use crate::gui::{Gui, GuiInput, UiOutput};
-use crate::settings::Settings;
+use crate::settings::{Settings, UiStyle};
 pub(crate) use graphics_lab::GraphicsLab;
 pub use logbuf::install as install_logging;
 use metrics::Metrics;
@@ -33,6 +43,14 @@ pub use metrics::ShowMetrics;
 pub use readout::ShowReadout;
 
 pub use console::{Console, start as start_console};
+
+/// How much of the screen's height the pursuit bar takes at the top, in the middle, where an overlay beside a panel would stand.
+const PURSUIT_BAR: f32 = 0.14;
+
+/// This view as the line `shot` takes back.
+pub(crate) fn shot_line(scene: &mut dyn crate::viewer::Scene) -> String {
+    shot::Shot::of(scene).line()
+}
 
 pub struct DevToolsPlugin;
 
@@ -69,46 +87,52 @@ fn run_ui(
     metrics: Res<Metrics>,
     mut console: ResMut<Console>,
     mut host: NonSendMut<crate::app::Host>,
-    mut garage: ResMut<crate::garage::Overlay>,
+    garage: Res<crate::garage::Overlay>,
     mut capture: ResMut<crate::input::MouseCapture>,
     mut focus: ResMut<crate::input::UiFocus>,
     platform: NonSend<crate::gui::Platform>,
     // Bevy takes at most 16 system parameters: the pass's own memory and the LAN menu's state are one tuple.
-    (mut styled_for, mut settled, mut skipped, mut lan, scenario, mut dev): (
+    (mut styled_for, mut settled, mut skipped, mut lan, scenario, mut dev, mods): (
         Local<Option<blackbox_ui::Skin>>,
         Local<ui_gate::Settled>,
         Local<bool>,
         LanParams<'_>,
         Option<Res<hud_scenarios::ActiveScenario>>,
         ResMut<panels::DevPanels>,
+        Option<NonSend<crate::modding::Mods>>,
     ),
 ) {
     let _trace = blackbox_trace::scope("UI: build panels");
     let dev = &mut *dev;
+    dev.follow_prefs(&gui.ctx, window.height());
+    lab.developer |= dev.prefs.graphics_developer;
+    let clean = host.picture.as_mut().is_some_and(crate::app::Picture::frame);
+    dev.keep_focus(&gui.ctx, clean);
     // A frame with nothing egui-drawn up skips the whole pass (run, tessellation, conversion, output). The pass that
     // follows the last panel clears the renderer's layer; after it nothing is handed over until a panel is up again.
+    let now = time.elapsed_secs_f64();
+    extra.follow_testing(host.scene.extra_options().is_some_and(|state| state.testing.active()), now);
+    extra.follow_toast(host.scene.extra_options(), now);
+    let notices = notices::all(trace::notice(&lab.recorder), &extra, now);
     let visible = ui_gate::Visible {
         scene: host.scene.wants_ui(),
         console: console.open,
         garage: garage.open,
-        graphics_lab: lab.open
-            || extra.open
-            || extra.toast_up()
-            || host.scene.extra_options().is_some_and(|s| s.toast.is_some() || s.trace.recording)
-            || host.scene.extra_options().is_some_and(|s| s.testing.active() || s.restore_environment.is_some()),
-        metrics: settings.show_metrics != ShowMetrics::Off,
+        graphics_lab: lab.open || extra.open,
+        metrics: settings.show_metrics != ShowMetrics::Off || dev.prefs.shot,
         readout: !metrics.hud.is_empty(),
-        trace: trace::indicator_up(&lab.recorder),
+        notices: !notices.is_empty(),
         platform_feedback: platform.visible(),
         scenario: scenario.is_some(),
-        // The menu and the vehicle panel, and the controller's buttons over any other panel.
-        devtools: dev.any() || (dev.pad && (console.open || garage.open || lab.open || extra.open)),
+        devtools: dev.any(),
     };
     if !ui_gate::egui_needed(visible, *settled) {
+        themes.custom().set_readout(0.0);
         // No panel could take the events: drop them rather than let them pile up.
         input.events.clear();
         dev.events.clear();
         *skipped = true;
+        out.kept = None;
         // What the lab's `show` does to the lighting options whether it is open or not.
         if let Some(clean) = graphics_lab::out_of_range_lighting(&settings) {
             settings.appearance.lighting = clean;
@@ -142,101 +166,82 @@ fn run_ui(
         *styled_for = Some(themes.skin().clone());
     }
     let (lan_ui, lan_backend) = (&mut lan.0, &mut lan.1);
-    let vehicle_options = dev.vehicle.then(|| host.scene.vehicle().and_then(|scene| scene.options())).flatten();
-    if dev.vehicle {
-        vehicle::ensure_gear_catalogue(host.scene.vehicle().and_then(|scene| scene.install_dir()));
-    }
-    let gear_rows = dev.vehicle.then(vehicle::current_gear).flatten();
-    gui.frame(raw, window.scale_factor(), &mut out, |ctx| {
-        let actions = match host.scene.extra_options() {
-            Some(state) => crate::extra_options::view::show(ctx, &mut extra.open, state, &mut settings),
-            None => {
-                if extra.open {
-                    egui::Window::new("Extra options · F5").open(&mut extra.open).show(ctx, |ui| {
-                        ui.label("Start driving to use camera and world tools.");
-                    });
-                }
-                Vec::new()
-            }
-        };
-        for action in actions {
-            let host = &mut *host;
-            if let Some(renderer) = host.renderer.as_mut() {
-                let result = host.scene.apply_extra_option(renderer.as_mut(), action);
-                if let Some(state) = host.scene.extra_options() {
-                    state.message = Some(match result {
-                        Ok(()) => "Applied".into(),
-                        Err(e) => format!("{e:#}"),
-                    });
-                }
-            }
+    let scene_hidden = host.scene.screenshot_ui_hidden();
+    let shot_alone = scene_hidden && dev.prefs.shot && dev.prefs.shot_when_hidden;
+    let wants_shot = dev.prefs.shot || dev.menu || extra.open;
+    let shot = match wants_shot {
+        true => shot::Shot::of(host.scene.as_mut()),
+        false => shot::Shot::default(),
+    };
+    gui.frame(raw, window.scale_factor(), dev.zoom, &mut out, |ctx| {
+        let shown_shot = dev.prefs.shot.then(|| shot.clone().only(dev.prefs.shot_fields));
+        if let Some(shot) = shown_shot.as_ref().filter(|_| shot_alone) {
+            overlay::shot_only(ctx, &dev.prefs, shot);
+            return;
         }
-        if !extra.open
-            && let Some(state) = host.scene.extra_options()
-            && state.testing.active()
-            && !state.hide_ui
-        {
-            egui::Area::new("extra_overrides_indicator".into()).anchor(egui::Align2::RIGHT_TOP, [-12.0, 12.0]).show(
-                ctx,
-                |ui| {
-                    if ui.button("Testing overrides active · F5").clicked() {
-                        extra.open = true;
-                    }
-                },
-            );
-        }
-        extra_options::toast(ctx, &mut extra, host.scene.extra_options(), time.elapsed_secs_f64());
-        // The scene's panels first: the metrics sit beside them, so they know how far in to go.
+        kit::begin_pass(ctx, dev.pad);
+        // The scene's panels first: the overlays sit beside them, so they know how far in to go.
         let left = host.scene.ui(ctx);
+        if !clean {
+            console::show(ctx, &mut console);
+            graphics_lab::show_world(ctx, &mut lab, &mut settings, &metrics, host.scene.as_mut());
+            let mut panels = show::Panels {
+                ctx,
+                dev: &mut *dev,
+                host: &mut host,
+                settings: &mut settings,
+                lab: &mut lab,
+                metrics: &metrics,
+                shot: &shot,
+                scenario: scenario.as_deref(),
+                mods: mods.as_deref(),
+            };
+            panels.go_to();
+            match (panels.dev.menu, panels.dev.vehicle || panels.dev.mods, extra.open, garage.open) {
+                (true, ..) => panels.home(),
+                (_, true, ..) if panels.dev.mods => panels.mods(),
+                (_, true, ..) => panels.vehicle(),
+                (_, _, true, _) => panels.world(),
+                (.., true) => panels.cars(),
+                _ => {}
+            }
+            if let Some(request) = kit::take_request(ctx) {
+                dev.request(request);
+            }
+        }
         let net = lan_ui.as_deref_mut().and_then(|ui| crate::frontend::lan::stats_line(ui, lan_backend.as_deref_mut()));
         let net = overlay::net_line_shown(settings.show_metrics, settings.net.show_stats, net);
-        overlay::show(ctx, settings.show_metrics, &metrics, left, net.as_deref());
-        trace::indicator(ctx, &lab.recorder);
+        let view = overlay::View {
+            level: settings.show_metrics,
+            metrics: &metrics,
+            prefs: &dev.prefs,
+            shot: shown_shot.as_ref(),
+            net: net.as_deref(),
+            left: kit::inset(ctx).max(left),
+            top: match kit::inset(ctx) > 0.0 {
+                true => ctx.content_rect().height() * PURSUIT_BAR,
+                false => 0.0,
+            },
+            // The shot line says where the car is as well.
+            readout: match shown_shot.is_some() && settings.show_readout == ShowReadout::Minimal {
+                true => "",
+                false => &metrics.hud,
+            },
+            notices: &notices,
+            beside_hud: settings.ui_style != UiStyle::Custom && host.scene.extra_options().is_some(),
+        };
+        // The Custom HUD's top left column starts under what stands there.
+        let reach = overlay::show(ctx, &view);
+        themes.custom().set_readout(reach / ctx.content_rect().height().max(1.0));
         platform.show(ctx);
         if let Some(scenario) = scenario.as_deref() {
             hud_scenarios::label(ctx, scenario.0);
         }
-        console::show(ctx, &mut console);
-        graphics_lab::show_world(ctx, &mut lab, &mut settings, &metrics, host.scene.as_mut());
-        if garage.open {
-            let mut open = true;
-            let request =
-                host.scene.garage().and_then(|model| crate::garage::show(ctx, &mut open, model, &mut settings));
-            if let Some(model) = host.scene.garage()
-                && std::mem::take(&mut model.vehicle_panel_requested)
-            {
-                dev.request(panels::Request::Open { panel: panels::Panel::Vehicle, from_menu: false });
-            }
-            if let Some(selection) = request {
-                let host = &mut *host;
-                if let Some(renderer) = host.renderer.as_mut() {
-                    let result = host
-                        .scene
-                        .apply_garage(renderer.as_mut(), selection)
-                        .map(|_| "Car and paint applied".to_owned())
-                        .map_err(|e| format!("{e:#}"));
-                    if let Some(model) = host.scene.garage() {
-                        model.message = Some(result);
-                    }
-                }
-            }
-            if !open {
-                garage.set_open(false, &mut capture, &mut focus);
-            }
-        }
-        let other_up = console.open || garage.open || lab.open || extra.open;
-        show_devtools(
-            ctx,
-            dev,
-            &mut host,
-            (&mut *settings, &mut *lab),
-            vehicle_options.as_ref(),
-            gear_rows.as_deref(),
-            scenario.as_deref(),
-            other_up,
-        );
     });
-    if host.scene.screenshot_ui_hidden() {
+    out.kept = out.layer.clone().filter(|_| shot_alone);
+    dev.prefs.graphics_developer = lab.developer;
+    dev.keep_prefs(&gui.ctx);
+    if scene_hidden {
         extra.open = false;
     }
     extra.sync(&mut capture, &mut focus);
@@ -249,103 +254,4 @@ fn run_ui(
         gui.ctx.egui_wants_pointer_input(),
         gui.ctx.egui_wants_keyboard_input(),
     );
-}
-
-/// The devtools menu, the vehicle panel and the controller's hint, and what they ask for.
-#[allow(clippy::too_many_arguments)]
-fn show_devtools(
-    ctx: &egui::Context,
-    dev: &mut panels::DevPanels,
-    host: &mut crate::app::Host,
-    (settings, lab): (&mut Settings, &mut graphics_lab::GraphicsLab),
-    options: Option<&crate::garage::options::VehicleOptions>,
-    gear: Option<&[vehicle::GearRow]>,
-    scenario: Option<&hud_scenarios::ActiveScenario>,
-    other_panel_up: bool,
-) {
-    use panels::Request;
-    if dev.menu {
-        let view = menu::MenuView {
-            garage: host.scene.garage().is_some(),
-            metrics: settings.show_metrics,
-            recording: lab.recorder.recording(),
-            scenario: scenario.map(|active| active.0.name()),
-            pad: dev.pad,
-        };
-        for action in menu::show(ctx, &view) {
-            match action {
-                menu::MenuAction::Open(panel) => dev.request(Request::Open { panel, from_menu: true }),
-                menu::MenuAction::CycleMetrics => settings.show_metrics = menu::next_metrics(settings.show_metrics),
-                menu::MenuAction::ToggleTrace => lab.recorder.toggle(),
-            }
-        }
-    }
-    if dev.vehicle {
-        vehicle_panel(ctx, dev, host, settings, options, gear);
-    }
-    if dev.pad && !dev.menu && (dev.vehicle || other_panel_up) {
-        menu::hint(ctx);
-    }
-}
-
-/// The vehicle panel: the pages of the vehicle's own options, and the pages the garage hosts (the tuning, the saved setups, the vinyl
-/// colours, the gauges, the plate), whose changes are applied the way the F6 garage applies them.
-fn vehicle_panel(
-    ctx: &egui::Context,
-    dev: &mut panels::DevPanels,
-    host: &mut crate::app::Host,
-    settings: &mut Settings,
-    options: Option<&crate::garage::options::VehicleOptions>,
-    gear: Option<&[vehicle::GearRow]>,
-) {
-    use crate::garage::hosted;
-    let snapshot = host.scene.garage().and_then(hosted::begin);
-    let view =
-        vehicle::PanelView { options, gear, message: dev.message.as_deref(), pad: dev.pad, hosted: snapshot.is_some() };
-    let mut page = dev.page;
-    let mut hosted_page = |ui: &mut egui::Ui, what: vehicle::Hosted| {
-        let Some(model) = host.scene.garage() else { return };
-        match what {
-            vehicle::Hosted::Setups => hosted::setups(ui, model),
-            vehicle::Hosted::Page(panels::VehiclePage::Tuning) => hosted::tuning(ui, model),
-            vehicle::Hosted::Page(panels::VehiclePage::Appearance) => hosted::appearance(ui, model, settings),
-            vehicle::Hosted::Page(_) => {}
-        }
-    };
-    let actions = vehicle::show(ctx, &view, &mut page, &mut hosted_page);
-    dev.page = page;
-    for action in actions {
-        match action {
-            vehicle::PanelAction::Close => dev.request(panels::Request::Back),
-            vehicle::PanelAction::Vehicle(change) => {
-                let result = match (host.renderer.as_mut(), host.scene.vehicle()) {
-                    (Some(renderer), Some(scene)) => scene.change(renderer.as_mut(), &change),
-                    _ => Err("no vehicle on show, or the renderer is not ready".to_owned()),
-                };
-                dev.message = Some(result.unwrap_or_else(|error| error));
-            }
-            vehicle::PanelAction::Gear { part, id } => {
-                let result = crate::garage::rider_gear::commit(part, &id);
-                let worn = match id.is_empty() {
-                    true => "the rider's own gear",
-                    false => &id,
-                };
-                dev.message = Some(match result {
-                    Ok(()) => format!("{}: {worn}", part.label()),
-                    Err(error) => format!("{error:#}"),
-                });
-            }
-        }
-    }
-    let Some(before) = snapshot else { return };
-    let Some(selection) = host.scene.garage().and_then(|model| hosted::changed(model, &before)) else { return };
-    let result = match host.renderer.as_mut() {
-        Some(renderer) => host
-            .scene
-            .apply_garage(renderer.as_mut(), selection)
-            .map(|()| "Applied".to_owned())
-            .map_err(|error| format!("{error:#}")),
-        None => Err("the renderer is not ready".to_owned()),
-    };
-    dev.message = Some(result.unwrap_or_else(|error| error));
 }

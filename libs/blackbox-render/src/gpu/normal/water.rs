@@ -1,6 +1,13 @@
 //! Current-frame road reflection snapshot and selective receiver redraw.
 use super::*;
-use crate::gpu::glossy::{screen::Screen, screen_draw::resume};
+use crate::gpu::{
+    glossy::{screen::Screen, screen_draw::resume},
+    pipelines::BLEND_ORDER,
+    ray_reflections,
+};
+
+/// The blend modes of the pooled-road redraw: the first of `BLEND_ORDER`, opaque and alpha-tested.
+pub(super) const REDRAWN_MODES: usize = 2;
 
 pub(super) struct Water {
     pub screen: Screen,
@@ -76,6 +83,12 @@ impl Water {
     }
 }
 impl Normal {
+    /// Only this path can leave the unpooled film to the base draw. In particular a request
+    /// for RT on a device without a bound RT pipeline still needs the screen-space redraw.
+    pub(super) fn pooled_rays(&self, options: &blackbox_gfx::RenderExperiments) -> bool {
+        options.puddle_ripples && options.ray_road_reflections && self.ray.as_ref().is_some_and(|r| r.groups.is_some())
+    }
+
     pub(super) fn rebind_water(&mut self, device: &wgpu::Device) {
         for m in self.materials.iter_mut() {
             m.bind_group = material_group(
@@ -94,13 +107,21 @@ impl Normal {
 }
 impl Renderer {
     pub(in crate::gpu) fn road_reflections_active(&self, frame: &FrameParams, capture: bool) -> bool {
-        !capture
-            && self.normal.is_some()
-            && self.experiments.original_world_materials
-            && self.experiments.enhanced_wet_surfaces
-            && self.surface_water.dampness > 0.0
-            && frame.surface_light.is_some_and(|l| l.reflection_scale > 0.0)
-            && self.screen_lighting_active(frame)
+        let Some(normal) = &self.normal else { return false };
+        if capture || !self.experiments.original_world_materials || !self.experiments.enhanced_wet_surfaces {
+            return false;
+        }
+        if self.surface_water.dampness <= 0.0 || frame.surface_light.is_none_or(|l| l.reflection_scale <= 0.0) {
+            return false;
+        }
+        // Between rain starting and the first pools, and after they drain, no pixel can take
+        // a geometry reflection. Leave the film on the road and avoid a full-frame snapshot.
+        if normal.pooled_rays(&self.experiments)
+            && self.surface_water.puddle_threshold(self.experiments.puddle_coverage).is_none()
+        {
+            return false;
+        }
+        self.screen_lighting_active(frame)
     }
     #[allow(clippy::too_many_arguments)]
     pub(in crate::gpu) fn encode_material_reflections(
@@ -140,10 +161,13 @@ impl Renderer {
         if let Some(timing) = &mut self.timing {
             timing.open(encoder, super::super::timing::pair::ROAD);
         }
-        let previous = normal.water.screen.color.clone();
-        normal.water.screen.capture(&self.device, encoder, target, depth);
-        if normal.water.screen.color != previous {
-            normal.rebind_water(&self.device);
+        let ray = normal.ray.as_ref().filter(|r| r.enabled && r.groups.is_some());
+        if ray.is_none() || self.experiments.ray_road_screen_reuse > 0.0 {
+            let previous = normal.water.screen.color.clone();
+            normal.water.screen.capture(&self.device, encoder, target, depth);
+            if normal.water.screen.color != previous {
+                normal.rebind_water(&self.device);
+            }
         }
         // The base draw binds the static environment, never the cube being captured.
         normal.water.screen.enable(
@@ -165,16 +189,16 @@ impl Renderer {
         let format = target.texture().format();
         let store = self.draw_list.store.bind_group();
         let mut pass = resume(encoder, target, depth);
-        let globals = normal
-            .ray
-            .as_ref()
-            .filter(|ray| ray.enabled)
-            .and_then(|ray| ray.group.as_ref())
-            .unwrap_or(&self.shared.bindings.globals_bind_group);
-        pass.set_bind_group(0, globals, &[]);
+        match normal.ray.as_ref().filter(|ray| ray.enabled).and_then(|ray| ray.groups.as_ref()) {
+            Some([scene, uniforms]) => {
+                pass.set_bind_group(ray_reflections::SCENE_GROUP, scene, &[]);
+                pass.set_bind_group(ray_reflections::UNIFORM_GROUP, uniforms, &[]);
+            }
+            None => pass.set_bind_group(0, &self.shared.bindings.globals_bind_group, &[]),
+        }
         // Scenery reads u32 slots after the glossy matrix prefix, exactly as the base draw does.
         pass.set_vertex_buffer(1, self.instances.buffer.slice(self.draw_list.store.main_offset()..));
-        for (index, mode) in BLEND_ORDER.into_iter().take(2).enumerate() {
+        for (index, mode) in BLEND_ORDER.into_iter().take(REDRAWN_MODES).enumerate() {
             let list = self.draw_list.water(index).unwrap_or_else(|| self.draw_list.normal(index));
             normal.draw(
                 &mut pass,

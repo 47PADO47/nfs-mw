@@ -128,7 +128,7 @@ fn reason_of(reason: EndReason) -> MwEndReason {
 }
 
 /// The wire infraction of a `blackbox_pursuit` one. Both list the offences in the same order.
-fn infraction_of(infraction: Infraction) -> MwInfraction {
+pub(super) fn infraction_of(infraction: Infraction) -> MwInfraction {
     match infraction {
         Infraction::Speeding => MwInfraction::Speeding,
         Infraction::Racing => MwInfraction::Racing,

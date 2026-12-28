@@ -5,6 +5,7 @@ use super::*;
 fn racer(id: u32, position: Vec3) -> RacerEmitter {
     RacerEmitter {
         id,
+        body: u64::from(id),
         car: "carreragt".into(),
         position,
         forward: Vec3::X,

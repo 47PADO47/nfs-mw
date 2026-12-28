@@ -30,7 +30,8 @@ fn source_occlusion_weather_and_disable_control_solar_glare() {
     };
     let state = SunGlare {
         to_sun: None,
-        layers: vec![SunGlareLayer { texture, radius: 0.15, brightness: 1.0, rotation: 0.0 }],
+        layers: vec![SunGlareLayer { texture, radius: 0.15, brightness: 1.0, rotation: 0.0, centre: [0.5; 2] }],
+        lens: 0.0,
         colour: [1.0; 3],
         strength: 1.0,
         weather_visibility: 1.0,
@@ -43,6 +44,24 @@ fn source_occlusion_weather_and_disable_control_solar_glare() {
     r.set_sun_glare(Some(SunGlare { weather_visibility: 0.0, ..state.clone() }));
     let clouded = r.capture(320, 200, &frame, &[]).unwrap();
     assert_eq!(lit(&clouded), 0, "overcast suppresses fallback glare");
+    let middle = |image: &[u8]| {
+        let (mut sum, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (i, p) in image.as_chunks::<4>().0.iter().enumerate() {
+            let light = f64::from(p[0]);
+            (sum, x, y) = (sum + light, x + light * (i % 320) as f64, y + light * (i / 320) as f64);
+        }
+        (x / sum, y / sum)
+    };
+    let sun_at = middle(&visible);
+    r.set_sun_glare(Some(SunGlare { layers: Vec::new(), lens: 1.0, ..state.clone() }));
+    let lens = middle(&r.capture(320, 200, &frame, &[]).unwrap());
+    assert!((lens.0 - sun_at.0).abs() < 0.5 && (lens.1 - sun_at.1).abs() < 0.5, "{lens:?} is not {sun_at:?}");
+    // A picture with its sun in the top left quarter moves right and down by a quarter of its size, 15 pixels of 60.
+    let mut moved = state.clone();
+    moved.layers[0].centre = [0.25; 2];
+    r.set_sun_glare(Some(moved));
+    let shifted = middle(&r.capture(320, 200, &frame, &[]).unwrap());
+    assert!((shifted.0 - sun_at.0 - 15.0).abs() < 1.0 && (shifted.1 - sun_at.1 - 15.0).abs() < 1.0, "{shifted:?}");
     r.set_sun_glare(Some(state.clone()));
     let mut m = MeshBuilder::new();
     m.state(None, BlendMode::Opaque, Shading::Prelit);

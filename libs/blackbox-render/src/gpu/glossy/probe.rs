@@ -5,6 +5,8 @@ use wgpu::util::DeviceExt;
 use crate::gpu::queued::write_ordered;
 
 pub(super) struct Probe {
+    /// Integrated response to the filtered environment, shared across every probe change.
+    pub dfg: wgpu::TextureView,
     pub depth: wgpu::TextureView,
     pub control: wgpu::Buffer,
     pub sky: wgpu::Buffer,
@@ -20,7 +22,8 @@ pub(super) struct Probe {
 const NIGHT_SKY: f32 = 0.12;
 
 impl Probe {
-    pub fn new(device: &wgpu::Device, size: u32, faces: [&[u8]; 6]) -> Self {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: u32, faces: [&[u8]; 6]) -> Self {
+        let dfg = super::dfg::texture(device, queue);
         let depth = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("absent probe depth"),
@@ -47,7 +50,7 @@ impl Probe {
             contents: bytemuck::cast_slice(&sky_base),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
-        Self { depth, control, sky, active: false, sky_base, sky_night: 0.0 }
+        Self { dfg, depth, control, sky, active: false, sky_base, sky_night: 0.0 }
     }
 
     /// Use `colours` as the daytime background, dimmed for the last night blend.

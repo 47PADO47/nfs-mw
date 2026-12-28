@@ -41,8 +41,8 @@ fn the_serial_stops_at_the_first_zero() {
 
 #[test]
 fn the_header_and_figures_carry_the_career_numbers() {
-    // Without the install's language table each figure is its value alone (the labels' templates hold the wording).
-    let figures = figures(&totals(), "MW-1", "Rick");
+    // Exercise the no-template case independently of installed tests loading the shared language table.
+    let figures = figures_with(&totals(), "MW-1", "Rick", |_, value| value.to_owned());
     assert_eq!(text(&figures, CASE_FILE), "MW-1");
     assert_eq!(text(&figures, PLAYER_NAME), "Rick");
     assert_eq!(text(&figures, TOTAL_BOUNTY), "1,234,567");

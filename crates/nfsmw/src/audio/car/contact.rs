@@ -20,6 +20,8 @@ pub struct ContactVehicle {
 /// Captured before response, with severity in the response's effective delta-v units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CarContact {
+    /// Physical endpoints shared by both callbacks. Prop and vehicle IDs occupy distinct ranges.
+    pub(crate) body_pair: Option<[u64; 2]>,
     pub sound_profile: u32,
     pub vehicle: Option<ContactVehicle>,
     /// None means no owning orientation was available: select AudioFX_DEFAULT.

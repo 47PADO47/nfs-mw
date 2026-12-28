@@ -1,5 +1,9 @@
 //! Source-owned native PC contact particles; independent of audio and damage sequencers.
 mod contact;
+mod enhanced;
+mod selection;
+pub(super) use enhanced::SequenceView;
+pub(super) use selection::spark_texture;
 mod variant;
 use super::{space, vehicle_effects::pc_sparks::PcSparks};
 use blackbox_attrib::{Database, vlt_hash};
@@ -29,6 +33,8 @@ pub struct ImpactEffects {
     textures: HashMap<u32, (TextureHandle, BlendMode)>,
     /// The collision spark variant a mod gives, for vehicles (`variant.rs`).
     variant: variant::SparkVariantFx,
+    pub(super) enhanced: bool,
+    pub(super) wall: enhanced::WallFx,
     pending: BTreeSet<u32>,
     missing: BTreeSet<u32>,
     pub accepted: u64,
@@ -37,16 +43,31 @@ pub struct ImpactEffects {
 }
 
 impl ImpactEffects {
+    #[cfg(test)]
+    pub(super) fn enhanced_for_test() -> Self {
+        Self { enhanced: true, ..Self::default() }
+    }
+    #[cfg(test)]
+    pub(super) fn emitted_enhanced(&self) -> bool {
+        !self.wall.status().is_empty()
+    }
+    #[cfg(test)]
+    pub(super) fn has_sprite_sparks(&self) -> bool {
+        self.pending.iter().copied().any(spark_texture)
+    }
+
     pub fn clear(&mut self) {
         self.banks.clear();
         self.variant.clear();
+        self.wall = enhanced::WallFx::default();
         self.pending.clear();
     }
     pub fn status(&self) -> String {
         let live: usize = self.banks.values().map(|bank| bank.particles.len()).sum();
         let emitted: u64 = self.banks.values().map(|bank| bank.particles.emitted).sum();
+        let wall = self.wall.status();
         format!(
-            "source collision particles {}: {live}/16384 live, {} owners, {emitted} active-owner births, {} accepted hits",
+            "source collision particles {}: {live}/16384 live, {} owners, {emitted} active-owner births, {} accepted hits{wall}",
             !self.disabled,
             self.banks.len(),
             self.accepted
@@ -70,6 +91,7 @@ impl ImpactEffects {
         }
         self.clock = self.clock.wrapping_add(1);
         self.variant.age(dt);
+        self.wall.begin(dt);
         let vehicle = vlt_hash("pvehicle");
         for bank in self.banks.values_mut() {
             bank.particles.age(dt);
@@ -93,6 +115,11 @@ impl ImpactEffects {
                 || !c.owner_velocity.is_finite()
                 || (c.normal.length_squared() - 1.0).abs() > 0.05
             {
+                continue;
+            }
+            // The continuous wall treatment is deliberately more responsive than PC.
+            if self.enhanced && contact.source.class == vehicle && c.kind == Kind::World && enhanced::handles(c) {
+                self.wall.route(db, contact.owner, c, camera, false);
                 continue;
             }
             let key = (contact.source.class, contact.source.collection);
@@ -126,6 +153,24 @@ impl ImpactEffects {
             } else {
                 None
             };
+            if self.enhanced {
+                let distance = space::to_render(c.point.to_array()).distance(camera);
+                let hit = selection::take_sparks(&mut accepted_hit, distance, true);
+                let slide = selection::take_sparks(&mut scrape, distance, false);
+                if hit || slide {
+                    let mut raw = c;
+                    if !hit {
+                        raw.closing = Vec3::ZERO;
+                    }
+                    if !slide {
+                        raw.sliding = Vec3::ZERO;
+                    }
+                    if raw.bottom || detached.is_some() {
+                        raw.delta_v = raw.closing.length().max(c.delta_v);
+                    }
+                    self.wall.route(db, contact.owner, raw, camera, contact.source.class != vehicle);
+                }
+            }
             // A collision spark variant plays a vehicle's contact from its profile where it has a channel for it, and the
             // install's group is then not thrown as well. A contact with a wall or a prop is played by the profile's own
             // gates (`variant/trigger.rs`); the install's acceptance (above) decides only the ground and bottom contacts.
@@ -169,6 +214,7 @@ impl ImpactEffects {
             }
         }
         self.variant.finish(dt);
+        self.wall.finish(dt);
         for bank in self.banks.values_mut() {
             bank.particles.update(dt);
         }

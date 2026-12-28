@@ -228,7 +228,6 @@ pub(super) fn tick_with_boost(
             velocity: space::to_render(body.velocity.to_array()),
             forward,
             speed: body.velocity.length(),
-            throttle: f32::from(u8::from(body.velocity.length() > 0.0)),
             nitrous: 0.0,
         },
         &|from, to| cast(from, to).is_none(),

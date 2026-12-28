@@ -95,7 +95,11 @@ mod tests {
     fn the_eye_comes_back_out_of_the_cameras_matrix() {
         let at = Vec3::new(120.0, -40.0, 12.0);
         let lens = Lens::look_at(at, at + Vec3::new(10.0, 3.0, -2.0), 60.0, 0.3, 16.0 / 9.0);
-        let camera = HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [1600.0, 900.0] };
+        let camera = HudCamera {
+            view_proj: lens.view_proj().to_cols_array_2d(),
+            viewport: [1600.0, 900.0],
+            bend: Default::default(),
+        };
         let eye = eye(&camera).expect("a perspective camera has an eye");
         assert!(eye.distance(at) < 0.05, "{eye:?}");
     }

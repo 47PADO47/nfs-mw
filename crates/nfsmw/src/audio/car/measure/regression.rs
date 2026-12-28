@@ -67,12 +67,12 @@ fn check(car: &str, m: &Metrics) -> Vec<String> {
     };
     let steady: Vec<f32> = STEPS.iter().skip(1).map(|step| m.get(&steady_key(1.0, *step, "db"))).collect();
     let (low, high) = steady.iter().fold((f32::MAX, f32::MIN), |(low, high), db| (low.min(*db), high.max(*db)));
-    need(low >= -25.0 && high <= -14.0, format!("steady loudness {low:.1} to {high:.1} dB, not -25 to -14"));
+    need(low >= -28.0 && high <= -17.0, format!("steady loudness {low:.1} to {high:.1} dB, not -28 to -17"));
     need(high - low <= 9.0, format!("steady loudness spreads {:.1} dB over the revs, not at most 9", high - low));
     let idle = m.get(&steady_key(1.0, 0.0, "db"));
-    need((-34.0..=-14.0).contains(&idle), format!("idle at {idle:.1} dB, not -34 to -14"));
+    need((-37.0..=-17.0).contains(&idle), format!("idle at {idle:.1} dB, not -37 to -17"));
     let part = m.get(&steady_key(0.3, 0.5, "db"));
-    need((-30.0..=-14.0).contains(&part), format!("30 percent throttle at {part:.1} dB, not -30 to -14"));
+    need((-33.0..=-17.0).contains(&part), format!("30 percent throttle at {part:.1} dB, not -33 to -17"));
     for name in ["sweep", "sweep_part", "coast"] {
         need(m.get(&format!("{name}.clip")) == 0.0, format!("{name} clips"));
         need(
@@ -108,7 +108,7 @@ fn check(car: &str, m: &Metrics) -> Vec<String> {
     );
     need(m.get("start.sfx.bursts_per_s") <= 0.7, format!("{:.2} bangs a second", m.get("start.sfx.bursts_per_s")));
     need(
-        (-22.0..=-12.0).contains(&m.get("nitrous.engine.loud")),
+        (-25.0..=-15.0).contains(&m.get("nitrous.engine.loud")),
         format!("nitrous engine at {:.1} dB", m.get("nitrous.engine.loud")),
     );
     need(m.get("start.all.peak") <= -0.5 && m.get("start.all.clip") == 0.0, "the whole drive peaks too high".into());

@@ -8,10 +8,14 @@ pub(super) const PERIOD: [u32; 4] = [1, 2, 4, 4];
 /// Texels a stale map may trail the fitted one before it is refreshed regardless of the schedule.
 /// The fit keeps a 16 texel guard band; the rest is left for snapping error and the filter footprint.
 const DRIFT_LIMIT: f32 = 10.0;
-/// Squared sine of the largest sun rotation a stale map tolerates.
-const SUN_LIMIT: f32 = 1.0e-6;
-/// Squared sine (about one degree) of the largest sun step a far cascade may trail for one frame.
-const SUN_STEP_LIMIT: f32 = 3.0e-4;
+/// Texels the far corner of a near cascade's slice may turn away while its map waits: the map lacks foliage beside the
+/// slice it was drawn for, and this stays inside the margin of `slice.rs` with room for the drift and the filter.
+const TURN_LIMIT: f32 = 64.0;
+/// A slice corner's distance from the camera, in units of the slice's depth.
+const CORNER: f32 = 1.5;
+/// Squared sine of the largest sun rotation a stale map of each cascade tolerates. A far map waits for its turn after a
+/// small sun step (up to about one degree, at most three frames), so a step never redraws several maps in one frame.
+const SUN_LIMIT: [f32; 4] = [1.0e-6, 1.0e-6, 3.0e-4, 3.0e-4];
 /// Angular step of the sun direction the cascades are fitted to: 0.1 degree in elevation and azimuth.
 const SUN_STEP: f32 = 0.1 * std::f32::consts::PI / 180.0;
 
@@ -30,25 +34,13 @@ pub(super) fn quantized_light(light_dir: Vec3) -> Vec3 {
     -Vec3::new(elevation.cos() * azimuth.cos(), elevation.cos() * azimuth.sin(), elevation.sin())
 }
 
-/// Whether a far cascade whose only staleness is a small sun step waits one frame: cascade 2 refreshes on even
-/// frames, cascade 3 on odd ones, so a sun step never re-renders both far maps in the same frame.
-fn sun_deferred(cascade: usize, frame: u32) -> bool {
-    cascade >= 2 && frame % 2 != cascade as u32 % 2
-}
+/// The frame of its period on which each cascade is due. Cascade 1 takes the odd frames; the far two share the even
+/// ones, so no frame has more than one cascade due besides the nearest.
+const PHASE: [u32; 4] = [0, 1, 2, 0];
 
-/// How a stored map relates to the freshly fitted one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Hold {
-    Holds,
-    /// Usable for one more frame: only the sun turned, by a small step.
-    SunStep,
-    Stale,
-}
-
-/// Whether the schedule alone refreshes `cascade` on `frame`. Offsets by cascade index spread the load.
+/// Whether the schedule alone refreshes `cascade` on `frame`.
 pub(super) fn scheduled(cascade: usize, frame: u32) -> bool {
-    let period = PERIOD[cascade];
-    frame % period == cascade as u32 % period
+    frame % PERIOD[cascade] == PHASE[cascade]
 }
 
 /// Distance in texels between a stale map's frame and the freshly fitted one, measured at the fresh
@@ -72,6 +64,7 @@ pub(super) struct Rendered {
     depth_spans: [f32; 4],
     resolutions: [f32; 4],
     sun: [[f32; 4]; 4],
+    forward: [[f32; 4]; 4],
 }
 
 impl Rendered {
@@ -88,12 +81,7 @@ impl Rendered {
         self.frame = frame.wrapping_add(1);
         let mut due = [true; 4];
         for (cascade, slot) in due.iter_mut().enumerate().take(count) {
-            let stale = match self.holds(cascade, params) {
-                Hold::Holds => false,
-                Hold::SunStep => !sun_deferred(cascade, frame),
-                Hold::Stale => true,
-            };
-            *slot = force || scheduled(cascade, frame) || stale;
+            *slot = force || scheduled(cascade, frame) || !self.holds(cascade, params);
             if *slot {
                 self.record(cascade, params);
                 continue;
@@ -104,26 +92,27 @@ impl Rendered {
     }
 
     /// Whether the stored map can still stand in for the freshly fitted one.
-    fn holds(&self, cascade: usize, fresh: &Params) -> Hold {
+    fn holds(&self, cascade: usize, fresh: &Params) -> bool {
         if !self.valid[cascade]
             || self.resolutions[cascade] != fresh.resolutions[cascade]
             || self.depth_spans[cascade] != fresh.depth_spans[cascade]
         {
-            return Hold::Stale;
+            return false;
         }
         let rotation = Vec3::from_slice(&self.sun[cascade]).cross(Vec3::from_slice(&fresh.sun)).length_squared();
-        if rotation > SUN_STEP_LIMIT {
-            return Hold::Stale;
+        if rotation > SUN_LIMIT[cascade] {
+            return false;
+        }
+        // debug.z is set while the near cascades leave casters out.
+        if cascade < super::slice::CULLED && fresh.debug[2] > 0.0 {
+            let turn = Vec3::from_slice(&self.forward[cascade]).distance(Vec3::from_slice(&fresh.forward));
+            if turn * fresh.splits[cascade] * CORNER > TURN_LIMIT * fresh.texels[cascade] {
+                return false;
+            }
         }
         let stale = Mat4::from_cols_array(&self.matrices[cascade]);
         let fresh_matrix = Mat4::from_cols_array(&fresh.matrices[cascade]);
-        if drift_texels(&stale, &fresh_matrix, fresh.resolutions[cascade]) > DRIFT_LIMIT {
-            return Hold::Stale;
-        }
-        match rotation > SUN_LIMIT {
-            true => Hold::SunStep,
-            false => Hold::Holds,
-        }
+        drift_texels(&stale, &fresh_matrix, fresh.resolutions[cascade]) <= DRIFT_LIMIT
     }
 
     fn record(&mut self, cascade: usize, params: &Params) {
@@ -133,6 +122,7 @@ impl Rendered {
         self.depth_spans[cascade] = params.depth_spans[cascade];
         self.resolutions[cascade] = params.resolutions[cascade];
         self.sun[cascade] = params.sun;
+        self.forward[cascade] = params.forward;
     }
 
     fn restore(&self, cascade: usize, params: &mut Params) {
@@ -180,7 +170,7 @@ mod tests {
                 }
             }
         }
-        assert!((0..64).all(|f| (0..4).filter(|&c| scheduled(c, f)).count() <= 3), "load stays spread");
+        assert!((0..64).all(|f| (0..4).filter(|&c| scheduled(c, f)).count() <= 2), "load stays spread");
     }
 
     #[test]
@@ -242,24 +232,38 @@ mod tests {
     }
 
     #[test]
-    fn a_sun_step_refreshes_far_cascades_on_alternate_frames() {
-        let mut rendered = Rendered::default();
-        rendered.plan(&mut params(0.0), 4, false);
-        rendered.plan(&mut params(0.0), 4, false);
-        rendered.plan(&mut params(0.0), 4, false);
-        rendered.plan(&mut params(0.0), 4, false);
-        // Frame 4 (even): a 0.1 degree step. Cascade 2 refreshes now, cascade 3 waits one frame.
-        let step = |p: &mut Params| {
-            let sun = glam::Quat::from_rotation_x(SUN_STEP) * Vec3::NEG_Z;
-            p.sun = sun.extend(0.0).to_array();
+    fn a_quick_turn_refreshes_a_cascade_that_lacks_what_was_beside_the_view() {
+        let turned = |degrees: f32, culled: f32| {
+            let mut params = params(0.0);
+            params.splits = [10.0, 40.0, 100.0, 300.0];
+            params.debug[2] = culled;
+            params.forward = (glam::Quat::from_rotation_z(degrees.to_radians()) * Vec3::X).extend(0.0).to_array();
+            params
         };
-        let mut first = params(0.0);
-        step(&mut first);
-        assert_eq!(rendered.plan(&mut first, 4, false), [true, true, true, false]);
-        let mut second = params(0.0);
-        step(&mut second);
-        // Frame 5 (odd): cascade 1 is scheduled anyway; cascade 3 catches up, cascade 2 already holds the step.
-        assert_eq!(rendered.plan(&mut second, 4, false), [true, true, false, true], "cascade 3 catches up");
+        // Cascade 1 has no turn of its own on the third frame. 64 texels of 2 cm at a corner 60 m away are 1.2 degrees.
+        for (degrees, culled, due) in [(1.0, 0.8, false), (2.0, 0.8, true), (2.0, 0.0, false)] {
+            let mut rendered = Rendered::default();
+            rendered.plan(&mut turned(0.0, culled), 4, false);
+            rendered.plan(&mut turned(0.0, culled), 4, false);
+            assert_eq!(rendered.plan(&mut turned(degrees, culled), 4, false)[1], due, "{degrees} degrees, {culled}");
+        }
+    }
+
+    #[test]
+    fn a_far_cascade_takes_a_sun_step_on_its_own_turn() {
+        let mut rendered = Rendered::default();
+        for _ in 0..4 {
+            rendered.plan(&mut params(0.0), 4, false);
+        }
+        let step = || {
+            let mut params = params(0.0);
+            params.sun = (glam::Quat::from_rotation_x(SUN_STEP) * Vec3::NEG_Z).extend(0.0).to_array();
+            params
+        };
+        // Frame 4: cascade 1 follows the step at once, cascade 3 has its turn and cascade 2 waits for frame 6.
+        assert_eq!(rendered.plan(&mut step(), 4, false), [true, true, false, true]);
+        assert_eq!(rendered.plan(&mut step(), 4, false), [true, true, false, false]);
+        assert_eq!(rendered.plan(&mut step(), 4, false), [true, false, true, false]);
         // A large turn still refreshes everything at once.
         let mut turn = params(0.0);
         turn.sun = [0.1, 0.0, -0.995, 0.0];

@@ -1,9 +1,9 @@
 //! The pages of the vehicle panel: what each lists comes from the vehicle's own data (`garage::options`).
 
-use egui::RichText;
 use nfsmw_data::car::customization::Category;
 
-use super::{GearRow, Hosted, PanelAction, PanelView, widgets};
+use super::kit;
+use super::{GearRow, PanelAction, PanelView};
 use crate::devtools::panels::VehiclePage;
 use crate::garage::options::{Change, Group, Shortcut, Slot, Store, VehicleOptions, humanize};
 
@@ -24,193 +24,167 @@ pub(super) fn body(
     view: &PanelView<'_>,
     page: VehiclePage,
     actions: &mut Vec<PanelAction>,
-    hosted: &mut dyn FnMut(&mut egui::Ui, Hosted),
+    hosted: &mut dyn FnMut(&mut egui::Ui, VehiclePage),
 ) {
-    let mut first = view.pad && ui.ctx().memory(|memory| memory.focused().is_none());
-    let bike = view.options.is_some_and(|options| options.bike);
-    if page == VehiclePage::Gear {
-        match view.gear {
-            Some(rows) => gear(ui, rows, bike, &mut first, actions),
-            None => {
-                ui.weak("No rider gear: no mod offers RIDER/GEAR/gear.json.");
-            }
-        }
-        return;
-    }
-    if page == VehiclePage::Tuning {
-        match view.hosted {
-            true => hosted(ui, Hosted::Page(page)),
-            false => {
-                ui.weak("The tuning profiles need the driving world: the car viewer has no physics.");
-            }
-        }
-        return;
-    }
-    let Some(options) = view.options else { return };
     match page {
-        VehiclePage::Appearance => finishes(ui, options, actions),
+        VehiclePage::Gear => gear(ui, view, actions),
+        VehiclePage::Tuning | VehiclePage::Lights | VehiclePage::Setups => match view.hosted {
+            true => hosted(ui, page),
+            false => alone(ui, "Start driving to use this page."),
+        },
+        VehiclePage::Parts | VehiclePage::Appearance | VehiclePage::Performance => match view.options {
+            Some(options) => {
+                slots(ui, options, page, actions);
+                if page == VehiclePage::Appearance && view.hosted {
+                    hosted(ui, page);
+                }
+            }
+            None => alone(ui, "No vehicle on show. Start driving, or open one in the car viewer."),
+        },
+    }
+}
+
+/// A line for an empty page. A search over every page leaves it out.
+fn alone(ui: &mut egui::Ui, text: &str) {
+    if !kit::searching(ui.ctx()) {
+        kit::note(ui, text);
+    }
+}
+
+fn slots(ui: &mut egui::Ui, options: &VehicleOptions, page: VehiclePage, actions: &mut Vec<PanelAction>) {
+    match page {
+        VehiclePage::Appearance => body_colour(ui, options, actions),
         VehiclePage::Performance => shortcuts(ui, options, actions),
         _ => {}
     }
     let mut listed = false;
     for group in options.groups() {
-        listed |= group_section(ui, options, &group, page, &mut first, actions);
+        listed |= group_section(ui, options, &group, page, actions);
     }
-    if !listed && page != VehiclePage::Appearance {
-        ui.weak("This vehicle's data has nothing to change here.");
+    if page != VehiclePage::Parts {
+        return;
     }
-    if page == VehiclePage::Appearance {
-        colour(ui, options, actions);
-        if view.hosted {
-            hosted(ui, Hosted::Page(page));
-        }
+    if !listed {
+        alone(ui, "This vehicle has no parts to change.");
+        return;
     }
-    if page == VehiclePage::Parts {
-        for line in &options.missing {
-            ui.add_space(4.0);
-            ui.label(RichText::new(format!("Not in this vehicle's data: {line}")).small().weak());
-        }
+    kit::heading(ui, "All of it");
+    if kit::action(ui, "This vehicle", "Back to stock", "Parts, paint and performance.") {
+        actions.push(PanelAction::Vehicle(Change::Reset));
+    }
+    for line in &options.missing {
+        kit::note(ui, &format!("Not in this vehicle's data: {line}"));
     }
 }
 
-/// A group's slots on `page`, with the group's switch and its stock button. Whether the group has a slot on the page.
+/// A group's slots on `page`, under its name and its switch. Whether the group has a slot on the page.
 fn group_section(
     ui: &mut egui::Ui,
     options: &VehicleOptions,
     group: &Group,
     page: VehiclePage,
-    first: &mut bool,
     actions: &mut Vec<PanelAction>,
 ) -> bool {
     let slots: Vec<&Slot> = options.in_group(&group.name).filter(|slot| page_of(slot) == page).collect();
     if slots.is_empty() {
         return false;
     }
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.heading(humanize(&group.name));
-        if group.switchable {
-            let mut on = group.on;
-            if ui.checkbox(&mut on, "on").changed() {
-                actions.push(PanelAction::Vehicle(Change::Group { name: group.name.clone(), on }));
-            }
+    let title = humanize(&group.name);
+    kit::heading(ui, &title);
+    if group.switchable {
+        let mut on = group.on;
+        if kit::toggle(ui, &format!("{title} fitted"), &mut on, None, "Takes all of these off, or puts them back.") {
+            actions.push(PanelAction::Vehicle(Change::Group { name: group.name.clone(), on }));
         }
-        if group.changed > 0 && ui.small_button("stock").on_hover_text("Put the group back to stock").clicked() {
-            actions.push(PanelAction::Vehicle(Change::ResetGroup(group.name.clone())));
-        }
-    });
+    }
     for slot in slots {
-        slot_row(ui, slot, first, actions);
+        slot_row(ui, slot, actions);
     }
     true
 }
 
-fn slot_row(ui: &mut egui::Ui, slot: &Slot, first: &mut bool, actions: &mut Vec<PanelAction>) {
-    ui.label(RichText::new(&slot.label).small());
-    let choice = slot.installed();
-    let mut text = choice.label.clone();
-    if let Some(price) = choice.price {
-        text.push_str(&format!(" · ${price}"));
-    }
-    let id = ui.make_persistent_id(("vehicle_slot", &slot.id));
-    let label_of = |at: usize| {
-        let choice = &slot.choices[at];
+fn slot_row(ui: &mut egui::Ui, slot: &Slot, actions: &mut Vec<PanelAction>) {
+    let installed = slot.installed();
+    let price = installed.price.map(|price| format!("${price}")).unwrap_or_default();
+    let help = installed.blocked.clone().unwrap_or(price);
+    let name = |at: &usize| {
+        let choice = &slot.choices[*at];
         match &choice.blocked {
             Some(reason) => format!("{} ({reason})", choice.label),
             None => choice.label.clone(),
         }
     };
-    let want_focus = std::mem::take(first);
-    let asked = widgets::chooser(ui, id, &text, (slot.current, slot.choices.len(), 0), want_focus, &label_of);
-    if let Some(index) = asked {
+    let mut index = slot.current.min(slot.choices.len() - 1);
+    let all: Vec<usize> = (0..slot.choices.len()).collect();
+    if kit::pick_named(ui, &slot.label, &mut index, &all, 0, name, &help) {
         actions.push(PanelAction::Vehicle(Change::Pick { slot: slot.id.clone(), index }));
     }
-    if let Some(reason) = &choice.blocked {
-        ui.label(RichText::new(reason).small().weak());
-    }
-    if let Some(junkman) = slot.junkman {
+    let Some(junkman) = slot.junkman else { return };
+    kit::needs(ui, junkman.available, "Not with the parts fitted now.", |ui| {
         let mut on = junkman.on;
-        let response = ui.add_enabled(junkman.available, egui::Checkbox::new(&mut on, "Junkman package"));
-        if response.changed() {
+        if kit::toggle(ui, &format!("{} Junkman", slot.label), &mut on, false, "The unique package on top.") {
             actions.push(PanelAction::Vehicle(Change::Junkman { slot: slot.id.clone(), on }));
         }
-    }
+    });
 }
 
 /// The performance shortcuts of the garage: stock, maximum, maximum with every Junkman package.
 fn shortcuts(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<PanelAction>) {
     if options.levels.is_none() {
-        ui.weak("The car viewer has no physics: no performance levels here.");
+        alone(ui, "The car viewer has no physics: start driving to set the performance.");
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        for (label, shortcut) in
-            [("Stock", Shortcut::Stock), ("Maximum", Shortcut::Maximum), ("Max + Junkman", Shortcut::MaximumJunkman)]
-        {
-            if ui.button(label).clicked() {
-                actions.push(PanelAction::Vehicle(Change::Shortcut(shortcut)));
-            }
-        }
-    });
-    ui.weak("Each vehicle has the ladders its own data lists; they apply at once and keep the position and speed.");
+    const ALL: [Shortcut; 3] = [Shortcut::Stock, Shortcut::Maximum, Shortcut::MaximumJunkman];
+    if let Some(at) = kit::buttons(ui, "Everything at once", &["Stock", "Maximum", "Junkman"], "") {
+        actions.push(PanelAction::Vehicle(Change::Shortcut(ALL[at])));
+    }
 }
 
-/// The catalogue's quick finishes of the paint: the colour stays, the finish changes.
-fn finishes(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<PanelAction>) {
+/// The body's own colour, and the catalogue's quick finishes: the colour stays, the finish changes.
+fn body_colour(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<PanelAction>) {
+    kit::heading(ui, "Body");
+    let Some(paint) = options.paintwork else {
+        alone(ui, "This vehicle has a fixed livery.");
+        return;
+    };
+    let mut colour = paint.custom;
+    let shown = paint.original.unwrap_or([128; 3]);
+    if kit::colour_or(ui, "Body color", &mut colour, (shown, "own paint"), "") {
+        actions.push(PanelAction::Vehicle(Change::Color(colour)));
+    }
     if options.finishes.is_empty() {
         return;
     }
-    ui.label(RichText::new("Paint finish").small());
-    ui.horizontal_wrapped(|ui| {
-        for finish in &options.finishes {
-            let response = ui
-                .selectable_label(finish.active, &finish.label)
-                .on_hover_text("Keep the current colour and change the finish");
-            if response.clicked() {
-                actions.push(PanelAction::Vehicle(Change::Finish(finish.hash)));
-            }
-        }
-    });
+    let mut hash = options.finishes.iter().find(|finish| finish.active).map(|finish| finish.hash);
+    let all: Vec<Option<u32>> = options.finishes.iter().map(|finish| Some(finish.hash)).collect();
+    let name = |hash: &Option<u32>| {
+        let finish = options.finishes.iter().find(|finish| Some(finish.hash) == *hash);
+        finish.map_or_else(|| "As it comes".to_owned(), |finish| finish.label.clone())
+    };
+    let changed = kit::pick_named(ui, "Paint finish", &mut hash, &all, None::<Option<u32>>, name, "The color stays.");
+    if let Some(hash) = hash.filter(|_| changed) {
+        actions.push(PanelAction::Vehicle(Change::Finish(hash)));
+    }
 }
 
-fn colour(ui: &mut egui::Ui, options: &VehicleOptions, actions: &mut Vec<PanelAction>) {
-    ui.add_space(6.0);
-    ui.heading("Body colour");
-    let Some(paint) = options.paintwork else {
-        ui.weak("This vehicle has a fixed livery.");
+fn gear(ui: &mut egui::Ui, view: &PanelView<'_>, actions: &mut Vec<PanelAction>) {
+    let Some(rows) = view.gear else {
+        alone(ui, "No mod offers rider gear.");
         return;
     };
-    ui.horizontal(|ui| {
-        let mut rgb = paint.custom.or(paint.original).unwrap_or([128; 3]);
-        if ui.color_edit_button_srgb(&mut rgb).changed() {
-            actions.push(PanelAction::Vehicle(Change::Color(Some(rgb))));
-        }
-        if paint.custom.is_none() {
-            ui.weak("the vehicle's own paint");
-        }
-        if ui.add_enabled(paint.custom.is_some(), egui::Button::new("Own paint")).clicked() {
-            actions.push(PanelAction::Vehicle(Change::Color(None)));
-        }
-    });
-}
-
-fn gear(ui: &mut egui::Ui, rows: &[GearRow], bike: bool, first: &mut bool, actions: &mut Vec<PanelAction>) {
-    ui.weak("Worn by the rider of a bike; kept in the profile like the garage's choice.");
-    if !bike {
-        ui.weak("The vehicle on show is not a bike: the gear is worn on the next bike.");
+    if !view.options.is_some_and(|options| options.bike) {
+        alone(ui, "This is not a bike: the gear is worn on the next one.");
     }
     for row in rows {
-        ui.label(RichText::new(row.part.label()).small());
-        let id = ui.make_persistent_id(("gear_row", row.part.key()));
-        let want_focus = std::mem::take(first);
-        let value = &row.entries[row.worn].label;
-        let label_of = |at: usize| row.entries[at].label.clone();
-        let asked = widgets::chooser(ui, id, value, (row.worn, row.entries.len(), 1), want_focus, &label_of);
-        if let Some(at) = asked {
-            actions.push(PanelAction::Gear { part: row.part, id: row.entries[at].id.clone() });
-        }
+        gear_row(ui, row, actions);
     }
-    if ui.button("Rider's own gear").clicked() {
-        actions.extend(rows.iter().map(|row| PanelAction::Gear { part: row.part, id: String::new() }));
+}
+
+fn gear_row(ui: &mut egui::Ui, row: &GearRow, actions: &mut Vec<PanelAction>) {
+    let mut worn = row.worn;
+    let all: Vec<usize> = (0..row.entries.len()).collect();
+    let name = |at: &usize| row.entries[*at].label.clone();
+    if kit::pick_named(ui, row.part.label(), &mut worn, &all, 0, name, "Kept in your profile.") {
+        actions.push(PanelAction::Gear { part: row.part, id: row.entries[worn].id.clone() });
     }
 }

@@ -121,6 +121,27 @@ the stack Custom shows the Original pieces between PR 5 and PR 6; the stack merg
 - **A second edge detector for the HUD.** The mod feeds (`modding/pursuit_feed.rs`, `races_feed.rs`) already diff the
   frame snapshots. PR 4 moves that diffing into one `scenes/world/feed/` that mods and the HUD both consume.
 
+## Amended 2026-12-24
+
+The design was refined after the owner had played with it ([the design system](../HUD_DESIGN_SYSTEM.md)):
+
+- **Decision 2 is replaced: the look has its own faces, bundled.** Saira and Saira Stencil One, both under the SIL Open
+  Font License 1.1, are in `assets/fonts/` with their licences. The owner found the system's faces without character, and
+  they differed per machine. The whitelist in `.gitignore` names the two files. A string with letters they lack still
+  takes the system's font by the search above.
+- **The horizontal cluster is a dial** ([specs/custom-hud-cluster.md](../specs/custom-hud-cluster.md)).
+- **One new slot, `RaceResults` (33)**: the results of a race and of a pursuit, which Custom draws as lists.
+
+## Amended 2026-12-25
+
+After the owner had driven with it:
+
+- **The minimap and the gauge are round and upright**, one size, with one ring, on a soft shade instead of a panel.
+- **The default HUD shows what the original's shows.** The three presets became two, `original` and `advanced`; the
+  notifications, the world markers and the HUD's own sounds are off by default and stand in `[hud_extras]`
+  ([hud-settings.md](../hud-settings.md)). The vehicle condition is not shown.
+- **The end of a chase is in the look**: the rewards, the statistics and the ticket after a bust.
+
 ## Consequences
 
 - **ABI.** Slots 13 to 19 become mod ABI. A `bb.ui` mod can override them; a slot outside the catalogue is still refused.
@@ -138,6 +159,13 @@ the stack Custom shows the Original pieces between PR 5 and PR 6; the stack merg
   not in the simulation, so the HUD has no widget for them. The spec lists them.
 
 ## Amendments
+
+### 2026-12-24: the minimap is the default
+
+Decision 3 made the on-screen map the default, and "a corner minimap as the default" was rejected. With the minimap
+redrawn on a dark ground of its own, the owner chose it: `map_mode` defaults to `compact`, also in the Balanced preset.
+The on-screen map stays one key or one options row away, and the Advanced preset still picks it. A config that has a
+`map_mode` keeps it.
 
 ### 2026-10-27: the map moves to the top centre, takes its colours from the theme and gets a backdrop
 

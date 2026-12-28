@@ -9,8 +9,12 @@ use nfsmw_data::world::{GlobalTextures, PropCatalog, SectionData, Streamer, Stre
 
 use super::keys;
 use super::props::PropWorld;
-use super::resident::{Placed, SectionResources, resolve_placed, resolve_reflections, take_prepared};
+use super::resident::{
+    Placed, SectionResources, keep_prepared, model_spans, resolve_placed, resolve_reflections, take_prepared,
+    take_spans,
+};
 use super::zone::Zones;
+mod ahead;
 mod cull;
 mod lights;
 mod loading;
@@ -19,13 +23,17 @@ mod parts;
 mod ready;
 mod replace;
 mod shadow_support;
+mod shared_models;
 mod shared_textures;
 mod shared_upload;
 pub(super) mod start;
 mod texture_detail;
+mod textures;
+mod tile_upload;
 mod traffic_support;
 mod upload;
 use crate::modding::content::scenery::MapPack;
+pub(super) use ahead::RoutePlace;
 
 #[cfg(test)]
 mod installed_tests;
@@ -59,6 +67,35 @@ enum TileState {
     },
 }
 
+/// Normal section coverage, excluding tiles held for shadows and traffic prefetch.
+#[derive(Clone, Copy)]
+pub(super) struct RaceTerrain<'a> {
+    tiles: &'a HashMap<usize, TileState>,
+    support: &'a traffic_support::TrafficSupport,
+    wanted: &'a HashSet<usize>,
+}
+
+impl RaceTerrain<'_> {
+    pub(super) fn includes(self, section: u32) -> bool {
+        // Collision packs can belong to a near or a far tile. Use the same
+        // owners that inserted the pack, including a traffic-only transfer.
+        let loaded = self.tiles.iter().filter_map(|(index, tile)| match tile {
+            TileState::Resident { packs, .. } => Some((index, packs)),
+            TileState::Requested => None,
+        });
+        let mut known = false;
+        for (index, packs) in loaded.chain(&self.support.resident) {
+            if packs.contains(&section) {
+                if self.wanted.contains(index) {
+                    return true;
+                }
+                known = true;
+            }
+        }
+        !known
+    }
+}
+
 pub struct Residency {
     texture_discard: Option<u32>,
     traffic_support: traffic_support::TrafficSupport,
@@ -72,17 +109,22 @@ pub struct Residency {
     pub shared: SectionResources,
     pub sky: super::sky::Sky,
     pub shared_placed: Vec<Placed>,
+    /// Whether all shared sets had arrived in an earlier frame.
+    shared_arrived: bool,
     shared_ready: bool,
     /// The shared sets while they go to the GPU over several frames.
     shared_upload: Option<shared_upload::SharedUpload>,
     /// What the replacements show in place of the shared textures (`residency/shared_textures.rs`).
     shared_textures: shared_textures::SharedTextures,
+    shared_models: shared_models::SharedModels,
     /// Whether the residency has been complete once (`complete`): from then on the world is shown, and uploads use the
     /// smaller budget.
     settled: bool,
     tiles: HashMap<usize, TileState>,
     /// Loaded sections waiting for the render thread, oldest first.
     arrived: VecDeque<SectionData>,
+    /// The tile that is part way to the GPU (`residency/tile_upload.rs`).
+    begun: Option<tile_upload::TileUpload>,
     zones: Zones,
     /// Whether the camera has been in a zone yet. A zone is never left once entered, so this stays true.
     has_zone: bool,
@@ -90,6 +132,8 @@ pub struct Residency {
     wanted: Vec<usize>,
     /// The same tiles as a set, for lookups.
     wanted_set: HashSet<usize>,
+    /// The zones the cars head for, loaded after the current one (`residency/ahead.rs`).
+    ahead: ahead::Ahead,
     /// Additional light support, independent of colour visibility and readiness.
     shadow_wanted: Vec<usize>,
     shadow_range: f32,
@@ -115,6 +159,8 @@ pub struct Residency {
     override_groups: std::collections::HashMap<u16, u16>,
     /// Changes when the scenery available to a view changes, including while the clock is paused.
     visual_revision: u64,
+    /// Changes with every section that arrives and every step that takes one to the GPU (`progress`).
+    progress: u64,
     /// The first residency index of a mod's map pack: the install's sections come before it.
     mod_base: usize,
     /// The mods' map packs, by `index - mod_base`, and one streamer each for their files.
@@ -192,15 +238,19 @@ impl Residency {
             shared: SectionResources::default(),
             sky: super::sky::Sky::default(),
             shared_placed: Vec::new(),
+            shared_arrived: false,
             shared_ready: false,
             shared_upload: None,
             shared_textures: Default::default(),
+            shared_models: Default::default(),
             settled: false,
             tiles,
             arrived: VecDeque::new(),
+            begun: None,
             has_zone: false,
             wanted: Vec::new(),
             wanted_set: HashSet::new(),
+            ahead: Default::default(),
             shadow_wanted: Vec::new(),
             shadow_range: 0.0,
             shadow_direction: None,
@@ -216,6 +266,7 @@ impl Residency {
             catalog,
             override_groups: Default::default(),
             visual_revision: 0,
+            progress: 0,
             mod_base,
             mod_packs,
             mod_streamers,
@@ -262,14 +313,17 @@ impl Residency {
         } else {
             self.update_shadow_support(renderer, [x, y]);
         }
+        self.update_ahead();
         self.update_traffic_support();
         self.update_mod_wanted(x, y);
         self.sync_replace(renderer);
         self.advance_shared_textures(renderer);
+        self.advance_shared_models(renderer);
         self.upload_arrived(renderer);
         self.unload_unwanted(renderer);
         self.request_wanted();
         self.request_mod();
+        self.stream_textures(renderer, centres);
         self.settled = self.settled || self.complete();
     }
 
@@ -291,6 +345,7 @@ impl Residency {
         start::order_wanted(&mut self.wanted, &self.drawn, &self.sections, centres);
         self.wanted_set.clear();
         self.wanted_set.extend(self.wanted.iter().copied());
+        self.ahead.stale = true;
         self.shadow_key = None;
         self.traffic_support.computed = false;
         self.update_shadow_support(renderer, centres[0]);
@@ -304,11 +359,12 @@ impl Residency {
             .filter(|i| !self.wanted_set.contains(i) && matches!(self.tiles.get(i), Some(TileState::Requested)))
             .take(shadow_support::MAX_SHADOW_IN_FLIGHT)
             .collect();
-        let (streamer, wanted, mod_base) = (&self.streamer, &self.wanted_set, self.mod_base);
+        let (streamer, wanted, mod_base, ahead) = (&self.streamer, &self.wanted_set, self.mod_base, &self.ahead.wanted);
         self.tiles.retain(|i, s| {
             let keep = wanted.contains(i)
                 || *i >= mod_base
                 || retained_requests.contains(i)
+                || ahead.contains(i)
                 || matches!(s, TileState::Resident { .. });
             if !keep {
                 streamer.cancel(*i);
@@ -320,6 +376,7 @@ impl Residency {
 
     fn receive(&mut self) {
         while let Some(event) = self.streamer.poll() {
+            self.note_progress();
             self.handle(event);
         }
         self.receive_mod();
@@ -336,7 +393,8 @@ impl Residency {
             self.previous.clear();
         }
         self.keep_scratch.clear();
-        self.keep_scratch.extend(self.wanted.iter().chain(&self.mod_wanted).chain(&self.shadow_wanted).copied());
+        let wanted = self.wanted.iter().chain(&self.ahead.wanted);
+        self.keep_scratch.extend(wanted.chain(&self.mod_wanted).chain(&self.shadow_wanted).copied());
         // Only the bounded support selection can retain extra geometry. Previous visits
         // must not accumulate every tile inside the larger hysteresis region.
         let mut unwanted = std::mem::take(&mut self.unwanted_scratch);
@@ -364,7 +422,8 @@ impl Residency {
         let free = MAX_IN_FLIGHT.saturating_sub(in_flight);
         let mut missing = std::mem::take(&mut self.request_scratch);
         missing.clear();
-        missing.extend(self.wanted.iter().copied().filter(|i| !self.tiles.contains_key(i)).take(free));
+        let wanted = self.wanted.iter().chain(&self.ahead.wanted).copied();
+        missing.extend(wanted.filter(|i| !self.tiles.contains_key(i)).take(free));
         for &i in &missing {
             self.tiles.insert(i, TileState::Requested);
             self.streamer.request(i);
@@ -384,18 +443,13 @@ impl Residency {
         }
     }
 
-    /// Placed instances to draw: the shared sets' and those of the resident tiles the zone draws
-    /// (plus the previous zone's while the current one loads).
-    /// All resident geometry can cast, even when its tile is outside the camera zone.
+    /// All resident geometry can cast, even when its tile is outside the camera zone, except a hidden backdrop
+    /// (`can_shade`).
     pub fn shadow_placed(&self) -> impl Iterator<Item = &Placed> {
-        let tiles = self
-            .tiles
-            .values()
-            .filter_map(|state| match state {
-                TileState::Resident { placed, .. } => Some(placed.iter()),
-                _ => None,
-            })
-            .flatten();
+        let tiles = self.tiles.iter().filter(|(i, _)| self.can_shade(**i)).flat_map(|(_, state)| match state {
+            TileState::Resident { placed, .. } => placed.as_slice(),
+            TileState::Requested => &[],
+        });
         self.shared_placed.iter().chain(tiles).filter(|p| self.group_shown(p))
     }
 
@@ -425,26 +479,18 @@ impl Residency {
         )
     }
 
+    /// Whether tile `i` is drawn: the zone lists it, or the previous one did while the current one loads. A resident map
+    /// pack is drawn whatever the zone: no zone's list names it.
+    fn is_drawn(&self, i: usize) -> bool {
+        self.drawn.contains(&i) || self.previous.contains(&i) || self.is_mod(i)
+    }
+
+    /// Placed instances to draw: the shared sets' and those of the drawn resident tiles.
     pub fn placed(&self) -> impl Iterator<Item = &Placed> {
-        // A resident map pack is drawn whatever the zone: no zone's list names it.
-        let base = self.mod_base;
-        let drawn = move |i: &usize| self.drawn.contains(i) || self.previous.contains(i) || *i >= base;
-        let tiles = self.tiles.iter().filter(move |(i, _)| drawn(i)).flat_map(|(_, s)| match s {
+        let tiles = self.tiles.iter().filter(|(i, _)| self.is_drawn(**i)).flat_map(|(_, s)| match s {
             TileState::Resident { placed, .. } => placed.as_slice(),
             TileState::Requested => &[],
         });
         self.shared_placed.iter().chain(tiles).filter(|p| self.group_shown(p))
-    }
-
-    /// Switches scenery group `group` in or out of the collision world. The collision world is built once and never
-    /// replaced, so the group stays set across section loads and unloads.
-    /// The props of the resident tiles.
-    pub fn props(&self) -> &PropWorld {
-        &self.props
-    }
-
-    /// Collision and props together, the props mutable (cars knock them over).
-    pub fn world_parts(&mut self) -> (&CollisionWorld, &mut PropWorld) {
-        (&self.collision, &mut self.props)
     }
 }

@@ -3,6 +3,19 @@
 use super::*;
 
 impl AiCar {
+    pub(in crate::scenes::world::ai) fn is_drag_traffic(&self) -> bool {
+        self.cruise.scripted_target.is_some()
+    }
+
+    /// The second crossing stimulus stops a traffic character without detaching its trailer.
+    pub(in crate::scenes::world::ai) fn stop_drag_traffic(&mut self) {
+        if self.is_drag_traffic() {
+            self.cruise.street = 0.0;
+            self.cruise.highway = 0.0;
+            self.speed = 0.0;
+        }
+    }
+
     pub(in crate::scenes::world::ai) fn scene_treads(&self, pose: CarPose) -> ([Vec3; 4], f32, bool) {
         self.rig.scene_treads(&self.sim, pose)
     }
@@ -11,16 +24,9 @@ impl AiCar {
         &mut self.sim
     }
 
-    /// Simulation time covered by the next staggered pursuit decision.
-    pub(in crate::scenes::world::ai) fn next_think_delta(&self, dt: f32) -> f32 {
-        match self.has_thought {
-            true => self.think_elapsed + dt,
-            false => super::cop::THINK_STEPS as f32 * dt,
-        }
-    }
-
     /// Makes this car a roadblock car: it stays where it was placed with the brakes on.
     pub fn set_roadblock(&mut self) {
+        self.patrol = false;
         self.roadblock = true;
         self.breaker_stop = true;
         self.sim.collision_role.cop = true;
@@ -87,6 +93,7 @@ impl AiCar {
     /// Gives the car its entity id as it joins the world (`TrafficWorld::admit`).
     pub(in crate::scenes::world::ai) fn set_entity(&mut self, entity: u32) {
         self.entity = entity;
+        self.manners = super::Manners::new(entity, self.tractor);
     }
 
     /// A roadblock car joins the chase as an ordinary pursuit cop, as the cheat rule recruits it (`AIPursuit` takes the
@@ -109,6 +116,35 @@ impl AiCar {
         let joined = self.join_pursuit(car, player, net, index);
         self.patrol = false;
         joined
+    }
+
+    /// Who asked for the car, and whether it stands where it was put.
+    pub(in crate::scenes::world::ai) fn stay(&self) -> Stay {
+        self.stay
+    }
+
+    pub(in crate::scenes::world::ai) fn set_stay(&mut self, stay: Stay) {
+        self.stay = stay;
+    }
+
+    /// The car stands where the player parked it, with the brakes on.
+    pub(in crate::scenes::world::ai) fn is_parked(&self) -> bool {
+        self.stay == Stay::Parked
+    }
+
+    /// A parked car joins the traffic, from a cursor in the lane beside it.
+    pub(in crate::scenes::world::ai) fn drive_off(&mut self, mut nav: RoadNav) {
+        nav.half_width = self.half.0;
+        self.target = nav.position;
+        self.nav = nav;
+        self.manners.reset();
+        self.idle = 0.0;
+        self.stay = Stay::Drives;
+        self.cruise.sets_off = true;
+    }
+
+    pub(in crate::scenes::world::ai) fn half_length(&self) -> f32 {
+        self.half.1
     }
 
     pub fn set_breaker_stop(&mut self, stop: bool) {
@@ -171,7 +207,7 @@ impl AiCar {
 
     /// Whether the head lights are on: the scene's choice while it sets one, else on.
     pub(in crate::scenes::world::ai) fn shows_headlights(&self) -> bool {
-        self.nis_look.lights.is_none_or(|(_, head)| head)
+        self.nis_look.lights.map_or(self.lamp_sensor.applied.unwrap_or(true), |(_, head)| head)
     }
 
     /// Collision separation belongs to this tick's displayed pose too.
@@ -218,7 +254,7 @@ impl AiCar {
             self.nav.lane,
             self.nav.t,
             if self.blocked { ", blocked" } else { "" },
-            if self.waiting { ", waits for a light" } else { "" },
+            if self.manners.is_waiting() { ", waits for a light" } else { "" },
             if self.nav.dead_end { ", dead end" } else { "" },
             self.speed
         )
@@ -228,15 +264,24 @@ impl AiCar {
         self.controls
     }
 
-    /// What the tail-pipe flames need of the car after a physics step (`cop_flames.rs`).
+    /// What the tail-pipe flames need of the car after a physics step (`car_flames.rs`).
     pub(in crate::scenes::world::ai) fn flame_state(&self) -> crate::scenes::world::exhaust::CarState {
+        if let Some(pose) = self.nis_pose {
+            return crate::scenes::world::exhaust::CarState::animated(
+                pose,
+                self.nis_look.velocity,
+                self.nis_look.nitrous,
+            );
+        }
         let telemetry = self.sim.telemetry();
         crate::scenes::world::exhaust::CarState {
             to_world: self.pose(1.0).transform(),
             velocity: self.sim.velocity(),
             gear: telemetry.gear,
             throttle: self.controls.gas,
+            exhaust_load: telemetry.exhaust_load(self.controls.gas),
             nitrous: telemetry.nos_burning,
+            bottle: telemetry.nos,
         }
     }
 
@@ -252,7 +297,7 @@ impl AiCar {
 
     /// A cop chasing the player.
     pub fn is_cop(&self) -> bool {
-        matches!(self.role, Role::Cop(_)) && !self.is_wrecked()
+        matches!(self.role, Role::Cop(_)) && !self.rival_unit && !self.is_wrecked()
     }
 
     /// A cop car cruising like traffic.
@@ -318,15 +363,12 @@ impl AiCar {
     }
 }
 
-/// What a NIS scene changes in how the car looks: the body tilt of its car events and the lights it sets.
-#[derive(Debug, Clone, Copy)]
+/// Presentation state while a cutscene owns the car. Cleared together with its pose.
+#[derive(Debug, Clone, Copy, Default)]
 pub(in crate::scenes::world::ai) struct NisLook {
     pub tilt: glam::Quat,
     pub lights: Option<(bool, bool)>,
-}
-
-impl Default for NisLook {
-    fn default() -> Self {
-        Self { tilt: glam::Quat::IDENTITY, lights: None }
-    }
+    pub nitrous: bool,
+    pub velocity: Vec3,
+    pub rev: Option<(f32, f32)>,
 }

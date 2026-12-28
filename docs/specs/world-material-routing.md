@@ -7,6 +7,25 @@ read for behavior only); [noclip.website's independent MW renderer](https://gith
 (MIT, read-only corroboration). This specification was written before its implementation.
 No shader bytecode, extracted textures or disassembly belongs in source control.
 
+## Optional vehicle materials for scenery replacements
+
+This extension uses the native light material slot on each group of a replacement solid.
+Only explicit `PARKED_PAINT`, `PARKED_GLASS` and `PARKED_TRIM` tags opt in. Paint uses
+the traffic clear coat and wet surface response. Glass uses a blended reflective pane
+with texture alpha for local opacity. Author glass with outward winding. The exterior
+face alone supplies reflection and tint so the back of the opposite window cannot
+replace the view through the cabin. Trim has a diffuse response. All three use the
+shared car rig and environment capture. The material handles belong to the section.
+An absent texture or unknown tag leaves ordinary scenery routing intact. Geometry,
+placements, breakaway events and the choice of distance mesh stay with the world.
+
+## Optional leaf lighting for hedges and shrubs
+
+The original draws hedges, most shrubs, ferns and ivy with effect 0, like a wall, and only trees with effect 6. The app
+routes effect 0 groups with a known plant texture (`materials/plants.rs`) to `Shading::WorldFoliage`. That is the World
+family below with the same alpha and extinction. Only while the enhanced world skylight is on does it also receive the
+leaf response of the trees (`world_surface.wgsl`), so with the enhancement off the result is identical to World.
+
 ## Effect dispatch
 
 The solid's shading-group effect ID is an index into the executable's shader

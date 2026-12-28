@@ -5,7 +5,8 @@ use anyhow::{Result, ensure};
 use super::CarModel;
 
 impl CarModel {
-    /// Replace generated body textures while retaining the installed paint's gloss and material.
+    /// Replace generated body textures while retaining the installed paint's gloss and material. A vinyl is drawn over the
+    /// new colour when the car is uploaded.
     pub fn set_body_color(&mut self, rgb: [u8; 3]) -> Result<()> {
         ensure!(self.paintable, "{} has a fixed livery", self.name);
         let paint = self.paint.as_mut().ok_or_else(|| anyhow::anyhow!("{} has no base paint", self.name))?;
@@ -20,7 +21,7 @@ impl CarModel {
         for (hash, name) in skins {
             self.textures.insert(hash, paint.texture(&name));
         }
-        super::vinyl::repaint(self)
+        Ok(())
     }
 }
 
@@ -35,8 +36,11 @@ mod tests {
         let skin = paint.texture("TEST_SKIN1");
         CarModel {
             driving_lods: Default::default(),
+            indicators: None,
             flare_profiles: Default::default(),
             window_tint_material: None,
+            finishes: Default::default(),
+            vinyl: None,
             name: "TEST".into(),
             car_type: None,
             solids: HashMap::new(),

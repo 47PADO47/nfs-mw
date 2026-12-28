@@ -137,10 +137,14 @@ pub fn upload_solid(
     materials: &impl MaterialLookup,
     shading: Shading,
 ) -> Option<MeshHandle> {
+    upload_solid_mesh(backend, solid, solid_mesh(solid, materials, shading))
+}
+
+/// Upload `solid` with the draw ranges [`solid_mesh`] gave for it; `None` when it has no geometry.
+pub fn upload_solid_mesh(backend: &mut dyn RenderBackend, solid: &Solid, draws: Vec<DrawRange>) -> Option<MeshHandle> {
     if solid.vertices.is_empty() || solid.indices.is_empty() {
         return None;
     }
-    let draws = solid_mesh(solid, materials, shading);
     Some(backend.create_mesh(&MeshDesc {
         label: &solid.name,
         vertices: solid_vertices(solid),

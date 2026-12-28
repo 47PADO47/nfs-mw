@@ -254,3 +254,50 @@ fn cop_cars_carry_their_documented_destruction_points() {
     assert_eq!(table.destroy_points("copsport", 9), 100_000, "heat 9 reads the last entry");
     assert_eq!(table.destroy_points("copsport", 10), 0, "heat 10 runs off the array");
 }
+
+#[test]
+#[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+fn patrol_counts_and_models_differ_between_the_open_world_and_race_tables() {
+    use nfsmw_data::pursuit::{PursuitTable, ground_cops};
+    let dir = install().expect("set NFSMW_GAME_DIR to verify installed patrol rows");
+    let db = Database::open(&dir.read("GLOBAL/ATTRIBUTES.BIN").unwrap()).expect("attributes.bin");
+    let read = |table: PursuitTable| {
+        let rows = table.rows(&db).expect("all ten rows");
+        let patrols: Vec<u32> = rows.iter().map(|row| row.patrol_cars).collect();
+        let models: Vec<String> = rows
+            .iter()
+            .map(|row| ground_cops(row).map(|cop| cop.name.as_str()).collect::<Vec<_>>().join("+"))
+            .collect();
+        (patrols, models)
+    };
+    let (patrols, models) = read(PursuitTable::OpenWorld);
+    assert_eq!(patrols, [1, 1, 1, 1, 1, 1, 1, 2, 8, 2]);
+    let open_world = [
+        "copmidsize",
+        "copghost",
+        "copgto",
+        "copgtoghost",
+        "copsporthench",
+        "copsportghost+copsuvpatrol",
+        "copsuvpatrol",
+        "copsportghost",
+        "copmidsize",
+        "copsport",
+    ];
+    assert_eq!(models, open_world);
+    let (patrols, models) = read(PursuitTable::Race);
+    assert_eq!(patrols, [2; 10]);
+    let race = [
+        "copmidsize",
+        "copghost",
+        "copgto",
+        "copgtoghost",
+        "copsporthench",
+        "copsportghost",
+        "copsuvpatrol",
+        "copghost",
+        "copghost",
+        "copghost",
+    ];
+    assert_eq!(models, race);
+}

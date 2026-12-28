@@ -6,7 +6,7 @@ use kira::track::TrackBuilder;
 use kira::{AudioManager, AudioManagerSettings};
 
 pub(super) struct ReplayBackend {
-    renderer: Option<Renderer>,
+    pub(super) renderer: Option<Renderer>,
     pub samples: Vec<f32>,
 }
 
@@ -36,33 +36,38 @@ impl Audio {
     pub(crate) fn replay(dir: GameDir, rate: u32) -> Self {
         let mut main = kira::track::MainTrackBuilder::new();
         let wet = main.add_effect(super::wet::Bus::builder());
-        let mut manager = AudioManager::<ReplayBackend>::new(AudioManagerSettings {
+        let manager = AudioManager::<ReplayBackend>::new(AudioManagerSettings {
             backend_settings: rate,
             main_track_builder: main,
             ..Default::default()
         })
         .unwrap();
-        let mut music_builder = TrackBuilder::new();
-        let music_filter = music_builder.add_effect(super::filter::MusicFilterBuilder);
-        let (sfx, music, engine, hud, world) = (
-            manager.add_sub_track(TrackBuilder::new()).unwrap(),
-            manager.add_sub_track(music_builder).unwrap(),
-            manager.add_sub_track(TrackBuilder::new()).unwrap(),
-            manager.add_sub_track(TrackBuilder::new()).unwrap(),
-            manager.add_sub_track(TrackBuilder::new()).unwrap(),
-        );
+        let mut manager = OutputManager::Replay(Box::new(manager));
+        let mut track = || manager.add_sub_track(TrackBuilder::new()).unwrap();
+        let (mut sfx, mut engine, hud, radio, mut world, movie) =
+            (track(), track(), track(), track(), track(), track());
+        let ambience = sfx.add_sub_track(TrackBuilder::new()).unwrap();
+        let super::output::MusicTracks { music, songs, pursuit_music, music_filter } =
+            super::output::music_tracks(&mut manager).unwrap();
         Self::with_output(
             dir,
             Volumes::default(),
             Some(Output {
-                manager: OutputManager::Replay(Box::new(manager)),
+                plain: super::output::PlainTracks::new(&mut sfx, &mut world, &mut engine).unwrap(),
+                manager,
+                parents: Vec::new(),
                 sfx,
                 world,
                 music,
+                songs,
+                pursuit_music,
+                movie,
                 music_filter,
                 engine,
                 hud,
+                radio,
                 wet,
+                ambience,
             }),
         )
     }

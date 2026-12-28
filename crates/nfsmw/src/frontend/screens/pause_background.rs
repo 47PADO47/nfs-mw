@@ -9,13 +9,16 @@ use super::{Screen, Screens, shown};
 use crate::frontend::ids::screen;
 use crate::frontend::logic::Plain;
 
-pub(super) const NAME: &str = "InGameBackground.fng";
+pub const NAME: &str = "InGameBackground.fng";
 
 impl Screens {
     /// Marks the stack as opened over the running game: the flow calls it before it opens a screen over the frozen game.
-    /// It holds until the stack empties (`clear`, or the last screen closing).
+    /// It holds until the stack empties (`clear`, or the last screen closing). A pause menu opened now starts at its first
+    /// option, as the original's: what it remembers lasts for one pause.
     pub fn set_in_game(&mut self) {
         self.in_game = true;
+        let pause = format!("{}:", screen::PAUSE_MENU.to_ascii_lowercase());
+        self.memory.retain(|key, _| !key.starts_with(&pause));
     }
 
     /// Puts the dim panel on top of the stack, under the screen `name` that is about to open, when the rule asks for it.
@@ -56,6 +59,12 @@ impl Screens {
         }
     }
 
+    /// Options and Controls replace the root pause package. Other overlays such as
+    /// SMS or the photo also freeze simulation, and have their own audio rules.
+    pub(in crate::frontend) fn has_pause_menu(&self) -> bool {
+        self.stack.iter().any(|page| is_pause_page(&page.name))
+    }
+
     pub(super) fn visible_screens(&self) -> impl Iterator<Item = &Screen> {
         let start = self.visible_start();
         self.stack
@@ -66,6 +75,10 @@ impl Screens {
     }
 }
 
+fn is_pause_page(name: &str) -> bool {
+    name.get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case("pause_"))
+}
+
 /// Whether opening `name` puts the dim panel under it: every screen over the running game but the win photo, and the
 /// pause menus always.
 pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
@@ -73,10 +86,16 @@ pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
         return false;
     }
     in_game
-        || name.to_ascii_lowercase().starts_with("pause_")
-        || [screen::IN_GAME_REPUTATION_OVERVIEW, screen::IN_GAME_MILESTONES]
-            .iter()
-            .any(|package| name.eq_ignore_ascii_case(package))
+        || is_pause_page(name)
+        || [
+            screen::IN_GAME_REPUTATION_OVERVIEW,
+            screen::IN_GAME_RACE_SHEET,
+            screen::IN_GAME_MILESTONES,
+            screen::IN_GAME_BOUNTY,
+            screen::IN_GAME_RIVAL_CHALLENGE,
+        ]
+        .iter()
+        .any(|package| name.eq_ignore_ascii_case(package))
 }
 
 /// Stretches the dim panel across a window wider than 4:3, as the original draws its whole 640 x 480 front end stretched
@@ -94,7 +113,7 @@ pub(super) fn stretch_to_window(tree: &mut blackbox_feng::UiTree, aspect: f32) {
     }
 }
 
-fn is_background(screen: &Screen) -> bool {
+pub(super) fn is_background(screen: &Screen) -> bool {
     screen.name.eq_ignore_ascii_case(NAME)
 }
 

@@ -14,11 +14,12 @@
 //! models of the shared sets, and the global textures, still follow at the next start.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use blackbox_gfx::{BlendMode, RenderBackend, TextureHandle};
-use blackbox_scene::upload_texture_predecoded_mips;
+use blackbox_scene::{blend_mode, upload_texture_predecoded_mips};
 use blackbox_tpk::Texture;
+use nfsmw_data::world::Picture;
 
 use super::*;
 use crate::modding::content::replace::{self, Active, TextureSlot};
@@ -43,19 +44,53 @@ pub(super) fn print(texture: &Texture) -> Print {
     Print { width: texture.width, height: texture.height, bytes: texture.data.len(), sample }
 }
 
-/// What a shared texture should show.
-enum Wish {
-    /// What the shared upload made.
-    Base,
+/// Where the picture a shared texture should show comes from.
+enum Origin {
     /// The game's own texture, which the upload did not make (the world opened with a set on).
-    Original(Arc<Texture>),
-    /// A set's picture, which a worker thread is making or has made.
+    Original(Picture),
+    /// A set's picture.
     Slot(Arc<TextureSlot>),
+}
+
+/// What a picture turned out to be: `None` when it could not be made. The whole texture is only here when it is another one than the
+/// texture that is on the GPU for it already.
+type Made = Option<(Print, Option<Arc<Texture>>)>;
+
+/// A picture a worker thread is making or has made.
+pub(super) struct Making {
+    from: Origin,
+    /// The pictures of the shared texture that are on the GPU.
+    known: Vec<Print>,
+    made: OnceLock<Made>,
+}
+
+impl Making {
+    /// Make the picture on the calling thread, unless it is made.
+    pub(super) fn make(&self) {
+        self.made.get_or_init(|| {
+            let picture = match &self.from {
+                Origin::Original(picture) => picture.clone(),
+                Origin::Slot(slot) => slot.make()?,
+            };
+            let print = print(&picture.texture);
+            if self.known.contains(&print) {
+                return Some((print, None));
+            }
+            match picture.whole() {
+                Ok(whole) => Some((print, Some(whole))),
+                Err(error) => {
+                    log::warn!("replacements: the texture {} cannot be read again: {error}", picture.texture.name);
+                    None
+                }
+            }
+        });
+    }
 }
 
 struct Want {
     hash: u32,
-    wish: Wish,
+    /// `None` for what the shared upload made.
+    picture: Option<Arc<Making>>,
 }
 
 /// A redirect in force: the texture drawn in place of a shared one.
@@ -93,8 +128,8 @@ impl SharedTextures {
     }
 
     /// Work out what each shared texture that a set replaces or replaced should show now, under `active`. `resident` says which hashes the
-    /// shared upload made. Returns the slots whose pictures must be made (the caller does it off the frame thread).
-    pub(super) fn plan(&mut self, active: Option<&Active>, resident: impl Fn(u32) -> bool) -> Vec<Arc<TextureSlot>> {
+    /// shared upload made. Returns the pictures that must be made (the caller does it off the frame thread).
+    pub(super) fn plan(&mut self, active: Option<&Active>, resident: impl Fn(u32) -> bool) -> Vec<Arc<Making>> {
         let mut hashes = active.map(Active::replaced_hashes).unwrap_or_default();
         hashes.extend(self.shown.keys().copied());
         hashes.extend(replace::original_hashes());
@@ -102,21 +137,18 @@ impl SharedTextures {
         hashes.dedup();
         hashes.retain(|hash| resident(*hash));
         self.wants.clear();
-        let mut slots = Vec::new();
+        let mut pictures = Vec::new();
         for hash in hashes {
-            let wish = match active.and_then(|active| active.slot(hash)) {
-                Some(slot) => {
-                    slots.push(slot.clone());
-                    Wish::Slot(slot)
-                }
-                None => match replace::original(hash) {
-                    Some(original) if self.base.get(&hash) != Some(&print(&original)) => Wish::Original(original),
-                    _ => Wish::Base,
-                },
-            };
-            self.wants.push(Want { hash, wish });
+            let base = self.base.get(&hash);
+            let own = || replace::original(hash).filter(|own| base != Some(&print(&own.texture))).map(Origin::Original);
+            let from = active.and_then(|active| active.slot(hash)).map(Origin::Slot).or_else(own);
+            let shown = self.shown.get(&hash).map(|shown| shown.print);
+            let known = base.copied().into_iter().chain(shown).collect();
+            let picture = from.map(|from| Arc::new(Making { from, known, made: OnceLock::new() }));
+            pictures.extend(picture.clone());
+            self.wants.push(Want { hash, picture });
         }
-        slots
+        pictures
     }
 
     /// Show what is ready, until `budget` bytes of pictures are uploaded (one is always taken, so a picture bigger than the budget
@@ -145,20 +177,18 @@ impl SharedTextures {
     }
 
     fn settle(&mut self, renderer: &mut dyn RenderBackend, want: &Want, base: TextureHandle, discard: u32) -> Settled {
-        let picture = match &want.wish {
-            Wish::Base => None,
-            Wish::Original(texture) => Some(texture.clone()),
-            Wish::Slot(slot) => match slot.made() {
+        let made = match &want.picture {
+            None => None,
+            Some(making) => match making.made.get() {
                 None => return Settled::Wait,
                 // A picture that could not be made was logged; what the upload made stays.
-                Some(picture) => picture,
+                Some(made) => made.clone(),
             },
         };
-        let Some(picture) = picture else {
+        let Some((wanted, picture)) = made else {
             self.restore(renderer, want.hash, base);
             return Settled::Done(0);
         };
-        let wanted = print(&picture);
         if self.base.get(&want.hash) == Some(&wanted) {
             self.restore(renderer, want.hash, base);
             return Settled::Done(0);
@@ -166,9 +196,15 @@ impl SharedTextures {
         if self.shown.get(&want.hash).is_some_and(|shown| shown.print == wanted) {
             return Settled::Done(0);
         }
+        let Some(picture) = picture else { return Settled::Done(0) };
         let Some(handle) = upload_texture_predecoded_mips(renderer, &picture, None, discard) else {
             return Settled::Done(0);
         };
+        if let Some(variation) =
+            super::super::materials::variation::of_upload(&picture.name, blend_mode(Some(&picture)))
+        {
+            renderer.set_texture_variation(handle, variation);
+        }
         renderer.redirect_texture(base, Some(handle));
         if let Some(old) = self.shown.insert(want.hash, Shown { handle, print: wanted }) {
             renderer.destroy_texture(old.handle);
@@ -196,13 +232,13 @@ impl Residency {
     /// The replacements in effect changed (the caller saw it): plan what the shared textures should show, and have the pictures made.
     pub(super) fn plan_shared_textures(&mut self, active: Option<&Active>) {
         let materials = &self.shared.materials;
-        let slots = self.shared_textures.plan(active, |hash| materials.contains_key(&hash));
-        if slots.is_empty() {
+        let pictures = self.shared_textures.plan(active, |hash| materials.contains_key(&hash));
+        if pictures.is_empty() {
             return;
         }
         let made = std::thread::Builder::new().name("replacement textures".into()).spawn(move || {
-            for slot in &slots {
-                slot.make();
+            for picture in pictures {
+                picture.make();
             }
         });
         if let Err(error) = made {

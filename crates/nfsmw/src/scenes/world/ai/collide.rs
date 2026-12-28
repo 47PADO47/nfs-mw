@@ -1,5 +1,6 @@
 //! Vehicle contacts and ordered moving traffic audio snapshots.
 
+use blackbox_pursuit::rules::HIT_AND_RUN_CLOSING;
 use blackbox_pursuit::sight;
 use glam::Vec3;
 
@@ -60,10 +61,12 @@ pub(super) struct Pass {
     relative_speed: f32,
 }
 
-/// What the player struck since the police last read it: a cop for the first time (an assault), or a prop (a breakable).
+/// What the player drove into since the police last read it: a cop for the first time (an assault), a traffic car, or a
+/// prop (a breakable).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Strikes {
     pub cop: bool,
+    pub traffic: bool,
     pub property: bool,
 }
 
@@ -136,7 +139,7 @@ impl TrafficWorld {
                 let closing = (player.body().linear_velocity - part.sim.body().linear_velocity).length();
                 let owner = part.owner;
                 let collided = near(player, part.sim)
-                    && player.collide_with_each(part.sim, |hit, _, target| {
+                    && player.collide_road_with_each(part.sim, |hit, _, target| {
                         hits.push(Hit {
                             owner,
                             impulse: hit.impulse,
@@ -176,7 +179,7 @@ impl TrafficWorld {
                 let speed_b = other.sim.body().linear_velocity.length();
                 let (owner_a, owner_b, class_a, class_b) = (part.owner, other.owner, part.class, other.class);
                 let closing = (part.sim.body().linear_velocity - other.sim.body().linear_velocity).length();
-                let collided = part.sim.collide_with_each(other.sim, |hit, a, b| {
+                let collided = part.sim.collide_road_with_each(other.sim, |hit, a, b| {
                     hits.push(Hit {
                         owner: owner_a,
                         impulse: hit.impulse,
@@ -211,21 +214,31 @@ impl TrafficWorld {
             .filter(|hit| {
                 hit.by_player
                     && self.cars[hit.owner].driver_class() == DriverClass::Traffic
-                    && hit.contact.closing > 4.0
+                    && hit.contact.closing > HIT_AND_RUN_CLOSING
                     && hit.contact.first_caused()
             })
             .map(|hit| self.cars[hit.owner].key())
             .collect();
+        if !traffic_impacts.is_empty() {
+            self.hit_timer = events.hit_memory;
+            self.strikes.traffic = true;
+        }
         self.police.traffic_impacts(traffic_impacts);
         self.player_hits.tick(self.step_delta);
         self.player_hits.note(traffic_hits.iter().map(|&(owner, _)| owner));
-        for hit in &hits {
-            if hit.by_player {
-                self.hit_timer = events.hit_memory;
-            }
-        }
         for hit in hits.drain(..) {
             self.note_pair_hit(hit.owner, hit.by_player, hit.striker, &hit.contact);
+            if hit.striker == DriverClass::Traffic
+                && hit.damage.closing_speed > HIT_AND_RUN_CLOSING
+                && let Some(id) = self.cars[hit.owner].racer_id()
+            {
+                self.rival.traffic_hit(id);
+            }
+            let player_caused = hit.by_player && hit.contact.first_caused();
+            if hit.by_player {
+                self.note_cop_contact(hit.owner, hit.damage.closing_speed, player_caused);
+            }
+            let meant = player_caused && hit.contact.closing > HIT_AND_RUN_CLOSING;
             let first_damage = self.cars[hit.owner].on_hit(
                 hit.impulse,
                 hit.by_player,
@@ -234,7 +247,7 @@ impl TrafficWorld {
                 hit.damage,
                 hit.from_view,
             );
-            self.strikes.cop |= first_damage;
+            self.strikes.cop |= first_damage && meant;
         }
         self.hits = hits;
         for pass in passes.drain(..) {
@@ -250,6 +263,22 @@ impl TrafficWorld {
             }
         }
         self.passes = passes;
+    }
+
+    /// A pursuit receives only the first damage mark, and only if it exists at the instant of contact.
+    pub(super) fn note_cop_contact(&mut self, owner: usize, closing: f32, player_caused: bool) {
+        let car = &mut self.cars[owner];
+        if !car.note_player_contact(closing, player_caused) {
+            return;
+        }
+        if !(car.is_cop() || car.is_roadblock()) || !self.police.stats_accumulate() {
+            return;
+        }
+        let Some(pursuit) = &mut self.pursuit else { return };
+        pursuit.damaged.insert(car.audio_emitter().id);
+        if let Some(group) = car.roadblock_group() {
+            self.roadblocks.note_damaged_car(group);
+        }
     }
 
     /// Observe completed contacts and wheel state once, after body response and articulation.
@@ -283,7 +312,7 @@ impl TrafficWorld {
         std::mem::take(&mut self.strikes)
     }
 
-    /// Patrols keep their shared detection schedule. Pursuit visibility follows each car's actual staggered AI task.
+    /// In races with opponents each patrol checks both players and rivals on its own staggered task.
     /// The pursuit receives the minimum active unit's observation age, not a repeatedly refreshed held boolean.
     pub fn update_sight(&mut self, dt: f32, cast: Cast<'_>) {
         if !(dt > 0.0 && dt.is_finite()) {
@@ -306,16 +335,18 @@ impl TrafficWorld {
         let hidden = self.hidden_from_cars();
         let eye = player + EYE;
         // A roadblock car does not look for the player: the roadblock sees it within 60 m (`roadblock/director.rs`).
-        let roadblock_sees = self.roadblocks.sees_player();
+        let roadblock_sees = !hidden && self.roadblocks.sees_player();
         let pursuit_sight_allowed = self.police.sight_allowed();
         let pursuing = self.pursuit.is_some();
+        let racing = self.rival.has_opponents();
+        self.rival.watchers.clear();
         let mut seen = roadblock_sees;
         let mut observation_age = match roadblock_sees {
             true => 0.0,
             false => f32::INFINITY,
         };
-        for car in &mut self.cars {
-            if !car.is_live_police() || car.is_roadblock() {
+        for (index, car) in self.cars.iter_mut().enumerate() {
+            if !car.is_live_police() || car.is_roadblock() || car.rival_unit {
                 continue;
             }
             if !car.sight_active() {
@@ -345,22 +376,27 @@ impl TrafficWorld {
                 seen |= car.sees_player();
                 continue;
             }
+            let check = if racing { car.sight_task_pending() } else { patrol_due };
             car.forget_sight_target();
             if !car.is_patrol() {
                 continue;
             }
-            if patrol_due {
+            if check {
                 test(car, false);
+                if racing {
+                    self.rival.watchers.push(index);
+                }
             }
             seen |= car.sees_player();
         }
         self.seen_by_cops = seen;
         self.police.set_ground_sight_age(observation_age);
+        self.watch_rivals(dt, cast);
     }
 }
 
 /// Whether the segment from `from` to `to` is free: no solid hit before its end (physics space).
-fn clear(cast: Cast<'_>, from: Vec3, to: Vec3) -> bool {
+pub(super) fn clear(cast: Cast<'_>, from: Vec3, to: Vec3) -> bool {
     match cast(from, to) {
         None => true,
         Some(hit) => hit.point.distance(from) >= from.distance(to) - SIGHT_SLACK,

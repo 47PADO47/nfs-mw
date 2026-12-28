@@ -1,6 +1,8 @@
 //! Synthetic physical-step checks, independent of an installed game or a GPU.
 
+mod lights;
 mod queue;
+mod racing;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -40,6 +42,7 @@ fn fixture_with_tires(
     let net = RoadNetwork {
         nodes: vec![node(-100.0), node(300.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 400.0,
             road: Some(0),
@@ -50,6 +53,29 @@ fn fixture_with_tires(
         profiles: vec![RoadProfile { middle: 1, zones: vec![zone(2.0), zone(2.0)] }],
         roads: vec![Road { scale: 1.0, speech_id: 0 }],
     };
+    let mut nav = RoadNav::traffic();
+    nav.init_in_lane(&net, 0, 1, 0.25);
+    nav.enable_trail(&net);
+    nav.advance(&net, 30.0, Vec3::ZERO, &mut SplitMix(1));
+    let (collision, surfaces) = (slab(), SurfaceTable::default());
+    let spawn = Spawn { position: space::to_render([2.0, 0.0, 0.0]), heading: 0.0 };
+    let start = Start { stagger: 0, speed, cruise: Cruise::default(), patrol };
+    let mut car = AiCar::place(
+        &model(tire_integration),
+        Role::Traffic,
+        nav,
+        spawn,
+        start,
+        &WorldGround { collision: &collision, surfaces: &surfaces },
+    )
+    .expect("traffic fixture stands on the synthetic road");
+    car.steps = 1;
+    car.has_thought = true;
+    (car, net, collision, surfaces)
+}
+
+/// Flat ground, 100 m to every side of the origin.
+fn slab() -> CollisionWorld {
     let mut collision = CollisionWorld::new(None);
     collision.insert(CollisionPack {
         section: 1,
@@ -82,7 +108,11 @@ fn fixture_with_tires(
         }],
         objects: vec![],
     });
-    let surfaces = SurfaceTable::default();
+    collision
+}
+
+/// A small car with nothing to draw.
+fn model(tire_integration: blackbox_vehicle::tires::TireIntegration) -> TrafficModel {
     let spec = VehicleSpec::example();
     let physics = CarPhysics {
         effect_source: 0,
@@ -98,8 +128,11 @@ fn fixture_with_tires(
     };
     let model = CarModel {
         driving_lods: Default::default(),
+        indicators: None,
         flare_profiles: Default::default(),
         name: "trafx".into(),
+        finishes: Default::default(),
+        vinyl: None,
         window_tint_material: None,
         car_type: None,
         solids: HashMap::new(),
@@ -115,7 +148,7 @@ fn fixture_with_tires(
     };
     let mut renderer = NullBackend::new(Capabilities::baseline("null", GraphicsApi::Vulkan));
     let rig = Rc::new(CarRig::upload(&mut renderer, keys::next_car(), model, CarShading::default(), sun::to_sun()));
-    let model = TrafficModel {
+    TrafficModel {
         name: "trafx".into(),
         rig,
         physics,
@@ -125,24 +158,7 @@ fn fixture_with_tires(
         cop_lights: None,
         audio_profile: Default::default(),
         keys: keys::test_keys(),
-    };
-    let mut nav = RoadNav::traffic();
-    nav.init_in_lane(&net, 0, 1, 0.25);
-    nav.enable_trail(&net);
-    nav.advance(&net, 30.0, Vec3::ZERO, &mut SplitMix(1));
-    let spawn = Spawn { position: space::to_render([2.0, 0.0, 0.0]), heading: 0.0 };
-    let mut car = AiCar::place(
-        &model,
-        Role::Traffic,
-        nav,
-        spawn,
-        Start { stagger: 0, speed, cruise: Cruise::default(), patrol },
-        &WorldGround { collision: &collision, surfaces: &surfaces },
-    )
-    .expect("traffic fixture stands on the synthetic road");
-    car.steps = 1;
-    car.has_thought = true;
-    (car, net, collision, surfaces)
+    }
 }
 
 fn blocker(car: &AiCar) -> Body {
@@ -232,7 +248,8 @@ fn traffic_parity_retains_the_decision_radius_between_physical_steps() {
         index: &index,
         rng: &mut rng,
         bodies: &bodies,
-        radii: &[],
+        // The others advertise nothing: only this car's own sweep reaches them.
+        radii: &[0.0, 0.0],
         me: 0,
         player: None,
         aims: &[],
@@ -257,4 +274,35 @@ fn traffic_parity_retains_the_decision_radius_between_physical_steps() {
     car.refresh_traffic_target(&ctx);
     assert!(car.blocked, "twice the full current speed can extend the retained radius during a sideways slide");
     assert_eq!(car.avoidable_radius, 12.5, "the speed extension does not replace the decision's radius");
+}
+
+#[test]
+fn traffic_parity_a_fast_car_is_noticed_through_its_own_sweep() {
+    let (mut car, net, _, _) = fixture(false, 15.0);
+    let index = SegmentIndex::build(&net);
+    // Beyond twice the traffic car's speed and its radius of 20 m, coming down its lane.
+    let mut oncoming = blocker(&car);
+    oncoming.position = car.body().position + Vec3::new(0.0, 0.0, 36.0);
+    oncoming.forward = glam::Vec2::NEG_Y;
+    let mut rng = SplitMix(5);
+    for (speed, seen) in [(0.0, false), (43.0, true)] {
+        oncoming.velocity = Vec3::new(0.0, 0.0, -speed);
+        let bodies = [(car.body(), false), (oncoming, false)];
+        let ctx = Ctx {
+            net: &net,
+            index: &index,
+            rng: &mut rng,
+            bodies: &bodies,
+            radii: &[0.0, 0.0],
+            me: 0,
+            player: None,
+            aims: &[],
+            slotted: &[],
+            lights: None,
+        };
+        car.nav.advance(&net, 20.0, Vec3::ZERO, &mut SplitMix(1));
+        car.avoidable_radius = 20.0;
+        car.refresh_traffic_target(&ctx);
+        assert_eq!(car.blocked, seen, "oncoming at {speed} m/s");
+    }
 }

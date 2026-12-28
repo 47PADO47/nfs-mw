@@ -56,3 +56,59 @@ was queued near its marker (distance-checked requests), replaced a playing
 `tollbooth` crash, and `unpause` released it without a new request. Installed
 tests compare the installed priorities with those observations. The race-status
 gate and a second player's queue are not modelled.
+
+Moments without a place, and the engine moments (2026-12-16): the same reference's `CommitStreamReq` marks a request
+within one metre of the origin, and `UpdateParams` then copies the first player's car position every frame and skips
+the 120 m test. The PC 1.3 binary (SHA-256 80774c2e…) has the same copy and the same skipped test at `0x004F0CF0`.
+Its camera shots, thunder, starting sting and engine moments all send the zero vector. The engine moments are in the
+engine controller's update at `0x004BC420`, with one latch for both states, and the totalled one in its handler at
+`0x004B3BD0`, which sends the car's place. Static reading only: no run of the original was compared. The reference
+also makes `car2car` and `collision` follow the other car of the crash.
+
+Moving impacts (2026-12-16). In the same CC0 reference, `SoundCollision`
+checks both sides for the camera's primary target. `ReceiveMoment` retains
+the body handle for these two keys. `UpdateParams` refreshes the position
+when the body is available before testing range. The PC 1.3 reference at
+`0x004F0CF0` also handles the body after the player-position case. In one
+modded career recording 66 `car2car` commits came in 36 groups. Thirty
+were pairs with the same body handle within 10 ms. Two were immediately
+superseded by `totalled`. For the other 28 pairs the second selected
+sample matched the speaker recording better than the first in every case.
+The game's exact variation sequence is still open. Closest-car identity in
+the recording is inferred when there is one clear candidate near the hit.
+Runtime playback uses the supplied contact identity directly.
+
+For 23 matched impacts longer than a second with an unambiguous other
+vehicle, compare the same take and recorded poses at 60 Hz with the source
+fixed and moving. Estimate the cue in the speaker mix by projecting stereo
+sample differences onto the take's sign pattern. Compare the resulting
+200 ms envelopes by cosine similarity, independent of overall volume.
+Moving the source improved 22 of 23 matches. The median rose from 0.786 to
+0.983. In 14 cases only the fixed source crossed the 120 m limit. Across
+these cases the last block above −50 dBFS RMS moved later by a median
+1.02 s. These offline comparisons test the spatial model with a known
+take. They do not establish overall mix levels or automatic take selection.
+
+Final pursuit entrance (2026-12-16). One player-recorded PC 1.3 career session
+(modded executable SHA-256 bde12bdd…) recorded a zero-position commit of
+`fly_in_camera` 0.17 ms before the race clock started. The intro request
+0.492 s earlier had no scene. The stream sample at byte 3,529,728 was the
+only one committed at that transition. The PC 1.3 reference (80774c2e…)
+also posts this key from the Challenge cinematic camera branch at
+`0x00604A50`. The two installs' NIS audio banks, index and mixer map match.
+This identifies the sound edge independently of the visible camera.
+An installed headless test checks one such post on the first successful
+chase step. The two-second stereo signature matched the recorded cue
+72.5 ms after the commit. This lag includes the audio output path.
+
+## Pursuit openings, engine failures and the camera
+
+The installed pre-race exit for pursuit challenges requests the same Challenge camera
+as the final pursuit. Checked the inherited handler on 35 Challenge Series entries and
+the finale. PC 00604A50 and 00604B29 request the fly-in cue. At 004BC610–004BC682
+the engine-failure sound has a zero position, while the wreck has a world point.
+
+The shutter at 004EBE9A and 004EC106 reads slot zero of the common SFX object. The
+installed mixer maps agree on a base of −900 and preset of −288 hundredths of a dB.
+At 007181DE the pursuit radio uses the float at 008A0298 to convert speed before
+testing the first report threshold. This applies only to the spoken speed report.

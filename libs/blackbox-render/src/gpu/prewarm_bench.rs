@@ -21,7 +21,7 @@ fn settings(caps: &Capabilities) -> GraphicsSettings {
         post: PostSettings {
             colour_treatment: 1.0,
             tonemap: Tonemap::Aces,
-            bloom_intensity: 0.5,
+            physical_bloom: 0.5,
             antialiasing: Antialiasing::Smaa,
             ..PostSettings::default()
         },
@@ -52,6 +52,8 @@ fn add_families(r: &mut Renderer) {
             reflection: None,
             roughness: None,
             uv_offset: [0.0; 2],
+            surface: Default::default(),
+            road: Default::default(),
         };
         r.create_normal_material(&desc).expect("normal material");
     }

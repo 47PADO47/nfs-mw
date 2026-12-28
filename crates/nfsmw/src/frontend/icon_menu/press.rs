@@ -52,6 +52,7 @@ impl IconMenu {
             // The LAN menu is an egui panel over the main menu, which stays as it is under it (`lan/link.rs`).
             (Kind::Main, Pending::Pressed(Id::LanPlay)) => crate::frontend::lan::link::request_open(),
             (Kind::Main, Pending::Pressed(Id::AliasManager)) => {
+                crate::audio::menu::request_trigger(127);
                 cx.send(Command::Switch(screen::MC_PROFILE_MANAGER.into(), self.args));
             }
             (Kind::Career, Pending::Pressed(id)) => crate::frontend::career_screens::career_menu::press(cx, id),
@@ -99,11 +100,15 @@ impl IconMenu {
             (Kind::Pause, Pending::Pressed(Id::PerformanceTuning)) => cx.send(Command::OpenTuning),
             (Kind::Pause, Pending::Pressed(Id::EndCoop)) => cx.send(Command::EndCoop),
             (Kind::Pause, Pending::Pressed(Id::JumpToSafeHouse)) => {
-                let question = match self.args.pause_ctx.pursuit {
-                    true => 0x15A1_B5A9,
-                    false => 0x6925_D0BE,
+                let question = match (race, self.args.pause_ctx.pursuit) {
+                    (true, _) => 0xCDE4_CAE8,
+                    (false, true) => 0x15A1_B5A9,
+                    (false, false) => 0x6925_D0BE,
                 };
-                cx.send(Command::Confirm(Confirm::new(crate::ui::Text::Game(question), Command::JumpToSafeHouse)));
+                cx.send(Command::Confirm(Confirm::leaving(question, Command::JumpToSafeHouse)));
+            }
+            (Kind::Pause, Pending::Pressed(Id::QuitRaceToFreeRoam)) => {
+                cx.send(Command::Confirm(Confirm::leaving(0x9887_EB98, Command::QuitRaceToFreeRoam)));
             }
             (Kind::Pause, Pending::Pressed(Id::SafeHouseBlacklist(stage))) => {
                 let args = Args { safehouse: true, pause: true, rival: stage, ..self.args };
@@ -160,7 +165,7 @@ impl IconMenu {
         let id = self.icons[i].id;
         // Dialogs and profile lists overlay the retained menu. Do not run its leave scripts: No/Back must preserve its
         // header and brackets as well as its icons and input, as for the pause quit/restart questions.
-        if (self.pause() && matches!(id, Id::Quit(_) | Id::RestartRace | Id::JumpToSafeHouse))
+        if (self.pause() && matches!(id, Id::Quit(_) | Id::RestartRace | Id::JumpToSafeHouse | Id::QuitRaceToFreeRoam))
             || matches!(
                 (self.kind, id),
                 (Kind::SafeHouse, Id::SafeHouseResume)
@@ -183,6 +188,21 @@ impl IconMenu {
             return;
         }
         self.leave(cx, Pending::Pressed(id));
+    }
+
+    /// Back: the menu's own leave first, or at once where it has none.
+    pub(super) fn back(&mut self, cx: &mut Cx) {
+        match self.kind {
+            Kind::Main => {}
+            // The safe house menu that stands before the world goes back to the career menu; in the world it stays.
+            Kind::SafeHouse => cx.send(Command::LeaveSafeHouse),
+            Kind::Categories { pause: true, .. } | Kind::Pause => self.leave_by_script(cx, Pending::Back),
+            _ if self.vertical => self.act(cx, Pending::Back),
+            _ => {
+                self.pending = Some(Pending::Back);
+                self.reacts = false;
+            }
+        }
     }
 
     /// The option list of a category: the pause menu's in game, the main menu's otherwise.

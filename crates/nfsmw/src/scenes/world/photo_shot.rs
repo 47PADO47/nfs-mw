@@ -8,6 +8,7 @@ use game_install::GameDir;
 use glam::{Mat4, Vec3};
 
 use super::WorldScene;
+use super::photo_flash::Exposure;
 use super::scene_space::roll;
 use crate::viewer::camera::{Lens, original};
 use nfsmw_data::gameplay::RaceType;
@@ -19,6 +20,10 @@ pub struct PhotoShot {
     /// The car's frame in render space (+x forward, +y left, +z up).
     car: Mat4,
     elapsed: f32,
+    /// How the picture stands since the shutter, on a page that changes it (`photo_flash.rs`).
+    exposure: Option<Exposure>,
+    /// The look of the last driven frame.
+    pub look: blackbox_gfx::ColourLook,
 }
 
 /// The native photo screen's driving-view interval before its cinematic camera cuts in.
@@ -38,11 +43,29 @@ pub fn place(car: &Mat4, space: Space, point: [f32; 3]) -> Option<Vec3> {
 
 impl PhotoShot {
     pub fn new(track: Track, car: Mat4) -> Self {
-        Self { track, car, elapsed: 0.0 }
+        Self { track, car, elapsed: 0.0, exposure: None, look: Default::default() }
     }
 
+    /// The shutter went.
+    pub fn expose(&mut self, exposure: Exposure) {
+        self.exposure = Some(exposure);
+    }
+
+    pub fn exposure(&self) -> Option<Exposure> {
+        self.exposure
+    }
+
+    /// Moves the photo on; true when the picture changed.
     pub fn advance(&mut self, dt: f32) -> bool {
-        if !dt.is_finite() || dt <= 0.0 || self.elapsed >= CAMERA_DELAY + self.track.length {
+        if !dt.is_finite() || dt <= 0.0 {
+            return false;
+        }
+        let developing = self.exposure.as_mut().is_some_and(|exposure| exposure.advance(dt));
+        self.move_camera(dt) || developing
+    }
+
+    fn move_camera(&mut self, dt: f32) -> bool {
+        if self.elapsed >= CAMERA_DELAY + self.track.length {
             return false;
         }
         let before = self.current();
@@ -89,9 +112,15 @@ impl PhotoShot {
         Some((eye, target, roll(Vec3::Z, forward, sample.roll), f32::from(sample.fov)))
     }
 
+    /// Where the camera is and the way it looks.
+    pub fn sight(&self) -> Option<(Vec3, Vec3)> {
+        self.current().map(|(eye, target, ..)| (eye, target - eye))
+    }
+
     /// The camera, `aspect` being width over height.
     pub fn lens(&self, aspect: f32) -> Option<Lens> {
-        let (eye, target, up, fov_bangle) = self.current()?;
+        let (eye, target, up, fov) = self.current()?;
+        let fov_bangle = fov * self.exposure.map_or(1.0, |exposure| exposure.view());
         Some(original::native_lens(original::Sample { eye, target, up, fov_bangle }, aspect))
     }
 }
@@ -109,9 +138,17 @@ impl WorldScene {
         self.cut.arm();
     }
 
+    /// Only start the free-roam camera when the front end actually takes the report.
+    pub(super) fn take_camera_report(&mut self) -> Option<crate::viewer::PhotoReport> {
+        let report = self.career.trap_photo.take()?;
+        self.start_photo_shot(Some("DefaultSpeed"), RaceType::SpeedTrap);
+        Some(report)
+    }
+
     /// The photo is over: the game camera is back.
     pub(super) fn end_photo_shot(&mut self) {
         if self.photo_shot.take().is_some() {
+            self.local_scratch.flash = None;
             if let Some(drive) = self.players.lead_mut() {
                 drive.set_cinematic_input(None);
             }

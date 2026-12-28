@@ -33,7 +33,7 @@ past an hour. Speeds follow the speed unit setting (miles per hour: `m/s * 2.236
 `1.60931`), rounded, with the unit's label: `123 MPH`. A value that does not exist says `--`. **[exe]**
 
 **Standings** (all modes): columns `Position`, `Name`, `Time`; one row per racer by final place (10 at most). The time is the
-finishing time, `--` for a racer that did not finish and `K.O.` for a racer that was knocked out. The speed trap race's last
+finishing time, `--` for a racer that did not finish, `K.O.` for a knockout and `Totaled` for a wreck. The speed trap race's last
 column is `Speed`, the sum of the racer's trap speeds. The player's name is the loaded save's alias (a Quick Race runs with a
 profile that is loaded but not played), `player` when none is loaded **[ours]**; the opponents' names are
 [race-names](../provenance/race-names.md).
@@ -42,6 +42,7 @@ Sprint exception: unfinished non-eliminated AI opponents receive projected resul
 times when the player's finish ends the race. These are report timers, not proof
 that those cars crossed the finish. See
 [race-reference-followup](race-reference-followup.md#sprint-opponent-result-times).
+The same estimate applies to a surviving rival after a player's [drag crash](race-mode.md#8-drag-races).
 
 **Statistics** of the racer shown, a label on the left and the value on the right:
 
@@ -61,7 +62,8 @@ that those cars crossed the finish. See
   contact counts once, and a new hit on it counts after a second without contact. The opponents show 0. **[ours]**: the
   original's counter was not found (provenance section 6).
 - **Drag marks:** the race time when the top speed first reached 60 mph (26.8218 m/s) and when the distance first reached
-  402.335 m. `Perfect Shifts` shows `--`: the rewrite keeps no shift rating.
+  402.335 m. The lead player's perfect shift count comes from the drag transmission.
+  A driver without shift ratings keeps the empty value.
 - **Speed trap race:** the accumulated speed is the sum of the racer's trap speeds, the variance the greatest minus the least,
   and `Speed Behind` the winner's sum minus the racer's.
 

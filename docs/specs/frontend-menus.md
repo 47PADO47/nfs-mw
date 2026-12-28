@@ -42,8 +42,12 @@ the leave scripts of its objects (about 600 ticks) and, from a script event, sen
 (`0xE1FDE1D1`) to the game. Only then does the screen act on what was pressed (set a category, queue the next
 package). `INIT_COMPLETE` (`0x35F8620B`) arrives the same way when a screen has finished appearing.
 
-**Last button [decomp].** The game remembers per package which button was current when the screen was left and
-selects it again when the screen returns (`FEngGetLastButton`); the icon menus store the option index.
+**Last button [decomp, verified in the PC game's code].** The game remembers per package and game mode which button was
+current when the screen was left and selects it again when the screen returns (`FEngGetLastButton`); the icon menus store the
+option index. The table lasts as long as the program runs: loading another profile, Resume Career or coming back from the road
+does not clear it. Two things put an icon menu back to its first option: **Back** out of the menu, and opening the **pause
+menu**, which forgets both of its rows. So a safe house left with Back opens on Resume the next time, and one left through
+the Blacklist opens on the Blacklist.
 
 ## 2. Icon menus (`MainMenu`, `MainMenu_Sub`, `Pause_Main`)
 
@@ -329,8 +333,8 @@ screens, labels and behaviour where a label exists:
 A settings file without a volume key takes the PC defaults `AudioSettings::Default` sets: master, speech, sound
 effects and engine 100, menu and in-game music 80 **[verified: PC static]**. Saved values are kept. The PC turns
 each category into a mixer-map attenuation, `1 - category * master * curve1(master)`, where curve 1 is the equal
-power shape of `1 - master`; the map's main state then shapes it. The remake still scales its output groups
-linearly, so equal slider positions are not yet equal loudness.
+power shape of `1 - master`; the map's main state then shapes it. The transfer precedes stream rounding and vehicle mixing
+([stream levels, §4](stream-levels.md)).
 | Video | Vsync | `0x6CEB9CB6` | `vsync` (On / Off) |
 | Video | Frame Limit | none in the language table, plain text | `max_fps` (Unlocked, 30, 60, 120, 144, 240) |
 | Video | Performance Overlay | none, plain text | `show_metrics` (Off, Basic, Advanced) |
@@ -346,6 +350,11 @@ the map's orientation (`minimap`) and the speed units, in the order of `docs/spe
 values and steps are in [hud-settings.md](../hud-settings.md). Its rows write `Settings::hud_options` and record their
 keys in the `[custom_hud]` table of the changes. The icon borrows Gameplay's picture; the name is the catalogue's
 `menus-hud`. A list look carries the page's note (`hud_options::note`) as the list's message.
+
+In Original, the Audio, Video, Gameplay and Player pages use the package's selection pulse for
+every enabled row title. This includes added rows such as Speed Units and the two map modes.
+The name object keeps its own highlight script as the list scrolls. A page added by the remake,
+such as Advanced Video, still keeps its selected catalogue title opaque until the page leaves.
 
 A row can be disabled by its setting's `enabled` rule (`frontend/options.rs`). A disabled row stays selectable and shows its value dimmed (alpha 110), but left and right do nothing and nothing is saved. Frame Limit is disabled while Vsync is on.
 
@@ -398,12 +407,12 @@ only the drawing and the input of the list change. `frontend/logic/look.rs` deci
 
 - `Cx::list_look`: Remastered or Custom, when no mod theme took the menus over. The icon menus, the option pages and the
   dialogs ask it.
-- `Cx::screen_list_look(ListScreen)`: the other list screens, per screen. Remastered draws them all; Custom draws the key
-  list (`Controls`), the EA Trax playlist (`Jukebox`), the credits (`Credits`) and the Blacklist (`Blacklist`, PR 11b),
-  and leaves the marker cards (`Markers`) and the rap sheet pages (`RepSheets`) to their packages.
+- `Cx::screen_list_look(ListScreen)`: the other list screens, per screen. Custom draws every one. Remastered draws the key
+  list (`Controls`), the EA Trax playlist (`Jukebox`), the credits (`Credits`), the Blacklist (`Blacklist`), the marker
+  cards (`Markers`) and a rival's sheets (`RepSheets`), and leaves the others to their packages.
 - **The Blacklist's flow** moves as one: the list of rivals and the bio (`SafeHouseRivalChallenge.fng`,
   `SafeHouseRivalBio.fng`, both on the `Blacklist` slot), the safe house's Blacklist entry (it opens the list rather than
-  the overview) and the reputation overview. The overview has no slot of its own, so no list look draws its list, but
+  the overview) and the reputation overview. The overview is on the `TrackSelect` slot, which Remastered leaves alone, but
   it takes the list's input whenever the Blacklist is a list: its Challenge entry is where a boss race starts from, and
   a list of rivals that led back to the overview's package could not reach it.
 - The truth table (screen by style, and every screen false under a mod theme) is the test in `look.rs`; under

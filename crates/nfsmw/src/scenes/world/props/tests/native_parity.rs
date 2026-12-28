@@ -224,3 +224,33 @@ fn light_props_retain_cop_impact_eligibility_only_while_still_attached() {
         }
     }
 }
+
+#[test]
+#[ignore = "installed vehicle, booth and parked car geometry"]
+fn installed_object_contacts_distinguish_booth_dust_from_parked_car_sparks() {
+    use crate::scenes::world::impact_effects::{Contact, ImpactEffects, next_owner};
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    let data = PhysicsData::load(&dir).unwrap();
+    for placed in fixtures(&dir, &index, &data) {
+        let pose = fixture_pose(&placed, &data);
+        let (mut world, _, impact) = strike(&placed, &data, pose, 60.0, true);
+        let life = std::rc::Rc::new(());
+        let owner = next_owner();
+        let mut contacts = world.take_impact_effects();
+        contacts.extend(impact.effects.into_iter().map(|raw| Contact {
+            source: blackbox_attrib::RefSpec { class: vlt_hash("pvehicle"), collection: vlt_hash("bmwm3gtr") },
+            owner,
+            lifetime: std::rc::Rc::downgrade(&life),
+            raw,
+        }));
+        let mut fx = ImpactEffects::enhanced_for_test();
+        let camera = crate::scenes::world::space::to_render(pose.position.to_array());
+        fx.step(data.database(), contacts, camera, 1.0 / 60.0);
+        let status = fx.status();
+        eprintln!("{} {status}", placed.prop.as_ref().unwrap().name);
+        assert!(!fx.has_sprite_sparks(), "{status}");
+        let parked = placed.spawner.unwrap().attributes == vlt_hash("parked_car");
+        assert_eq!(fx.emitted_enhanced(), parked, "{status}");
+    }
+}

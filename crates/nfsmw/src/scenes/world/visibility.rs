@@ -135,6 +135,29 @@ pub(super) fn collect_main<'a>(
     detail.finish();
 }
 
+/// What stands within `reach` metres of the camera whichever way it looks, unsorted: the scenery the reflection rays can
+/// hit. Every rule but the frustum is the player view's own ([`collect_main`]), so a reflection never shows an object,
+/// a part or a pose that is not there when the player turns to look. `shadow_distance` and `sway` are that view's.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn collect_around<'a>(
+    tiles: impl Iterator<Item = CullTile<'a>>,
+    camera: &Camera,
+    rules: &LodRules,
+    props: &PropWorld,
+    groups: &SceneryGroups,
+    (reach, shadow_distance): (f32, f32),
+    detail: &mut DetailState,
+    sway: Option<blackbox_scenery::sway::SwayFrame>,
+    out: &mut Vec<Instance>,
+) {
+    let sizes = (REFERENCE_HEIGHT, shadow_distance);
+    let mut sweep =
+        Sweep::new(camera, rules, props, Some(groups), sizes, None, Some(detail), out).with_sway(sway).around(reach);
+    for tile in tiles {
+        sweep.visit_tile(&tile, false);
+    }
+}
+
 /// A small filtered set, such as marked scenery, with the same main-view rules. Avoid collecting every unmarked mesh.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn collect_subset<'a>(

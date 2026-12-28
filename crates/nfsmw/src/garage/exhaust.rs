@@ -1,4 +1,5 @@
 //! Local enhanced-exhaust appearance, stored with an F6 car preset.
+use crate::settings::{FlameKind, StreetFlame};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,14 +23,21 @@ pub struct ExhaustSelection {
     pub curl: u16,
     #[serde(skip_serializing)]
     pub response: u16,
+    /// Shared by every car and kept with the settings, like the percentages above.
+    #[serde(skip)]
+    pub kind: FlameKind,
+    #[serde(skip)]
+    pub street: StreetFlame,
 }
 
 impl Default for ExhaustSelection {
     fn default() -> Self {
         let style = crate::settings::ExhaustStyle::default();
         Self {
-            root: [80, 160, 255],
-            tail: [212, 175, 140],
+            root: [90, 200, 255],
+            tail: [247, 228, 172],
+            kind: style.kind,
+            street: style.street,
             length: style.length,
             width: style.width,
             brightness: style.brightness,
@@ -62,6 +70,8 @@ impl ExhaustSelection {
 
     pub fn style(&self) -> crate::settings::ExhaustStyle {
         crate::settings::ExhaustStyle {
+            kind: self.kind,
+            street: self.street,
             length: self.length,
             width: self.width,
             brightness: self.brightness,
@@ -74,6 +84,8 @@ impl ExhaustSelection {
     }
 
     pub fn set_style(&mut self, style: crate::settings::ExhaustStyle) {
+        self.kind = style.kind;
+        self.street = style.street;
         self.length = style.length;
         self.width = style.width;
         self.brightness = style.brightness;
@@ -94,59 +106,10 @@ impl ExhaustSelection {
     pub fn aggressive() -> Self {
         Self { length: 156, width: 137, brightness: 117, density: 102, flow: 103, turbulence: 111, ..Self::default() }
     }
-}
 
-pub(super) fn show(ui: &mut egui::Ui, value: &mut ExhaustSelection, enabled: bool, preview: &mut bool) {
-    ui.collapsing("Exhaust", |ui| {
-        if !enabled {
-            ui.weak("Enable Enhanced exhaust in F8 to see these settings.");
-        }
-        ui.add_enabled_ui(enabled, |ui| {
-            ui.checkbox(preview, "Preview flame");
-        });
-        let presets = [
-            ("Default", ExhaustSelection::default()),
-            ("Compact", ExhaustSelection::compact()),
-            ("Aggressive", ExhaustSelection::aggressive()),
-        ];
-        let label = presets.iter().find(|(_, preset)| preset == value).map_or("Custom", |(name, _)| *name);
-        egui::ComboBox::from_id_salt("exhaust_preset").selected_text(label).show_ui(ui, |ui| {
-            for (name, preset) in presets {
-                if ui.selectable_label(*value == preset, name).clicked() {
-                    *value = preset;
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Root tint");
-            ui.color_edit_button_srgb(&mut value.root);
-        });
-        ui.horizontal(|ui| {
-            ui.label("Tail tint");
-            ui.color_edit_button_srgb(&mut value.tail);
-        });
-        for (label, field) in [
-            ("Length", &mut value.length),
-            ("Width", &mut value.width),
-            ("Brightness", &mut value.brightness),
-            ("Density", &mut value.density),
-        ] {
-            ui.add(egui::Slider::new(field, 0..=200).text(label).suffix("%"));
-        }
-        ui.collapsing("Motion", |ui| {
-            for (label, field) in [
-                ("Flow speed", &mut value.flow),
-                ("Turbulence", &mut value.turbulence),
-                ("Upward curl", &mut value.curl),
-                ("Motion response", &mut value.response),
-            ] {
-                ui.add(egui::Slider::new(field, 0..=200).text(label).suffix("%"));
-            }
-        });
-        if ui.button("Reset exhaust").clicked() {
-            *value = ExhaustSelection::default();
-        }
-        ui.weak("Shape and motion are shared across cars and saved automatically. Colours stay with the car preset.");
-        ui.weak("Heat, airflow and motion shape one curve. The parked preview has no driving forces.");
-    });
+    /// The other flame, with its usual settings.
+    #[cfg(test)]
+    pub fn street() -> Self {
+        Self { kind: FlameKind::Fireball, ..Self::default() }
+    }
 }

@@ -66,13 +66,20 @@ pub struct RimPaint {
     pub color: [u8; 3],
 }
 
-/// A window tint: the colour the glass takes and how much of the light it stops.
+/// A window tint.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tint {
     pub name: String,
-    pub color: [u8; 3],
-    /// 0 (clear) to 1 (opaque): the alpha the glass is drawn with.
-    pub opacity: f32,
+    pub glass: Glass,
+}
+
+/// How a window tint draws the glass.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Glass {
+    /// The colour the glass takes and how much of the light it stops, from 0 (clear) to 1 (opaque).
+    Film { color: [u8; 3], opacity: f32 },
+    /// A light material of the installed game, by name: its own window tints are `WINDSHIELD_TINT_...`.
+    Material(String),
 }
 
 /// A model the car carries: rims, a spoiler or a roof scoop. `model` is the solid's name without the level-of-detail
@@ -133,6 +140,8 @@ pub struct Customization {
     /// The position in `liveries` of the livery the car wears until the player changes it (a police car's markings); `None`:
     /// the plain paint.
     pub default_livery: Option<usize>,
+    /// The paints reflect as the installed game's own paints of their finish do (`stock_paint_surface`).
+    pub stock_paint_surface: bool,
     /// The licence plate the car can change the text of, `[customization.plate]`. `None`: the car has no such plate.
     pub plate: Option<Plate>,
 }
@@ -163,6 +172,8 @@ pub(super) struct Raw {
     #[serde(default)]
     default_livery: Option<usize>,
     #[serde(default)]
+    stock_paint_surface: bool,
+    #[serde(default)]
     plate: Option<plate::Raw>,
 }
 
@@ -186,8 +197,9 @@ struct RawColor {
 #[serde(deny_unknown_fields)]
 struct RawTint {
     name: String,
-    color: [i64; 3],
-    opacity: f32,
+    color: Option<[i64; 3]>,
+    opacity: Option<f32>,
+    material: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -259,10 +271,17 @@ pub(super) fn check(raw: Option<Raw>) -> Result<Option<Customization>, ContentEr
         .tints
         .into_iter()
         .map(|tint| {
-            if !tint.opacity.is_finite() || !(0.0..=1.0).contains(&tint.opacity) {
-                return Err(field("customization.tints.opacity", "opacity is a number from 0 to 1"));
-            }
-            Ok(Tint { name: name(tint.name)?, color: color(tint.color)?, opacity: tint.opacity })
+            let glass = match (tint.color, tint.opacity, tint.material) {
+                (Some(rgb), Some(opacity), None) if (0.0..=1.0).contains(&opacity) => {
+                    Glass::Film { color: color(rgb)?, opacity }
+                }
+                (Some(_), Some(_), None) => {
+                    return Err(field("customization.tints.opacity", "opacity is a number from 0 to 1"));
+                }
+                (None, None, Some(material)) => Glass::Material(asset(material)?),
+                _ => return Err(field("customization.tints", "a tint has color and opacity, or material")),
+            };
+            Ok(Tint { name: name(tint.name)?, glass })
         })
         .collect::<Result<Vec<_>, ContentError>>()?;
     let vinyl_colors = raw
@@ -303,6 +322,7 @@ pub(super) fn check(raw: Option<Raw>) -> Result<Option<Customization>, ContentEr
         vinyl_colors,
         liveries,
         default_livery: raw.default_livery,
+        stock_paint_surface: raw.stock_paint_surface,
         plate: plate::check(raw.plate)?,
     };
     no_repeats(&result)?;

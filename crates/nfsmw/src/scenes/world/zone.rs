@@ -79,6 +79,39 @@ impl Zones {
         self.current_zones().flat_map(|z| self.draw_tiles(z)).collect()
     }
 
+    /// The zone in the region whose boundary holds `p`.
+    pub fn inside(&self, p: [f32; 2]) -> Option<i16> {
+        let numbering = self.visible.numbering();
+        let holds = |b: &&blackbox_streaming::visible::Boundary| {
+            numbering.is_drivable(b.section) && b.contains(p) && self.visible.in_region(b.section)
+        };
+        self.visible.boundaries.iter().find(holds).map(|b| b.section)
+    }
+
+    /// Tiles `zones` load, listed once.
+    pub fn wanted_from(&self, zones: impl Iterator<Item = i16>) -> Vec<usize> {
+        union_in_order(zones.map(|zone| self.load_tiles(zone)))
+    }
+
+    /// The near tile owning the drivable boundary at this point, without the camera's last-zone fallback.
+    pub(super) fn drivable_tile(&self, at: [f32; 2]) -> Option<(u32, usize)> {
+        let section = self.visible.drivable_at(at)?.section;
+        Some((u32::try_from(section).ok()?, *self.tiles.get(&section)?))
+    }
+
+    /// The tiles that can bring the collision of section `number`: its own and its far counterpart.
+    pub fn tiles_of(&self, number: u32) -> impl Iterator<Item = usize> + '_ {
+        let number = i16::try_from(number).ok();
+        let far = number.map(|n| self.visible.numbering().far_of(n));
+        [number, far].into_iter().flatten().filter_map(|n| self.tiles.get(&n).copied())
+    }
+
+    #[cfg(test)]
+    pub fn list_for_test(&mut self, zone: i16, section: i16) {
+        let zone = self.visible.drivable.iter_mut().find(|d| d.section == zone).expect("a zone of the fixture");
+        zone.visible.push(section);
+    }
+
     /// Tiles to keep loaded for the current zones: every zone's drawn tiles first, then every zone's
     /// loaded tiles, each in centre order and listed once.
     pub fn wanted(&self) -> Vec<usize> {

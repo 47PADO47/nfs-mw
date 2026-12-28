@@ -3,8 +3,23 @@
 use nfsmw_career::blacklist::Counters;
 use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
 
-use super::super::blacklist::{RivalRow, start_bin};
+use super::super::blacklist::{RivalRow, carry, start_bin};
 use crate::frontend::ids::screen;
+use crate::frontend::logic::{Args, Command};
+
+/// The command that opens the overview at `bin`.
+pub fn command(bin: u8, from: Args) -> Command {
+    let args = Args { overview_sheet: from.overview_sheet, ..carry(from, bin, false) };
+    Command::Switch(package(args.pause).to_string(), args)
+}
+
+/// The overview's file, at the safe house or in the pause menu.
+pub(in crate::frontend) fn package(in_game: bool) -> &'static str {
+    match in_game {
+        true => screen::IN_GAME_REPUTATION_OVERVIEW,
+        false => screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+    }
+}
 
 /// Lowest rival the overview steps to: the one the career is at (the earlier ones are the beaten rivals above it).
 pub fn lowest(current: u8) -> u8 {
@@ -71,6 +86,14 @@ pub struct Panel {
     pub cash: u32,
 }
 
+impl Panel {
+    pub(super) fn allow_rematch(&mut self, allowed: bool) {
+        if allowed && self.defeated {
+            self.button = Button::On;
+        }
+    }
+}
+
 /// The panel of `row` while the career is at `current`: a rival above the career's bin is beaten, and so is every
 /// rival once the career is complete.
 pub fn panel(row: &RivalRow, current: u8, flags: Flags, bounty: u64, cash: u32) -> Panel {
@@ -105,10 +128,15 @@ pub const SHEETS: [Sheet; 4] = [Sheet::RaceEvents, Sheet::Milestones, Sheet::Bou
 
 impl Sheet {
     pub fn in_context(self, in_game: bool) -> Option<&'static str> {
-        if in_game && self == Self::Milestones {
-            return Some(screen::IN_GAME_MILESTONES);
+        if !in_game {
+            return self.screen();
         }
-        self.screen()
+        match self {
+            Sheet::RaceEvents => Some(screen::IN_GAME_RACE_SHEET),
+            Sheet::Milestones => Some(screen::IN_GAME_MILESTONES),
+            Sheet::Bounty => Some(screen::IN_GAME_BOUNTY),
+            Sheet::Bio => self.screen(),
+        }
     }
 
     /// The label of the sheet's name (`REP_SHEET_RACE_EVENTS`, `REP_SHEET_MILESTONE_EVENTS`, `REP_SHEET_BOUNTY`,
@@ -135,9 +163,13 @@ impl Sheet {
 
 #[cfg(test)]
 #[test]
-fn pause_selects_the_in_game_milestone_package() {
-    assert_eq!(Sheet::Milestones.in_context(true), Some(screen::IN_GAME_MILESTONES));
-    assert_eq!(Sheet::Milestones.in_context(false), Some(screen::SAFE_HOUSE_MILESTONES));
+fn pause_selects_the_in_game_packages() {
+    let in_game = [screen::IN_GAME_RACE_SHEET, screen::IN_GAME_MILESTONES, screen::IN_GAME_BOUNTY];
+    for (sheet, package) in SHEETS.into_iter().zip(in_game) {
+        assert_eq!(sheet.in_context(true), Some(package));
+        assert_eq!(sheet.in_context(false), sheet.screen());
+    }
+    assert_eq!(Sheet::Bio.in_context(true), Some(screen::SAFE_HOUSE_RIVAL_BIO));
 }
 
 /// One entry of the Remastered look's list for a rival: a sheet, or the Challenge Rival button.
@@ -155,4 +187,23 @@ pub fn entries(button: Button) -> Vec<(Entry, bool)> {
         list.push((Entry::Challenge, button == Button::On));
     }
     list
+}
+
+/// The panel of rival `bin` from the career, or `None` without one.
+pub(super) fn read(bin: u8) -> Option<Panel> {
+    let rows = super::career_rows();
+    let row = rows.iter().find(|row| row.bin == bin)?;
+    super::CareerHandle::shared().with(|career| {
+        let mut view = panel(
+            row,
+            career.blacklist.current_bin(),
+            career.settings.flags,
+            career.stable.total_bounty(),
+            career.settings.cash,
+        );
+        let replay = crate::modding::content::career_mods::active().rematches
+            && career.blacklist.bin(bin).is_some_and(|b| !b.def.rival_events.is_empty());
+        view.allow_rematch(replay && row.button_active);
+        view
+    })
 }

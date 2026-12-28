@@ -37,7 +37,36 @@ pub(super) struct Fit {
 
 #[cfg(test)]
 fn fit(frame: &FrameParams, settings: RenderExperiments, casters: &[(usize, Vec3, f32)]) -> Option<Fit> {
-    fit_with_grid(frame, settings, casters, &mut super::grid::Grid::default())
+    fit_with_grid(frame, settings, casters, &mut super::grid::Grid::default(), false)
+}
+
+fn wide_end(settings: RenderExperiments) -> f32 {
+    settings.shadow_distance * if settings.near_shadow_focus { 0.32 } else { 0.42 }
+}
+
+/// Size the fallback using the configured reach, without reallocating on zoom, camera
+/// shake or a temporarily incomplete TLAS. Keep both maps and all casters: thin
+/// surfaces, blended draws, reflection captures and streaming gaps still use them.
+pub(super) fn raster_budget(mut settings: RenderExperiments, rt_active: bool) -> RenderExperiments {
+    if !rt_active
+        || !settings.ray_shadow_atlas_budget
+        || !settings.wide_shadow_detail
+        || settings.shadow_projection.is_some()
+        || settings.lighting_debug != blackbox_gfx::LightingDebug::Off
+    {
+        return settings;
+    }
+    // RT has full weight through 80% of its radial range. Reserve a 50% margin
+    // over the second split's axial depth for off-axis receivers. Wider corners
+    // can still blend to raster, so retain at least 2K and never go below the far maps.
+    if settings.ray_shadow_range * 0.8 < wide_end(settings) * 1.5 {
+        return settings;
+    }
+    let floor = settings.shadow_resolution.max(2048);
+    if settings.shadow_detail_resolution > floor {
+        settings.shadow_detail_resolution = (settings.shadow_detail_resolution / 2).max(floor);
+    }
+    settings
 }
 
 pub(super) fn fit_with_grid(
@@ -45,26 +74,25 @@ pub(super) fn fit_with_grid(
     settings: RenderExperiments,
     casters: &[(usize, Vec3, f32)],
     grid: &mut super::grid::Grid,
+    stagger: bool,
 ) -> Option<Fit> {
     let Projection::PerspectiveInfiniteReverse { fov_y, aspect, near } = frame.projection else { return None };
     let settings = settings.sanitized();
     let inverse = frame.view.inverse();
     let forward = inverse.transform_vector3(Vec3::NEG_Z).normalize_or_zero();
     let sun = (-frame.light_dir).try_normalize().unwrap_or(Vec3::Z);
-    // Keep one continuous daylight basis through the old .95 zenith switch.
-    // This shortest rotation of the world XY axes is singular only at the nadir.
-    let up = match sun.z < -0.9999 {
-        true => Vec3::NEG_Y,
-        false => Vec3::new(-sun.x * sun.y / (1.0 + sun.z), 1.0 - sun.y * sun.y / (1.0 + sun.z), -sun.y),
+    let far_sun = match stagger {
+        true => -super::stagger::quantized_light(-sun),
+        false => sun,
     };
-    let light_rotation = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, -sun, up);
+    let mut light_rotation = light_basis(sun);
     let rebase = grid.follow(frame.camera_position);
-    // One light-space transform per caster per frame; every cascade's depth fit reuses it.
     let mut light_bounds = std::mem::take(&mut grid.light_bounds);
-    light_bounds.clear();
-    for &(_, position, radius) in casters {
-        light_bounds.push((light_rotation.transform_point3(position), radius));
-    }
+    let project_bounds = |rotation: Mat4, bounds: &mut Vec<(Vec3, f32)>| {
+        bounds.clear();
+        bounds.extend(casters.iter().map(|&(_, p, r)| (rotation.transform_point3(p), r)));
+    };
+    project_bounds(light_rotation, &mut light_bounds);
     let distance = settings.shadow_distance;
     let near_share = match settings.near_shadow_focus {
         true => 0.04,
@@ -74,12 +102,7 @@ pub(super) fn fit_with_grid(
     let mut resolutions = [settings.shadow_resolution as f32; 4];
     let mut overlap = 0.8;
     if settings.wide_shadow_detail {
-        splits = [
-            distance * near_share * 2.0,
-            distance * if settings.near_shadow_focus { 0.32 } else { 0.42 },
-            distance,
-            settings.caster_distance(),
-        ];
+        splits = [distance * near_share * 2.0, wide_end(settings), distance, settings.caster_distance()];
         resolutions[..2].fill(settings.shadow_detail_resolution as f32);
         overlap = 0.65;
     }
@@ -92,6 +115,11 @@ pub(super) fn fit_with_grid(
     let mut texels = [0.0; 4];
     let mut depth_spans = [0.0; 4];
     for i in 0..count {
+        // Only the farther cascades reuse maps across small changes in sun angle.
+        if i == 1 && far_sun != sun {
+            light_rotation = light_basis(far_sun);
+            project_bounds(light_rotation, &mut light_bounds);
+        }
         let start = match i {
             0 => near,
             _ => splits[i - 1] * overlap,
@@ -137,7 +165,7 @@ pub(super) fn fit_with_grid(
             ],
             camera: frame.camera_position.extend(count as f32).to_array(),
             forward: forward.extend(0.0).to_array(),
-            sun: sun.extend(0.0).to_array(),
+            sun: far_sun.extend(0.0).to_array(),
             texels,
             depth_spans,
             softness: [
@@ -160,6 +188,16 @@ pub(super) fn fit_with_grid(
     })
 }
 
+fn light_basis(sun: Vec3) -> Mat4 {
+    // Keep one continuous daylight basis through the old .95 zenith switch.
+    // This shortest rotation of the world XY axes is singular only at the nadir.
+    let up = match sun.z < -0.9999 {
+        true => Vec3::NEG_Y,
+        false => Vec3::new(-sun.x * sun.y / (1.0 + sun.z), 1.0 - sun.y * sun.y / (1.0 + sun.z), -sun.y),
+    };
+    glam::camera::rh::view::look_at_mat4(Vec3::ZERO, -sun, up)
+}
+
 fn depth_bounds(center: Vec3, radius: f32, margin: f32, casters: &[(Vec3, f32)]) -> (f32, f32) {
     let mut top = center.z + margin;
     for &(p, caster_radius) in casters {
@@ -175,6 +213,43 @@ fn depth_bounds(center: Vec3, radius: f32, margin: f32, casters: &[(Vec3, f32)])
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rt_atlas_budget_preserves_rays_far_maps_and_fallback_coverage() {
+        let options = RenderExperiments {
+            sun_shadows: true,
+            ray_sun_shadows: true,
+            ray_shadow_samples: 8,
+            ray_shadow_range: 210.0,
+            shadow_distance: 255.0,
+            wide_shadow_detail: true,
+            shadow_resolution: 2048,
+            shadow_detail_resolution: 4096,
+            far_shadows: true,
+            ..Default::default()
+        };
+        let reduced = raster_budget(options, true);
+        assert_eq!(reduced, RenderExperiments { shadow_detail_resolution: 2048, ..options });
+        let camera = frame(Vec3::Z);
+        let full = fit(&camera, options, &[]).unwrap();
+        let fallback = fit(&camera, reduced, &[]).unwrap();
+        assert_eq!(full.params.splits, fallback.params.splits);
+        assert_eq!(fallback.params.resolutions, [2048.0; 4]);
+        assert_eq!(&full.params.matrices[2..], &fallback.params.matrices[2..]);
+        assert_eq!(raster_budget(options, false), options);
+        for keep in [
+            RenderExperiments { ray_shadow_atlas_budget: false, ..options },
+            RenderExperiments { ray_shadow_range: 170.0, ..options },
+            RenderExperiments { wide_shadow_detail: false, ..options },
+            RenderExperiments { shadow_resolution: 4096, ..options },
+            RenderExperiments { lighting_debug: blackbox_gfx::LightingDebug::Cascades, ..options },
+            reduced,
+        ] {
+            assert_eq!(raster_budget(keep, true), keep);
+        }
+        let large = RenderExperiments { shadow_detail_resolution: 8192, ..options };
+        assert_eq!(raster_budget(large, true).shadow_detail_resolution, 4096);
+    }
+
     fn frame(sun: Vec3) -> FrameParams {
         let eye = Vec3::new(3.0, -8.0, 4.0);
         FrameParams {
@@ -248,6 +323,26 @@ mod tests {
             fit(&frame, RenderExperiments { far_shadows: true, sun_shadows: true, ..Default::default() }, &[]).unwrap();
         assert_eq!(far.count, 4);
         assert_eq!(far.params.splits[3], 480.0);
+    }
+
+    #[test]
+    fn scheduled_fit_tracks_small_sun_motion_only_in_the_nearest_cascade() {
+        let settings = RenderExperiments { sun_shadows: true, far_shadows: true, ..Default::default() };
+        let mut grid = super::super::grid::Grid::default();
+        let casters = [(0, Vec3::new(0.0, 0.0, 12.0), 2.0)];
+        let mut previous: Option<[[f32; 16]; 4]> = None;
+        for step in 0..5 {
+            let angle = (45.0 + step as f32 * 0.005).to_radians();
+            let input = frame(Vec3::new(angle.cos(), 0.0, angle.sin()));
+            let near = fit(&input, settings, &casters).unwrap().params.matrices[0];
+            let scheduled = fit_with_grid(&input, settings, &casters, &mut grid, true).unwrap().params.matrices;
+            assert_eq!(scheduled[0], near);
+            if let Some(last) = previous {
+                assert_ne!(scheduled[0], last[0]);
+                assert_eq!(scheduled[1..], last[1..]);
+            }
+            previous = Some(scheduled);
+        }
     }
 
     #[test]

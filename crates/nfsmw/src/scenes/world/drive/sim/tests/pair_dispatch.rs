@@ -89,3 +89,68 @@ fn compound_geometry_preparation_retains_a_snapshot_and_refreshes_b_from_its_bod
     assert_eq!(prepared.travel, Vec3::ZERO);
     assert_eq!(fresh.travel, Vec3::X * 10.0);
 }
+
+#[test]
+fn police_leading_both_sweeps_do_not_push_the_player_apart_twice() {
+    check_compound_order(true, false);
+}
+
+#[test]
+fn secondary_police_contact_preserves_both_damage_owners_in_either_order() {
+    check_compound_order(false, false);
+    check_compound_order(false, true);
+}
+
+fn check_compound_order(human: bool, reverse: bool) {
+    let (mut player, mut cop) = (sim(), sim());
+    if !human {
+        player.configure_ai();
+        player.collision_role.cop = true;
+    }
+    cop.configure_ai();
+    cop.collision_role.cop = true;
+    install(&mut player, vec![primitive(Vec3::ZERO, Vec3::ONE, 11, true)]);
+    // The second box is just inside the first. Its overlap disappears once both bodies separate.
+    install(
+        &mut cop,
+        vec![
+            primitive(Vec3::ZERO, Vec3::new(1.0, 1.0, 2.0), 21, true),
+            primitive(Vec3::ZERO, Vec3::new(0.9, 1.0, 2.0), 22, true),
+        ],
+    );
+    cop.body_mut().place(Vec3::ZERO, Quat::IDENTITY);
+    player.body_mut().place(Vec3::X * 1.5, Quat::IDENTITY);
+    cop.previous_contact_pose = (Vec3::ZERO, Quat::IDENTITY);
+    player.previous_contact_pose = (Vec3::X * 2.1, Quat::IDENTITY);
+    player.body_mut().linear_velocity = Vec3::NEG_X * 30.0;
+    let mut reactions = 0;
+    let (a, b) = if reverse { (&mut cop, &mut player) } else { (&mut player, &mut cop) };
+    assert!(a.collide_road_with_each(b, |hit, first, second| {
+        reactions += 1;
+        let (striker, target) = if reverse { (second, first) } else { (first, second) };
+        assert_eq!(striker.collision_role.player, human);
+        assert!(target.collision_role.cop);
+        let damage = &hit.damage[usize::from(!reverse)];
+        assert_eq!(damage.other.player, human);
+        assert_eq!(damage.before_velocity, Vec3::ZERO);
+        assert_eq!(hit.pair.first_caused(), !reverse);
+        assert_eq!(hit.pair.first_speed(), if reverse { 0.0 } else { 30.0 });
+    }));
+    assert_eq!(reactions, 1);
+    let distance = player.body().position.x - cop.body().position.x;
+    assert!((distance - 2.0).abs() < 1e-5, "separated to {distance}");
+}
+
+#[test]
+#[ignore = "needs installed vehicle bounds"]
+fn installed_grid_radii_cover_all_body_primitives() {
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let data = nfsmw_data::car::physics::PhysicsData::load(&dir).unwrap();
+    for (name, radius) in
+        [("copmidsize", 3.484_134), ("copsport", 2.838_901), ("copsuv", 3.318_653), ("bmwm3gtre46", 2.851_499)]
+    {
+        let car = CarSim::new(data.car(name).unwrap(), [0.3; 4]);
+        let actual = car.grid_radius();
+        assert!((actual - radius).abs() < 0.0001, "{name} grid radius {actual}");
+    }
+}

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::extra_options::Action as ExtraAction;
+use crate::garage::View as GarageView;
 use crate::viewer::Fullscreen;
 
 impl Scene for WorldScene {
@@ -42,12 +43,7 @@ impl Scene for WorldScene {
     fn confirm_tuning(&mut self, renderer: &mut dyn RenderBackend, selection: crate::garage::Selection) -> Result<()> {
         self.confirm_garage_tuning(renderer, selection)
     }
-    fn garage_view(
-        &mut self,
-        renderer: &mut dyn RenderBackend,
-        stage: crate::garage::View,
-        camera: &'static str,
-    ) -> Result<()> {
+    fn garage_view(&mut self, renderer: &mut dyn RenderBackend, stage: GarageView, camera: &'static str) -> Result<()> {
         self.show_garage_view(renderer, stage, camera)
     }
     fn preview_garage(&mut self, renderer: &mut dyn RenderBackend, selection: crate::garage::Selection) -> Result<()> {
@@ -82,13 +78,16 @@ impl Scene for WorldScene {
         renderer.set_colour_treatment(self.colour_treatment.as_ref(), self.gain_map.as_ref());
         self.breaker_visuals.init(renderer);
         Self::note_radial_blur_support(renderer);
-        if let Some(open::PendingCar { name, model, script }) = self.pending_car.take() {
-            self.start_driving(renderer, name, model, script)?;
+        if let Some(car) = self.pending_car.take() {
+            self.start_pending(renderer, car)?;
         }
         Ok(())
     }
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.update_scene(renderer, input, dt);
+    }
+    fn pause_navigation(&mut self, paused: bool) -> bool {
+        self.guide.set_paused(paused)
     }
     fn set_waypoint(&mut self, target: Option<[f32; 2]>) -> bool {
         self.route_to(target)
@@ -110,10 +109,13 @@ impl Scene for WorldScene {
         self.panels().any()
     }
     fn fullscreen(&mut self) -> Option<Fullscreen> {
-        self.story_movie.picture()
+        self.story_picture()
     }
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.story_movie.take_clip()
+    }
+    fn covers_world_audio(&self) -> bool {
+        self.story_audio_covered()
     }
     fn clip_playing(&self) -> bool {
         self.story_movie.is_playing()
@@ -122,23 +124,16 @@ impl Scene for WorldScene {
         self.scene_set_tire_effects(smoke, skid_marks)
     }
     fn refresh_effects(&mut self, renderer: &mut dyn RenderBackend) {
-        self.update_car_shading(renderer);
-        self.update_shadow_casters(renderer);
-        self.update_reflections(renderer);
-        self.shadow_feed.cars.invalidate();
-        self.upload_effects(renderer);
+        self.refresh_shown(renderer);
     }
-
     fn set_spark_style(&mut self, style: crate::settings::SparkStyle) {
         self.scene_set_spark_style(style)
     }
-
     fn set_vehicle_effects(&mut self, sparks: bool, trails: bool) {
         self.vehicle_effects = [sparks, trails];
         self.impact_fx.set_enabled(sparks);
         self.apply_vehicle_effects();
     }
-
     fn set_speed_trail_style(&mut self, style: crate::settings::SpeedTrailStyle) {
         self.speed_trail_style = style;
         self.apply_vehicle_effects();
@@ -165,7 +160,7 @@ impl Scene for WorldScene {
         Some(self.day.clone())
     }
     fn resume_career_roaming(&mut self) {
-        self.restore_roaming_weather();
+        self.return_from_safe_house();
     }
     fn traffic_status(&self) -> Option<String> {
         self.traffic
@@ -194,7 +189,7 @@ impl Scene for WorldScene {
     }
 
     fn set_rain(&mut self, always: bool, amount: f32) {
-        self.rain.configure(always, amount);
+        self.configure_rain(always, amount);
     }
 
     fn set_tail_preview(&mut self, preview: Option<crate::settings::TailPreview>) {
@@ -220,9 +215,9 @@ impl Scene for WorldScene {
 
     fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         if let Some(backdrop) = &mut self.garage_backdrop {
-            backdrop.prepare_frame(renderer, aspect);
-            return;
+            return backdrop.prepare_frame(renderer, aspect);
         }
+        self.extra.view = self.view_pose();
         self.update_sky(renderer);
         self.update_wet_reflections(renderer, aspect);
     }
@@ -322,6 +317,10 @@ impl Scene for WorldScene {
     fn radio_on_menus(&self) -> bool {
         self.garage_backdrop.is_some()
     }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.garage_backdrop.as_ref().map_or(crate::audio::MenuRoom::Main, |backdrop| backdrop.menu_room())
+    }
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
         self.guest_audio_state()
     }
@@ -348,18 +347,15 @@ impl Scene for WorldScene {
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         self.traffic.as_ref().map_or(blackbox_pursuit::EndReason::None, |traffic| traffic.end_reason())
     }
-
     fn take_traffic_sounds(&mut self) -> Vec<crate::audio::traffic::TrafficSound> {
         self.traffic.as_mut().map(|t| t.take_sounds()).unwrap_or_default()
     }
-
     fn take_explosions(&mut self) -> Vec<glam::Vec3> {
         self.explosions.take_started()
     }
     fn take_world_effect_audio(&mut self) -> Vec<crate::audio::WorldEffectAudio> {
         [self.residency.world_parts().1.take_world_effect_audio(), self.take_moment_cam_sounds()].concat()
     }
-
     fn readout(&self, level: crate::devtools::ShowReadout) -> Option<String> {
         let drive = self.players.lead()?;
         let lines = drive.readout(level);
@@ -368,11 +364,9 @@ impl Scene for WorldScene {
             View::Fly => format!("free camera, the car waits (F to return)\n{lines}"),
         })
     }
-
     fn commands(&self) -> &'static [(&'static str, &'static str)] {
         commands::LIST
     }
-
     fn command(
         &mut self,
         renderer: &mut dyn RenderBackend,
@@ -418,6 +412,9 @@ impl Scene for WorldScene {
     fn jump_player(&mut self, point: crate::career::JumpPoint) -> bool {
         self.start_at_point(point)
     }
+    fn accept_race_marker(&mut self, zone: &str) {
+        self.enter_stock_zone(super::entry_zones::ZoneKind::Race, zone);
+    }
     fn start_career_event(&mut self, event: &str) -> bool {
         self.queue_career_event(event)
     }
@@ -440,17 +437,17 @@ impl Scene for WorldScene {
         self.spawn_traffic_to(at, heading)
     }
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
-        // Co-op has no ticket screen: `coop_auto_pay_ticket` pays the ticket itself.
-        if self.coop.is_some() {
-            return None;
-        }
+        self.coop.is_none().then_some(())?; // Co-op pays the ticket automatically.
         self.traffic.as_mut()?.take_bust_ticket()
     }
     fn take_race_report(&mut self) -> Option<crate::viewer::RaceReport> {
         self.take_race_report()
     }
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
-        self.career.trap_photo.take()
+        self.take_camera_report()
+    }
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.photo_moment_now(moment);
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.career.rewards.take()
@@ -460,6 +457,9 @@ impl Scene for WorldScene {
     }
     fn race_active(&self) -> bool {
         self.race_in_progress()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.race.as_ref().is_some_and(|r| r.event == nfsmw_career::blacklist::FINAL_RACE_EVENT)
     }
     fn prepare_safe_house(&mut self) -> bool {
         self.prepare_safe_house_jump()
@@ -477,7 +477,7 @@ impl Scene for WorldScene {
         self.nis.audio_request()
     }
     fn owns_soundtrack(&self) -> bool {
-        self.cutscene_playing() || self.photo_shot.is_some()
+        self.cutscene_playing() || (self.race.is_some() && self.photo_shot.is_some())
     }
     fn holds_radio(&self) -> bool {
         self.race.as_ref().is_some_and(|race| race.origin.race.story.dday)
@@ -491,8 +491,8 @@ impl Scene for WorldScene {
     fn siren_frame(&mut self, dt: f32) -> Option<crate::audio::SirenFrame> {
         self.traffic.as_mut()?.siren_frame(dt)
     }
-    fn note_police_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>) {
-        self.note_police_speech_now(phase);
+    fn note_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
+        self.note_speech_now(phase, phone_call);
     }
     fn advance_presentation(&mut self, dt: f32) -> bool {
         self.step_photo_shot(dt)

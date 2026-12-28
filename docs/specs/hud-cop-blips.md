@@ -42,8 +42,9 @@ Each HUD update the minimap runs one police pass. **[binary]**
    **[capture]** for the radius: with these rules the number of shown car icons matched the capture in 98 % of the
    samples (30 m: 84 %, 75 m: 90 %); a chase car stayed hidden until it came within about 50 m. Cars that never came
    that close (patrols, new searchers spawned during cool-down) are not shown.
-4. **A roadblock** marks its own cars within a fixed **300 m** of the player, whatever the level's radius and in
-   cool-down too. The value is read from the decomp; **[capture]**: roadblocks stood 204 to 256 m from the player when
+   **[PC binary]** A nearby support unit earns the same mark. It stays outside the ordinary backup count.
+4. **A roadblock** marks its own active cars when the player is visible to cars and within a fixed **300 m**, even in
+   cool-down. The value is read from the decomp; **[capture]**: roadblocks stood 204 to 256 m from the player when
    they appeared, and their cars showed from the first sample (a 150 m or 250 m reach would have hidden them).
 5. **The helicopter** is shown whenever it is an active vehicle of the pursuit and the gate is open. Neither the
    engagement mark nor its sight of the player gates it. It does not use a car icon and never flashes. **[binary]**
@@ -105,7 +106,7 @@ a filter toggle. Its car icons flash on their own counter (no in-pursuit test); 
 - **Helicopter icon:** the layout (`hud/elements.rs`) treats the helicopter group as a minimap root, so its picture and
   blades show with it; the blip binding hides and places the group itself. The feed lists a second blip at the same
   place and heading for the sight cone (`HELICOPTER_CONE`, style `HelicopterCone` in `hud/blip_styles.rs`): active while
-  the helicopter's last sight test saw the player (its grace included), which plays the cone's tracking script, else its
+  the helicopter's signed sight age is at most 0.25 s, which plays the cone's tracking script, else its
   idle one; the cone keeps the package's alpha 160 under the placement's fade. The minimap shows the helicopter whenever
   it flies in the pursuit. The Custom theme's map does too (`ui/theme/custom/map/marks.rs`;
   [custom-hud/fair-knowledge.md](custom-hud/fair-knowledge.md) rule 1).
@@ -115,7 +116,6 @@ a filter toggle. Its car icons flash on their own counter (no in-pursuit test); 
   - A car icon is drawn only inside the disc (`Visibility::InZone`), at the user's request; the original pins engaged cars
     to the rim. **[user]**
   - Slots go only to drawn icons; the original's eight-car cut-off (which can also drop the helicopter) is not copied.
-  - The cone's "seen within a quarter second" is the helicopter's own sight result with its grace.
 - **Tests:** `scenes::world::ai::pursuit::tests::minimap` (the pursuit gate, the engagement mark, the roadblock's
   300 m reach, wrecks and fleeing cops steady, nothing after the pursuit), `pursuit::tests::air` (the helicopter's blip
   and its cone go with the pursuit), `hud::blips_tests` (steady grey, the helicopter group with its blades placed and

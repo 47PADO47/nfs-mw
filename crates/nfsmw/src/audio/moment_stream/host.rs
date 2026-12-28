@@ -1,15 +1,17 @@
 //! The host side of the shared moment stream: ranks from the install, the breaker markers of the track, and the
 //! voices a committed moment stops. Spec: `scenery-effect-audio.md` ("Shared moment stream").
-use super::super::{Audio, AudioView, trace::Record};
+use super::super::{Audio, AudioView, trace::Record, traffic::TrafficSound};
 use super::{Arbiter, Decision, Owner, Rank};
 use glam::Vec3;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(in crate::audio) struct Stream {
     pub(in crate::audio) arbiter: Arbiter,
     /// `strmpriority` and `CanInterupt` by moment key; `None` when the install lacks the moment.
     ranks: HashMap<u32, Option<Rank>>,
+    /// The moments that are a pursuit breaker's own.
+    breakers: HashSet<u32>,
     markers_loaded: bool,
 }
 
@@ -17,16 +19,41 @@ fn players(view: &AudioView) -> Vec<Vec3> {
     view.car_position.is_finite().then_some(view.car_position).into_iter().collect()
 }
 
+impl Stream {
+    /// Read the newest valid pose even when the car has no engine voice. The last known
+    /// position remains valid if that body disappears or its render slot is reused.
+    pub(in crate::audio) fn follow_vehicle(&mut self, sounds: &[TrafficSound]) {
+        let Some(current) = &mut self.arbiter.current else { return };
+        let Some(body) = current.body else { return };
+        for sound in sounds.iter().rev() {
+            let TrafficSound::Frame(frame) = sound else { continue };
+            if !frame.dt.is_finite() || frame.dt <= 0.0 {
+                continue;
+            }
+            let position = frame
+                .emitters
+                .iter()
+                .map(|car| (car.body, car.position))
+                .chain(frame.racers.iter().map(|car| (car.body, car.position)))
+                .find_map(|(id, point)| (id == body && point.is_finite()).then_some(point));
+            if let Some(position) = position {
+                current.point = Some(position);
+                return;
+            }
+        }
+    }
+}
+
 impl Audio {
     pub(super) fn moment_rank(&mut self, key: u32) -> Option<Rank> {
         if let Some(rank) = self.moments.ranks.get(&key) {
             return *rank;
         }
-        let rank = self
-            .database()
-            .ok()
-            .and_then(|db| nfsmw_data::sound::MomentSound::by_key(&db, key))
-            .map(|m| Rank { priority: m.priority, can_interrupt: m.can_interrupt });
+        let moment = self.database().ok().and_then(|db| nfsmw_data::sound::MomentSound::by_key(&db, key));
+        if moment.is_some_and(|moment| moment.pursuit_breaker) {
+            self.moments.breakers.insert(key);
+        }
+        let rank = moment.map(|m| Rank { priority: m.priority, can_interrupt: m.can_interrupt });
         self.moments.ranks.insert(key, rank);
         rank
     }
@@ -67,6 +94,9 @@ impl Audio {
 
     pub(in crate::audio) fn moment_started(&mut self, owner: Owner, key: u32, rank: Rank, point: Option<Vec3>) {
         self.moments.arbiter.started(owner, key, rank, point);
+        if self.moments.breakers.contains(&key) {
+            self.duck_for_pursuit_breaker();
+        }
     }
 
     /// `owner` stopped its moment on its own.
@@ -117,9 +147,7 @@ impl Audio {
             ..Default::default()
         });
         // Decode ahead, as the original preloads the queued stream, so the release is immediate.
-        let mut voice = std::mem::take(&mut self.world_effects.sweetener);
-        voice.prepare(self, key);
-        self.world_effects.sweetener = voice;
+        self.recordings.preload(&self.dir, move |_| vec![key]);
     }
 
     pub(super) fn load_moment_markers(&mut self) {

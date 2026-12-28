@@ -204,13 +204,9 @@ pub(super) fn catalog(
             return result;
         }
         let types: Vec<_> = t.slot_types.search_types(zone.texture_slot(0), car.type_name_hash).collect();
-        result.choices = t
-            .parts
-            .parts()
-            .iter()
+        result.choices = super::customization::search_order(t, &types)
             .filter(|part| {
                 part.part_id == 80
-                    && types.contains(&t.parts.type_name_hash(part))
                     && !["NUMBER_LEFT", "NUMBER_RIGHT"]
                         .into_iter()
                         .any(|brand| t.parts.attribute(part, "BRAND_NAME") == Some(bstring_hash(brand)))

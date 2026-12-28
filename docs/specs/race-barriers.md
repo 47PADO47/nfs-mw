@@ -94,7 +94,8 @@ race end, stop or quit:       put every remembered group back to its state befor
                               then close the stage's region gates again
 draw:                         an instance of group g is drawn only while g is on; a turnable instance of a turned
                               group is drawn with its x column negated (bounds widened to the cube around it)
-collide:                      a collision instance of group g counts only while g is on (the existing query rule)
+collide:                      a collision instance of group g counts only while g is on, and its walls only for a
+                              body whose driver mask is 0: the player and the racers (section 6)
 ```
 
 Putting the previous states back gives the same set as the engine's clear-then-re-enable: groups that were off go off,
@@ -107,8 +108,9 @@ The engine recomputes, after every enable pass **[decomp]**:
 
 ```
 clear CrossesBarrier and CrossesDriveThroughBarrier on every segment
-exempt roads: in a race, the road of each race start point (up to four); outside a race, the road at physics
-              (-2511, 147.8, 1783), direction (-0.7, 0, 0.7)
+exempt roads: in a race, the road at each marker of the race's BarrierExemptions list (up to four; a race without
+              the list exempts nothing); outside a race, the road at physics (-2511, 147.8, 1783),
+              direction (-0.7, 0, 0.7)
 for each enabled barrier line (2D, physics x = -y2d, z = x2d):
     for each segment listed in the collision-grid cells along the line:
         cut the segment curve into n pieces (n from its length, at least 4) and test each piece against the line
@@ -117,33 +119,58 @@ for each enabled barrier line (2D, physics x = -y2d, z = x2d):
 ```
 
 Racers, the player, the GPS and race routes avoid segments with either flag; cops and the helicopter ignore them
-([ai-road-network.md](ai-road-network.md) section 5.3).
+([ai-road-network.md](ai-road-network.md) section 5.3). A traffic car's choice of exit at a junction reads neither
+flag: it takes any exit traffic is allowed on. **[exe]** Six races carry a `BarrierExemptions` list, the tollbooth
+ones, one marker each ([gameplay-races.md](../formats/gameplay-races.md)). **[verified]**
 
 The rewrite (`blackbox_roads::mark_barrier_crossings`) cuts each segment's centre line into `max(ceil(length / 10), 4)`
 pieces and counts touching lines as crossing. **[ours]** Measured on the install with each race's list plus the door
 and the start road exempt: the 215 race courses with a list close 29,495 segment flags in all, and **15 courses lose a
 racer route** between two of their points, mostly where a checkpoint snaps to a junction connector that a line crosses.
-Since the engine's piece count, its line test and the curves of its junction connectors are not pinned down, the
+Since the engine's line test and the curves of its junction connectors are not pinned down, the
 rewrite **keeps the road flags clear during a race** and applies them only in free roam, where the door's lines (2
-segments) and the career's closed gates close roads to the GPS. **[ours]**
+segments) and the career's closed gates close roads to the GPS. It also spares the road at the race's start while it
+searches the route, and does not read `BarrierExemptions`. **[ours]**
 
-## 6. Checks
+## 6. Who a wall stops **[decomp + exe]**
+
+A switched-on group is in the world for every query, but its walls do not stop every car:
+
+- When a collision pack loads, each instance with a group number gets both exclusion bits (`0x40` and `0x80`) on every
+  one of its barriers, and on the instance itself when its article has no ground strips
+  ([collision.md](../formats/collision.md#query-semantics)).
+- A car body's world query skips whatever its own mask names, and the mask comes from the driver's class: 0 for a
+  human, a racer and a remote driver, `0x80` for a cop, `0x40` for traffic and every other class
+  ([vehicle-ground-reference.md](vehicle-ground-reference.md)).
+
+So a race's walls, the region gates and the door are solid for **the player and the racers only. Traffic and police
+cars drive through them.** Nothing in the road graph holds traffic back either (section 5): a traffic car that turns
+into a closed side street passes through the chevrons, and a cop's path search ignores the barrier flags.
+
+The rewrite's body-against-wall query applies the same rule (`drive/walls.rs`): a barrier of a switched-on group is
+skipped for a body whose mask has one of the barrier's baked bits. The sight and avoidance rays of the AI keep
+mask 0 and still see the walls. **[ours, from the two sources above]**
+
+## 7. Checks
 
 - `crates/nfsmw-data/tests/real_install/race_barriers.rs`: every listed name has a group; every override record
   names the instance its section hook names (the record stores the drivable section's number, the instance lies in
   that section or its far tile, number + 40) and stores the instance's low flag bits; the piece counts and flags above.
 - `crates/nfsmw-data/tests/real_install/race_barrier_routes.rs`: the route numbers of section 5.
-- Unit tests: the list reading, the turn (`visibility.rs`), the restore at the end of a race, the crossing test.
+- Unit tests: the list reading, the turn (`visibility.rs`), the restore at the end of a race, the crossing test; a
+  switched-on group's wall stops mask 0 and lets the traffic and police masks through (`drive/walls/`).
 - Offscreen screenshots (`view-world --drive --exec "race start 10.2.1 ..." --exec "goto 985 4430 12" --screenshot`):
   with the race running a row of yellow chevron walls stands along the road edge near render (1000, 4460), the
   arrows pointing west, the way the race runs there; after `race stop` the same view has none. The free-roam view of
   the junkyard shows the junk piles and the digger across the gap in front of Hickley Field.
 
-## 7. Open questions
+## 8. Open questions
 
-1. The engine's exact segment test (`n` and its rounding, the touch rule) and why its racers do not lose routes;
-   until then race barriers do not reach the road graph.
-2. Who reads group state bit 2 (starred) and bit 4 (drive-through), and the group byte at `+0x10`.
+1. Why the engine's racers do not lose routes with the flags up (its piece count is `max(ceil(length / 10), 4)` and
+   it tests `i = 0..=n` samples at `t = i / n`; the line test's touch rule and the connector curves are not compared);
+   until then race barriers do not reach the road graph during a race.
+2. Who reads group state bit 2 (starred) and bit 4 (drive-through), and the group byte at `+0x10`. The collision
+   filter does not: it tests the state byte against zero only (section 6).
 3. The meaning of the barrier line's `left handed` byte and of the override flag bit `0x8000` (set on every record).
 4. Whether the original shows the walls only on the race route's streets or also the turned state on the collision
    walls (only the scenery matrix is rebuilt).

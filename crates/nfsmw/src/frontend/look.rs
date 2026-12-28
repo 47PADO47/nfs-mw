@@ -11,8 +11,7 @@ use crate::career::{Career, CareerHandle};
 #[path = "look_resolve.rs"]
 mod resolve;
 
-/// The car type folder of the car the default look and the career start show: the BMW M3 E46 with the GTR body kit and
-/// the big rear wing, in its stock red paint. [verified: `nfsmw view-car BMWM3GTRE46`]
+/// The career-start preset belongs to the E46, not the street GTR.
 pub const DEFAULT_CAR: &str = "BMWM3GTRE46";
 
 /// A car the backdrop shows: the car type folder under `CARS/` and the preset it is built with, if any.
@@ -25,6 +24,15 @@ pub struct CarLook {
     pub preset: Option<String>,
     /// The profile's car record, when the look comes from one that `car` and `preset` do not already name.
     pub record: Option<CarRecordRef>,
+    /// The stored setup, when the look is a car of My Cars.
+    pub my_car: Option<MyCarRef>,
+}
+
+/// A My Cars slot and what it held when the look was made: a changed slot is another look, so no cached car goes stale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyCarRef {
+    pub id: String,
+    pub setup: String,
 }
 
 /// What a profile's car record holds: enough to find the car among the install's car types and preset rides.
@@ -47,6 +55,8 @@ pub enum Look {
     /// The career-start GTR in the stage room: the main menu, the options, the Quick Race menus, the alias manager.
     #[default]
     Main,
+    /// An empty car list keeps the crib and its camera, without a selected vehicle.
+    EmptyCars,
     /// A car in the stage room: the career menu (the profile's car) and the Quick Play brief (the car it picked).
     Car(CarLook),
     /// The career car in the safe house interior: the safe house menu and the screens it opens.
@@ -65,6 +75,17 @@ pub enum Look {
 }
 
 impl Look {
+    /// How much of the camera's turn aside the list beside the car takes (`camera_rig.rs`): the wide rows of the main menu
+    /// all of it, the small ones of a garage page that is a list (`listed`) half. The Custom style alone has such lists.
+    pub(super) fn room_for_list(&self, style: crate::settings::UiStyle, listed: bool) -> f32 {
+        match self {
+            _ if style != crate::settings::UiStyle::Custom => 0.0,
+            Look::Main => 1.0,
+            Look::Customization(_) | Look::Backroom(_) if listed => 0.5,
+            _ => 0.0,
+        }
+    }
+
     /// A look from the command line (`view-screen --look KIND --car CAR[:PRESET]`): `main`, `car`, `safehouse` or `showcase`. The car
     /// of the last two is `car` when given (a `CARS/` folder and an optional preset), else [`CarLook::default_car`].
     pub fn from_cli(kind: &str, car: Option<&str>) -> anyhow::Result<Look> {
@@ -90,7 +111,13 @@ impl Look {
 impl CarLook {
     /// A car and preset by name, with no record behind them.
     pub fn named(car: &str, preset: Option<&str>) -> CarLook {
-        CarLook { car: car.to_owned(), preset: preset.map(str::to_owned), record: None }
+        CarLook { car: car.to_owned(), preset: preset.map(str::to_owned), record: None, my_car: None }
+    }
+
+    /// A car of My Cars by its stored setup; `car` is its folder.
+    pub fn my_car(car: &str, id: &str, setup: &str) -> CarLook {
+        let my_car = MyCarRef { id: id.to_owned(), setup: setup.to_owned() };
+        CarLook { my_car: Some(my_car), ..CarLook::named(car, None) }
     }
 
     /// The car of the loaded profile: the last car it drove (the current car of its settings), or [`CarLook::default_car`]
@@ -117,6 +144,7 @@ impl CarLook {
         CarLook {
             car: name.unwrap_or_default(),
             preset: None,
+            my_car: None,
             record: Some(CarRecordRef {
                 handle: record.handle,
                 frontend_key: record.frontend_key,
@@ -127,9 +155,13 @@ impl CarLook {
         }
     }
 
-    /// The car a profile with no usable current car, or no profile, shows: the red BMW M3 E46 GTR.
+    /// The complete ride used when no player selection is available.
     pub fn default_car() -> CarLook {
-        CarLook::named(DEFAULT_CAR, None)
+        Self::career_start()
+    }
+
+    pub(super) fn default_drive() -> String {
+        format!("{DEFAULT_CAR}:{STARTER_PRESET_NAME}")
     }
 
     /// The car a new career starts with: the `M3GTRCAREERSTART` preset of the E46 GTR, white with a wing.

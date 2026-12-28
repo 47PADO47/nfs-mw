@@ -263,7 +263,7 @@ fn alpha_block(texels: &[[u8; 4]; 16]) -> [u8; 8] {
     out
 }
 
-/// One level as DXT1 (opaque: alpha is ignored) or DXT5 blocks.
+/// One level as DXT1 (opaque), DXT3 (explicit alpha) or DXT5 blocks.
 pub fn encode_level(format: PixelFormat, level: &Level) -> Option<Vec<u8>> {
     let (blocks_x, blocks_y) = (level.width.div_ceil(4), level.height.div_ceil(4));
     let mut out = Vec::with_capacity((blocks_x * blocks_y) as usize * format.block_bytes()?);
@@ -272,6 +272,13 @@ pub fn encode_level(format: PixelFormat, level: &Level) -> Option<Vec<u8>> {
             let texels = block(level, bx, by);
             match format {
                 PixelFormat::Dxt1 => out.extend_from_slice(&color_block(&texels)),
+                PixelFormat::Dxt3 => {
+                    let nibble = |a: u8| a.saturating_add(8) / 17;
+                    for pair in texels.as_chunks::<2>().0 {
+                        out.push(nibble(pair[0][3]) | (nibble(pair[1][3]) << 4));
+                    }
+                    out.extend_from_slice(&color_block(&texels));
+                }
                 PixelFormat::Dxt5 => {
                     out.extend_from_slice(&alpha_block(&texels));
                     out.extend_from_slice(&color_block(&texels));
@@ -285,7 +292,7 @@ pub fn encode_level(format: PixelFormat, level: &Level) -> Option<Vec<u8>> {
 
 impl TextureSource {
     /// A texture of `mips` levels built from the RGBA8 rows of `picture`, stored as `format`: DXT1 (alpha dropped),
-    /// DXT5, or A8R8G8B8. `None` for another format, a picture whose pixels are not `width * height * 4` bytes, or a
+    /// DXT3, DXT5, or A8R8G8B8. `None` for another format, a picture whose pixels are not `width * height * 4` bytes, or a
     /// level count outside `1..=full_mip_count`.
     pub fn from_rgba(name: impl Into<String>, picture: Level, format: PixelFormat, mips: u32) -> Option<Self> {
         if picture.rgba.len() != (picture.width * picture.height * 4) as usize
@@ -371,6 +378,15 @@ mod tests {
         let out = decoded(&source, 0);
         assert!(out[0] > 200 && out[2] < 60, "left is red: {:?}", &out[..4]);
         assert!(out[12] < 60 && out[14] > 200, "right is blue: {:?}", &out[12..16]);
+    }
+
+    #[test]
+    fn dxt3_keeps_each_alpha_nibble_in_raster_order() {
+        let picture = level(4, 4, |x, y| [90, 90, 90, ((x + 4 * y) * 17) as u8]);
+        let source = TextureSource::from_rgba("T", picture.clone(), PixelFormat::Dxt3, 1).unwrap();
+        for (i, px) in decoded(&source, 0).as_chunks::<4>().0.iter().enumerate() {
+            assert_eq!(px[3], picture.rgba[4 * i + 3]);
+        }
     }
 
     #[test]

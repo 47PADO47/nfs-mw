@@ -1,12 +1,25 @@
 //! A car in a race: what the race reads of it and tells it (`ai/racer.rs`).
 
+mod reset;
+
 use glam::Vec3;
 
 use super::{AiCar, RECOVERY_SPEED, Role};
 use crate::scenes::world::ai::racer::RacerState;
 use crate::scenes::world::ai::racers::RaceDriving;
 
+impl crate::scenes::world::ai::TrafficWorld {
+    /// Only a physical racer can report a contact from this step. Stand-ins retain an inactive car.
+    pub(in crate::scenes::world) fn drag_crashes(&self) -> impl Iterator<Item = usize> + '_ {
+        self.cars.iter().filter(|car| car.race_uses_physics() && car.sim.drag_crash()).filter_map(AiCar::racer_id)
+    }
+}
+
 impl AiCar {
+    pub(in crate::scenes::world::ai) fn race_body(&self) -> &blackbox_vehicle::rigid_body::RigidBody {
+        self.sim.body()
+    }
+
     pub(in crate::scenes::world::ai) fn race_uses_physics(&self) -> bool {
         !self.stand_in.active
     }
@@ -24,7 +37,7 @@ impl AiCar {
     #[cfg(test)]
     pub(in crate::scenes::world::ai) fn race_diagnostic(&self) -> String {
         format!(
-            "position={:?} speed={} target={:?} wanted={} stand_in={:?} segment={} direction={} nav_position={:?} curvature={} dead_end={} path={:?} controls={:?} think_delta={}",
+            "position={:?} speed={} target={:?} wanted={} stand_in={:?} segment={} direction={} nav_position={:?} curvature={} dead_end={} path={:?} controls={:?} think_delta={} recovery={} gear={} gas={} brake={}",
             self.race_position(),
             self.race_speed(),
             self.target,
@@ -37,7 +50,11 @@ impl AiCar {
             self.nav.dead_end,
             self.nav.path,
             self.controls,
-            self.think_delta
+            self.think_delta,
+            self.driver.reverse_override_left(),
+            self.sim.telemetry().gear,
+            self.sim.gas_pedal(),
+            self.sim.brake_pedal()
         )
     }
 
@@ -142,7 +159,7 @@ impl AiCar {
     }
 
     /// The pedals of the person driving this racer, when one does (split screen).
-    pub(super) fn human_pedals(&self) -> Option<crate::scenes::world::drive::DriveInput> {
+    pub(in crate::scenes::world::ai) fn human_pedals(&self) -> Option<crate::scenes::world::drive::DriveInput> {
         match &self.role {
             Role::Racer(racer) => racer.human,
             _ => None,

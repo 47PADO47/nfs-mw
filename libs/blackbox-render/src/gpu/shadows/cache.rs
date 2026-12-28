@@ -1,6 +1,6 @@
 //! Conservative static depth reuse. Exact projections and resource identities define validity.
 use crate::gpu::Renderer;
-use blackbox_gfx::{Instance, InstanceKey};
+use blackbox_gfx::{BlendMode, Instance, InstanceKey};
 use glam::Mat4;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash, Hasher};
@@ -75,6 +75,10 @@ impl Cache {
         }
         hash.finish()
     }
+    /// The hash of a caster that a fingerprint of this frame took in.
+    pub fn hash(&self, index: usize) -> u64 {
+        self.hashes[index]
+    }
     pub fn projection(&mut self, cascade: usize, matrix: Mat4, cut: bool) -> bool {
         let bits = matrix.to_cols_array().map(f32::to_bits);
         let same = !cut && self.projections[cascade] == Some(bits);
@@ -141,8 +145,12 @@ fn caster_hash(renderer: &Renderer, instance: &Instance) -> u64 {
         mesh.indices.hash(&mut hash);
         for draw in &mesh.draws {
             // Immutable mesh draw metadata belongs to these vertex/index resource identities.
-            let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
-            slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)).hash(&mut hash);
+            // Only cutouts sample their texture here. An animated opaque one, such as the ocean's, whose mesh is in
+            // reach of every lamp, must not redraw all kept maps at each of its pictures.
+            if draw.blend == BlendMode::AlphaTest {
+                let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
+                slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)).hash(&mut hash);
+            }
             if let blackbox_gfx::Shading::WorldNormal(handle) = draw.shading {
                 renderer.normal.as_ref().is_some_and(|n| n.reflective_material(handle)).hash(&mut hash);
             }

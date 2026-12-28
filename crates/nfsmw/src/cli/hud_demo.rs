@@ -37,7 +37,7 @@ pub(super) fn parse_hud_demo(s: &str) -> Result<crate::hud::HudState, String> {
             infractions: Default::default(),
         }),
         // A cop this many metres away, up the road a little to the left.
-        radar: rest.get(7).map(|metres| crate::hud::RadarHud { angle: 0.35, distance: *metres }),
+        radar: rest.get(7).map(|metres| crate::hud::RadarHud::cop(0.35, *metres)),
         // A chase has called five cars, two of them damaged.
         cops_engaged: if rest.get(4).is_some_and(|secs| *secs > 0.0) { 5 } else { 0 },
         cops_damaged: if rest.get(4).is_some_and(|secs| *secs > 0.0) { 2 } else { 0 },

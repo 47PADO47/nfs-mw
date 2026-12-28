@@ -18,7 +18,7 @@
   on synthetic events. No comparison with the running original, and nobody has listened to the output.
 - **Known differences from the original:** sentences are built by the rules of [speech-sentences.md](speech-sentences.md)
   (provenance [speech-sentences.md](speech-sentences.md)); the four-list pipeline is one queue; the sort order of equal priorities is arrival order (the
-  original's comparators are not in the readable decomp); a bank's takes are chosen by the bank's own repeat memory; no radio click, low-pass, panning or per-speaker volume; no track-streamer gating; the
+  original's comparators are not in the readable decomp); a bank's takes are chosen by the bank's own repeat memory; no radio click, low-pass or panning; no track-streamer gating; the
   dispatcher's clock stops while the pause menu is up.
 
 ## Chase flows (2026-10-20)

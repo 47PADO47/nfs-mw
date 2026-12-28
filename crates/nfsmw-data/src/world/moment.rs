@@ -158,6 +158,15 @@ impl MomentData {
         }
     }
 
+    /// This data with `markers` of another track added (already in this world's places), by name hash.
+    pub fn with_markers(&self, markers: &BTreeMap<u32, Vec<Marker>>) -> Self {
+        let mut data = self.clone();
+        for (&name, more) in markers {
+            data.markers.entry(name).or_default().extend(more.iter().copied());
+        }
+        data
+    }
+
     /// Every marker that queues a moment recording, with that recording's collection key, in table then file order.
     pub fn queued_moments(&self) -> Vec<(Vec3, u32)> {
         QUEUED_MOMENTS
@@ -200,6 +209,15 @@ impl MomentData {
     pub fn track(&self, scene: u32, index: usize) -> Option<&Track> {
         track_numbered(self.cameras.nis_set(scene)?, index)
     }
+}
+
+/// The markers of a track file (`TRACKS/*.BUN`) that moments and the breakers' icons read, by name hash.
+pub fn track_markers(track: &[u8]) -> BTreeMap<u32, Vec<Marker>> {
+    let mut data = MomentData::default();
+    for chunk in find_all(track, POSITION_MARKERS) {
+        data.read_markers(chunk.aligned_payload(16));
+    }
+    data.markers
 }
 
 /// How far apart two 16-bit angles are, as a share of a turn: 0 for the same, 0.5 for opposite.

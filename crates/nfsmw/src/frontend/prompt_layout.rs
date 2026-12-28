@@ -27,6 +27,14 @@ pub struct Frame {
 
 impl Frame {
     pub fn find(tree: &UiTree, name: &str, footer: Footer, assets: &crate::ui::UiAssets) -> Option<Self> {
+        if matches!(footer, Footer::WorldMap { .. }) {
+            let root = tree.nodes.iter().find(|node| node.guid == 0xF9622)?;
+            let world = root.world * Mat4::from_translation(Vec3::new(0.0, 204.0, 0.0));
+            return Some(Self::new(root, world, 580.0, 25.0, true));
+        }
+        if let Some(frame) = super::prompts::sheets::frame(tree, name) {
+            return Some(frame);
+        }
         if let Some(frame) = super::prompts::race::frame(tree, name) {
             return Some(frame);
         }
@@ -86,9 +94,15 @@ impl Frame {
             "pause_options.fng" | "pause_pc_controller.fng" | "postrace_milestonerewards.fng" | "sms_mailboxes.fng" => {
                 (0xB3A6_9E89, 0x81B4_FAD0)
             }
-            "ingamereputationoverview.fng" | "ingamemilestones.fng" => (0xB3A6_9E89, 0x81B4_FAD0),
+            "ingamereputationoverview.fng"
+            | "ingameracesheet.fng"
+            | "ingamemilestones.fng"
+            | "ingamebounty.fng"
+            | "ingamerivalchallenge.fng" => (0xB3A6_9E89, 0x81B4_FAD0),
             "options.fng" | "ea_trax_jukebox.fng" | "challengeseries.fng" => (0x84BC_F2B5, 0x3D3B_C1AC),
-            "safehousereputationoverview.fng"
+            "safehouserivalchallenge.fng"
+            | "safehousemarkers.fng"
+            | "safehousereputationoverview.fng"
             | "safehouseracesheet.fng"
             | "safehousemilestones.fng"
             | "safehousebounty.fng" => (0x84BC_F2B5, 0x3D3B_C1AC),
@@ -141,6 +155,18 @@ impl Frame {
     pub(super) fn faded(mut self, alpha: u8) -> Self {
         self.opacity = (u16::from(self.opacity) * u16::from(alpha) / 255) as u8;
         self
+    }
+
+    /// The pad's Back group sits just below Accept in Pause_Main. Keep the package spacing
+    /// independent of the width available for the replacement captions.
+    pub(super) fn pause_back_offset(&self, tree: &UiTree) -> f32 {
+        let y = |hash| {
+            tree.nodes.iter().find(|n| n.parent == Some(self.parent) && n.name_hash == hash).map(|n| n.local_position.y)
+        };
+        match (y(0x812A_09D4), y(0x6A21_8478)) {
+            (Some(back), Some(accept)) => back - accept,
+            _ => 0.0,
+        }
     }
 
     pub fn apply(&self, tree: &mut UiTree, first: usize) {

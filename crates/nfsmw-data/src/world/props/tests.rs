@@ -15,6 +15,7 @@ fn installed_props_preserve_the_camera_avoidance_flag() {
     for collection in db.collections_of("smackable") {
         let Some(dynamics) = PropDynamics::read(collection) else { continue };
         assert_eq!(dynamics.camera_avoidable, collection.get_bool("CAMERA_AVOIDABLE").unwrap_or(false));
+        assert_eq!(dynamics.ai_avoidable, collection.get_bool("AI_AVOIDABLE").unwrap_or(false));
         count += 1;
     }
     assert!(count > 0, "selected no prop camera records");
@@ -70,6 +71,7 @@ fn models_sharing_original_physics_keys_keep_their_own_identity() {
         detach_impulse: -1.0,
         no_car_effect: false,
         camera_avoidable: false,
+        ai_avoidable: false,
         immobile: false,
         respawn_time: 120.0,
         kill_off_screen: 8.0,

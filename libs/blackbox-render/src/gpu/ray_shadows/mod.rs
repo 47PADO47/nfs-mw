@@ -1,4 +1,7 @@
 //! Deterministic sun-ray mask: red visibility, green cascade replacement weight.
+mod adaptive;
+#[cfg(test)]
+mod adaptive_tests;
 #[cfg(test)]
 mod budget_tests;
 mod filter;
@@ -25,14 +28,17 @@ struct Params {
     screen: [f32; 4],
     tuning: [f32; 4],
     soft: [f32; 4],
+    cycle: [f32; 4],
 }
 
 struct SunView<'a> {
     options: &'a blackbox_gfx::RenderExperiments,
     view_proj: glam::Mat4,
-    rays: &'a wgpu::BindGroup,
+    rays: &'a [wgpu::BindGroup; 2],
     cache: Option<&'a wgpu::PipelineCache>,
     motion: Option<&'a super::temporal::EffectMotion>,
+    /// Sun rays per pixel while DLSS Ray Reconstruction draws the frame: the rays then keep their noise.
+    reconstructed: Option<u32>,
 }
 
 /// Bind groups keyed by the `N` texture views they bind. A few entries cover ping-pong targets and resizes.
@@ -62,12 +68,16 @@ impl<const N: usize> Groups<N> {
     }
 }
 
+/// Rays of a surface too small for the scout of the adaptive mode (a wire, a leaf).
+const SMALL_SURFACE_RAYS: u32 = 4;
+/// Frames before the sample patterns repeat. A multiple of every cycle, and exact as an `f32`.
+const TURNS: u32 = 1 << 16;
+/// The noise mode of the shader with independent random rays per pixel and frame, as DLSS Ray Reconstruction expects.
+const WHITE_NOISE: f32 = 2.0;
+
 pub(super) struct RayShadows {
     buffer: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
-    /// The RT scene layout of the trace pipelines, and its bind group for one `ray_reflections` generation.
-    scene_layout: wgpu::BindGroupLayout,
-    scene: Option<(u64, wgpu::Buffer, wgpu::BindGroup)>,
     pipeline: wgpu::RenderPipeline,
     float_pipeline: wgpu::RenderPipeline,
     raw: Option<wgpu::TextureView>,
@@ -78,67 +88,87 @@ pub(super) struct RayShadows {
     history: Option<history::History>,
     mask: wgpu::TextureView,
     size: (u32, u32),
-    /// Two-ray temporal frames alternate between the even and odd strata of a four-ray pattern.
-    phase: bool,
+    /// Frames drawn, for the turn in a sample cycle and the noise of a reconstructed frame.
+    turn: u32,
+    /// Made on first use.
+    adaptive: Option<adaptive::Adaptive>,
     /// Inputs keyed by the depth and normal views, which only change with the surface targets.
     groups: BindCache<wgpu::TextureView, wgpu::BindGroup>,
 }
 
-impl RayShadows {
-    fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
-        let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type,
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
+/// Group 1 of the trace passes: parameters, depth and normals.
+fn receiver_entries() -> [wgpu::BindGroupLayoutEntry; 3] {
+    let entry =
+        |binding, ty| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty, count: None };
+    let texture = |sample_type| wgpu::BindingType::Texture {
+        sample_type,
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    [
+        entry(
+            0,
+            wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
             },
-            count: None,
-        };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("RT sun shadow inputs"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                texture(1, wgpu::TextureSampleType::Depth),
-                texture(2, wgpu::TextureSampleType::Float { filterable: false }),
-            ],
-        });
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("RT sun shadow parameters"),
-            size: size_of::<Params>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        ),
+        entry(1, texture(wgpu::TextureSampleType::Depth)),
+        entry(2, texture(wgpu::TextureSampleType::Float { filterable: false })),
+    ]
+}
+
+/// Builds the pipelines of `ray_shadow.wgsl`.
+struct Trace<'a> {
+    device: &'a wgpu::Device,
+    shader: wgpu::ShaderModule,
+    receivers: &'a wgpu::BindGroupLayout,
+    cache: Option<&'a wgpu::PipelineCache>,
+}
+impl<'a> Trace<'a> {
+    fn new(
+        device: &'a wgpu::Device,
+        receivers: &'a wgpu::BindGroupLayout,
+        cache: Option<&'a wgpu::PipelineCache>,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("RT sun shadow visibility"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/ray_shadow.wgsl").into()),
         });
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sun RT scene"),
-            entries: &super::ray_reflections::layout_entries(),
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        Self { device, shader, receivers, cache }
+    }
+    /// Visibility and coverage only, for hard or unfiltered shadows.
+    fn mask(&self) -> wgpu::RenderPipeline {
+        self.make("fs_main", None, &[wgpu::TextureFormat::Rg8Unorm])
+    }
+    /// Visibility with blocker distance and the receiver planes, for the spatial filter.
+    fn filtered(&self, entry: &str, receivers: Option<&wgpu::BindGroupLayout>) -> wgpu::RenderPipeline {
+        self.make(entry, receivers, &[wgpu::TextureFormat::Rgba16Float, wgpu::TextureFormat::Rgba32Uint])
+    }
+    fn make(
+        &self,
+        entry: &str,
+        receivers: Option<&wgpu::BindGroupLayout>,
+        formats: &[wgpu::TextureFormat],
+    ) -> wgpu::RenderPipeline {
+        let [scene, uniforms] = &super::ray_reflections::layouts(self.device);
+        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("RT sun shadow visibility"),
-            bind_group_layouts: &[Some(&scene_layout), Some(&layout)],
+            bind_group_layouts: &[Some(scene), Some(receivers.unwrap_or(self.receivers)), Some(uniforms)],
             immediate_size: 0,
         });
-        let colour = |format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL });
-        let make = |entry_point, targets: &[Option<wgpu::ColorTargetState>]| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let targets: Vec<_> = formats
+            .iter()
+            .map(|&format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL }))
+            .collect();
+        blackbox_gpu_passes::compile::render(
+            self.device,
+            &wgpu::RenderPipelineDescriptor {
                 label: Some("RT sun shadow visibility"),
-                layout: Some(&pipeline_layout),
+                layout: Some(&layout),
                 vertex: wgpu::VertexState {
-                    module: &shader,
+                    module: &self.shader,
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
                     buffers: &[],
@@ -147,25 +177,37 @@ impl RayShadows {
                 depth_stencil: None,
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry_point),
+                    module: &self.shader,
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    targets,
+                    targets: &targets,
                 }),
                 multiview_mask: None,
-                cache,
-            })
-        };
+                cache: self.cache,
+            },
+        )
+    }
+}
+
+impl RayShadows {
+    fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("RT sun shadow inputs"),
+            entries: &receiver_entries(),
+        });
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("RT sun shadow parameters"),
+            size: size_of::<Params>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let trace = Trace::new(device, &layout, cache);
+        let (pipeline, float_pipeline) = (trace.mask(), trace.filtered("fs_filtered", None));
         Self {
             buffer,
             layout,
-            scene_layout,
-            scene: None,
-            pipeline: make("fs_main", &[colour(wgpu::TextureFormat::Rg8Unorm)]),
-            float_pipeline: make(
-                "fs_filtered",
-                &[colour(wgpu::TextureFormat::Rgba16Float), colour(wgpu::TextureFormat::Rgba32Uint)],
-            ),
+            pipeline,
+            float_pipeline,
             raw: None,
             surface: None,
             filter: filter::Filter::new(device, cache),
@@ -173,7 +215,8 @@ impl RayShadows {
             history: None,
             mask: mask(device, size),
             size,
-            phase: false,
+            turn: 0,
+            adaptive: None,
             groups: BindCache::default(),
         }
     }
@@ -191,20 +234,28 @@ impl RayShadows {
         view: SunView<'_>,
         surfaces: &Targets,
     ) {
-        let SunView { options, view_proj, rays, cache, motion } = view;
+        let SunView { options, view_proj, rays, cache, motion, reconstructed } = view;
         let Projection::PerspectiveInfiniteReverse { near, fov_y, .. } = frame.projection else { return };
         let size = self.size;
-        let filtered = options.ray_soft_shadows && options.sun_angle > 0.0 && options.ray_shadow_filter > 0.0;
+        let filtered = options.ray_soft_shadows
+            && options.sun_angle > 0.0
+            && options.ray_shadow_filter > 0.0
+            && reconstructed.is_none();
         let temporal = filtered && options.ray_shadow_temporal;
-        let ray_size = match filtered && options.ray_shadow_resolution == 50 {
+        let adaptive = filtered && options.ray_shadow_adaptive;
+        let ray_size = match filtered && !adaptive && options.ray_shadow_resolution == 50 {
             true => (size.0.div_ceil(2), size.1.div_ceil(2)),
             false => size,
         };
-        // Two rays alone leave visible noise. With history on, alternate frames trace the even and odd strata
-        // of a four-ray pattern, so the two-frame resolve averages four stratified rays. History still rejects
-        // large differences, motion, cuts and sun changes; 4/8 rays and every other mode keep one fixed pattern.
-        let interleave = temporal && options.ray_shadow_samples == 2;
-        self.phase = interleave && !self.phase;
+        // Frames that share one sample set, each tracing its own part of it. Two rays alone leave visible noise, so with
+        // history on two frames share a four-ray pattern; history rejects large differences, motion, cuts and sun
+        // changes. Every other mode keeps one fixed pattern, also with a temporal upscaler: that does not average
+        // changing shadows, they flicker.
+        let frames = match temporal && options.ray_shadow_samples == 2 {
+            true => 2,
+            false => 1,
+        };
+        self.turn = (self.turn + 1) % TURNS;
         let params = Params {
             inverse: view_proj.inverse().to_cols_array(),
             view_proj: view_proj.to_cols_array(),
@@ -222,13 +273,19 @@ impl RayShadows {
                     true => options.sun_angle.to_radians().tan(),
                     false => 0.0,
                 },
-                options.ray_shadow_samples as f32,
+                reconstructed.unwrap_or(options.ray_shadow_samples) as f32,
                 options.ray_shadow_filter,
-                match interleave {
-                    true => 1.0 + f32::from(u8::from(self.phase)),
-                    false => 0.0,
-                },
+                0.0,
             ],
+            cycle: match reconstructed.is_some() {
+                true => [1.0, 0.0, WHITE_NOISE, self.turn as f32],
+                false => [
+                    frames as f32,
+                    (self.turn % frames) as f32,
+                    0.0,
+                    options.ray_shadow_samples.min(SMALL_SURFACE_RAYS) as f32,
+                ],
+            },
         };
         queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&params));
         if filtered
@@ -250,37 +307,28 @@ impl RayShadows {
                 ],
             })
         });
-        let attachment = |view| {
-            Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })
-        };
-        let attachments = match (&self.raw, &self.surface) {
-            (Some(raw), Some(surface)) if filtered => vec![attachment(raw), attachment(surface)],
-            _ => vec![attachment(&self.mask)],
-        };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("RT sun shadow ray march"),
-            color_attachments: &attachments,
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_pipeline(match filtered {
-            true => &self.float_pipeline,
-            false => &self.pipeline,
-        });
-        pass.set_bind_group(0, rays, &[]);
-        pass.set_bind_group(1, group, &[]);
-        pass.draw(0..3, 0..1);
-        drop(pass);
+        match (&self.raw, &self.surface) {
+            (Some(raw), Some(surface)) if adaptive => {
+                let pass = self.adaptive.get_or_insert_with(|| {
+                    let trace = Trace::new(device, layout, cache);
+                    adaptive::Adaptive::new(device, &receiver_entries(), |entry, own| trace.filtered(entry, own))
+                });
+                let inputs = adaptive::Inputs { params: buffer, scene: rays, receivers: group, targets: surfaces };
+                pass.draw(device, encoder, &inputs, [raw, surface]);
+            }
+            targets => {
+                let (pipeline, views) = match targets {
+                    (Some(raw), Some(surface)) if filtered => (&self.float_pipeline, vec![raw, surface]),
+                    _ => (&self.pipeline, vec![&self.mask]),
+                };
+                let mut pass = adaptive::begin(encoder, "RT sun shadow ray march", views);
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, &rays[0], &[]);
+                pass.set_bind_group(2, &rays[1], &[]);
+                pass.set_bind_group(1, group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
         if !temporal && let Some(history) = &mut self.history {
             history.invalidate();
         }
@@ -383,18 +431,7 @@ impl Renderer {
                 glossy.rebind_shadows(&self.device, &self.shared.shadows);
             }
         }
-        let rt = self.ray_reflections.as_ref().unwrap();
-        let globals = &self.shared.bindings.globals;
-        // The scene group only changes with the RT scene's resources, not with its per-frame TLAS rebuild.
-        if pass.scene.as_ref().is_none_or(|(generation, bound, _)| *generation != rt.generation || bound != globals) {
-            let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("sun RT scene"),
-                layout: &pass.scene_layout,
-                entries: &rt.bindings.entries(globals),
-            });
-            pass.scene = Some((rt.generation, globals.clone(), group));
-        }
-        let rays = pass.scene.as_ref().map(|(_, _, group)| group.clone()).unwrap();
+        let rays = self.ray_reflections.as_ref().unwrap().groups.clone();
         if let Some(surfaces) = &self.surfaces {
             let view = SunView {
                 options: &self.experiments,
@@ -402,6 +439,7 @@ impl Renderer {
                 rays: &rays,
                 cache: self.pipeline_cache.as_ref(),
                 motion: self.effect_motion.as_ref(),
+                reconstructed: self.reconstructing(frame).then_some(self.graphics.ray_reconstruction.rays),
             };
             pass.visibility(&self.device, &self.queue, encoder, frame, view, &surfaces.targets);
         }

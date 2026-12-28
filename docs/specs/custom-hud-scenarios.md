@@ -33,21 +33,30 @@ nfsmw view-world --drive --at 2150,1399 --no-traffic --ui-style custom --hud-sce
 | Name | What it sets up |
 |---|---|
 | `free-roam` | 128 km/h in 4th, nitrous half full, no race or chase, an undiscovered race start and a safe house on the map |
+| `detector` | `free-roam` with the police detector: nothing found, a cop at 260 m, one at 130 m to the left, one at 45 m; four seconds each |
 | `race-intro` | a 3-lap circuit of six, on the grid in 6th, countdown at 3, gate 1 of 24 next |
 | `racing` | 2nd of six on lap 2 of 3, 55 % done, 4.2 km left, gate 15 of 24 next, the leader 1.42 s ahead; checkpoint and place events |
 | `race-results` | over the line in 2nd, every gate passed, the leader 0.86 s ahead at the finish |
+| `drag` | a drag race of two, 3 s a gear: the shifts are rated perfect, over-revved, good and early, the engine heats up in 2nd and cools in 3rd |
 | `pursuit-active` | heat 3, 2:14 in, two cops in sight, the helicopter with the player in sight, a roadblock reported |
 | `search` | contact lost 3 s ago, the last-known place, the helicopter flying blind |
 | `cooldown` | the cool-down meter at 0.4, a hiding spot latched to 0.6 |
 | `escape` | got away at 4:05, the bounty banked |
 | `takedown` | `pursuit-active` with the takedown line up (a Civic Cruiser, 500 bounty) |
+| `milestones` | `pursuit-active` in the career with four milestones: a cop damaged on frame 300, the goal of four reached on frame 600, the bounty climbing, the roadblocks done before |
+| `busted` | the police camera of an arrest with the HUD hidden, its flash on frame 240 |
+| `message-card` | a race's "Six days later" card (`message_card`), alone over a hidden HUD |
 | `critical-damage` | rear-left tyre blown, front-right punctured, heavy body damage, still driving |
-| `notify-preempt` | a Low notice (bounty) and two Medium ones (a checkpoint and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
+| `notify-preempt` | a Low notice (bounty) and two Medium ones (the wrong way and a lap) up; on frame 30 a Critical one (roadblock) displaces the Low |
 | `map-centered` | free roam with a GPS route, left in 300 m then right, the map Centered |
 | `map-expanded` | the same with the map Expanded |
 
 What the state cannot say is left out rather than invented: the puncture's time to the blow-out is not in the HUD state,
 and the police have one last-known place, not one per cop.
+
+**Switching while it runs.** In a `--hud-scenario` run the console command `scenario <name>` shows another fixture from
+its first frame, so one load of the world can show them all (`scenario racing`, `scenario search`). It does nothing in a
+run without the flag.
 
 ## 2. The screenshot matrix
 

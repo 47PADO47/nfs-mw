@@ -65,10 +65,14 @@ pub struct HudContext {
     pub race_stage: Option<RaceStage>,
     /// What the intro card of that race says; `None` outside a race.
     pub race_intro: Option<RaceIntro>,
-    /// The points of a speed-trap race while it runs.
+    /// The speed-trap standings total after any overtime loss, in km/h.
     pub race_points: Option<f32>,
     /// The entry card, while it is up.
     pub entry: Option<EntryPrompt>,
+    /// Native EventIcon texture, independent of the text card's animation.
+    pub engage_texture: Option<u32>,
+    /// A phone message has just arrived: its logo is due.
+    pub message_arrived: bool,
     /// The end of the last chase, while its card is up.
     pub pursuit_end: Option<PursuitEndCard>,
     /// The bounty the running chase has earned so far (its pending rep points), in career mode; `None` outside career

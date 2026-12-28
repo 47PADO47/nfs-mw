@@ -32,7 +32,7 @@ Module: [`libs/blackbox-mixmap`](../../libs/blackbox-mixmap) (the map reader and
     which is how it was decided (docs/formats/mixmap.md).
   - Doppler is not computed; the 32-instance limit and the memory pools are not reproduced; "attached" is a flag.
   - The GameCube build was read; the PC build may differ in details.
-  - `dB`/`q15` are computed, not looked up, and differ from the original's tables by up to 2 in `q15` (0.006 %).
+  - `dB`/`q15` use generated tables. See the PC comparison below.
 
 ## PC cosine and environment follow-up
 
@@ -46,10 +46,15 @@ The distinction matters before level conversion: at the near-camera endpoint,
 the squared distance curve requests−2 hundredths of a dB in the original,
 whereas the earlier cosine reconstruction requested−8. The resulting cutoff
 was23759Hz instead of23920Hz. Correcting the cosine restores the intermediate
-curve; the retained mathematical gain conversion leaves only the separately
-documented small numeric approximation. Full original-routine replay at nine
+curve. Full original-routine replay at nine
 camera distances provides an additional end-to-end check, described in
 [car-audio-environment.md](../specs/car-audio-environment.md).
 
-This does not establish exact gain/mantissa lookup equivalence, every original
-control/context producer, or audible parity. Those limits remain explicit.
+## PC volume options, 2026-12-27
+
+Compared the mathematical conversions in §2 against the PC 1.3 tables used by
+the level converters at 004E4120 and 004E4180. The earlier approximations
+differed at 549 gain and 15 mantissa indices. Truncating relative to the upper
+octave boundary and preserving the exact half-scale endpoint agrees at all
+602 and 512 indices respectively. No table data is distributed. This checks
+the conversions independently of the game's control producers and playback.

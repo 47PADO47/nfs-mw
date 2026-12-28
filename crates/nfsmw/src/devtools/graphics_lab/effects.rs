@@ -1,144 +1,194 @@
 //! Particle and camera effects are independent of visual style and quality presets.
-use super::view::choice;
-use crate::settings::{Settings, SmokeQuality, SparkStyle, SpeedTrailStyle};
+use super::kit::{self, Fmt};
+use crate::settings::{
+    BlurStyle, CarShading, RendererKind, Settings, SmokeQuality, SparkStyle, SpeedTrailStyle, TailPreview,
+    TailTrailStyle, TrailPreset, TrailShape,
+};
 
-pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Option<crate::settings::TailPreview>) {
-    ui.separator();
-    ui.heading("Vehicle and camera effects");
-    ui.checkbox(&mut settings.tire_smoke, "Tire smoke");
-    ui.add_enabled_ui(settings.tire_smoke, |ui| {
-        choice(ui, "Smoke quality", &mut settings.smoke_quality, &[SmokeQuality::Standard, SmokeQuality::High]);
+pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Option<TailPreview>) {
+    let d = super::profiles::defaults(settings);
+    let native = settings.renderer == RendererKind::Blackbox;
+    kit::heading(ui, "Tires");
+    kit::toggle(ui, "Tire smoke", &mut settings.tire_smoke, d.tire_smoke, "");
+    kit::needs(ui, settings.tire_smoke, "Tire smoke is off.", |ui| {
+        let all = [SmokeQuality::Standard, SmokeQuality::High];
+        kit::pick(ui, "Smoke quality", &mut settings.smoke_quality, &all, d.smoke_quality, "");
     });
-    ui.checkbox(&mut settings.skid_marks, "Skid marks");
-    ui.checkbox(&mut settings.collision_sparks, "Collision particles");
-    ui.add_enabled_ui(settings.collision_sparks, |ui| {
-        choice(
+    kit::toggle(ui, "Skid marks", &mut settings.skid_marks, d.skid_marks, "");
+    kit::heading(ui, "Collisions");
+    kit::toggle(ui, "Collision sparks", &mut settings.collision_sparks, d.collision_sparks, "");
+    kit::needs(ui, settings.collision_sparks, "Collision sparks is off.", |ui| sparks(ui, settings, &d));
+    kit::heading(ui, "Exhaust and lights");
+    kit::toggle(ui, "Exhaust flames", &mut settings.exhaust_flames, d.exhaust_flames, "");
+    kit::needs(ui, settings.exhaust_flames && native, "Needs exhaust flames and the native renderer.", |ui| {
+        let help = "Fuller flames, with the styles set per car on the Cars panel.";
+        kit::toggle(ui, "Enhanced exhaust", &mut settings.enhanced_exhaust, d.enhanced_exhaust, help);
+    });
+    kit::needs(ui, settings.car_shading == CarShading::Glossy, "Needs Enhanced car lighting.", |ui| {
+        kit::toggle(
             ui,
-            "Spark style",
-            &mut settings.spark_style,
-            &[SparkStyle::OriginalPc, SparkStyle::RestoredExperimental],
+            "Enhanced vehicle lights",
+            &mut settings.enhanced_lamps,
+            d.enhanced_lamps,
+            "Lenses with depth and glow.",
         );
     });
-    ui.checkbox(&mut settings.speed_trails, "Speed trails (experimental)");
-    ui.add_enabled_ui(settings.speed_trails, |ui| {
-        choice(
-            ui,
-            "Speed trail style",
-            &mut settings.speed_trail_style,
-            &[SpeedTrailStyle::Streaks, SpeedTrailStyle::Car],
-        );
+    kit::heading(ui, "Speed");
+    kit::needs(ui, native, "Needs the native renderer.", |ui| {
+        let help = "Use each cutscene camera’s focus distance to soften the foreground and background.";
+        kit::toggle(ui, "Depth of field", &mut settings.scene_depth_of_field, d.scene_depth_of_field, help);
     });
-    ui.add_enabled_ui(settings.car_shading == crate::settings::CarShading::Glossy, |ui| {
-        ui.checkbox(&mut settings.enhanced_lamps, "Enhanced vehicle lamps");
+    motion_blur(ui, settings, &d);
+    kit::toggle(ui, "Speed trails", &mut settings.speed_trails, d.speed_trails, "Streaks past the car at high speed.");
+    kit::needs(ui, settings.speed_trails, "Speed trails is off.", |ui| {
+        let all = [SpeedTrailStyle::Streaks, SpeedTrailStyle::Car];
+        kit::pick(ui, "Speed trail style", &mut settings.speed_trail_style, &all, d.speed_trail_style, "");
     });
-    ui.checkbox(&mut settings.exhaust_flames, "Exhaust flames");
-    ui.add_enabled_ui(settings.exhaust_flames && settings.renderer == crate::settings::RendererKind::Blackbox, |ui| {
-        ui.checkbox(&mut settings.enhanced_exhaust, "Enhanced exhaust");
+    tail_trails(ui, &mut settings.tail_trail_style, &d.tail_trail_style, preview);
+    kit::heading(ui, "World");
+    kit::pick(
+        ui,
+        "GPS guidance",
+        &mut settings.gps_guidance,
+        &crate::settings::GpsGuidance::ALL,
+        d.gps_guidance,
+        "Choose the driving cues. Off keeps your destination on the map.",
+    );
+    kit::toggle(
+        ui,
+        "Race checkpoints on map",
+        &mut settings.race_checkpoints,
+        d.race_checkpoints,
+        "Mark the next race gate on the minimap and world map. Speed traps keep their camera icons.",
+    );
+    kit::needs(ui, native, "Needs the native renderer.", |ui| {
+        let help = "Race, shop and safehouse markers glow as soft rings on the ground.";
+        kit::toggle(ui, "Enhanced event markers", &mut settings.enhanced_event_rings, d.enhanced_event_rings, help);
     });
-    tail_trails(ui, &mut settings.tail_trail_style, preview);
-    ui.checkbox(&mut settings.motion_blur, "Motion blur");
-    ui.add_enabled_ui(settings.motion_blur, |ui| {
-        ui.add(egui::Slider::new(&mut settings.motion_blur_strength, 0.0..=2.0).text("Motion blur strength"));
-    });
-    ui.small("Saved with F8 snapshots. Style, quality and Reset section retain these independent preferences.");
 }
 
-pub(super) fn content(ui: &mut egui::Ui, settings: &mut Settings) {
-    ui.separator();
-    ui.heading("HD content");
-    ui.checkbox(&mut settings.custom_fonts.enabled, "Custom fonts");
-    ui.checkbox(&mut settings.hd_content.fonts, "HD fonts");
-    ui.checkbox(&mut settings.hd_content.cursor, "HD cursor");
-    ui.checkbox(&mut settings.hd_content.fmv, "HD movies");
-    ui.small("Uses your installed replacement content. Font asset changes apply on the next load; save and restart for consistent results.");
-    texture_packs(ui);
+/// Every effect back to its default.
+pub(super) fn reset(settings: &mut Settings, d: &Settings) {
+    settings.tire_smoke = d.tire_smoke;
+    settings.smoke_quality = d.smoke_quality;
+    settings.skid_marks = d.skid_marks;
+    settings.collision_sparks = d.collision_sparks;
+    settings.spark_style = d.spark_style;
+    settings.spark_tuning = d.spark_tuning;
+    settings.exhaust_flames = d.exhaust_flames;
+    settings.enhanced_exhaust = d.enhanced_exhaust;
+    settings.enhanced_lamps = d.enhanced_lamps;
+    settings.motion_blur = d.motion_blur;
+    settings.motion_blur_strength = d.motion_blur_strength;
+    settings.modern_blur = d.modern_blur;
+    settings.speed_trails = d.speed_trails;
+    settings.speed_trail_style = d.speed_trail_style;
+    settings.tail_trail_style = d.tail_trail_style;
+    settings.enhanced_event_rings = d.enhanced_event_rings;
+    settings.race_checkpoints = d.race_checkpoints;
+    settings.gps_guidance = d.gps_guidance;
+    settings.scene_depth_of_field = d.scene_depth_of_field;
 }
 
-/// The replacement texture sources in force: read-only, since they are indexed once at start-up.
-fn texture_packs(ui: &mut egui::Ui) {
-    use nfsmw_data::texture_packs;
-    let Some(packs) = texture_packs::active().filter(|packs| !packs.sources().is_empty()) else {
-        ui.label("Replacement textures: none (a mod's textures/ folder, or `texture_packs` in the config)");
+fn motion_blur(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    blur_style(ui, settings, d);
+    kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| match settings.blur_style() {
+        BlurStyle::Modern => {
+            let (blur, usual) = (&mut settings.modern_blur, &d.modern_blur);
+            let help = "How long the streaks are. Full is a shutter of 1/60 second at any frame rate.";
+            kit::slider(ui, "Motion blur strength", &mut blur.strength, 0.0..=1.0, usual.strength, Fmt::NUMBER, help);
+            let help = "How much looking round and turning blur the picture. Travel always counts in full.";
+            let turns = &mut blur.camera_turns;
+            kit::slider(ui, "Camera rotation blur", turns, 0.0..=1.0, usual.camera_turns, Fmt::NUMBER, help);
+        }
+        _ => {
+            let value = &mut settings.motion_blur_strength;
+            kit::slider(ui, "Motion blur strength", value, 0.0..=2.0, d.motion_blur_strength, Fmt::TIMES, "");
+        }
+    });
+}
+
+/// The choice between the blurs, as on the Video page.
+pub(super) fn blur_style(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    let mut style = settings.blur_style();
+    let help =
+        "Original smears the edges of the picture. Modern streaks what really moves past and keeps your car sharp.";
+    if kit::pick(ui, "Motion blur", &mut style, &BlurStyle::ALL, d.blur_style(), help) {
+        settings.set_blur_style(style);
+    }
+}
+
+fn sparks(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+    let all = [SparkStyle::OriginalPc, SparkStyle::RestoredExperimental, SparkStyle::Enhanced];
+    kit::pick(ui, "Spark style", &mut settings.spark_style, &all, d.spark_style, "");
+    if settings.spark_style != SparkStyle::Enhanced {
         return;
-    };
-    ui.label(format!(
-        "Replacement textures: {} texture(s) from {} source(s); {} replaced so far",
-        packs.len(),
-        packs.sources().len(),
-        texture_packs::replaced()
-    ));
-    for source in packs.sources() {
-        let spec = &source.spec;
-        let rank = texture_packs::priority(spec.priority);
-        ui.small(format!("{} ({rank}): {} file(s), {} used", spec.id, source.file_count(), source.replaced()));
     }
-    if packs.held_back() > 0 {
-        ui.small(format!("{} kept by a higher mod's own copy of the file", packs.held_back()));
-    }
-    if packs.max_size() > 0 {
-        ui.small(format!("Files are capped at {} px a side", packs.max_size()));
-    }
-    ui.small("World, cars, HUD, menus and cutscenes. A different folder or cap needs a restart.");
+    kit::group(ui, "Spark details", |ui| {
+        let (t, d) = (&mut settings.spark_tuning, &d.spark_tuning);
+        for (value, default, label) in [
+            (&mut t.impact, d.impact, "Crash sparks"),
+            (&mut t.scrape, d.scrape, "Scrape sparks"),
+            (&mut t.length, d.length, "Spark length"),
+            (&mut t.brightness, d.brightness, "Spark brightness"),
+            (&mut t.light, d.light, "Light on the road"),
+        ] {
+            kit::slider(ui, label, value, 0..=200, default, Fmt::PERCENT, "");
+        }
+    });
 }
 
-fn tail_trails(
-    ui: &mut egui::Ui,
-    style: &mut crate::settings::TailTrailStyle,
-    preview: &mut Option<crate::settings::TailPreview>,
-) {
-    ui.separator();
-    ui.checkbox(&mut style.enabled, "NOS taillight trails");
-    ui.add_enabled_ui(style.enabled, |ui| {
-        ui.checkbox(&mut style.enhanced, "Enhanced NOS taillight trails").on_hover_text(
-            "Short curved ribbons following each rear lamp. Disable to compare the original PC flare copies.",
-        );
-        ui.add_enabled_ui(style.enhanced, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Appearance preset");
-                for (label, preset) in [
-                    ("Enhanced MW", crate::settings::TrailPreset::EnhancedMw),
-                    ("Long Exposure", crate::settings::TrailPreset::LongExposure),
-                    ("Pursuit", crate::settings::TrailPreset::Pursuit),
-                ] {
-                    if ui.button(label).clicked() { *style = preset.apply(*style); }
-                }
-            });
-            ui.checkbox(&mut style.follow_lamp, "Follow lamp dimensions");
-            let mut active = preview.is_some();
-            if ui.checkbox(&mut active, "Preview NOS trail").changed() {
-                *preview = active.then(crate::settings::TailPreview::default);
-            }
-            if let Some(value) = preview {
-                ui.checkbox(&mut value.cycle, "Cycle boost engagement and release");
-                ui.add(egui::Slider::new(&mut value.speed_kmh, 10..=400).text("Preview speed km/h"));
-                ui.add(egui::Slider::new(&mut value.bend, -100..=100).text("Preview corner bend"));
-                ui.small("World paused. Cosmetic preview only; close F8 to resume driving.");
-            }
-            choice(ui, "Trail shape", &mut style.shape, &[crate::settings::TrailShape::Ribbon, crate::settings::TrailShape::FlareRibbon]);
-            for (label, value) in [
-                ("Trail length %", &mut style.length),
-                ("Trail exposure %", &mut style.exposure),
-                ("Trail width %", &mut style.width),
-                ("Trail brightness %", &mut style.brightness),
-                ("Trail bloom %", &mut style.glow),
-                ("Lamp bloom %", &mut style.lamp_bloom),
-                ("Boost engagement %", &mut style.engagement),
-                ("NOS lamp glow %", &mut style.lamp_glow),
-                ("Lamp head size %", &mut style.head_size),
-                ("Speed response %", &mut style.speed_response),
-                ("Trail softness %", &mut style.softness),
-                ("Trail shimmer %", &mut style.turbulence),
-            ] {
-                ui.add(egui::Slider::new(value, 0..=200).text(label));
-            }
-            ui.horizontal(|ui| {
-                ui.label("Trail tint");
-                ui.color_edit_button_srgb(&mut style.tint);
-            });
-            if ui.button("Reset trail appearance").clicked() {
-                *style = crate::settings::TrailPreset::EnhancedMw.apply(*style);
-            }
-            ui.small("100%: 120 ms exposure, capped at 6 m. Exposure retains more of a corner; length limits distance. Shared across cars.");
-        });
+fn tail_trails(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle, preview: &mut Option<TailPreview>) {
+    kit::heading(ui, "Nitrous light trails");
+    kit::toggle(
+        ui,
+        "Nitrous light trails",
+        &mut style.enabled,
+        d.enabled,
+        "Behind the rear lamps while nitrous burns.",
+    );
+    kit::needs(ui, style.enabled, "Nitrous light trails is off.", |ui| {
+        let help = "Curved ribbons behind each lamp. Off: the original's flares.";
+        kit::toggle(ui, "Enhanced trails", &mut style.enhanced, d.enhanced, help);
+        if !style.enhanced {
+            return;
+        }
+        let presets = [TrailPreset::EnhancedMw, TrailPreset::LongExposure, TrailPreset::Pursuit];
+        if let Some(at) = kit::buttons(ui, "Trail look", &["Enhanced", "Long", "Pursuit"], "Sets the details below.") {
+            *style = presets[at].apply(*style);
+        }
+        let mut shown = preview.is_some();
+        let help = "Shows the trail on your car now, with the world paused. Ends when this panel closes.";
+        if kit::toggle(ui, "Preview", &mut shown, None, help) {
+            *preview = shown.then(TailPreview::default);
+        }
+        if let Some(value) = preview {
+            kit::toggle(ui, "Loop preview", &mut value.cycle, None, "");
+            kit::slider(ui, "Preview speed", &mut value.speed_kmh, 10..=400, None, Fmt::unit(" km/h"), "");
+            kit::slider(ui, "Preview corner", &mut value.bend, -100..=100, None, Fmt::PERCENT, "Left to right.");
+        }
+        kit::group(ui, "Trail details", |ui| trail_details(ui, style, d));
     });
+}
+
+fn trail_details(ui: &mut egui::Ui, style: &mut TailTrailStyle, d: &TailTrailStyle) {
+    kit::pick(ui, "Trail shape", &mut style.shape, &[TrailShape::Ribbon, TrailShape::FlareRibbon], d.shape, "");
+    kit::toggle(ui, "Match lamp size", &mut style.follow_lamp, d.follow_lamp, "");
+    for (value, default, label, help) in [
+        (&mut style.length, d.length, "Length", "How far a trail reaches: 100% is 6 m at most."),
+        (&mut style.exposure, d.exposure, "Exposure", "How long a trail stays: more of a corner."),
+        (&mut style.width, d.width, "Width", ""),
+        (&mut style.brightness, d.brightness, "Brightness", ""),
+        (&mut style.glow, d.glow, "Trail bloom", ""),
+        (&mut style.softness, d.softness, "Softness", ""),
+        (&mut style.turbulence, d.turbulence, "Shimmer", ""),
+        (&mut style.lamp_bloom, d.lamp_bloom, "Lamp bloom", ""),
+        (&mut style.lamp_glow, d.lamp_glow, "Nitrous lamp glow", ""),
+        (&mut style.head_size, d.head_size, "Lamp head size", "At the lamp."),
+        (&mut style.engagement, d.engagement, "Boost engagement", ""),
+        (&mut style.speed_response, d.speed_response, "Speed response", ""),
+    ] {
+        kit::slider(ui, label, value, 0..=200, default, Fmt::PERCENT, help);
+    }
+    kit::colour(ui, "Tint", &mut style.tint, d.tint, "");
 }

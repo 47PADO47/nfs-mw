@@ -15,12 +15,14 @@
 //! through is the fixture's own, and the events are stepped by the frame count since the HUD came up.
 //!
 //! - `common`: the fixture car, its camera and the state every scenario starts from.
-//! - `driving`: free roam, the damaged car and the notification preemption.
-//! - `race`: the race intro, the race under way and the results.
-//! - `pursuit`: the chase, the search, the cool-down and the escape.
+//! - `driving`: free roam, the police detector, a speed camera missed, the damaged car and the notification preemption.
+//! - `race`: the race intro, the race under way, a speed trap race, the results and the drag strip.
+//! - `pursuit`: the chase, the search, the cool-down, the escape and the milestones of a career chase.
+//! - `arrest`: the police camera of a bust.
 //! - `map`: the GPS route under the centred and the expanded map.
 //! - `inject`: the resource, the settings a run starts with, the system that writes the state, and the label.
 
+mod arrest;
 mod common;
 mod driving;
 mod inject;
@@ -34,10 +36,16 @@ use std::fmt;
 use std::str::FromStr;
 
 #[cfg(test)]
+pub use arrest::FLASH_FRAME;
+#[cfg(test)]
 pub use common::VIEWPORT;
 #[cfg(test)]
-pub use driving::PREEMPT_FRAME;
-pub use inject::{ActiveScenario, apply, label};
+pub use driving::{DETECTOR_FRAMES, PREEMPT_FRAME};
+pub use inject::{ActiveScenario, apply, label, switch};
+#[cfg(test)]
+pub use pursuit::{CALLED, COOLS, OVER, REACHED_FRAME, RISE_FRAME, THERE};
+#[cfg(test)]
+pub use race::{CAMERAS, GEAR_FRAMES};
 
 use crate::hud::HudState;
 use crate::settings::hud::MapMode;
@@ -47,12 +55,26 @@ use crate::settings::hud::MapMode;
 pub enum HudScenario {
     /// Cruising in free roam, no race and no chase, with a place to discover on the map.
     FreeRoam,
+    /// Free roam with the police detector: nothing found, then a cop far off, at one side and close by, then a speed camera.
+    Detector,
+    /// Free roam as a cop comes nearer from the side and crosses the road ahead.
+    CopNears,
+    /// Free roam past a speed camera, too slow for it.
+    CameraMiss,
+    /// Free roam as a message arrives on the phone, over and over.
+    Letter,
     /// A circuit's grid: the countdown at three.
     RaceIntro,
+    /// The start of a circuit: the countdown, a perfect start, and two lines soon after each other.
+    RaceStart,
     /// A circuit under way: second of six on lap two, the leader a little ahead.
     Racing,
+    /// A speed trap race: a camera ahead, and one passed now and then.
+    SpeedTrap,
     /// A finished race handing off to the results screens.
     RaceResults,
+    /// A drag race: the revs climb through each gear's window, and each shift is rated differently.
+    Drag,
     /// A chase at heat three: two cops and the helicopter in sight, a roadblock reported.
     PursuitActive,
     /// Contact lost a few seconds ago: the police search from where they last saw the player.
@@ -61,8 +83,22 @@ pub enum HudScenario {
     Cooldown,
     /// The player got away.
     Escape,
-    /// A cop car wrecked in the chase: the takedown line up.
+    /// Cop cars wrecked in the chase: one alone, then three in a row, each with its takedown line.
     Takedown,
+    /// The backup the police called: its countdown, its last seconds and its arrival, over and over.
+    Backup,
+    /// The race of `racing` with the police after the player in every phase, then the end of the race while they still are.
+    RaceChase,
+    /// A career chase with four milestones: one rises, and is reached a while later.
+    Milestones,
+    /// The chase with the Speedbreaker used until little is left of it, then let go, over and over.
+    Speedbreaker,
+    /// The chase with the nitrous burnt and refilled, the Speedbreaker filling from nothing and the heat going up a level.
+    Charges,
+    /// The arrest: the HUD hidden under the police camera, whose flash fires a while later.
+    Busted,
+    /// A race's message card ("Six days later") over a hidden HUD.
+    MessageCard,
     /// A blown tyre, a punctured one and heavy body damage.
     CriticalDamage,
     /// A Low notice and two Medium ones up, then a Critical event that displaces the Low one.
@@ -77,16 +113,30 @@ pub enum HudScenario {
 
 impl HudScenario {
     /// Every scenario, in the order the screenshot matrix renders them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 28] = [
         Self::FreeRoam,
+        Self::Detector,
+        Self::CopNears,
+        Self::CameraMiss,
+        Self::Letter,
         Self::RaceIntro,
+        Self::RaceStart,
         Self::Racing,
+        Self::SpeedTrap,
         Self::RaceResults,
+        Self::Drag,
         Self::PursuitActive,
         Self::Search,
         Self::Cooldown,
         Self::Escape,
         Self::Takedown,
+        Self::Backup,
+        Self::RaceChase,
+        Self::Milestones,
+        Self::Speedbreaker,
+        Self::Charges,
+        Self::Busted,
+        Self::MessageCard,
         Self::CriticalDamage,
         Self::NotifyPreempt,
         Self::MapCompact,
@@ -98,14 +148,28 @@ impl HudScenario {
     pub fn name(self) -> &'static str {
         match self {
             Self::FreeRoam => "free-roam",
+            Self::Detector => "detector",
+            Self::CopNears => "cop-nears",
+            Self::CameraMiss => "camera-miss",
+            Self::Letter => "letter",
             Self::RaceIntro => "race-intro",
+            Self::RaceStart => "race-start",
             Self::Racing => "racing",
+            Self::SpeedTrap => "speed-trap",
             Self::RaceResults => "race-results",
+            Self::Drag => "drag",
             Self::PursuitActive => "pursuit-active",
             Self::Search => "search",
             Self::Cooldown => "cooldown",
             Self::Escape => "escape",
             Self::Takedown => "takedown",
+            Self::Backup => "backup",
+            Self::RaceChase => "race-chase",
+            Self::Milestones => "milestones",
+            Self::Speedbreaker => "speedbreaker",
+            Self::Charges => "charges",
+            Self::Busted => "busted",
+            Self::MessageCard => "message-card",
             Self::CriticalDamage => "critical-damage",
             Self::NotifyPreempt => "notify-preempt",
             Self::MapCompact => "map-compact",
@@ -127,7 +191,24 @@ impl HudScenario {
     /// The HUD state of `frame` (counted from 0, the first frame the HUD is up), for a window of `viewport` logical
     /// pixels. The events of a frame are new on that frame only: `events_frame` moves on every frame.
     pub fn state(self, frame: u64, viewport: [f32; 2]) -> HudState {
-        let mut state = self.fixture(viewport);
+        let mut state = match self {
+            Self::Detector => driving::detector(frame, viewport),
+            Self::CopNears => driving::cop_nears(frame, viewport),
+            Self::CameraMiss => driving::camera_miss(frame, viewport),
+            Self::Letter => driving::letter(frame, viewport),
+            Self::SpeedTrap => race::speed_trap(frame, viewport),
+            Self::Milestones => pursuit::milestones(frame, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(frame, viewport),
+            Self::Charges => pursuit::charges(frame, viewport),
+            Self::Takedown => pursuit::takedown(frame, viewport),
+            Self::Backup => pursuit::backup(frame, viewport),
+            Self::RaceChase => pursuit::race_chase(frame, viewport),
+            Self::RaceIntro => race::intro(frame, viewport),
+            Self::RaceStart => race::start(frame, viewport),
+            Self::Drag => race::drag(frame, viewport),
+            Self::Busted => arrest::busted(frame, viewport),
+            _ => self.fixture(viewport),
+        };
         state.events = self.events(frame, std::mem::take(&mut state.events));
         state.events_frame = frame + 1;
         state
@@ -137,26 +218,42 @@ impl HudScenario {
     fn fixture(self, viewport: [f32; 2]) -> HudState {
         match self {
             Self::FreeRoam => driving::free_roam(viewport),
-            Self::RaceIntro => race::intro(viewport),
+            Self::Detector => driving::detector(0, viewport),
+            Self::CopNears => driving::cop_nears(0, viewport),
+            Self::CameraMiss => driving::camera_miss(0, viewport),
+            Self::Letter => driving::letter(0, viewport),
+            Self::RaceIntro => race::intro(0, viewport),
+            Self::RaceStart => race::start(0, viewport),
             Self::Racing => race::racing(viewport),
+            Self::SpeedTrap => race::speed_trap(0, viewport),
             Self::RaceResults => race::results(viewport),
+            Self::Drag => race::drag(0, viewport),
             Self::PursuitActive => pursuit::active(viewport),
             Self::Search => pursuit::search(viewport),
             Self::Cooldown => pursuit::cooldown(viewport),
             Self::Escape => pursuit::escape(viewport),
-            Self::Takedown => pursuit::takedown(viewport),
+            Self::Takedown => pursuit::takedown(0, viewport),
+            Self::Backup => pursuit::backup(0, viewport),
+            Self::RaceChase => pursuit::race_chase(0, viewport),
+            Self::Milestones => pursuit::milestones(0, viewport),
+            Self::Speedbreaker => pursuit::speedbreaker(0, viewport),
+            Self::Charges => pursuit::charges(0, viewport),
+            Self::Busted => arrest::busted(0, viewport),
+            Self::MessageCard => race::message_card(viewport),
             Self::CriticalDamage => driving::critical_damage(viewport),
             Self::NotifyPreempt => driving::free_roam(viewport),
             Self::MapCompact | Self::MapCentered | Self::MapExpanded => map::route(viewport),
         }
     }
 
-    /// The events of `frame`: the opening ones on the first frame, none after, except for the scenarios that step.
+    /// The events of `frame`: the opening ones on the first frame, none after, except for the scenarios that step. The
+    /// cameras' scenarios say their own.
     fn events(self, frame: u64, opening: Vec<crate::hud::HudEvent>) -> Vec<crate::hud::HudEvent> {
         if self == Self::NotifyPreempt {
             return driving::preempt_events(frame);
         }
         match frame {
+            _ if matches!(self, Self::SpeedTrap | Self::CameraMiss) => opening,
             0 => opening,
             _ => Vec::new(),
         }

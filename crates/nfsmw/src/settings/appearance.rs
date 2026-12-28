@@ -4,17 +4,23 @@ pub mod display;
 #[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Optics {
+    /// Bloom. The name in the file dates from when there was another kind too.
     pub physical_bloom: f32,
     pub sun_glare: f32,
 }
+pub mod colour;
+pub mod film;
 mod persistence;
+pub mod reconstruction;
 pub mod registry;
 pub(crate) mod shadows;
+#[cfg(test)]
+mod style_tests;
 #[cfg(test)]
 mod tests;
 
 use super::{
-    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostBloom, PostTonemap, Settings, ShadowQuality,
+    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostTonemap, Settings, ShadowQuality, SparkStyle,
     VisualTreatment,
 };
 use blackbox_gfx::{AoQuality, ReflectionQuality, RenderExperiments};
@@ -79,9 +85,19 @@ impl Quality {
     pub fn label(self) -> String {
         let id = match self {
             Self::Low => "options-low",
+            Self::Balanced => "options-medium",
+            Self::High => "options-high",
+            Self::VeryHigh => "options-ultra",
+        };
+        crate::i18n::text(id, &crate::i18n::Args::new())
+    }
+    /// The name of the preset that sets everything to this quality.
+    pub fn preset_label(self) -> String {
+        let id = match self {
+            Self::Low => "options-preset-performance",
             Self::Balanced => "options-balanced",
             Self::High => "options-high",
-            Self::VeryHigh => "options-very-high",
+            Self::VeryHigh => "options-ultra",
         };
         crate::i18n::text(id, &crate::i18n::Args::new())
     }
@@ -128,7 +144,10 @@ pub struct Appearance {
     pub auto_exposure: bool,
     pub optics: Optics,
     pub vignette: f32,
+    pub film: film::Film,
+    pub colour: colour::Colour,
     pub dlss_model: DlssModel,
+    pub ray_reconstruction: reconstruction::RayReconstruction,
 }
 impl Default for Appearance {
     fn default() -> Self {
@@ -140,8 +159,17 @@ impl Default for Appearance {
             auto_exposure: false,
             optics: Optics::default(),
             vignette: 0.0,
+            film: Default::default(),
+            colour: Default::default(),
             dlss_model: DlssModel::Auto,
-            lighting: RenderExperiments { original_world_materials: true, ..Default::default() },
+            ray_reconstruction: Default::default(),
+            lighting: RenderExperiments {
+                original_world_materials: true,
+                street_optics: true,
+                vehicle_glare: true,
+                road_drainage: true,
+                ..Default::default()
+            },
         }
     }
 }
@@ -162,7 +190,13 @@ impl Settings {
         if style == VisualStyle::Custom {
             return;
         }
-        let old = self.appearance.lighting;
+        let old = self.appearance;
+        if style == VisualStyle::Enhanced && self.renderer == super::RendererKind::Blackbox {
+            self.wear(&super::look::standard());
+            self.spark_style = SparkStyle::Enhanced;
+            return self.select_levels(old.quality);
+        }
+        let old = old.lighting;
         self.appearance.lighting = RenderExperiments {
             original_world_materials: true,
             freeze_sun: old.freeze_sun,
@@ -172,14 +206,16 @@ impl Settings {
         self.appearance.auto_exposure = false;
         self.appearance.optics = Default::default();
         self.appearance.treatment_strength = None;
+        self.appearance.colour = Default::default();
         self.graphics_preset = GraphicsPreset::Custom;
         self.car_shading = CarShading::Glossy;
-        self.post_bloom = PostBloom::Off;
         self.ao_compare = false;
         self.ao_intensity = Percent(100);
         match style {
             VisualStyle::OriginalPc => {
                 self.appearance.lighting.enhanced_sky = false;
+                self.appearance.lighting.surface_variation = false;
+                self.spark_style = SparkStyle::OriginalPc;
                 self.car_shading = CarShading::Original;
                 self.appearance.lighting.original_world_materials = true;
                 self.appearance.lighting.sun_shadows = true;
@@ -191,6 +227,7 @@ impl Settings {
             }
             VisualStyle::Enhanced => {
                 self.appearance.lighting.enhanced_windows = true;
+                self.spark_style = SparkStyle::Enhanced;
                 self.appearance.lighting.world_skylight = true;
                 self.appearance.lighting.enhanced_wet_surfaces = true;
                 self.visual_treatment = VisualTreatment::Low;
@@ -218,6 +255,9 @@ impl Settings {
         self.select_graphics_quality(self.appearance.quality);
     }
     pub fn select_graphics_quality(&mut self, quality: Quality) {
+        if self.has_levels() {
+            return self.select_levels(quality);
+        }
         self.appearance.quality = quality;
         self.detail.world = match quality {
             Quality::Low => super::WorldDetail::Low,
@@ -293,24 +333,31 @@ impl Settings {
         }
         let mut expected = *self;
         expected.select_visual_style(style);
+        // A profile that started with the first look has that one, untouched.
+        let mut first = *self;
+        first.wear(&super::look::first_standard());
+        first.select_levels(self.appearance.quality);
+        let is_first = style == VisualStyle::Enhanced && self.has_levels() && self.looks_like(&first);
+        match is_first || self.looks_like(&expected) {
+            true => style,
+            false => VisualStyle::Custom,
+        }
+    }
+
+    fn looks_like(&self, expected: &Settings) -> bool {
         let mut lighting = self.appearance.lighting;
         lighting.freeze_sun = expected.appearance.lighting.freeze_sun;
         lighting.lighting_debug = expected.appearance.lighting.lighting_debug;
-        if self.appearance.treatment_strength.is_some()
-            || self.appearance.auto_exposure
-            || lighting != expected.appearance.lighting
-            || self.car_shading != expected.car_shading
-            || self.visual_treatment != expected.visual_treatment
-            || self.post_tonemap != expected.post_tonemap
-            || self.post_bloom != expected.post_bloom
-            || self.post_aa != expected.post_aa
-            || self.reflections != expected.reflections
-            || self.ao != expected.ao
-            || self.ao_intensity != expected.ao_intensity
-        {
-            return VisualStyle::Custom;
-        }
-        style
+        self.appearance.treatment_strength == expected.appearance.treatment_strength
+            && self.appearance.auto_exposure == expected.appearance.auto_exposure
+            && lighting == expected.appearance.lighting
+            && self.car_shading == expected.car_shading
+            && self.visual_treatment == expected.visual_treatment
+            && self.post_tonemap == expected.post_tonemap
+            && self.post_aa == expected.post_aa
+            && self.reflections == expected.reflections
+            && self.ao == expected.ao
+            && self.ao_intensity == expected.ao_intensity
     }
     /// Fields owned by graphics profiles, deliberately excluding world and gameplay preferences.
     pub fn appearance_layer(&self) -> Partial {
@@ -321,11 +368,12 @@ impl Settings {
             car_shading: Some(self.car_shading),
             visual_treatment: Some(self.visual_treatment),
             post_tonemap: Some(self.post_tonemap),
-            post_bloom: Some(self.post_bloom),
             post_aa: Some(self.post_aa),
             reflections: Some(self.reflections),
             reflection_cube_size: Some(self.reflection_cube_size),
             reflection_distance: Some(self.reflection_extra.distance),
+            reflection_lod: Some(self.reflection_extra.lod),
+            reflection_content: Some(self.reflection_extra.content),
             texture_filtering: Some(self.texture_filtering),
             rain_droplet_scale: Some(self.rain_droplet_scale),
             road_reflections: Some(self.road_reflections),
@@ -336,6 +384,7 @@ impl Settings {
             ao_compare: Some(self.ao_compare),
             ao_depth_mips: Some(self.ao_depth_mips),
             ao_method: Some(self.ao_method),
+            spark_style: Some(self.spark_style),
             ..Default::default()
         }
     }
@@ -360,6 +409,7 @@ impl Settings {
             traffic: Some(self.traffic),
             cop_share: Some(self.cop_share),
             traffic_lights: Some(self.traffic_lights),
+            turn_signals: Some(self.turn_signals),
             reflection_mirror_size: Some(self.reflection_mirror_size),
             reflection_pow2: Some(self.reflection_pow2),
             mirror_tint: Some(self.mirror_tint),
@@ -369,6 +419,7 @@ impl Settings {
             fe_shadows: self.fe_shadows.into(),
             motion_blur: Some(self.motion_blur),
             motion_blur_strength: Some(self.motion_blur_strength),
+            modern_blur: Some(self.modern_blur),
             render_scale: Some(self.render_scale),
             upscaler: Some(self.upscaler),
             upscale_sharpness: Some(self.upscale_sharpness),
@@ -380,14 +431,19 @@ impl Settings {
             smoke_color_mode: Some(self.smoke_color_mode),
             smoke_color: Some(self.smoke_color),
             collision_sparks: Some(self.collision_sparks),
-            spark_style: Some(self.spark_style),
             speed_trails: Some(self.speed_trails),
             speed_trail_style: Some(self.speed_trail_style),
             exhaust_flames: Some(self.exhaust_flames),
             enhanced_exhaust: Some(self.enhanced_exhaust),
+            enhanced_event_rings: Some(self.enhanced_event_rings),
+            race_checkpoints: Some(self.race_checkpoints),
+            gps_guidance: Some(self.gps_guidance),
+            scene_depth_of_field: Some(self.scene_depth_of_field),
             enhanced_lamps: Some(self.enhanced_lamps),
             exhaust_style: Some(self.exhaust_style),
+            enhanced_weather: Some(self.enhanced_weather),
             backfire_style: Some(self.backfire_style),
+            spark_tuning: Some(self.spark_tuning),
             tail_trail_style: Some(self.tail_trail_style),
             ..self.appearance_layer()
         }

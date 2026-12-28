@@ -165,20 +165,25 @@ fn store_shader_variants_validate() {
         (
             "scene",
             format!(
-                "{}\n{}\n{}",
+                "{}\n{}\n{}\n{}",
                 instance_source(include_str!("../shaders/scene.wgsl"), Some(3)),
                 include_str!("../shaders/world_surface.wgsl"),
-                receiver
+                receiver,
+                crate::texture_variation_source(2, crate::LAYER_BINDING)
             ),
         ),
         (
             "normal",
             format!(
-                "{}\n{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                 instance_source(include_str!("../shaders/normal.wgsl"), Some(3)),
                 receiver,
                 include_str!("../shaders/road_reflection.wgsl"),
-                include_str!("../shaders/road_probe.wgsl")
+                include_str!("../shaders/road_probe.wgsl"),
+                include_str!("../shaders/road_surface.wgsl"),
+                include_str!("../shaders/road_variation.wgsl"),
+                crate::texture_variation_source(2, crate::LAYER_BINDING),
+                include_str!("../shaders/normal_maps.wgsl")
             ),
         ),
         ("window", format!("{}\n{}", instance_source(include_str!("../shaders/window.wgsl"), Some(3)), receiver)),
@@ -188,6 +193,8 @@ fn store_shader_variants_validate() {
         ("motion", instance_source(include_str!("../shaders/motion.wgsl"), Some(2))),
     ];
     for (name, source) in sources {
+        let fogged = ["scene", "normal", "window"].contains(&name);
+        let source = if fogged { source + blackbox_gpu_passes::WEATHER_FOG_WGSL } else { source };
         assert!(source.contains("instance_models"), "{name} reads the store");
         let module =
             naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));

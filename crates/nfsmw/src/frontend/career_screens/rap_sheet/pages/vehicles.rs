@@ -7,10 +7,12 @@ use nfsmw_career::rapsheet::{
     DriveStatus, Page, RapTotals, Step, VehicleRow, preferred_vehicle, recent_vehicle_key, vehicle_rows,
 };
 
-use super::common::{Leave, back_to, car_name, header, number, put_label, put_text, put_value};
+use super::common::{
+    Leave, back_to, car_name, header, number, put_label, put_text, put_value, scroll_window, show_bar,
+};
 use crate::career::{Career, CareerHandle};
 use crate::frontend::ids::EXIT_COMPLETE;
-use crate::frontend::logic::{Cx, ScreenLogic};
+use crate::frontend::logic::{Cx, ScreenLogic, wheel_as_rows};
 use crate::ui::Text;
 
 /// The cells of the two visible rows, `<cell>_n` for n = 1 and 2 (the first hash, then + n - 1).
@@ -45,17 +47,10 @@ pub fn status_key(status: DriveStatus) -> &'static str {
     }
 }
 
-/// The first row on the page after a step: the list moves one row and stops at the last full page.
-pub fn scroll(top: usize, len: usize, step: Step) -> usize {
-    match step {
-        Step::Up => top.saturating_sub(1),
-        Step::Down => (top + 1).min(len.saturating_sub(VISIBLE)),
-    }
-}
-
 /// The vehicle database page.
 pub struct VehiclesPage {
     lines: Vec<Line>,
+    /// The first row on the page.
     top: usize,
     leave: Leave,
 }
@@ -88,6 +83,12 @@ impl VehiclesPage {
             };
             paint_line(cx, n, line);
         }
+        show_bar(cx, self.top, self.lines.len(), VISIBLE);
+    }
+
+    fn step(&mut self, cx: &mut Cx, step: Step) {
+        self.top = scroll_window(self.top, step, self.lines.len(), VISIBLE);
+        self.paint(cx);
     }
 }
 
@@ -136,16 +137,14 @@ impl ScreenLogic for VehiclesPage {
         self.paint(cx);
     }
 
+    fn scroll(&mut self, cx: &mut Cx, steps: i32) {
+        wheel_as_rows(self, cx, steps);
+    }
+
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            PAD_UP => {
-                self.top = scroll(self.top, self.lines.len(), Step::Up);
-                self.paint(cx);
-            }
-            PAD_DOWN => {
-                self.top = scroll(self.top, self.lines.len(), Step::Down);
-                self.paint(cx);
-            }
+            PAD_UP => self.step(cx, Step::Up),
+            PAD_DOWN => self.step(cx, Step::Down),
             PAD_BACK => self.leave.start(cx, back_to(Page::Vehicles)),
             EXIT_COMPLETE => self.leave.finish(cx),
             _ => {}

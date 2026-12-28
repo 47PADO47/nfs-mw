@@ -12,7 +12,7 @@ use blackbox_feng::fe_hash_upper;
 use super::bind::GEAR;
 use super::blip_styles;
 use super::elements::{
-    BOUNTY_ROW, COOLDOWN, NITROUS, PURSUIT_BOARD, PURSUIT_COPS, SPEEDOMETER, TACHOMETER, TURBO_GROUP,
+    BOUNTY_ROW, COOLDOWN, DRAG_TACHOMETER, NITROUS, PURSUIT_BOARD, PURSUIT_COPS, SPEEDOMETER, TACHOMETER, TURBO_GROUP,
 };
 use super::minimap::{ARROW, BACKING, GROUP as MINIMAP_GROUP, PIECES as MINIMAP_PIECES};
 use super::race;
@@ -58,6 +58,16 @@ pub(crate) fn tachometer() -> Roots {
     shared(&ROOTS, || Roots::new(TACHOMETER, [name(GEAR)]))
 }
 
+/// The drag strip's own instruments (`HUD_Drag.fng`): the tall tachometer with its engine heat, the shift light at the
+/// middle of the screen with its hot one, and the call that rates a shift. The gear digit and the nitrous sit inside the
+/// tachometer and belong to [`gear`] and [`nitrous`].
+pub(crate) fn drag_instruments() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    let lights = [super::drag::LIGHT, super::drag::HOT_LIGHT, super::gauges::PERFECT_SHIFT];
+    let inside = NITROUS.into_iter().chain([name(GEAR)]);
+    shared(&ROOTS, || Roots::new(DRAG_TACHOMETER.into_iter().chain(lights), inside))
+}
+
 /// The gear digit (`3rdPersonGear`), on its own.
 pub(crate) fn gear() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
@@ -100,6 +110,12 @@ pub(crate) fn police_radar() -> Roots {
     shared(&ROOTS, || Roots::new([0x0627_43F5, 0x839E_7D77, 0x9EE0_6631], []))
 }
 
+/// The rear-view mirror's frame, with the grille of the detector built into it. [`police_radar`] has it too.
+pub(crate) fn mirror() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    shared(&ROOTS, || Roots::new([0x9EE0_6631], []))
+}
+
 /// The map blips: the pool objects of every style the HUD registers.
 pub(crate) fn blips() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
@@ -113,6 +129,12 @@ pub(crate) fn blips() -> Roots {
 pub(crate) fn pursuit_meter() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
     shared(&ROOTS, || Roots::new(PURSUIT_BOARD.into_iter().chain(PURSUIT_COPS).chain(COOLDOWN), BOUNTY_ROW))
+}
+
+/// The career chase's milestone board: the icons, the number done and the progress line.
+pub(crate) fn milestone_board() -> Roots {
+    static ROOTS: OnceLock<Roots> = OnceLock::new();
+    shared(&ROOTS, || Roots::new(super::milestone_board::BOARD, []))
 }
 
 /// The race readout: the race information group (the place, the clock and its icon, the progress and the held lap group)
@@ -134,12 +156,14 @@ pub(crate) fn bounty_row() -> Roots {
     shared(&ROOTS, || Roots::new(BOUNTY_ROW, []))
 }
 
-/// The lines over the road: the generic message group (`Hud_GenericMessage`, a checkpoint, a lap, the race-over line,
-/// a takedown) with the icon and glow beside it, and the 3-2-1-GO group. They sit in the radar's group in the package,
-/// which no slot takes.
+/// The lines over the road: the generic message group (`Hud_GenericMessage`, a lap time, a time bonus, the race-over line,
+/// a takedown) with the icon and glow beside it, the 3-2-1-GO group and the flashes of the chase's cost and of the
+/// career's total bounty. They sit in the radar's group in the package, which no slot takes.
 pub(crate) fn banner() -> Roots {
     static ROOTS: OnceLock<Roots> = OnceLock::new();
-    shared(&ROOTS, || Roots::new(race::message_roots().into_iter().chain([race::count_hash()]), []))
+    let cost = fe_hash_upper(super::cost_to_state::GROUP);
+    let flashes = [race::count_hash(), cost, super::total_bounty::GROUP];
+    shared(&ROOTS, || Roots::new(race::message_roots().into_iter().chain(flashes), []))
 }
 
 /// The nitrous gauge: its group and its bar.

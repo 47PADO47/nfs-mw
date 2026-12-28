@@ -39,7 +39,8 @@ pub(super) fn volumes_in_context(settings: &Settings, driving: bool, preview: bo
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         let volumes = app.world().get_resource::<Settings>().map(volumes_of).unwrap_or_default();
-        let mut audio = Audio::new(self.dir.clone(), volumes);
+        let mode = app.world().get_resource::<Settings>().map(|s| s.audio_output).unwrap_or_default();
+        let mut audio = Audio::configured(self.dir.clone(), volumes, mode);
         audio.set_air_support(super::chase::load_air_support());
         app.init_resource::<MusicInput>().insert_non_send(audio).add_systems(
             Update,
@@ -89,11 +90,12 @@ fn play_one_shots(mut audio: NonSendMut<Audio>, mut player: Local<OneShotPlayer>
 fn play_cell_calls(mut audio: NonSendMut<Audio>) {
     let _trace = blackbox_trace::scope("Audio: cell call voices");
     // A NIS skip clears the speech queue before the frame's new voices are queued.
-    audio.follow_nis_skip();
+    audio.follow_nis_speech();
     cell_call::service(&mut audio);
 }
 
 fn play_menu_sounds(mut audio: NonSendMut<Audio>, time: Res<Time>) {
+    super::record::advance(time.delta_secs());
     audio.update_menu(time.delta_secs());
 }
 
@@ -113,17 +115,36 @@ pub(super) fn drive_car(
         *music = MusicInput::default();
     }
     let photo = frontend.as_ref().and_then(|frontend| frontend.photo_audio_state());
-    audio.set_presentation_mix(photo == Some(true), host.scene.clip_playing());
+    audio.set_scene_mix(photo, host.scene.clip_playing(), host.scene.covers_world_audio());
     let car = host.scene.car_sound();
-    // Pause retains the gameplay soundtrack; an explicit EA Trax preview belongs to its menu.
+    // Pausing keeps the game volume setting. EA Trax previews use the menu level.
     let paused = host.scene.paused();
     let driving = car.is_some() || paused;
-    if let Some(settings) = settings {
-        let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
-        let wanted = volumes_in_context(&settings, driving, preview);
+    let hold = frontend.as_ref().is_some_and(|frontend| frontend.holds_game_audio());
+    let rap_sheet = frontend.as_ref().is_some_and(|frontend| frontend.rap_sheet_open());
+    let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
+    if let Some(settings) = settings.as_ref() {
+        let wanted = volumes_in_context(settings, driving, preview);
+        #[cfg(windows)]
+        {
+            audio.movie_surround = settings.movie_surround;
+            if let Some(super::OutputManager::Device(manager)) = audio.output.as_mut().map(|o| &mut o.manager) {
+                manager.backend_mut().configure(settings.audio_output, wanted.master);
+            }
+        }
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);
         }
+        audio.music_options = [settings.menu_music_volume.amplitude(), settings.game_music_volume.amplitude()];
+    }
+    audio.set_race_paused(hold);
+    #[cfg(windows)]
+    audio.update_surround();
+    if hold {
+        // Pausing hides the car state. Stopping its voices here would destroy
+        // the stream positions that the mixer is holding for resume.
+        audio.trace.advance(time.delta_secs());
+        return;
     }
     // A presentation can cover the running world. Keep its continuous emitters across the mute.
     let retain_world = (audio.world_muted || photo.is_some()) && car.is_none() && !scene_changed;
@@ -187,20 +208,33 @@ pub(super) fn drive_car(
         audio.follow_roam(host.scene.roam_feed());
     }
     let speech_dt = if paused { 0.0 } else { time.delta_secs() };
-    audio.follow_chase(&mut music, chase.as_ref(), host.scene.pursuit_ended(), speech_dt);
-    host.scene.note_police_speech(audio.police_speech_phase());
+    {
+        let _trace = blackbox_trace::scope("Audio: chase music and speech");
+        audio.follow_chase(&mut music, chase.as_ref(), host.scene.pursuit_ended(), speech_dt);
+    }
+    let phone_call = audio.speech.loaded().and_then(|speech| speech.line()).is_some_and(|line| line.phone_call);
+    host.scene.note_speech(audio.police_speech_phase(), phone_call);
     // The dispatcher's 911 report was said: the world starts the call.
     if !paused && let Some(secs) = audio.take_911_call() {
         host.scene.start_911_call(secs);
     }
     let scene_soundtrack = host.scene.owns_soundtrack();
-    let songs_free = audio.update_interactive(&music.state(), driving && !scene_soundtrack, time.delta_secs());
+    let music = match settings.as_ref().is_none_or(|settings| settings.interactive_music) {
+        true => music.state(),
+        false => super::interactive::MusicState { pursuit: None, ..music.state() },
+    };
+    let songs_free = audio.update_interactive(&music, driving && !scene_soundtrack, time.delta_secs());
     audio.update_radio(
         driving,
         host.scene.radio_on_menus(),
-        !songs_free || scene_soundtrack || host.scene.holds_radio(),
+        !songs_free || scene_soundtrack || host.scene.holds_radio() || rap_sheet,
     );
     audio.follow_clip(host.scene.as_mut());
+    let view = super::AudioView { speedbreaker: car.is_some() && view.speedbreaker, ..view };
+    audio.update_stream_levels(!driving || preview, view, time.delta_secs());
+    let menus = host.scene.radio_on_menus() && !driving && !scene_soundtrack && !host.scene.holds_radio();
+    let room = if rap_sheet { super::MenuRoom::RapSheet } else { host.scene.menu_room() };
+    audio.update_menu_ambience(menus.then_some(room));
 }
 
 #[cfg(test)]

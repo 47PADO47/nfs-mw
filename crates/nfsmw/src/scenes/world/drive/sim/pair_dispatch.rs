@@ -4,6 +4,35 @@ use super::pair::CarHit;
 use crate::scenes::world::object_geometry::{BodyGeometryFrame, object_shape_at, object_shape_count};
 
 impl CarSim {
+    /// The grid covers the complete list, including shapes filtered out by the object test.
+    pub(super) fn grid_radius(&self) -> f32 {
+        let Some(g) = &self.geometry else { return self.body().radius() };
+        g.body.primitives.iter().map(|p| p.centre.length() + p.half.length()).fold(0.0_f32, f32::max)
+    }
+
+    /// Both possible sweep axes agree on this order. A tie or a split needs the global grid.
+    fn precedes_on_both_axes(&self, other: &Self) -> bool {
+        let a = self.body().position - glam::Vec3::splat(self.grid_radius());
+        let b = other.body().position - glam::Vec3::splat(other.grid_radius());
+        a.x < b.x && a.z < b.z
+    }
+
+    /// Keep the caller’s side first even when the grid puts the other body first.
+    pub(in crate::scenes::world) fn collide_road_with_each(
+        &mut self,
+        other: &mut CarSim,
+        mut emit: impl FnMut(CarHit, &CarSim, &CarSim),
+    ) -> bool {
+        if (self.collision_role.cop || other.collision_role.cop) && other.precedes_on_both_axes(self) {
+            return other.collide_with_each(self, |mut hit, outer, inner| {
+                hit.damage.swap(0, 1);
+                hit.pair.reverse();
+                emit(hit, inner, outer);
+            });
+        }
+        self.collide_with_each(other, emit)
+    }
+
     /// Emit each successful primitive reaction immediately, in native visitation order.
     pub fn collide_with_each(&mut self, other: &mut CarSim, mut emit: impl FnMut(CarHit, &CarSim, &CarSim)) -> bool {
         let radius = self.collision_radius() + other.collision_radius();

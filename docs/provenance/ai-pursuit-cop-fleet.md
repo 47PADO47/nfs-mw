@@ -39,6 +39,23 @@ pursuit's status; a private recording of a stock-install pursuit agrees (a cop d
 cool-down came ahead on the chase placement). Rewrite: `TrafficWorld::update_pursuit` passes the cool-down status
 instead of the sight flag.
 
+## Race placement (2026-12-21)
+
+[ai-pursuit-cops.md](../specs/ai-pursuit-cops.md) section 4.1, case 3. Read in the CC0 reference
+(`AI/Activities/AICopManager.cpp`: `SpawnPursuitIVehicle`, `GetSpawnPositionAheadOfTarget`; `AI/Common/AIVehicle.cpp`:
+`AIPerpVehicle::IsRacing`, `ResetVehicleToRoadPos`) and in the PC executable: the pursuit spawn (`0x430E60`) tests the
+play mode for racing first (after the cool-down case), and its racing branch (`0x431419`) adds 80.0 to the least
+spawn distance of 150.0, calls the ahead-of-target routine (`0x41EED0`) and places the car with the returned position
+and direction, returning without a car when either fails. The ahead-of-target routine agrees with the reference: one
+cursor start, a second without the cop filter, the walk, the position check, and the reversal only when the distance
+check is off.
+
+- **Rewrite:** `ai/seek_spawn.rs` and `ai/pursuit/placement.rs`, for a race with a course that is not a pursuit event.
+- **Checked by** unit tests (`ai/pursuit/tests/race_spawn.rs`): the spot 230 m up the course whichever way the target
+  faces, no placement off the course, the car at rest facing up the course, pursuit events and free roam unchanged.
+- **Not run in the original:** no capture of where a cop appears during a race was taken. The pursuit-event case of
+  the same branch is not applied in the rewrite.
+
 ## The forced start's first cop (2026-11-03)
 
 [ai-pursuit-cops.md](../specs/ai-pursuit-cops.md) section 4.1. Read in the PC binary (behaviour only): the start of a

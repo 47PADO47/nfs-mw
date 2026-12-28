@@ -239,7 +239,7 @@ mod tests {
     use crate::ui::input_icons::Glyph;
 
     fn hint(keys: Vec<Prompt>, label: &'static str, action: Option<Action>) -> MenuHint {
-        MenuHint { keys, label: label.into(), action }
+        MenuHint { keys, label: label.into(), action, ..MenuHint::default() }
     }
 
     #[test]

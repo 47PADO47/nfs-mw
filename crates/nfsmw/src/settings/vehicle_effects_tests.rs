@@ -19,10 +19,10 @@ fn enhanced_lamps_persist_and_only_change_custom_car_shading() {
 }
 
 #[test]
-fn optional_visuals_keep_pc_defaults_and_layer_independently() {
+fn enhanced_sparks_default_on_and_layer_independently() {
     let defaults = Settings::from(Partial::default());
-    assert!(!defaults.collision_sparks && !defaults.speed_trails);
-    assert_eq!(defaults.spark_style, SparkStyle::OriginalPc);
+    assert!(defaults.collision_sparks && !defaults.speed_trails);
+    assert_eq!(defaults.spark_style, SparkStyle::Enhanced);
     let file = file::parse("collision_sparks = true\nspeed_trails = true", "test");
     let environment = env::read(|key| match key {
         env::COLLISION_SPARKS => Some("off".into()),
@@ -65,4 +65,13 @@ fn visual_choices_round_trip_without_overwriting_other_settings() {
     let invalid = file::parse("collision_sparks = 'yes'\nspeed_trails = true", "test");
     assert_eq!(invalid.collision_sparks, None);
     assert_eq!(invalid.speed_trails, Some(true));
+}
+
+#[test]
+fn boot_to_menu_persists_without_changing_skip_movies() {
+    let saved =
+        write::merge("skip_intro = false", &Partial { boot_to_menu: Some(true), ..Default::default() }).unwrap();
+    let settings = Settings::from(file::parse(&saved, "test"));
+    assert!(settings.boot_to_menu);
+    assert!(!settings.skip_intro);
 }

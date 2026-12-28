@@ -7,11 +7,17 @@
 
 options-off = Off
 options-auto = Auto
+# What Auto takes on this PC, such as "Auto (DLSS)".
+options-auto-picked = Auto ({ $choice })
+options-movie-surround = Movie Surround
+options-movie-automatic = Automatic
+options-about-movie-surround = Play imported Xbox movies in 5.1 when Windows is set to surround. Choose Off for PC stereo if dialogue sounds faint.
 options-low = Low
 options-medium = Medium
 options-high = High
-options-very-high = Very High
 options-ultra = Ultra
+# The graphics preset for a weak PC.
+options-preset-performance = Performance
 options-maximum = Maximum
 options-balanced = Balanced
 options-standard = Standard
@@ -27,6 +33,14 @@ options-unavailable = Unavailable
 # The title of a group of rows on an option page, centred between the rows (`frontend/options_sections.rs`). The first group of a
 # page has no title. Experimental rows are the rewrite's own additions that are off by default or still being tuned.
 options-section-experimental = Experimental
+# The sections of the Video page and the Advanced Graphics page.
+options-section-upscaling = Upscaling
+options-section-ray-tracing = Ray Tracing
+options-section-more = More
+options-section-picture = Picture
+options-section-effects = Effects
+options-section-display = Display
+options-section-extras = Extras
 # The rider rows of the Gameplay page (the gear, the riding styles, the fingers on the levers): RIDE 6's bikes and riders.
 options-section-ride6 = RIDE 6
 
@@ -37,11 +51,12 @@ options-police-dispatch-volume = Police Dispatch
 
 ## Gameplay
 
-options-hud-layout = HUD Layout
+options-hud-layout = HUD placement
+options-show-hud = Show HUD
 options-hud-layout-centered = Centered
-options-hud-style = HUD style
+options-hud-style = Interface style
 # The third-party CustomHUD plugin's gauge skin (`custom_hud_skin`): drawn when the install has the plugin.
-options-custom-hud-skin = CustomHUD skin
+options-custom-hud-skin = Gauge pack
 options-hud-theme = HUD theme
 options-nitrous-variant = Nitrous variant
 options-nitrous-variant-original = Original
@@ -63,12 +78,8 @@ options-trees-variant-original = Original
 # Video page.
 options-grading-variant = Color Grading
 options-grading-variant-original = Off
-options-speed-units = Speed units
-options-speed-units-metric = Metric (km/h)
-options-speed-units-imperial = Imperial (mph)
-options-minimap-fixed = Fixed
-options-minimap-rotating = Rotating
-options-turn-signals = Turn Signals
+options-traffic-lights = Traffic Lights
+options-turn-signals = Indicators
 options-rider-gear = Rider Gear
 # One riding style per class of bike (RIDE 6's riding style page pictures road, motard and off-road bikes), and the fingers on the levers.
 options-riding-style-road = Riding Style: Road
@@ -126,12 +137,38 @@ options-mods-press = Press
 # A mod's switch when the next start changes what this run did. $id is the mod's id.
 options-mods-restart-to-unload = { $id } (restart to unload)
 options-mods-restart-to-load = { $id } (restart to load)
+# A mod that is on, but that the game left out. $reason says why.
+options-mods-left-out = { $id } ({ $reason })
 
-options-free-roam-map-mode = Free Roam Map Mode
-options-race-map-mode = Race Map Mode
 
 options-game-music-volume = Game Music Volume
 
+## Custom Race
+
+# Our own rows below the original's: the time of day and the weather of the one race.
+options-race-time = Time of Day
+options-race-weather = Weather
+# Of either row: as the world has it.
+options-race-sky-default = Default
+options-race-time-dawn = Dawn
+options-race-time-day = Day
+options-race-time-noon = Noon
+options-race-time-sunset = Sunset
+options-race-time-night = Night
+options-race-weather-clear = Clear
+options-race-weather-cloudy = Cloudy
+options-race-weather-overcast = Overcast
+options-race-weather-light-rain = Light Rain
+options-race-weather-heavy-rain = Heavy Rain
+options-race-weather-storm = Storm
+options-race-weather-fog = Fog
+options-race-weather-after-rain = After the Rain
+options-race-weather-windy = Windy
+
+## Startup and saving
+
+options-boot-to-menu = Boot to main menu
+options-ug2-bonus = Underground 2 Bonus
 options-autosave = Autosave
 options-autosave-save-failed = Could not save the Autosave setting. Your previous setting is still active.
 
@@ -146,3 +183,33 @@ options-rain-splash-variant = Rain splash variant
 options-rain-splash-variant-original = Original
 options-wet-road-variant = Wet road variant
 options-wet-road-variant-original = Original
+options-layout-wide = Wide
+options-split-layout = Split-screen layout
+options-accent = Accent color
+options-accent-amber = Amber
+options-accent-gold = Gold
+options-section-map = Map
+options-section-driving = Driving
+options-section-accessibility = Accessibility
+
+options-audio-output = Output
+options-output-automatic = Automatic
+options-output-stereo = Stereo
+options-output-surround = Surround
+options-output-spatial = Windows Spatial
+options-about-audio-output = Automatic follows Windows spatial sound and speaker setup. Surround uses discrete speakers. Stereo keeps all sound in the front pair.
+options-speaker-test = Speaker Test
+options-about-speaker-test = Use left or right to hear a short tone on the named speaker. Start with low volume.
+speaker-select = Select speaker
+speaker-front-left = Front left
+speaker-front-right = Front right
+speaker-centre = Center
+speaker-bass = Subwoofer
+speaker-back-left = Rear left
+speaker-back-right = Rear right
+speaker-side-left = Side left
+speaker-side-right = Side right
+speaker-top-front-left = Top front left
+speaker-top-front-right = Top front right
+speaker-top-back-left = Top rear left
+speaker-top-back-right = Top rear right

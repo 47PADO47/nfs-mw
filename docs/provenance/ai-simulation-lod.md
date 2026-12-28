@@ -35,3 +35,26 @@ switch, chassis sleep).
     until the budget needs them.
   - `IsOffWorld` is defined from the rewrite's own streaming state.
   - Think periods are tick counts, not render-frame counts.
+
+### Race simulation handoff
+
+The PC vehicle simulation task, off-world flag reader and writer, race-car simple physics
+predicate and enable/disable routines were read. Bounded observations of state changes
+in a live custom circuit confirmed that repeated short gaps can switch the mode on the
+next decision. The rewrite retains collision residency as its signal and uses the existing
+stand-in. It no longer parks an opponent while the switch is pending.
+
+In a two-lap PC custom circuit, compared the simulation mode of three opponents
+with the road found below their positions using the installed data. Of 4,662
+samples at roughly 15 Hz, 1,407 used the simpler mode. Comparing the supporting
+section to the player's normal zone loading set identified 1,107 of these
+with 64 false positives. Checking every neighbouring grid entry gave 566 false
+positives. A distance threshold alone was less accurate. The section comparison
+is a local estimate of the PC's streamed collision state. It preserves extra
+collision loading for the traffic and rendering systems.
+
+On a separate six-opponent PC sprint this check picked up 610 of 636 simplified
+samples, plus 126 false positives, across 10,926 samples. A collision pack is
+not always in its matching numbered section. The install has 78 packs in the
+near tile and the remainder in its far counterpart. The rewrite checks actual
+loaded ownership rather than deriving a tile from its number.

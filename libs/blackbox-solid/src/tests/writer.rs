@@ -397,6 +397,32 @@ fn a_tangent_effect_writes_60_byte_vertices_that_read_back_with_their_tangents()
 }
 
 #[test]
+fn a_solid_with_tangents_rewrites_to_the_same_solid() {
+    let bumped = |at: f32, w: f32| {
+        let mut g = group(3, at, &[0, 1, 2]);
+        g.effect_id = 3;
+        g.tangents = (0..3).map(|i| [at, i as f32, 0.0, w]).collect();
+        g
+    };
+    // Two groups share the 60-byte buffer, after one with plain vertices.
+    let source = SolidSource::new("BUMP", vec![group(3, 0.0, &[0, 1, 2]), bumped(5.0, 1.0), bumped(9.0, -1.0)]);
+    let first = read_solids(&write_geometry_pack(&[source]).unwrap()).unwrap();
+    let again = SolidSource::from_solid(&first[0]).unwrap();
+    assert_eq!(again.groups[2].tangents, bumped(9.0, -1.0).tangents);
+    assert_eq!(read_solids(&write_geometry_pack(&[again]).unwrap()).unwrap(), first);
+}
+
+#[test]
+fn a_second_uv_set_of_its_own_is_not_dropped_silently() {
+    let mut g = group(3, 0.0, &[0, 1, 2]);
+    g.effect_id = 3;
+    g.tangents = vec![[1.0, 0.0, 0.0, 1.0]; 3];
+    let mut solid = read_solids(&write_geometry_pack(&[SolidSource::new("UV2", vec![g])]).unwrap()).unwrap().remove(0);
+    solid.secondary_uvs.as_mut().unwrap()[1] = [7.0, 7.0];
+    assert!(matches!(SolidSource::from_solid(&solid), Err(WriteError::Unsupported { .. })));
+}
+
+#[test]
 fn duplicate_names_and_oversized_buffers_are_refused() {
     let a = SolidSource::new("SAME", vec![group(3, 0.0, &[0, 1, 2])]);
     assert!(matches!(write_geometry_pack(&[a.clone(), a]), Err(WriteError::DuplicateHash { .. })));

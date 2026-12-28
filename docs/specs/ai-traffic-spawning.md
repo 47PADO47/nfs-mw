@@ -66,8 +66,8 @@ else:
 - The race value is set when the race is created: a quick race stores the menu choice Off / Light / Medium / Heavy as
   **0 / 10 / 30 / 50** (`FillCustomRace`); a career or challenge race takes it from its `gameplay` collection
   (`TrafficLevel`, an integer percentage, `race` default 100; `ForceTrafficDensity`, see section 3). The quick
-  race's "random" setting picks one of the four levels. (The step that turns the `gameplay` fields into
-  `traffic_density` is in a stripped source file: **[unconfirmed]**.)
+  race's "random" setting picks one of the four levels. How the fields become `traffic_density`:
+  [traffic-race-population.md](traffic-race-population.md) section 4 **[PC binary]**.
 - `TrafficLevel` values found in `gameplay.bin`: 0 (9 collections), 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 80 and
   100 (88 collections) **[verified]**.
 
@@ -227,7 +227,8 @@ lost instances as the police took them and was capped at 6 or 7 cars at heats 4 
 and 3.0 cars at heats 1 to 5). Traffic took a parked police slot back only a few times in the whole chase. Below that
 cap the count is set by density: the pursuit factor, the pauses of section 2 and the removal of cars left behind.
 
-**Rewrite [ours].** Racers are not counted, so a race grid keeps traffic. The helicopter counts while it flies. A chase
+**Rewrite [ours].** Racers count at the budget of 20 only ([traffic-race-driving.md](traffic-race-driving.md) section 1).
+The helicopter counts while it flies. A chase
 remembers the most police vehicles it has had on the road at once; those not on the road now are parked and count in
 the population and share budgets. A wave cop takes a parked slot when there is one, otherwise it waits for a free slot of
 the budget (never under the reference 20, so a low traffic setting does not starve a chase) and holds traffic paused
@@ -238,8 +239,7 @@ cop cap of eight is applied separately.
 
 `find_spawn_point(nav)` is tried once per tick (before the type is chosen). It uses the **traffic centres**, a list
 of objects that can report a basis matrix (position in the matrix's fourth row, forward in its third) and a
-velocity. In the sources read there is no implementer, so this is **[unconfirmed]**, but they are clearly the
-cameras / local players. The list is sorted into a pseudo-random order each call (alternating direction).
+velocity. The camera code registers them **[PC binary]**. The list is sorted into a pseudo-random order each call (alternating direction).
 
 For each centre `c` (position `P`, forward `F`, velocity `V`), in that order, until one succeeds:
 
@@ -268,12 +268,13 @@ segment may be one that forbids traffic; `can_traffic_spawn` then rejects the at
 
 - **`can_traffic_spawn` (road side, [ai-road-network.md §6](ai-road-network.md#6-queries)):** the cursor is valid, its
   segment is not a decision (junction connector) segment, traffic is allowed on it, it is not a one-way segment
-  entered against its direction, and the lane set for the chosen direction has at least one traffic lane. A random
-  traffic lane of that direction is then picked (`random_int(num_lanes)`), the cursor is moved to that lane's
+  entered against its direction, and the arrival profile passes the asymmetric count in
+  [ai-road-network.md §6](ai-road-network.md). A random ordinal below that count selects a traffic lane
+  from the centre in that direction, and the cursor is moved to that lane's
   offset and its lane index is stored.
 - **`check_race`:** true when no race status exists, or the mode is not Racing, or the race has no finish line;
   otherwise true only when the cursor's segment carries the **InRace** flag. In a point-to-point or lap race traffic
-  therefore only appears on the race route.
+  therefore only appears on the race route ([traffic-race-population.md](traffic-race-population.md) section 1).
 - **`find_collisions` (true means "blocked"):**
   - the world-height query at the position fails (nothing solid below): blocked;
   - any traffic centre within **300 m** horizontally on PC (150 m on GameCube): blocked;
@@ -314,7 +315,8 @@ The cop manager asks the same for its own cars; none of the other callers (cutsc
 > from the first entry of one of two global lists, mapped to `(-y, z, x)` (see "Distance" below). Which list is
 > the camera and which is the player is open. (3) The removal path has **no frustum, cone or field-of-view test**.
 > A camera-frustum or 60-degree "in view" test is not the original rule; the port's test is a rewrite choice.
-> The writer of a car's off-screen time is still not found.
+> The vehicle's own step writes its off-screen time, from whether it was drawn
+> ([traffic-race-population.md](traffic-race-population.md) section 5) **[PC binary]**.
 
 **Port status (rewrite).** The port takes the camera lens the traffic is seen through (the simulation camera of
 the world scene) and the prop world, and does the following. "Seen" is a sphere around each part reaching the
@@ -347,10 +349,9 @@ valid(car, d):                      # d = the density computed this tick
 - **Tick placement [decomp].** Removal runs after the spawn attempt, for active cars only, once per tick. The
   density passed in is the tick's `d` (section 2), so it is 0 during a cutscene or a cop request. No separate
   camera read is made by this test.
-- **Off-screen time [decomp input; writer not found].** The test reads the car's accumulated time through its
-  getter (slot 24). No in-view test sits in this path. The code that increments or resets the time is not
-  located, so what counts as "seen" is **[unconfirmed]**. A car whose time stays at or below `T(d)` is never
-  removed by distance.
+- **Off-screen time [PC binary].** The test reads the car's accumulated time through its getter (slot 24). No in-view
+  test sits in this path: the vehicle's step keeps the time, and a car drawn in the last frame is "seen". A car whose
+  time stays at or below `T(d)` is never removed by distance.
 - **Limits [decomp, table values read from the PC binary].** The PC data equals the `D(d)` and `T(d)` columns of
   section 2 (130 m down to 40 m, 12 s down to 4 s, same 11 points, same linear interpolation, clamped at both
   ends). At density 1 a car is removed when it has been off-screen for more than 4 s and is more than 40 m away;
@@ -394,8 +395,8 @@ valid(car, d):                      # d = the density computed this tick
 
 **Flush.** `flush_all_traffic(release)` is exposed through the traffic-manager interface: with `release = false`
 every active car is unspawned; with `release = true` every pool car is killed and the pool is emptied. In both cases
-the timers get a new random head start (`Rate * uniform(0, 1)`). No caller is in the sources read (**[unconfirmed]**;
-presumably race start, cutscenes and resets).
+the timers get a new random head start (`Rate * uniform(0, 1)`). A race start, a restart and a move to another place
+call it: [traffic-race-population.md](traffic-race-population.md) section 2 **[PC binary]**.
 
 ## 9. Constants
 
@@ -420,8 +421,8 @@ is also unused **[verified, decomp]**. The real limits are the hard-coded ones a
 A rewrite may expose them as settings, but the originals are not tunable from data.
 
 **Rewrite timing:** the current manager runs every 1/30 simulated second on the shared physics clock,
-and models are cached without an inactive vehicle pool. This differs from the original variable-frame
-scheduler and its four-second limit on creating a new vehicle instance; full population timing parity is pending.
+which differs from the original variable-frame scheduler. Idle cars, the four-second limit on new instances and
+the instance limit: [traffic-race-population.md](traffic-race-population.md) section 3.
 The fixed cadence matches the original's nominal two-frame interval at 60 FPS, with one placement probe
 per activation. See [traffic presets](traffic-presets.md) for the implementation bounds.
 
@@ -443,14 +444,11 @@ In the original (PC build):
 
 ## 11. Open questions
 
-- Who implements the traffic centres (all local cameras? the player cars?), who writes a car's off-screen time and
-  what sets its off-world flag (section 8). The view object's `k` (1.0) and its two positions are now read; which
+- What sets a car's off-world flag (section 8). The traffic centres are registered by the camera code
+  **[PC binary]**; whether every local camera is one is open. The view object's `k` (1.0) and its two positions are now read; which
   of the two lists (`0x00919694`, `0x00919704`) is the camera and which the player is open.
-- How `TrafficLevel` / `ForceTrafficDensity` of a race become `traffic_density` (which wins, and the scaling): the
-  code that reads them is stripped from the decompiled sources.
 - Whether the vehicle count used by the cap (`Count(ALL)`) includes inactive cop/helicopter pool cars and trailers.
 - Whether the first-match zone search (file order) is the same in the PC build.
-- Who calls `flush_all_traffic`.
 
 ## 12. Rewrite ground placement
 
@@ -474,9 +472,8 @@ support fitting and matched driving comparisons remain separate parity work.
 
 ## Next leads (removal, section 8)
 
-1. Find the writer of a car's off-screen time (getter at car slot 24). First locate the car class's vtable: the
-   pool-car factory path at `0x00426380` builds a `PVehicle`-keyed object (name at `0x0089121c`, hash `0xa6b47fac`);
-   follow its constructor. Then look for the per-frame update that increments or resets the time.
+1. Done: the writer of a car's off-screen time is the vehicle's step (see the provenance of
+   [traffic-race-population.md](traffic-race-population.md)).
 2. Decide which of the two view lists (`0x00919694` for `P0`, `0x00919704` for `P1`) is the camera and which the
    player, from the list entries' class and the readers of those globals (for example `0x004ba050`, `0x004ba140`,
    `0x00744c00`, `0x00750e20`, `0x006cfa10`).

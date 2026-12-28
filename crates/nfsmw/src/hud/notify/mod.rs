@@ -38,13 +38,14 @@ use signals::Signals;
 use super::{HudEvent, HudState, PursuitPhase};
 use crate::settings::hud::NotificationLevel;
 
-/// Whether the player's `[custom_hud] notifications` level shows a notice of `priority`: `all` shows everything,
-/// `important` the Critical, High and Medium ones, and `off` the Critical ones only, which are never filtered out.
-fn admits(level: NotificationLevel, priority: Priority) -> bool {
+/// Whether the player's `[hud_extras] notifications` level shows `event`'s notice of `priority`: `all` shows everything,
+/// `important` the Critical, High and Medium ones, and `off` (the default) only the traffic offences, which the original
+/// tells too.
+fn admits(level: NotificationLevel, event: &HudEvent, priority: Priority) -> bool {
     match level {
         NotificationLevel::All => true,
         NotificationLevel::Important => priority <= Priority::Medium,
-        NotificationLevel::Off => priority == Priority::Critical,
+        NotificationLevel::Off => matches!(event, HudEvent::Infraction(_)),
     }
 }
 
@@ -59,6 +60,8 @@ pub struct HudNotifications {
     shown: Vec<(NoticeId, f32)>,
     /// The `HudState::events_frame` of the events last taken.
     taken: Option<u64>,
+    /// The infractions of the running chase, which the newest one's notice tells.
+    offences: u32,
 }
 
 impl HudNotifications {
@@ -71,6 +74,7 @@ impl HudNotifications {
             return;
         }
         self.taken = Some(state.events_frame);
+        self.offences = state.pursuit.map_or(self.offences, |chase| chase.infractions.count());
         for event in &state.events {
             if let HudEvent::PhaseChanged { from, .. } = *event {
                 self.end_phase(from);
@@ -89,7 +93,7 @@ impl HudNotifications {
                 self.signals.raise(&entry, self.queue.clock());
                 continue;
             }
-            if !admits(level, entry.priority) {
+            if !admits(level, event, entry.priority) {
                 continue;
             }
             self.queue.push(entry.notice(*event));
@@ -110,8 +114,8 @@ impl HudNotifications {
     }
 
     /// The pad rumbles the notices asked for since the last call.
-    pub fn take_haptics(&mut self) -> Vec<Haptic> {
-        self.signals.take_haptics()
+    pub fn take_haptics(&mut self, style: crate::settings::UiStyle) -> Vec<Haptic> {
+        self.signals.take_haptics(style)
     }
 
     /// Raise the sound and rumble of each visible notice that was not visible (with the same `started`) after the

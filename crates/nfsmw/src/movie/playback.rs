@@ -10,11 +10,12 @@ use ea_audio::Pcm;
 use game_install::GameDir;
 
 use super::framing::framing;
+use super::level;
 use super::player::{Message, Picture, VideoStream};
 use super::sound::SoundDecoder;
 use super::subtitles;
 use crate::settings::hd_content;
-use crate::viewer::Fullscreen;
+use crate::viewer::{Clip, Fullscreen};
 
 /// The movie named `name` (`ealogo`, `blacklist_03`, or the full file name), by prefix and any case.
 pub(super) fn find(dir: &GameDir, name: &str) -> Result<String> {
@@ -107,8 +108,12 @@ pub struct MoviePlayback {
     /// Both workers are ready: the clock runs.
     playing: bool,
     audio: Option<Pcm>,
+    #[cfg(windows)]
+    surround: Option<super::Alternative>,
     /// The latest frame, until [`MoviePlayback::picture`] hands it out.
     frame: Option<Vec<u8>>,
+    /// Dimensions of the current Xbox frame, including when it remains on screen.
+    xbox_size: Option<[u32; 2]>,
     /// Whether a picture has been handed out yet.
     shown: bool,
     clock: Clock,
@@ -127,7 +132,10 @@ impl MoviePlayback {
             .resolve(&format!("MOVIES/{file}"))
             .with_context(|| format!("opening {file}: it is not in the install"))?
             .to_path_buf();
-        let video = VideoStream::spawn(path.clone(), start)?;
+        let alternative = super::xbox::alternative(dir, &file);
+        #[cfg(windows)]
+        let surround = alternative.clone().filter(|_| start == 0.0);
+        let video = VideoStream::spawn(path.clone(), start, alternative)?;
         let sound = SoundDecoder::spawn(path)?;
         let subtitles = subtitles::load(dir, &file);
         Ok(Self {
@@ -138,7 +146,10 @@ impl MoviePlayback {
             sound_ready: false,
             playing: false,
             audio: None,
+            #[cfg(windows)]
+            surround,
             frame: None,
+            xbox_size: None,
             shown: false,
             clock: Clock::new(start, 0.0),
             subtitles,
@@ -181,10 +192,27 @@ impl MoviePlayback {
         if !self.sound_ready {
             self.poll_sound();
         }
-        let Some(opened) = &self.opened else { return false };
+        let Some(opened) = &mut self.opened else { return false };
         if !self.sound_ready || self.clock.done {
             return false;
         }
+        // A header can arrive well before the first decoded picture, especially after
+        // a seek. Keep the clock and the audio together until there is a frame to show.
+        let first = match self.video.try_next() {
+            Ok(Message::Frame(frame)) => frame,
+            Ok(Message::Failed(e)) => {
+                self.fail(&e);
+                return false;
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.fail("no first frame");
+                return false;
+            }
+            Ok(Message::Opened(_)) | Err(TryRecvError::Empty) => return false,
+        };
+        opened.timeline.update(self.clock.elapsed);
+        self.xbox_size = first.xbox_size;
+        self.frame = Some(first.rgba);
         log::info!(
             "{}: {:?} pixels, {:.1} s, {}",
             self.name,
@@ -200,6 +228,10 @@ impl MoviePlayback {
         match self.video.try_next() {
             Ok(Message::Opened(header)) => {
                 let size = [u32::from(header.width), u32::from(header.height)];
+                #[cfg(windows)]
+                {
+                    self.surround = self.surround.take().filter(|clip| clip.matches(header));
+                }
                 let timeline = Timeline::from_header(&header);
                 self.opened = Some(Opened { size, duration: header.duration(), timeline });
             }
@@ -251,7 +283,8 @@ impl MoviePlayback {
     fn take_frames(&mut self, target: u32) {
         loop {
             match self.video.try_next() {
-                Ok(Message::Frame(Picture { index, rgba })) => {
+                Ok(Message::Frame(Picture { index, rgba, xbox_size })) => {
+                    self.xbox_size = xbox_size;
                     self.show(rgba);
                     if index >= target {
                         return;
@@ -288,13 +321,26 @@ impl MoviePlayback {
             return None;
         }
         self.shown = true;
+        if let Some(size) = self.xbox_size {
+            return Some(Fullscreen { size, view: [0., 0., 1., 1.], fit: crate::viewer::Fit::Contain(16. / 9.), rgba });
+        }
         let (view, fit) = framing(&self.name, size, hd_content::active().fmv);
         Some(Fullscreen { size, view, fit, rgba })
     }
 
-    /// The sound of the movie, once: the caller plays it. `None` until the sound is decoded, and for a movie without any.
-    pub fn take_clip(&mut self) -> Option<Pcm> {
-        self.audio.take()
+    /// The sound of the movie at its level, once: the caller plays it. `None` until the sound is decoded, and for a
+    /// movie without any.
+    pub fn take_clip(&mut self) -> Option<Clip> {
+        if !self.playing {
+            return None;
+        }
+        let pcm = self.audio.take()?;
+        Some(Clip {
+            pcm,
+            gain: level::gain(&self.name),
+            #[cfg(windows)]
+            surround: self.surround.take(),
+        })
     }
 
     /// Whether the movie is over: its picture and its sound have ended, or it was skipped.

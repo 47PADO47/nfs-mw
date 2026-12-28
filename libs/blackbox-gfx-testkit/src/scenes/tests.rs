@@ -119,7 +119,8 @@ impl RenderBackend for Recorder {
             + layer.particles.len()
             + layer.streaks.len()
             + layer.glows.len()
-            + layer.textured.len();
+            + layer.textured.len()
+            + layer.soft_textured.len();
     }
     fn update_ui_texture(&mut self, patch: &UiTexturePatch<'_>) {
         assert_eq!(patch.rgba.len(), (patch.size[0] * patch.size[1] * 4) as usize);

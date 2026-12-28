@@ -4,6 +4,7 @@ use blackbox_sequence::{Action, Engine, Event, Package, Response, State, System}
 use nfsmw_data::world::sequences::Sequence;
 
 use super::*;
+mod car_damage_off;
 mod damage_pipeline;
 mod lights;
 
@@ -232,4 +233,21 @@ fn cop_callback_filters_light_smackables_for_both_health_and_presentation() {
     }
     assert!(!DamageHit { other: OtherBody { no_car_effect: true, ..Default::default() }, ..hit() }.allows_cop());
     assert!(hit().allows_cop());
+}
+
+#[test]
+fn scene_repair_restores_hidden_parts_and_discards_old_damage_callbacks() {
+    let mut events = engine();
+    events.hit(hit());
+    events.tick(0.0);
+    assert!(events.source_levels().iter().any(|&level| level > 0));
+    events.hidden_slots.insert(3);
+    events.spawned.insert(7);
+    events.hit(hit());
+    events.reset_scene_damage();
+    assert!(events.hidden_slots.is_empty() && events.spawned.is_empty());
+    assert!(events.tick(0.0).is_empty());
+    assert_eq!(events.source_levels(), &[0; 10]);
+    events.hit(hit());
+    assert!(!events.tick(0.0).is_empty());
 }

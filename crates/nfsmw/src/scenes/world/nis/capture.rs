@@ -193,7 +193,7 @@ impl WorldScene {
             })
             .collect();
         LAST.with_borrow_mut(|last| last.positions = positions);
-        let car = self.nis.camera_car().map(|spot| (spot.position, spot.rotation));
+        let car = self.nis.camera_frame();
         let track = now.camera.as_ref().map(|sample| {
             json!({
                 "eye": place_on_car(&now.anchor, sample.eye_space, sample.eye, car).map(v3),

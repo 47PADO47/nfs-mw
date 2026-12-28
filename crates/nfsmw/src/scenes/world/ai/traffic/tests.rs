@@ -1,4 +1,4 @@
-use blackbox_roads::{Light, Road, RoadNode, RoadProfile, RoadSegment, SplitMix, Zone};
+use blackbox_roads::{Road, RoadNode, RoadProfile, RoadSegment, SplitMix, Zone};
 use glam::Vec2;
 
 use super::*;
@@ -9,6 +9,7 @@ fn straight_net() -> RoadNetwork {
     RoadNetwork {
         nodes: vec![node(0.0), node(400.0)],
         segments: vec![RoadSegment {
+            packed_xz: None,
             nodes: [0, 1],
             length: 400.0,
             road: Some(0),
@@ -29,7 +30,7 @@ fn car_at(z: f32, speed: f32) -> CarState {
         half_width: 0.9,
         half_length: 2.2,
     };
-    CarState { body, forward_speed: speed, radius: 2.6, mass: 1680.0, tractor: false, stop: None }
+    CarState { body, forward_speed: speed, radius: 2.6, mass: 1680.0, tractor: false }
 }
 
 fn lane_nav(net: &RoadNetwork, z_t: f32) -> RoadNav {
@@ -124,12 +125,28 @@ fn a_free_road_means_the_posted_speed_and_the_cursor() {
 }
 
 #[test]
+fn a_segment_with_four_traffic_lanes_at_either_end_is_posted_as_a_highway() {
+    let mut net = straight_net();
+    let lane = |offset| Zone { kind: zone::TRAFFIC, width: 4.0, offset };
+    net.profiles.push(RoadProfile { middle: 2, zones: vec![lane(6.0), lane(2.0), lane(2.0), lane(6.0)] });
+    let nav = lane_nav(&net, 0.1);
+    for (wide, narrow) in [(0, 1), (1, 0)] {
+        net.nodes[wide].profile = 1;
+        net.nodes[narrow].profile = 0;
+        assert_eq!(posted_speed(&net, &nav, &Cruise::default()), HIGHWAY_SPEED, "wide end {wide}");
+    }
+    net.nodes[1].profile = 0;
+    assert_eq!(posted_speed(&net, &nav, &Cruise::default()), STREET_SPEED);
+}
+
+#[test]
 fn shared_tick_delta_scales_acceleration_cap() {
     let net = straight_net();
     let car = car_at(40.0, 10.0);
     for dt in [THINK_PERIOD, THINK_PERIOD * 0.25, 10.0 / 144.0] {
         let mut nav = lane_nav(&net, 0.1);
-        let think = think_with_delta(dt, &net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::default());
+        let think =
+            think_with_delta(dt, &net, &mut nav, &car, [] as [Body; 0], false, &mut SplitMix(1), &Cruise::default());
         assert!((think.speed - (10.0 + ACCELERATION_CAP * dt)).abs() < 1e-5);
     }
 }
@@ -164,11 +181,13 @@ fn a_standing_car_may_only_ask_for_a_little_more() {
 }
 
 #[test]
-fn a_stopped_car_on_a_free_road_pulls_away() {
+fn a_stopped_car_stays_stopped_on_a_free_road() {
+    // Recorded in the original: a stopped car asks for 0.33 m/s and holds the brake until it is removed.
     let net = straight_net();
     let mut nav = lane_nav(&net, 0.1);
     let t = think(&net, &mut nav, &car_at(40.0, 0.0), [], false, &mut SplitMix(1), &Cruise::default());
-    assert!(t.speed >= CREEP_SPEED, "{}", t.speed);
+    assert!((t.speed - ACCELERATION_CAP * THINK_PERIOD).abs() < 1e-5, "{}", t.speed);
+    assert!(t.speed < 0.5, "the pedals brake below 0.5 m/s");
 }
 
 #[test]
@@ -204,6 +223,17 @@ fn a_stopped_car_ahead_slows_the_car_down() {
 }
 
 #[test]
+fn traffic_parity_patrol_looks_ahead_by_body_speed_during_a_slide() {
+    let net = straight_net();
+    let mut car = car_at(40.0, 12.0);
+    car.body.velocity.x = 9.0;
+    let cruise = Cruise::patrol(22.0, 32.0);
+    let mut nav = lane_nav(&net, 0.1);
+    let result = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &cruise);
+    assert_eq!(result.avoidable_radius, look_ahead(15.0, THINK_PERIOD, car.radius));
+}
+
+#[test]
 fn a_patrol_cop_cruises_at_its_own_speeds_and_takes_no_acceleration_limit() {
     let net = straight_net();
     let mut nav = lane_nav(&net, 0.1);
@@ -214,106 +244,21 @@ fn a_patrol_cop_cruises_at_its_own_speeds_and_takes_no_acceleration_limit() {
     assert!(cruise.lateral_g > Cruise::default().lateral_g, "cops take bends harder");
 }
 
-/// Half the length of the car of `car_at`: the front is this far ahead of its position.
-const HALF_LENGTH: f32 = 2.2;
-
-fn at_light(z: f32, speed: f32, line_z: f32, light: Light) -> CarState {
-    let stop = StopLine { distance: line_z - (z + HALF_LENGTH), light };
-    CarState { stop: Some(stop), ..car_at(z, speed) }
-}
-
-/// Drives a car that does exactly what each think asks, towards a light whose stop line is at `line_z`;
-/// returns the speeds and the position of the car's front at the end.
-fn approach(light: Light, start_z: f32, line_z: f32, thinks: usize) -> (Vec<f32>, f32) {
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let (mut z, mut speed) = (start_z, STREET_SPEED);
-    let mut speeds = Vec::new();
-    for _ in 0..thinks {
-        let car = at_light(z, speed, line_z, light);
-        speed = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::default()).speed;
-        z += speed * THINK_PERIOD;
-        speeds.push(speed);
-    }
-    (speeds, z + HALF_LENGTH)
-}
-
 #[test]
-fn a_red_light_slows_the_car_to_a_stop_before_the_line() {
-    let line = 60.0;
-    let (speeds, front) = approach(Light::Red, 40.0, line, 120);
-    assert!(speeds[0] < STREET_SPEED, "{speeds:?}");
-    assert!(speeds.windows(2).all(|w| w[1] <= w[0] + 1e-4), "never speeds up: {speeds:?}");
-    assert!(speeds.last().is_some_and(|&s| s < 0.5), "stopped: {:?}", speeds.last());
-    assert!(front <= line + 0.3, "front {front} past the line {line}");
-    assert!(front > line - 3.0, "front {front} stops short of the line {line}");
-}
-
-#[test]
-fn a_green_light_leaves_the_posted_speed() {
+fn a_car_that_was_parked_sets_off_and_gets_up_to_speed() {
     let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let car = at_light(40.0, STREET_SPEED, 60.0, Light::Green);
-    let t = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::default());
-    assert_eq!(t.speed, STREET_SPEED);
-    assert!(!t.blocked, "a light is not a car in the way");
-}
-
-#[test]
-fn a_car_inside_the_junction_has_no_stop_line() {
-    // Past the line the lookup gives nothing and the car carries on at the posted speed.
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let t = think(&net, &mut nav, &car_at(70.0, STREET_SPEED), [], false, &mut SplitMix(1), &Cruise::default());
-    assert_eq!(t.speed, STREET_SPEED);
-}
-
-#[test]
-fn a_car_waiting_at_a_red_light_stays_on_the_brake_and_pulls_away_on_green() {
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let line = 60.0 + HALF_LENGTH;
-    let red =
-        think(&net, &mut nav, &at_light(60.0, 0.0, line, Light::Red), [], false, &mut SplitMix(1), &Cruise::default());
-    assert!(red.speed < 0.5, "{}", red.speed);
-    let green = think(
-        &net,
-        &mut nav,
-        &at_light(60.0, 0.0, line, Light::Green),
-        [],
-        false,
-        &mut SplitMix(1),
-        &Cruise::default(),
-    );
-    assert!(green.speed >= CREEP_SPEED, "{}", green.speed);
-}
-
-#[test]
-fn a_car_far_from_the_line_still_creeps_towards_it_on_red() {
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let red =
-        think(&net, &mut nav, &at_light(40.0, 0.0, 70.0, Light::Red), [], false, &mut SplitMix(1), &Cruise::default());
-    assert!(red.speed >= CREEP_SPEED, "{}", red.speed);
-}
-
-#[test]
-fn an_amber_the_car_cannot_stop_for_is_driven_through() {
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let close = at_light(40.0, STREET_SPEED, 40.0 + HALF_LENGTH + 4.0, Light::Amber);
-    let t = think(&net, &mut nav, &close, [], false, &mut SplitMix(1), &Cruise::default());
-    assert_eq!(t.speed, STREET_SPEED);
-    let far = at_light(40.0, STREET_SPEED, 40.0 + HALF_LENGTH + 20.0, Light::Amber);
-    let t = think(&net, &mut nav, &far, [], false, &mut SplitMix(1), &Cruise::default());
-    assert!(t.speed < STREET_SPEED, "{}", t.speed);
-}
-
-#[test]
-fn a_patrol_cop_stops_at_red_as_well() {
-    let net = straight_net();
-    let mut nav = lane_nav(&net, 0.1);
-    let car = at_light(40.0, 10.0, 40.0 + HALF_LENGTH + 5.0, Light::Red);
-    let t = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::patrol(22.0, 32.0));
-    assert!(t.speed < 10.0, "{}", t.speed);
+    let run = |cruise: Cruise| {
+        let mut nav = lane_nav(&net, 0.1);
+        let (mut z, mut speed) = (40.0, 0.0);
+        for _ in 0..30 {
+            speed = think(&net, &mut nav, &car_at(z, speed), [], false, &mut SplitMix(1), &cruise).speed;
+            // The pedals read less than this as a stop.
+            speed = if speed < 0.5 { 0.0 } else { speed };
+            z += speed * THINK_PERIOD;
+        }
+        speed
+    };
+    assert_eq!(run(Cruise::default()), 0.0, "ordinary traffic stays where it stopped");
+    let parked = run(Cruise { sets_off: true, ..Cruise::default() });
+    assert!(parked > 5.0, "{parked}");
 }

@@ -3,7 +3,7 @@
 
 use super::graphics_options::GraphicsSetting;
 use super::logic::Category;
-use super::options::{Setting, rows, shown};
+use super::options::{Data, Setting, rows, shown};
 use super::post_options::PostSetting;
 use super::renderer_options::RendererSetting;
 use crate::settings::test_caps;
@@ -24,16 +24,10 @@ fn text(s: &'static str) -> String {
     s.to_owned()
 }
 
-/// Where a setting's row is in a category.
-fn place(category: Category, caps: &blackbox_gfx::Capabilities, setting: Setting) -> usize {
-    rows(category, caps).iter().position(|r| r.setting == setting).unwrap_or_else(|| panic!("no {setting:?} row"))
-}
-
 #[test]
 fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     let native = test_caps::native();
     let video = titles(Category::Video, &native);
-    assert!(video.len() < 40, "fine controls belong in F8");
     for hidden in ["Upscale Quality", "Front-End Shadows"] {
         assert!(!video.contains(&text(hidden)), "{hidden} needs a renderer that offers it");
     }
@@ -45,44 +39,34 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert!(!rt.advance(&mut s, &mut c, true, &native), "and it does not change");
     assert_eq!(c, Partial::default());
     assert!(rt.enabled_in(&defaults(), &test_caps::full()), "a renderer with ray tracing lets it change");
-    assert_eq!(
-        video[1..3],
-        [text("Renderer (After Restart)"), text("Graphics API (After Restart)")],
-        "renderer choices sit with the display controls"
-    );
-    assert_eq!(video[5], text("Visual Style"));
-    assert_eq!(video[6], text("Overall Quality"));
-    assert_eq!(video[7], text("Advanced Graphics"));
-    assert!(video.contains(&text("Shadow Quality")));
+    assert_eq!(video[..2], [text("Graphics Preset"), text("Visual Style")]);
+    assert_eq!(video.last(), Some(&text("Advanced Graphics")));
+    let advanced = titles(Category::VideoAdvanced, &native);
+    assert!(advanced.contains(&text("Shadow Quality")) && advanced.contains(&text("Renderer (After Restart)")));
+    assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
-        6,
-        "master, effects, engine, menu music, game music and dispatch"
+        9 + 2 * usize::from(cfg!(windows)),
+        "volume, music and output controls"
     );
-    assert_eq!(
-        titles(Category::Gameplay, &test_caps::native()).len(),
-        25,
-        "the map mode per context, Autosave, the Game Moment Camera with its four kinds, the CustomHUD skin, the Rider Gear toggle, the three Riding Styles and the fingers, and Air Control"
-    );
-    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 3);
+    let gameplay = titles(Category::Gameplay, &test_caps::native());
+    assert_eq!(gameplay.len(), 25);
+    assert!(gameplay.contains(&text("Boot to main menu")));
+    assert_eq!(titles(Category::Player, &test_caps::native()).len(), 12);
     assert_eq!(titles(Category::Discord, &test_caps::native()).len(), 3, "the Discord toggles have their own category");
 }
 
 #[test]
 fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     let full = test_caps::full();
-    let video = titles(Category::Video, &full);
-    assert!(video.len() < 40, "fine controls belong in F8");
+    let video = titles(Category::VideoAdvanced, &full);
     let at =
         |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name} row"));
-    // The detail rows' titles are the original's labels.
-    let car_geometry = place(Category::Video, &full, Setting::Graphics(GraphicsSetting::CarGeometry));
-    assert_eq!(car_geometry, place(Category::Video, &full, Setting::Graphics(GraphicsSetting::WorldDetail)) + 1);
-    assert_eq!(at("Traffic Range Preset"), car_geometry + 1);
+    assert_eq!(at("Draw Distance"), at("Car Quality") + 1);
+    assert_eq!(at("Traffic Range"), at("Draw Distance") + 1);
     assert_eq!(at("Reflection Quality"), at("Shadow Quality") + 1);
-    assert_eq!(at("Upscale Quality"), at("Upscaler") + 1);
     for hidden in [
-        "Graphics Preset",
+        "Legacy Preset",
         "Car Shading",
         "Reflection Distance",
         "Mirror Tint",
@@ -92,9 +76,12 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     ] {
         assert!(!video.contains(&text(hidden)), "{hidden} belongs in F8");
     }
-    assert_eq!(at("Renderer (After Restart)"), 1);
-    assert_eq!(at("Graphics API (After Restart)"), 2);
-    assert_eq!(titles(Category::Audio, &test_caps::full()).len(), 6, "only the Video screen has them");
+    assert_eq!(at("Renderer (After Restart)"), at("Graphics API (After Restart)") + 1);
+    assert_eq!(
+        titles(Category::Audio, &test_caps::full()).len(),
+        9 + 2 * usize::from(cfg!(windows)),
+        "only the Video screen has them"
+    );
 }
 
 #[test]
@@ -108,12 +95,12 @@ fn the_upscaler_row_cycles_only_what_the_native_renderer_runs() {
     let (mut s, mut c, caps) = (defaults(), Partial::default(), test_caps::native());
     let row = Setting::Upscaler;
     assert_eq!(row.data_in(&s, &caps), shown("FSR 1"));
-    for name in ["Off", "Bilinear", "FSR 1", "Off"] {
+    for name in ["Auto (Off)", "Off", "Bilinear", "FSR 1", "Auto (Off)"] {
         assert!(row.advance(&mut s, &mut c, true, &caps));
         assert_eq!(row.data_in(&s, &caps), shown(name));
     }
     row.advance(&mut s, &mut c, false, &caps);
-    assert_eq!(s.upscaler, UpscaleMode::Fsr1, "left from off skips fsr3, fsr4 and dlss");
+    assert_eq!(s.upscaler, UpscaleMode::Fsr1, "left from auto skips fsr3, fsr4 and dlss");
     assert_eq!(c.upscaler, Some(UpscaleMode::Fsr1));
 }
 
@@ -123,7 +110,7 @@ fn a_native_renderer_with_fsr3_cycles_it_and_shows_the_quality_mode() {
     let video = titles(Category::Video, &caps);
     assert!(video.contains(&text("Upscale Quality")), "a temporal upscaler brings its quality row");
     let (mut s, mut c) = (defaults(), Partial::default());
-    for name in ["FSR 3", "Off", "Bilinear", "FSR 1"] {
+    for name in ["FSR 3", "Auto (FSR 3)", "Off", "Bilinear", "FSR 1"] {
         assert!(Setting::Upscaler.advance(&mut s, &mut c, true, &caps));
         assert_eq!(Setting::Upscaler.data_in(&s, &caps), shown(name));
     }
@@ -132,12 +119,19 @@ fn a_native_renderer_with_fsr3_cycles_it_and_shows_the_quality_mode() {
     s.upscaler = UpscaleMode::Fsr3;
     assert!(Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &caps));
     assert!(!Setting::Post(PostSetting::Aa).enabled_in(&s, &caps), "FSR 3 does its own anti-aliasing");
+    s.upscaler = UpscaleMode::Auto;
+    assert!(Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &caps), "Auto takes FSR 3");
+    assert!(
+        !Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &test_caps::native()),
+        "nothing to take"
+    );
+    assert!(Setting::Post(PostSetting::Aa).enabled_in(&s, &test_caps::native()), "the normal anti-aliasing is on then");
 }
 
 #[test]
-fn the_upscaler_row_cycles_all_six_on_a_full_renderer() {
+fn the_upscaler_row_cycles_every_value_on_a_full_renderer() {
     let (mut s, mut c, caps) = (defaults(), Partial::default(), test_caps::full());
-    for name in ["FSR 3", "FSR 4", "DLSS", "Off", "Bilinear", "FSR 1"] {
+    for name in ["FSR 3", "FSR 4", "DLSS", "Auto (DLSS)", "Off", "Bilinear", "FSR 1"] {
         Setting::Upscaler.advance(&mut s, &mut c, true, &caps);
         assert_eq!(Setting::Upscaler.data_in(&s, &caps), shown(name));
     }
@@ -150,13 +144,13 @@ fn a_dlss_renderer_shows_the_temporal_rows_and_cycles_only_what_it_runs() {
     assert!(video.contains(&text("Upscale Quality")) && video.contains(&text("Ray Tracing")));
     let (mut s, mut c) = (defaults(), Partial::default());
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         Setting::Upscaler.advance(&mut s, &mut c, true, &dlss);
         seen.push(Setting::Upscaler.data_in(&s, &dlss));
     }
     assert_eq!(
         seen,
-        [shown("DLSS"), shown("Off"), shown("Bilinear"), shown("FSR 1")],
+        [shown("DLSS"), shown("Auto (DLSS)"), shown("Off"), shown("Bilinear"), shown("FSR 1")],
         "FSR 3 and FSR 4 are skipped: the DLSS mock's caps do not list them"
     );
 }
@@ -225,7 +219,11 @@ fn the_renderer_rows_cycle_and_record_only_their_own_change() {
     assert_eq!(quality.data_in(&s, &full), shown("Quality"));
     for name in ["Balanced", "Performance", "Ultra Performance", "Auto", "DLAA", "Quality"] {
         quality.advance(&mut s, &mut c, true, &full);
-        assert_eq!(quality.data_in(&s, &full), shown(name));
+        // What Auto takes depends on the size of the picture, which another test may have set or not.
+        match quality.data_in(&s, &full) {
+            Data::Text(text) if name == "Auto" && (text == "Auto" || text.starts_with("Auto (")) => {}
+            data => assert_eq!(data, shown(name)),
+        }
     }
     assert_eq!(c, Partial { upscale_quality: Some(UpscaleQuality::Quality), ..Partial::default() });
 
@@ -279,10 +277,10 @@ fn ao_rows_follow_support_and_keep_disabled_preferences() {
     let native = test_caps::native();
     let unsupported = blackbox_gfx::Capabilities { ambient_occlusion: false, ..native };
     let title = "Ambient Occlusion";
-    assert!(titles(Category::Video, &native).contains(&text(title)));
-    assert!(!titles(Category::Video, &unsupported).contains(&text(title)));
+    assert!(titles(Category::VideoAdvanced, &native).contains(&text(title)));
+    assert!(!titles(Category::VideoAdvanced, &unsupported).contains(&text(title)));
     for title in ["AO Intensity", "AO Comparison"] {
-        assert!(!titles(Category::Video, &native).contains(&text(title)), "advanced tuning belongs in F8");
+        assert!(!titles(Category::VideoAdvanced, &native).contains(&text(title)), "advanced tuning belongs in F8");
     }
     let mut s = Settings { ao: AoQuality::Off, ao_intensity: Percent(65), ao_compare: true, ..defaults() };
     let before = s;
@@ -363,7 +361,8 @@ fn the_temporal_upscalers_have_sharpening_frame_generation_and_dlaa_rows() {
     let full = test_caps::full();
     let video = titles(Category::Video, &full);
     let at = |name: &'static str| video.iter().position(|t| *t == text(name)).unwrap_or_else(|| panic!("no {name}"));
-    assert_eq!((at("Sharpening"), at("Frame Generation")), (at("Upscale Quality") + 1, at("Upscale Quality") + 2));
+    assert_eq!(at("Frame Generation"), at("Upscale Quality") + 1);
+    assert!(video.contains(&text("Sharpening")));
 
     // FSR 3 sharpens, so the row is live for it as for FSR 1; DLSS has no sharpening pass of its own.
     let mut s = Settings { upscaler: UpscaleMode::Fsr3, ..defaults() };

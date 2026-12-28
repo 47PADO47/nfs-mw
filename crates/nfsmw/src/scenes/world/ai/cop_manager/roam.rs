@@ -104,8 +104,8 @@ pub struct Roam911 {
     reported: bool,
     /// Seconds the thresholds have held with no call and no speech to make it.
     waiting: f32,
-    /// The speech runs and can say the report: the fallback waits for it instead.
-    speech: bool,
+    /// Speech is available or the event rules exclude damage and traffic calls.
+    fallback_blocked: bool,
     chasing: bool,
     touched: HashMap<Touched, f32>,
     events: Vec<Event>,
@@ -120,9 +120,9 @@ impl Roam911 {
         self.levels = levels;
     }
 
-    /// Whether the speech runs and can say the 911 report. While it does, the fallback does not run.
-    pub fn set_speech(&mut self, running: bool) {
-        self.speech = running;
+    /// A blocked fallback discards any accumulated wait on the next tick.
+    pub fn set_fallback_blocked(&mut self, blocked: bool) {
+        self.fallback_blocked = blocked;
     }
 
     /// The hit judgement.
@@ -193,7 +193,7 @@ impl Roam911 {
             let clock = self.clock;
             self.touched.retain(|_, at| clock - *at < SAME_OBJECT_GAP);
         }
-        if self.reported || !self.threshold_met() || self.speech {
+        if self.reported || !self.threshold_met() || self.fallback_blocked {
             self.waiting = 0.0;
             return None;
         }
@@ -432,10 +432,10 @@ mod tests {
     #[test]
     fn running_speech_holds_the_fallback_and_the_call_waits_for_the_report() {
         let mut roam = roam();
-        roam.set_speech(true);
+        roam.set_fallback_blocked(true);
         roam.note_prop(1, 500);
         assert_eq!(roam.tick(FALLBACK_AFTER * 3.0, false, 1), None, "the speech makes the call, not a timer");
-        roam.set_speech(false);
+        roam.set_fallback_blocked(false);
         assert_eq!(roam.tick(FALLBACK_AFTER - 1.0, false, 1), None, "the wait starts when the speech goes");
         assert_eq!(roam.tick(1.5, false, 1), Some(45.0));
     }

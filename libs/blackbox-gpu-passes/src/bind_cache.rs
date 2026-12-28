@@ -2,45 +2,61 @@
 //! on every draw, so the input views are the whole key: a steady frame finds its bind groups here and creates
 //! none.
 
-/// How many bind groups one pass keeps. Bounded: the oldest is dropped first, so views of images a resize
-/// replaced are released within a few frames.
+/// How many bind groups one pass keeps at most; the one unused for longest is dropped first.
 const BIND_GROUP_CACHE: usize = 32;
+
+/// After how many lookups without a use an entry is dropped. Every key of a steady frame comes back within
+/// [`BIND_GROUP_CACHE`] lookups, so an entry this old was made for images the renderer has since replaced.
+/// Holding it would keep those images, several of the output's size, in memory.
+const IDLE_LOOKUPS: u64 = 4 * BIND_GROUP_CACHE as u64;
+
+/// One cached value, the inputs it was made for and the lookup that last used it.
+struct Entry<K, V> {
+    a: K,
+    b: K,
+    value: V,
+    used: u64,
+}
 
 /// Bind groups made for recent inputs, keyed by the two input views `K` they were built from. A pass with
 /// one input passes the same view twice.
 pub struct BindCache<K, V> {
-    entries: Vec<(K, K, V)>,
-    /// The slot the next insert overwrites once the cache is full.
-    next: usize,
+    entries: Vec<Entry<K, V>>,
+    /// How many lookups there were.
+    lookups: u64,
 }
 
 impl<K, V> Default for BindCache<K, V> {
     fn default() -> Self {
-        Self { entries: Vec::new(), next: 0 }
+        Self { entries: Vec::new(), lookups: 0 }
     }
 }
 
 impl<K: PartialEq + Clone, V> BindCache<K, V> {
     /// The value made for the inputs `a` and `b`. `make` runs only when the pair is not cached.
     pub fn get_or_insert_with(&mut self, a: &K, b: &K, make: impl FnOnce() -> V) -> &V {
-        let index = match self.entries.iter().position(|(ka, kb, _)| ka == a && kb == b) {
+        self.lookups += 1;
+        let now = self.lookups;
+        self.entries.retain(|entry| now - entry.used <= IDLE_LOOKUPS);
+        let index = match self.entries.iter().position(|entry| entry.a == *a && entry.b == *b) {
             Some(index) => index,
             None => self.insert(a, b, make()),
         };
-        &self.entries[index].2
+        let entry = &mut self.entries[index];
+        entry.used = now;
+        &entry.value
     }
 
-    /// Store an entry and return its slot: a new one while the cache is filling, then the oldest one's.
+    /// Store an entry and return its slot: a new one while the cache is filling, then the least recently used one's.
     fn insert(&mut self, a: &K, b: &K, value: V) -> usize {
-        let entry = (a.clone(), b.clone(), value);
+        let entry = Entry { a: a.clone(), b: b.clone(), value, used: self.lookups };
         if self.entries.len() < BIND_GROUP_CACHE {
             self.entries.push(entry);
             return self.entries.len() - 1;
         }
-        let slot = self.next;
-        self.entries[slot] = entry;
-        self.next = (slot + 1) % BIND_GROUP_CACHE;
-        slot
+        let oldest = (0..self.entries.len()).min_by_key(|&index| self.entries[index].used).unwrap_or(0);
+        self.entries[oldest] = entry;
+        oldest
     }
 }
 
@@ -91,6 +107,32 @@ mod tests {
         assert_eq!(made, window + 1);
         lookup(&mut cache, 0, &mut made);
         assert_eq!(made, window + 2);
+    }
+
+    #[test]
+    fn inputs_no_longer_used_are_released() {
+        let old = std::rc::Rc::new(());
+        let new = std::rc::Rc::new(());
+        let mut cache = BindCache::default();
+        cache.get_or_insert_with(&0, &0, || old.clone());
+        // One lookup a frame, always for the replacement: the cache never fills, yet lets go of the old value.
+        for _ in 0..=IDLE_LOOKUPS {
+            cache.get_or_insert_with(&1, &1, || new.clone());
+        }
+        assert_eq!(std::rc::Rc::strong_count(&old), 1);
+        assert_eq!(std::rc::Rc::strong_count(&new), 2);
+    }
+
+    #[test]
+    fn inputs_used_in_turn_are_kept() {
+        let mut cache = BindCache::default();
+        let mut made = 0;
+        for _ in 0..10 {
+            for key in 0..BIND_GROUP_CACHE as u32 {
+                lookup(&mut cache, key, &mut made);
+            }
+        }
+        assert_eq!(made, BIND_GROUP_CACHE as u32);
     }
 
     #[test]

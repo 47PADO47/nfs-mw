@@ -41,10 +41,21 @@ impl Vehicle {
 
     /// Finishes body collision and drag before any engine or suspension response.
     pub fn finish_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        self.finish_body(dt, Some(ground));
+    }
+
+    /// As [`Vehicle::finish_body_step`] for a car no player drives: while it stands on all its wheels and met no other body
+    /// this tick, only the suspension carries it and its body passes over kerbs and crests without touching them.
+    pub fn finish_ai_body_step(&mut self, dt: f32, ground: &dyn Ground) {
+        let carried = self.wheels_on_ground == self.contacts.len() && !self.retirement.object_collision;
+        self.finish_body(dt, (!carried).then_some(ground));
+    }
+
+    fn finish_body(&mut self, dt: f32, ground: Option<&dyn Ground>) {
         if !dt.is_finite() || dt <= 0.0 || self.body.state != BodyState::Awake {
             return;
         }
-        let corner_contacts = self.collide_body_with_ground(ground, dt);
+        let corner_contacts = ground.map_or(0, |ground| self.collide_body_with_ground(ground, dt));
         self.body_ground_contact = corner_contacts > 0;
         self.body.apply_drag();
         if self.tire_integration == crate::tires::TireIntegration::Reference {
@@ -75,8 +86,10 @@ impl Vehicle {
             BodyState::Frozen => return,
             BodyState::Asleep if reference => {
                 if self.retired() {
-                    self.update_launch(dt, self.body.linear_velocity.length());
-                    self.run_powertrain(dt, self.body.linear_velocity.length());
+                    let speed = self.body.linear_velocity.length();
+                    self.share_launch();
+                    self.run_powertrain(dt, speed);
+                    self.update_launch(dt, speed);
                     self.sanitize();
                     return;
                 }
@@ -101,11 +114,12 @@ impl Vehicle {
         self.update_steering(dt, local_velocity.z);
         self.apply_wall_steering();
 
-        self.update_launch(dt, speed);
+        self.share_launch();
         self.begin_tires(speed);
         let drive_torque = self.run_powertrain(dt, speed);
         self.distribute_drive(drive_torque, self.tires.map(|t| t.av), self.loaded);
         self.tune_tires(dt, speed, angular_velocity);
+        self.update_launch(dt, speed);
         self.apply_aero();
 
         let out = self.wheel_forces(dt, ground, angular_velocity);
@@ -117,7 +131,7 @@ impl Vehicle {
             let mut torque = out.torque;
             // The yaw component of the tire torque is scaled by YAW_SPEED.
             let yaw = up.dot(torque);
-            torque += up * (yaw * self.spec.tires.yaw_speed - yaw);
+            torque += up * (yaw * self.yaw_torque_scale() - yaw);
             self.body.apply_force(out.force);
             self.body.apply_torque(torque);
         }
@@ -170,6 +184,11 @@ impl Vehicle {
             None => {}
         }
         self.controls = self.filter_controls(controls, dt, forward_speed);
+        if self.retirement.brakes {
+            self.controls.gas = 0.0;
+            self.controls.brake = 1.0;
+            self.controls.handbrake = 1.0;
+        }
     }
 
     pub(super) fn update_steering(&mut self, dt: f32, forward_speed: f32) {
@@ -206,7 +225,7 @@ impl Vehicle {
             .unwrap_or_else(|| ackermann(angle, self.spec.chassis.wheel_base, self.spec.chassis.track_width[0]));
     }
 
-    fn run_powertrain(&mut self, dt: f32, speed: f32) -> f32 {
+    pub(super) fn run_powertrain(&mut self, dt: f32, speed: f32) -> f32 {
         let trans = &self.spec.transmission;
         let (front, rear) = match self.rolling_chassis {
             Some(config) => (config.front_drive_share > 0.0, config.front_drive_share < 1.0),
@@ -222,17 +241,18 @@ impl Vehicle {
         };
         let max_wheel_slip = self.tires.iter().map(|t| t.slip).fold(0.0, f32::max);
         let reference = self.tire_integration == crate::tires::TireIntegration::Reference;
-        let mut av: [f32; 4] = std::array::from_fn(|i| match reference {
+        let simple = self.simple_tires_on();
+        let mut av: [f32; 4] = std::array::from_fn(|i| match reference && !simple {
             true => self.tires[i].display_av(self.params[i].radius, self.corners[i].compression > 0.0),
             false => self.tires[i].av,
         });
         let grounded = self.loaded;
-        let wheel_contacts = match reference {
+        let wheel_contacts = match reference || simple {
             true => self.corners.map(|corner| corner.compression > 0.0),
             false => grounded,
         };
         self.powertrain.set_positive_torque_scale(self.force_scales.positive_drive_torque);
-        let drive_torque = self.powertrain.tick_with_loaded_wheels(
+        let drive_torque = self.powertrain.tick_with_catch_up(
             &mut TickInput {
                 dt,
                 gas: self.controls.gas,
@@ -251,12 +271,13 @@ impl Vehicle {
                 clutch_pedal: self.controls.clutch,
             },
             self.wheels_on_ground,
+            self.force_scales.nos_catch_up,
         );
         let writes = self.powertrain.wheel_writes();
-        // A rolling or simple chassis keeps its tires' own wheel speeds.
-        let own_wheel_speeds = self.rolling_chassis.is_some() || self.simple_tires_on();
+        // The simple tire exposes its actual angular velocity to both differential reads and writes.
+        // A rolling traffic chassis owns its wheel speeds independently.
         for (i, t) in self.tires.iter_mut().enumerate() {
-            if !own_wheel_speeds && (!reference || writes[i]) {
+            if self.rolling_chassis.is_none() && (writes[i] || (!reference && !simple)) {
                 t.av = av[i];
             }
         }
@@ -280,7 +301,7 @@ impl Vehicle {
         }
         let aero = crate::aero::AeroSpec {
             drag_coefficient: self.spec.aero.drag_coefficient * self.maneuver.drag_scale * self.force_scales.drag,
-            aero_coefficient: self.spec.aero.aero_coefficient * self.force_scales.downforce,
+            aero_coefficient: self.spec.aero.aero_coefficient * self.downforce_scale(),
             ..self.spec.aero
         };
         let aero_forces = match self.tire_integration {

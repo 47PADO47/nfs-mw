@@ -1,6 +1,7 @@
 //! Reading one `TextureInfo` + platform record pair into a [`Texture`].
 
 use crate::layout::PackLayout;
+use crate::reader::TextureShape;
 use crate::{AlphaUsage, PixelFormat, Texture, mip_level_size};
 
 /// A `TextureInfo` record viewed through a version's layout.
@@ -20,7 +21,8 @@ impl InfoRecord<'_> {
     }
 
     pub fn name(&self) -> String {
-        let n = &self.raw[self.layout.info.name.clone()];
+        let field = &self.layout.info.name;
+        let n = &self.raw[field.start..field.end.min(self.raw.len())];
         let len = n.iter().position(|&b| b == 0).unwrap_or(n.len());
         String::from_utf8_lossy(&n[..len]).into_owned()
     }
@@ -45,8 +47,8 @@ impl InfoRecord<'_> {
         self.u32(self.layout.info.palette_size) as usize
     }
 
-    /// Build the texture from this record, its platform record and its pixels.
-    pub fn build(&self, plat: &[u8], data: Vec<u8>, palette: Vec<u8>) -> Texture {
+    /// What the texture is: this record and its platform record, with as many levels as `len` bytes of pixels hold.
+    pub fn shape<'n>(&self, name: &'n str, plat: &[u8], len: usize) -> TextureShape<'n> {
         let l = &self.layout.info;
         let fo = self.layout.plat_format;
         let format = PixelFormat::from_d3d(u32::from_le_bytes(plat[fo..fo + 4].try_into().unwrap()));
@@ -58,19 +60,32 @@ impl InfoRecord<'_> {
         let mut used = 0;
         while mip_levels < declared_mips {
             let size = mip_level_size(format, width, height, mip_levels);
-            if size == 0 || used + size > data.len() {
+            if size == 0 || used + size > len {
                 break;
             }
             used += size;
             mip_levels += 1;
         }
+        TextureShape { name, name_hash: self.name_hash(), format, width, height, mip_levels: mip_levels.max(1) }
+    }
+
+    /// Build the texture from this record, its platform record and its pixels.
+    pub fn build(&self, plat: &[u8], data: Vec<u8>, palette: Vec<u8>) -> Texture {
+        let name = self.name();
+        self.build_from(&self.shape(&name, plat, data.len()), 0, data, palette)
+    }
+
+    /// Build the texture from this record, its shape and its pixels from level `first` on.
+    pub fn build_from(&self, shape: &TextureShape<'_>, first: u32, data: Vec<u8>, palette: Vec<u8>) -> Texture {
+        let l = &self.layout.info;
+        let side = |full: u32| if first == 0 { full } else { (full >> first).max(1) };
         Texture {
-            name: self.name(),
-            name_hash: self.name_hash(),
-            width,
-            height,
-            mip_levels: mip_levels.max(1),
-            format,
+            name: shape.name.to_owned(),
+            name_hash: shape.name_hash,
+            width: side(shape.width),
+            height: side(shape.height),
+            mip_levels: shape.mip_levels - first,
+            format: shape.format,
             compression_type: self.raw[l.compression_type],
             alpha_usage: AlphaUsage::from(self.raw[l.alpha_usage]),
             alpha_sorting: self.raw[l.alpha_sorting] != 0,

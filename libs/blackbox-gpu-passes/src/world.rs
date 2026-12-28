@@ -91,6 +91,8 @@ pub struct Globals {
     pub clip_plane: [f32; 4],
     /// Surface dampness and animation time in seconds, followed by padding.
     pub water: [f32; 4],
+    /// Ground fog (`weather_fog.wgsl`): base height, thinning per metre, sight in metres, glow towards the sun.
+    pub air: [f32; 4],
 }
 
 /// The globals buffer with its bind group, and the layouts and sampler that textured draws use.
@@ -189,8 +191,8 @@ mod tests {
 
     #[test]
     fn globals_match_the_wgsl_block() {
-        // One matrix and twelve explicitly aligned vectors.
-        assert_eq!(std::mem::size_of::<Globals>(), 256);
+        // One matrix and thirteen explicitly aligned vectors.
+        assert_eq!(std::mem::size_of::<Globals>(), 272);
     }
 
     #[test]

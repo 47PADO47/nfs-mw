@@ -170,10 +170,9 @@ Back faces are culled by the original's rule: opaque textures are single-sided u
 | Section vertices were held twice, and every vertex carried a second UV and a tangent. | The solid's Vertex is Pod with the GPU layout and uploads by a cast; the extra channels are optional; one reservation. |
 | Inflated textures were copied once more, GameDir clones copied the 2,084-entry index, and play loaded its settings and discovered the mods twice. | The inflated block becomes the image; the index is shared by an Arc; settings and mods load once. |
 
-The first start after a shader or driver change compiles every pipeline the settings use before the world is shown
-(prewarm), where it used to spread the same compilation over the first frames as hitches. The scene and material
-pipeline tables compile in parallel, one thread per core: with cold caches, creating the renderer went from 12 s to
-2.9 s and the prewarm from 13.2 s to 4.4 s on an RTX 4070 SUPER; with warm caches both take under 0.4 s.
+The first start after a shader or driver change compiles pipelines before the menu is shown (prewarm), where it used to
+spread the same compilation over the first frames as hitches. Which ones, and what the player sees meanwhile, is in round
+twelve.
 
 The UI assets, the screens' catalog and the HUD's packages load on threads after the window is up: the front end and
 the HUD start when their loads are done, and screenshots and benchmarks wait for them.
@@ -259,6 +258,225 @@ binary. Details in the linked docs.
 | The wet road redraw traced a ray (or marched the screen) for every reflective pixel, though the damp film on a lit road reflects about 1% and its probe fallback looks the same. | Trace only where a reflection half a unit off the probe would move the pixel by 3/255 or more ([weather-gpu-tuning.md](weather-gpu-tuning.md)). | Night rain 27.9 to 26.5 ms, day rain 23.0 to 21.5 ms, night rain without RT road reflections 32.2 to 28.4 ms; clear day and tunnel unchanged. Image changes at or near the noise floor, invisible in 1:1 crops. |
 | Local lamps: 1.3 ms in the per-pixel walk (0.5 of it lamp-shadow lookups), 0.62 ms light fog. | None: the cost follows the lit area; cone and faint-light exits did not pay ([local-lamp-shadows.md](local-lamp-shadows.md)). | |
 | AO 2.7 ms: estimate 1.5, denoise 0.4, composite 0.4. | None: the estimate is bound by its depth reads; a cheaper budget changes the AO ([ambient-occlusion.md](ambient-occlusion.md)). | |
+
+## Round seven: RT shadow edges, near cascades, first sounds (2026-12-22)
+
+Measured in the real game on an RTX 5070 Ti (Vulkan) at 3840x2160 with DLSS Balanced and the settings at or near their
+maximum. Races are the same autopilot race in night rain, 35 s each, two runs per case alternating with the old binary.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| RT sun shadows traced every pixel, though most are fully lit or fully shaded, and 50% resolution broke thin shadows into dashes. | A cheap scout pass finds the edges; only those take the full ray count, at full resolution. Four frames share a larger pattern for the upscaler ([vulkan-ray-shadows.md](vulkan-ray-shadows.md)). | Daytime, eight views, 8 rays: 1.5 ms (50% resolution) to 2.0 ms, against 4.7 ms for 8 rays at 100%. Pixels visibly off a 16-ray 100% image after DLSS: 0.7-1.0% to 0.06-0.13%. In the race: 1.7 to 1.2 ms. |
+| The HDR display pass was followed by a copy that changed nothing, the near cascades drew foliage whose shadow falls outside the view's part of the map, and standing cars and props got slightly new poses every frame. | The display pass writes the output itself, that foliage is left out, and standing objects keep their exact pose. | Together with the row above: 81.7 to 89.0 fps with RT sun shadows (1% low 59.9 to 65.4), 85.1 to 87.1 fps without (1% low unchanged at 61.7). |
+| The first wind, road noise, siren, horn, whoosh or opponent engine read and decoded its bank on the frame thread. | The game-wide banks of a drive and the engine banks of the other racers go to the decode worker ahead of use, which also hands over the file's bytes. | In a pursuit from free roam, 1.2 to 3.3 ms in four frames to none. Loading the police speech (3 ms, once) stays. |
+
+Seen and left: switching RT sun shadows off while driving takes one long frame (37 ms), which makes the full-size shadow
+maps; single frames of 29 ms spent waiting for the GPU appear with the old and the new binary alike.
+
+## Round eight: lamp shadow maps, once-a-second stalls (2026-12-22)
+
+The same race and settings as round seven.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| With 64 shadowed lamps, most shadow maps in reach of a car, a swaying tree or an animated texture were drawn again in full every frame. | A lamp keeps an image of what stands still, and only the parts of the map that moving casters touch are restored and drawn. Opaque casters whose texture animates no longer count as moving. | Lamp shadows 1.65 to 0.86 ms, their draws 6,300 to 1,250 a frame. With RT sun shadows 78 to 85 fps and 1% low 45 to 64; without, 83 to 89 fps and 48 to 66. |
+| Once a second the health history walked every GPU allocation on the frame thread, in normal play too. | Its worker thread makes the report, every five seconds. | 2 ms in one frame of about 85, to none. |
+| New meshes of the ray scene were submitted one by one, looked up a texture's layer for every vertex, and scored every texture of every instance. | One submission for all new meshes, the layer kept along runs of the same texture, and each mesh scored once. | Frames where the ray scene took over 0.7 ms longer than its median: 281 to 110 in a race. |
+| The lamp grid listed a lamp in the corner cells of its bounding square, which its light cannot reach. | Those cells leave it out. | Within the noise; the image is the same. |
+
+The last three rows together, two release runs per case: with RT sun shadows 85.0 fps before and after, 1% low 65.5 to
+67.4; without, 88.6 to 90.0 fps and 67.4 to 69.6. Runs of one binary differ by about 2 fps, so only the 1% low says much.
+
+Tried and dropped, all measured in the same race:
+
+- Lamp lists per 16-pixel screen tile, on top of the world grid: 0.05 ms gained in rain and 0.17 ms dry, after what
+  building the lists costs.
+- Lamps read from a storage buffer instead of a uniform one: slightly slower.
+- Skipping colour and beam reads for lamps that only add a glint: no gain.
+
+What the colour pass still spends in rain (4 ms): the lamps 1.9, cars 1.3 (their reflection ray 0.8, half of it lamps at
+the hit), pooled road reflections 0.85, the wet surface 0.55, light fog 0.25, glass 0.2, glare 0.1. The parts overlap.
+
+## Round nine: the safehouse stall and pipelines nothing draws with (2026-12-22)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| Leaving the world for the safehouse changes the sun glare setting, which prewarms again. By then the scenery materials existed, so it built their 36 clip-plane pipelines for the garage floor's reflection, which holds only a car. | A planar capture builds the scenery and window variants only when it draws scenery or windows. | A player's trace: one frame of 28 s, the first time after an update of the game. Replayed on a cold driver cache: 4.8 s to 1 ms. |
+| The ray-traced redraw of pooled roads had pipelines for blend modes and colour formats it never draws in, and those of the cars were built one after another. | Only the main view's format and the two modes it draws in; the cars' on worker threads. | 30 pipelines fewer. Loading a world on a cold driver cache: about 25 to 20 s. |
+
+Where RT sun shadows fall through dense foliage they take 3.5 to 5 ms against 1.5 ms elsewhere, which is most of the
+difference between a dip and the average. Tried at four such places and dropped:
+
+- A grid of opacity bounds per texture, to settle most leaf hits without reading the texture: 3.98 to 4.10 ms. One read
+  more per hit costs 0.5 ms, so there is little to win, and reading the grid costs as much.
+- Leaving out the second half of a pixel's rays when the first half agrees: 0.2 to 0.4 ms gained, as pixels are shaded
+  in groups that wait for the slowest. Not worth changing the image for.
+
+Fewer rays do help there (4 instead of 8: 3.7 to 2.5 ms), at the price of noisier edges.
+
+## Round ten: ray-traced geometry of detailed cars (2026-12-23)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| The hit data of every mesh near the camera shares one buffer of at most 128 MiB, at 64 bytes a vertex. Detailed traffic cars filled it. From then on a mesh that joined could find no room, and the frame packed and uploaded the whole arena (160 MB) again. | A vertex takes 32 bytes: position and texture coordinates as before, colour in its source bytes, the normal as two 16-bit numbers. | A player's trace: 12 such frames of 45 to 54 ms in 20 s, each followed by one of about 30 ms. The same scenes now fill at most half the buffer. |
+| The arena kept a second copy of both buffers in memory, resized as meshes joined. | A mesh's data is held until the frame's upload. A buffer that grows is copied on the GPU. | The slowest update along that trace: 11.6 to 2.9 ms, and 19.6 to 3.7 ms with a detailed car. |
+
+## Round eleven: the safehouse, freed memory, first sounds (2026-12-23)
+
+Measured in the career safehouse and its car select at 3840x2160, with the player's mods, capped at 120 fps.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| mimalloc gives freed memory back on whichever thread allocates once a second has passed. After a car or a set of map sections was dropped, that was one long frame in some unrelated scope. | A thread that draws nothing does it, once a second ([profiling.md](profiling.md)). | Browsing 11 cars: seven frames of 18 to 69 ms to none (both runs with the rest of this round). The thread's turns take up to 15 ms. |
+| Each car seen for the first time read the parts of every shared folder again, and unpacked all its vinyls to see which are usable: up to 1.2 GB with high-resolution artwork. | One parts inventory a session. The vinyls are looked through one picture at a time, on up to six threads. | The read of a car: 310 to 350 ms to 50 to 140 ms; about 460 ms for one with 4K vinyls while two are read. |
+| The career car select loaded every car again on every step. | The two neighbours and the previous car stay uploaded. | A step to one of them: the next frame. |
+| The first thunder, crash or petrol station moment, and the breaker's at the start of a drive, was decoded on the frame thread. | A worker decodes them when the drive starts and they are shared (79 MB). | 70 ms of an 82 ms frame at the start of a drive. |
+| The wait for the road gave up after 10 s, while a new build compiles its pipelines for longer: the player ended in the free camera under the map. | It gives up only when nothing loaded for 30 s. | Without a pipeline cache: the car stands on the road. |
+
+In a race the memory freed each second is small (the thread's turns take 0.1 to 2.8 ms), and two runs each way gave the
+same frame rate and 1% low (81.7 fps and 60 against 80.9 and 60).
+
+Tried and dropped: one shadow lookup instead of four for lamps seen in a car's reflection, and leaving out lamps behind a
+surface earlier. The colour pass stayed at 2.80 ms over eight night views in rain.
+
+## Round twelve: starts and loading screens (2026-12-26)
+
+| Finding | Fix |
+| --- | --- |
+| A start with empty shader caches built every combination of the scene's pipeline tables, for three picture formats, before the first frame: 857 pipelines with all graphics options on. The window was white and did not answer meanwhile. | A mesh marks the combinations it draws with. Those are built first, on all cores; threads of low priority build the others while the game runs. The format nothing drew into is gone. |
+| Nothing showed that the game was starting. | A small window of its own, on its own thread, until the menu can be drawn. It counts the shaders when there are many. |
+| The pipeline cache was written when everything was built, so closing the game early lost it. | It is written while the building goes on. |
+| A map section that had no ground of its own held up the start of a drive for many seconds. | The world waits only for ground that the current zone brings. The search for the bridge road goes through a grid. |
+| The world was built, put in the window and updated in one frame, with the cars read from disk in it. | Each is a frame of its own. The cars are read on the thread that builds the world. |
+| Shared sets and map sections went to the graphics card in one piece. | In parts of about 2 MB, at most 10 ms a frame while a loading screen is up. |
+| The depth prepass, ambient occlusion and motion passes were dropped whenever the screen showed no camera view, so the first frame after every loading screen made them again. | They rest until the next camera view. |
+
+## Round thirteen: traffic and police car hitches (2026-12-27)
+
+Finding indicator lenses on a car sampled small patches of paint, but decoded each touched texture in full on the
+frame thread. The search and lens cut now share a 32-entry cache of 4×4 DXT blocks for that car. They still sample
+the same texels of the largest mip. Other formats keep the full decode. The loader, simulation and GPU passes are unchanged.
+
+Release, RTX 5070 Ti, Vulkan, 3840×2160 output, DLSS Performance, High RT, four soft shadow rays, Modern motion blur,
+the player's mod selection. Two 33-second traces per build and scene, alternating old and new. FPS columns average
+the runs. The 1% low is 1000 divided by the mean duration in ms of the slowest 1% of frames in each run. Worst is
+the longest interval across both runs. Counts sum both runs.
+
+| Scene | Average FPS | 1% low FPS | Worst ms | Frames over 25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Rockport race, dry | 119.4 → 124.3 | 34.3 → 52.4 | 37.0 → 22.8 | 93 → 0 |
+| Rockport chase, heat 3 | 122.9 → 123.8 | 67.1 → 76.2 | 56.3 → 26.5 | 9 → 3 |
+| Palmont circuit | 139.8 → 140.4 | 85.7 → 85.2 | 17.0 → 17.0 | 0 → 0 |
+| Rockport race, wet night | 90.1 → 91.8 | 31.7 → 44.8 | 37.2 → 25.2 | 98 → 2 |
+
+Each Rockport race installed 51 traffic models. Median install time per run fell from 18.3–20.4 to 9.9–10.9 ms.
+Both repeats improved the race and chase lows. Average FPS varied by up to 6% on the same build. Palmont had no
+car installs in these windows and its slowest frames spent most of their time recording and submitting GPU work.
+The worst chase frame with a car upload fell from 34.7 to 26.5 ms. The old 56.3 ms outlier included 49.9 ms in
+frame preparation, cause unknown. A separate 23.6 ms frame included 13.3 ms compiling screen displacement once.
+
+Matched 4K views of two parked traffic cars with indicators held on and off showed no visible change to the lamps.
+The 99th percentile of the largest channel difference on the lit rear lenses was at most 1/255. Tests compare block
+samples against full DXT1, DXT3 and DXT5 decodes, including partial edges, wrapped UVs and cache collisions.
+
+Left alone: moving lamp fitting onto the model loader could delay the next car. The wet colour pass still took
+about 3.9 ms, including 0.8 ms of road reflections. DLSS took 2.3–2.4 ms, motion blur 0.2–0.4 ms and sun shafts
+about 0.2 ms. No repeatable graphics or memory bottleneck explained the car stalls.
+
+## Round fourteen — post effects, depth draws and traffic (2026-12-27)
+
+Same setup and definitions as round thirteen, with its result as the new baseline. Two 33-second traces per build
+and scene, alternating before and after. The last two columns are mean GPU times in ms. The three effects are
+scene treatment, vignette and the screen mask together, including frames that still use the separate draws.
+
+| Scene | Average FPS | 1% low FPS | Worst ms | Three effects | Whole GPU frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rockport race, dry | 122.2 → 127.2 | 52.5 → 64.6 | 22.1 → 23.0 | 0.432 → 0.204 | 7.81 → 7.54 |
+| Rockport chase, heat 3 | 123.5 → 125.7 | 77.8 → 81.2 | 24.4 → 20.2 | 0.320 → 0.170 | 7.94 → 7.79 |
+| Palmont circuit | 139.8 → 142.7 | 80.9 → 82.6 | 17.4 → 65.4 | 0.269 → 0.145 | 6.94 → 6.81 |
+| Rockport race, wet night | 91.6 → 91.7 | 46.1 → 53.9 | 24.8 → 23.5 | 0.340 → 0.208 | 10.43 → 10.51 |
+
+- Scene treatment includes the vignette when the next two draws are the vignette and an idle mask. It rounds
+  both intermediate results to half precision, like the two images it replaces. Active masks keep their own draws.
+  The whole post chain fell from 3.42 to 3.18 ms dry, 3.25 to 3.09 in pursuit and 3.17 to 3.04 in Palmont.
+  Wet nights had no consistent overall gain. Post took 3.41 and 3.90 ms against 3.58 and 3.60, with other passes
+  including bloom varying between runs.
+- Prewarm builds screen displacement for both targets. The pass joins the chain at the first drop as before.
+  Inserting it early changed scratch image lifetime and coincided with two wet runs at 3.90 ms post. An earlier
+  baseline chase spent 12.9 ms compiling displacement. Warm repeats took 0.2 ms. Neither new chase compiled it.
+- Opaque depth and normal draws reuse the bound texture unless writing material guides. Cutouts still bind their
+  own texture. Median recording saved 0.02 ms in both races and Palmont. The next encoder finish on a worker
+  shortened by 0.25–0.31 ms, overlapping other work. Depth GPU time stayed within 0.003 ms.
+- The model loader hands off each car as before. A worker fits its lamps while the frame thread uploads the parts,
+  joining in the same install before simulation. Each race installed the same 51 models in order at the first
+  traffic update following model customization. Median install times fell from 9.9–10.8 to 6.6–7.1 ms.
+  The slowest dry frame containing an upload fell from 22.1 to 17.4 ms. The 23.0 ms frame spent 13.8 ms in the HUD.
+
+At a 30 FPS cap, the first two traffic cars appeared at 10.97–11.04 and 21.17–21.31 simulation seconds
+in three baseline races, and at 10.97–11.00 and 21.17–21.20 in two new runs. The later counts and driving
+lines varied even between baseline runs. These checks do not establish identical spawns for a whole race.
+
+Matched 4K stills in dry daylight, wet night, Palmont and a car close-up showed no visible regression. The
+95th percentile of the largest channel change was 7, 2, 1 and 1 out of 255 respectively. The corresponding
+repeat captures of the old build gave 11, 2, 0 and 2. A Vulkan test compares the combined draw with the
+separate draws to within one channel step, including transitions to an active mask and frame generation.
+
+One Palmont frame spent 59.4 ms in queue submission, with nearby GPU frames under 8 ms. Its cause is unknown.
+The other run peaked at 17.8 ms. No repeat of the 49.9 ms preparation stall from round thirteen.
+
+### Follow-up on lamp fitting and the Palmont stall
+
+The table above used the shared renderer pool for lamp fitting. Up to 13 ray mesh jobs overlapped there, and
+a single one took up to 3.8 ms. Finishing command encoders also uses that pool. The final version starts one
+scoped thread for the lamps and fits them on the caller if thread creation fails. Four installed cars completed
+with all 16 pool workers held. In one more dry race the median cost to start the thread was 0.034 ms on the
+caller and 0.267 ms until the worker began fitting. All 51 installs still ran on the first available update.
+Median install time was 6.95 ms, average FPS 129.7, 1% low 63.2 and worst frame 19.4 ms.
+
+Three further alternating Palmont runs peaked at 19.8, 17.1 and 16.4 ms before this round and 18.8, 16.2
+and 18.2 ms with the final version. None of the 55,928 queue submissions exceeded 15 ms. The longest took
+6.46 ms before and 2.38 ms after. The 65.4 ms frame remains unexplained.
+
+### Work measured and left alone
+
+The colour pass took about 3.9 ms on wet nights against 1.8 dry. Switching off one effect at a time between
+control intervals gave the following upper bounds. They overlap, and removing any visible effect changes the picture.
+
+| Wet colour work | GPU ms |
+| --- | ---: |
+| Local lights, including 0.15 for shadow lookups and 0.29 for glints | 1.20 |
+| Road redraw, including 0.54 for pools and 0.19 for reflection lookup | 0.79 |
+| Wet surfaces | 0.35 |
+| Blended layers and soft effects, measured separately | 0.36 and 0.58 |
+| Car reflection rays and car raindrops, measured separately | 0.60 and 0.02 |
+
+Sharing the road surface between draws would need a way to preserve reflection inputs and blending order.
+Nine trials per alternative against adjacent controls gave the following savings in ms. Vector light masks +0.058,
+two early lamp exits +0.001 and −0.004, earlier pool rejection −0.014, earlier glossy cutout rejection −0.031,
+hardware face rejection −0.034. The unchanged control measured +0.029 with standard error 0.081. None was kept.
+After accounting for nested timers only about 0.03 ms lay outside the top-level GPU scopes. No duplicate draws
+were established in ambient occlusion, shadow tracing or the reflection faces.
+
+## Round fifteen — police, HUD and map transitions (2026-12-27)
+
+Same settings as round fourteen. See [the scene timings, ten-minute drive and rejected trials](benchmarks/2026-12-27-frame-times.md).
+The repeatable gains were in individual frames and in the amount read during a pursuit.
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| Shared scenery read for the two roadblock models, direct check | 1218 ms | 68 ms |
+| Process reads during 40 seconds of heat 5 | 7.45–7.82 GB | 0.62–1.06 GB |
+| Mean preparation of the four largest police car uploads | 13.48 ms | 11.13 ms |
+| Peak Custom HUD work in the dry race | 12.80–14.17 ms | 5.94–6.19 ms |
+| Peak mesh and texture presentation for the joined map | 113.93–122.21 ms | 6.46–6.88 ms |
+| Mean time applying settings on pause | 14.12 ms | 0.02 ms |
+
+The separate roadblock loader change skips unrelated pixels in both passes. Forcing a roadblock in the first
+second of the chase gave it physical barriers sooner. Both layouts matched once the props were ready, well
+before the measured 35-second heat 5 support delay. Opaque ray meshes skip shadow classification
+and triangle partitioning. The Custom HUD paints grit on its loader. The map prepares its active picture on
+a worker. Pausing updates sun glare without rebuilding the post passes. Intermittent multi-second stalls were
+observed during the investigation. The final paired runs did not reproduce them on either build.
 
 ## How to measure
 

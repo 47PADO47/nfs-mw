@@ -18,6 +18,19 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Where the arrays of an engine and a state start: the format of 2006 adds a word to the engine (always `0x27DB`) and
+/// an entry action (a tag and a word) to the state. Spec: `docs/formats/event-sequences.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Layout {
+    pub engine_header: usize,
+    pub state_header: usize,
+}
+
+/// The layout of the 2005 games.
+pub const LAYOUT_2005: Layout = Layout { engine_header: 8, state_header: 8 };
+/// The layout of the 2006 games.
+pub const LAYOUT_2006: Layout = Layout { engine_header: 12, state_header: 16 };
+
 /// A CARP group; tags refer only to records in this package.
 #[derive(Debug, Clone, Default)]
 pub struct Package {

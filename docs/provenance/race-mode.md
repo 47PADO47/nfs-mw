@@ -260,3 +260,169 @@ existing live-speed initialization of a driver that takes over a moving car.
   last one of bin 20 names no race that exists); exactly one race sets `OutroNIS`, `16_nis_rog_razor` with `EndingNis03`.
   The NIS bundles are `NIS/Scene_*` (87 files: 26 arrests, `EndingNis03` and `EndingNis04`, 27 intros, replays, world
   map and FMV scenes). No code of the rewrite plays one.
+
+### Race checkpoint volume
+
+Read the PC world trigger manager's rigid-body box test and the corresponding CC0
+reference in the world trigger source. The manager uses the car's oriented dimensions
+and predicted centre before calling the collision geometry intersection routine.
+A custom sprint exposed cars driving through the edge of a checkpoint while their
+centres stayed outside. The implementation reuses the vehicle library's face-contact
+test, with the ordered course and teleport rules in the race library. This does not
+establish identical activation timing for every collision or dynamic trigger type.
+
+### Race road endpoints and path length
+
+Read the PC race length and leg searches, the path service, the navigator's segment filtering,
+the player and vehicle distance queries and the per-racer progress update. Consulted the
+corresponding CC0 world path search and AI vehicle reference. In live career sprint and circuit
+runs recorded the lists of marked segments before spawning, their endpoints, alternate routes
+and progress. At a split crossing on the sprint, skipping decision segments puts both searches
+on the same main road. This differs from picking the closest connector by centre distance.
+The grid search with barriers and fallback gate crossings remains a local implementation.
+
+### Shortcut choices and scoring
+
+Read the PC race length traversal, shortcut number and permission tests, racer shortcut skill,
+navigator path distance, car distance adjustment and racer progress calculations. Checked the
+CC0 path service and world navigator. Measured each candidate path as it was marked, plus the
+race and per-leg distances on a career sprint, a two-lap circuit and a six-opponent custom sprint.
+Live path traces show different branches taken by different opponents. The choice of stable seeds,
+route splicing and route projection use the rewrite's own primitives. They do not reproduce the
+original's global random stream or every dynamic replanning decision.
+
+### Start height
+
+Read the PC vehicle placement entry point and rigorous collision-height fallback, and
+the reference world collision manager. The ordinary nearest-face query and the second
+vertical check do not by themselves establish the entire grid setup. Verified over a live
+custom circuit that the start position supplied to race length differs from the standing
+cars' altitude by about 159 m. Measured the matching road graph and collision surface in
+the install. Also found a prologue demo gate below its road. Seeding the existing vehicle
+ray with the road height in these exceptional cases is a local recovery rule.
+
+### Drag collision and result, 2026-12-16
+
+See [race mode, section 8](../specs/race-mode.md) and [the standings](race-results-screens.md).
+Read PC 1.3 machine code and data (proprietary, facts only), with dbalatoni13/nfsmw's
+`SimTypes.h`, vehicle interfaces and PC symbol map (CC0, reference only). The original-style and
+modded PC files agree over the inspected drag routines, constants and method slots.
+
+- The drag flag selects the damage behaviour at `0x0067F0D0`. The collision listener at
+  `0x006A87C0` runs ordinary damage then `0x0069C950`. The latter skips ground, checks
+  destruction and animation, and selects the car's own velocity and immobility by participant.
+  The magnitude helper at `0x00410180` and body speed at `0x006711B0` both use three axes.
+  The two strict speed tests read `0x008A9A74` and `0x008AB58C`.
+- Destruction at `0x0069C540` emits one vehicle event. The player sound handler is
+  `0x004B3BD0` ([audio](scenery-effect-audio.md)). The standings writer at `0x005953F0`
+  uses label `0xB7B75185` for a totalled car.
+- Three recorded PC runs of the same drag event with mods provided a separate check. In both
+  losses the player's sampled speed fell by over 18 m/s across a taxi impact, with one spatial
+  sound event and a `Totaled` result. In the win the largest sampled drop from above the speed
+  gate was under 16 m/s, with no such event. Sampling brackets the impacts, without resolving
+  individual physics callbacks. Both surviving-rival result timers agreed with the projection
+  in the spec within 0.00001 s at the original's result update.
+
+## Human steering in drag races
+
+PC v1.3 human vehicle update at 0042F140 selects the drag look-ahead table at 008EB498 with
+endpoints 8 and 40 over 0 to 100 m/s. It advances the road navigator. The separate 00407FF0
+gate checks drag style, speed, time-slowing ability and wrong-way state. Input dispatch at
+0069CFE0 and 00408060 requests one of two directions. The navigator at 00786330 walks an oriented
+road profile, checks the two lane masks and hands a signed offset to the lane change operation.
+The existing drag steering controller supplies the steering output. The host samples its own
+race route in place of carrying another live PC road navigator. Branch selection and response
+timing still require comparison.
+
+The captured 1.7.3 player held an offset close to +8 m for the first 350 m on a six-lane
+section. The road then narrowed to four lanes and changed heading. The old straight aim
+passed across the inside of that bend. Comparisons use the modified PC session and the road
+network supplied by each installation.
+
+## Drag transmission and shift result
+
+The drag input table binds automatic shifting to PC 0068D090. It grants AI control first, then rejects automatic
+shifting for manual profiles and for drag style. In the successful modified-PC run the first four upshifts
+followed right-stick-up strokes at 0.97, 2.17, 3.76 and 6.06 seconds. Check the non-drag transmission again
+after teardown. No saved binding or transmission value changes.
+
+PC 006A0D90 and 00693010 use displayed rpm, first-gear wheel contact and signed slip below 4 m/s, and a
+perfect window ending just before redline. 00692F10 uses the next gear ratio. The accepted shift at 006A0BF0
+sets a three-second timer and 75 percent of the window score. 006B3C80 and 006B00F0 suppress the bonus
+and pause its timer during a shift. The torque and heat paths at 00692F80 and 006930F0 and staging limiter
+at 006B3D20 corroborate the vehicle input spec. These were checked against the existing independent
+EngineRacer behavioral reference, with no transfer of the original implementation. The host mirrors the
+powertrain and HUD decision on the lead drive. It uses its own result and sound dispatch for engine failure.
+
+## Single-player drag instruments
+
+PC 1.3 DragTachometer Update (0057D130) and CalcAngleForRPMDrag (005699F0) use the
+face chosen by 00569730. The PC constants give a sweep of 87.5 degrees starting at -43.
+The five setters 005A1230 through 005A1280 supply display RPM, the limiter and scale,
+gear, launch zone and shifting state. TurboMeter Update (0057BB40) has a specific branch
+for race type 2. NitrousGauge Update (00568330) compares the package name before choosing
+the mask range. EngineTempGauge (0059E620 and 005685E0) binds ENGINE_METER and its icon
+and switches scripts at 0.1 and 0.5. ShiftUpdater (00569780) controls the warning lights.
+
+Installed data inspection found the single-player gauge bodies, needles and masks in
+GLOBAL/HUDTEXDRAG.BIN. All four numbered drag faces are in GLOBAL/DYNTEX.BIN. They were
+absent from the assets loaded for presentation even when the object tree said they were
+visible. A PC drag capture shows the large tachometer on the left and boost on the right.
+
+The PC drag shift updater (0x569780), shift potential (0x6a0d90), gear change (0x6a0bf0)
+and potential bonus (0x693010) distinguish the approach band from a successful shift and
+from an over-rev. The two text objects and the coloured pulse scripts were checked against
+the installed single-player package. The bonus and first-gear traction check already belong
+to the transmission. The readout must sample that decision before changing gear.
+
+For a speed-trap pass the PC notification at 0x60a7b0 sends the speed unit and rounded
+speed with the flasher icon, text script 0x8ab83edb and icon script 0x609f6b15.
+A PC race recording shows the icon centred above the speed after the crossing.
+
+The PC speed-trap race clock showed 18.04 and 1:08.54. The short form was also seen
+during a drag start. This is display precision only.
+
+A matched single-player camera pass had 347 KM/H in the PC notice and on the
+leaderboard. In a remake pass of 257 KM/H the stored value of 71 m/s appeared
+as 71 KM/H next to the correct notice. The board and notification now use the
+same dimension. The fallback score card for a solo run is a remake addition.
+
+### Drag steering ownership
+
+PC InputPlayerDrag handles the two directional actions (0x69cfe0) separately
+from ordinary pedal sampling (0x6a8e70). AIVehicleHuman checks its drag steering
+state (0x407ff0) and passes the direction to the navigator (0x408060).
+IsPlayerSteering (0x435240) returns false while this assist is active.
+SuspensionRacer::DoSteering (0x69e9e0) tests that decision before entering
+DoHumanSteering (0x69e820). The other path applies direct wheel demand and
+still computes the Ackermann pair. The normal controller has already divided
+by the maximum steering angle. See the input replay and lane tests. This is
+independent of temporary cinematic AI control.
+
+## Drag loss presentation
+
+Two PC races on the same drag course ended in rear impacts. The player clock stopped at impact while
+the master clock continued. The tracking view had no HUD. The normal driving HUD returned with the
+localized destruction line before the standings. The package load followed the destruction cue after
+3.254 and 3.249 real seconds on the same clock. A 3.25 s wait is an observed approximation. The
+independent reference for RaceOverMessage::Update and its show handler distinguishes the destroyed
+car message (0x4BA0D22F) from engine failure (0x7449D26D) and waits for the driving camera for the former.
+The existing standings and retry routes still own the next input.
+
+The independent Chassis state reconstruction overrides the chassis pedals on a blown engine or destroyed
+vehicle. It supplies no gas and both brakes. The existing disabled-car controls supply those inputs. The
+two recorded wrecks slowed from about 206 and 214 km/h just after contact to 70 and 64 km/h near the end
+of the hold. The sampled engine demand can stay high while the chassis is braking. The implementation uses
+the existing disabled state, so the engine sound during the coast remains to compare.
+
+## Knockout of the player and speed-trap overtime
+
+- `0x00611850` (lap finished) knocks out every racer record whose byte +0x1C is clear and whose laps are below the lap.
+  That byte is set by `0x00600210` when a racer is knocked out; it is not a human flag, as an earlier reading had it.
+  The common finish-line script calls it for the last lap too, before it reports the finish.
+- The scripts of `speedtraprace` in the installed gameplay data: entering `prerace` clears `SuddenDeathMode`, the
+  placement message sets it, and the race's second tick awards minus `OvertimePenaltyPerSec` to each racer still in
+  the race. The common finish-line script sends the placement message for each racer that finishes.
+- `0x005DC6D0` adds an award to the score at +0x120 of the racer record and stops at zero. The ranking (`0x005FDE80`)
+  and the post-race pages (`0x00596E80`, `0x00597020`) read that field. The trap script awards the improvement in km/h.
+- Not run in the original: read from the machine code and the installed scripts.

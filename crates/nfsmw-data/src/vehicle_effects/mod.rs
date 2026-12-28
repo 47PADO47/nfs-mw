@@ -33,6 +33,7 @@ pub struct VisualEffectsData {
 
 impl VisualEffectsData {
     pub fn read(db: &Database, car_type: &str) -> Self {
+        let car_type = crate::car::mods::handling_record(car_type);
         // A car with no record of its own (a mod car) has the class-wide default effects.
         let record =
             db.collection("pvehicle", &car_type.to_ascii_lowercase()).or_else(|| db.collection("pvehicle", "default"));

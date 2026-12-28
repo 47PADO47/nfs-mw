@@ -87,8 +87,7 @@ pub(super) fn written_extent(upscaled: bool, extent: Extent) -> Extent {
 }
 
 /// Whether a fragment written straight into `format` is clamped to [0, 1] on the way, as the SDR resolve copy
-/// clamps it: true for the 8-bit normalised formats. A float target is not clamped, so it always takes the copy,
-/// whose HDR entry point passes the range through.
+/// clamps it: true for the 8-bit normalised formats. A float target is not clamped.
 pub(super) fn clamps_on_write(format: wgpu::TextureFormat) -> bool {
     matches!(
         format,
@@ -102,7 +101,9 @@ pub(super) fn clamps_on_write(format: wgpu::TextureFormat) -> bool {
 /// Whether the output needs the resolve copy after the chain whose passes write `extents`. Without any pass the
 /// copy is the whole chain. A temporal upscaler last (`temporal_last`) keeps its copy (`post/fsr3.rs`). Any other
 /// last pass writes the output itself when that is exact: it is output-sized (an upscaler scales its own input), or
-/// it reads an image already the output size, and the output format clamps on write like the SDR copy does.
+/// it reads an image already the output size, and the output format clamps on write like the SDR copy does. To an HDR
+/// output (`Rgba16Float`) the copy passes every value through, so an output-size pass (the display mapping, which
+/// ends that chain) writes it directly too.
 /// `render` is the size of the scene, `output` the size of the output.
 pub(super) fn needs_resolve(
     extents: &[Extent],
@@ -112,7 +113,13 @@ pub(super) fn needs_resolve(
     format: wgpu::TextureFormat,
 ) -> bool {
     let Some(last) = extents.last() else { return true };
-    if temporal_last || !clamps_on_write(format) {
+    if temporal_last {
+        return true;
+    }
+    if format == wgpu::TextureFormat::Rgba16Float && *last == Extent::Output {
+        return false;
+    }
+    if !clamps_on_write(format) {
         return true;
     }
     if *last == Extent::Output {
@@ -244,5 +251,9 @@ mod tests {
         assert!(needs_resolve(&[Output], true, small, big, rgba), "a temporal last pass keeps its copy");
         let float = wgpu::TextureFormat::Rgba16Float;
         assert!(needs_resolve(&[Render], false, small, small, float), "a float output takes the copy's HDR path");
+        assert!(!needs_resolve(&[Render, Output], false, small, big, float), "the display mapping writes HDR itself");
+        assert!(needs_resolve(&[Output], true, small, big, float), "a temporal last pass keeps its copy");
+        let packed = wgpu::TextureFormat::Rgb10a2Unorm;
+        assert!(needs_resolve(&[Render, Output], false, small, big, packed), "other formats keep the copy");
     }
 }

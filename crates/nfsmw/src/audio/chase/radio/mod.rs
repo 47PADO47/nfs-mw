@@ -83,6 +83,8 @@ pub struct ChaseRadio {
     last: Option<(Line, blackbox_pursuit::speech::Speaker)>,
     prev: snapshot::Prev,
     running: bool,
+    /// The chases since the world was loaded.
+    pursuits: u32,
     last_snapshot: Option<Snapshot>,
     last_ended: EndReason,
     /// The 911 call that ended: the seconds the cops must keep away, until the world takes it.
@@ -136,6 +138,7 @@ impl ChaseRadio {
             last: None,
             prev: snapshot::Prev::default(),
             running: false,
+            pursuits: 0,
             last_snapshot: None,
             last_ended: EndReason::None,
             call_911: None,
@@ -213,12 +216,9 @@ impl ChaseRadio {
                 notices.extend(roam::notices(feed));
             }
             let snap = match (self.running, self.last_snapshot.take()) {
-                // The frame the chase ended: the pursuit is evaded (or gone), once.
-                (true, Some(mut last)) => {
-                    last.pursuit.cooling_down = false;
-                    last.pursuit.evaded = ended == EndReason::Evaded;
-                    last
-                }
+                // A bust needs the arresting unit. An escape must release the pursuit
+                // immediately so a stale sighting cannot restart the chase.
+                (true, Some(last)) if ended == EndReason::Busted => last,
                 _ => roam.as_ref().map_or_else(Snapshot::default, |feed| roam::snapshot(feed, level)),
             };
             self.running = false;
@@ -229,13 +229,15 @@ impl ChaseRadio {
         if !self.running && self.machine.focus() == blackbox_pursuit::speech::Focus::Terminal {
             notices.push(Notice::Restart);
         }
+        self.pursuits += u32::from(!self.running);
         self.running = true;
         self.last_ended = EndReason::None;
         notices.extend(snapshot::notices(&mut self.prev, feed));
         let world = world_notices::notices(&mut self.prev.events_seen, &feed.speech.events, &self.tune, &feed.speech);
         self.world_notices += world.len() as u32;
         notices.extend(world);
-        let snap = snapshot::snapshot(feed, level);
+        let session = snapshot::Session { pursuits: self.pursuits, racer_proximity: self.tune.racer_proximity };
+        let snap = snapshot::snapshot(feed, level, session);
         self.last_snapshot = Some(snap.clone());
         (snap, notices)
     }
@@ -298,6 +300,7 @@ impl ChaseRadio {
         for effect in out.effects {
             match effect {
                 Effect::ClearQueue => speech.clear_playback(),
+                Effect::ClearWaiting => speech.dispatcher_mut().clear_pending(),
                 Effect::ResetHistory => speech.dispatcher_mut().clear_history(),
                 Effect::Recall(line) => {
                     if let Some(id) = self.ids.as_ref().and_then(|ids| ids.id(line)) {

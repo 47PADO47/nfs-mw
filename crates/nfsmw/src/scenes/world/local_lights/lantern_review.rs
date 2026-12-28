@@ -64,8 +64,8 @@ fn installed_lantern_material_multiple_views() {
     let at = world
         .street_glows
         .iter()
-        .find(|(_, fade, _, _, z)| *fade > 0.0 && z.length_squared() > 0.0)
-        .map(|g| g.0)
+        .find(|lamp| lamp.intensity > 0.0 && lamp.glass)
+        .map(|g| g.at)
         .expect("a lantern must be resident");
     let fixture_map: std::collections::HashMap<_, _> = world.residency.local_fixtures().collect();
     let placed =

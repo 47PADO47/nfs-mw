@@ -31,7 +31,7 @@ pub struct Track {
     pub laps: u32,
     /// The opponents the race lists (`Opponents`); the number a race starts with unless the player sets another.
     pub opponents: usize,
-    /// The Blacklist bin of the race's event id (`10.2.1` is bin 10), `None` for a race outside bins 1 to 15.
+    /// The Blacklist bin that owns this race. Reverse events can move to another rival.
     pub bin: Option<u8>,
     /// The event id the language table and the map picture are named by (`10.2.1`).
     pub event: String,
@@ -61,7 +61,7 @@ pub fn load_in_background(dir: &GameDir) {
     let spawned = std::thread::Builder::new().name("quick-race-board".into()).spawn(move || {
         let map = nfsmw_data::minimap::open_city_calibration(&dir).ok();
         let board = match nfsmw_data::gameplay::cached(&dir) {
-            Ok(data) => Board::from_data(&data, map.as_ref()),
+            Ok(data) => Board::from_data(&crate::palmont::with_races(data), map.as_ref()),
             Err(e) => {
                 log::warn!("quick race: no track list: {e:#}");
                 Board::default()
@@ -90,16 +90,28 @@ impl Board {
             .filter(|r| r.race_type.is_some_and(|t| t != RaceType::CheckpointRace) && r.start.is_some())
             .filter(|r| r.finish.is_some() || !r.checkpoints.is_empty())
             .filter(|r| !r.params.never_in_quick_race)
-            .map(|r| (event_key(&r.name), track_of(data, r, map)))
+            .map(|r| {
+                let track = track_of(data, r, map);
+                (event_key(&track.event), track)
+            })
             .collect();
         tracks.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
         Self { tracks: tracks.into_iter().map(|(_, t)| t).collect() }
     }
+
+    /// Whether the list has races of Palmont.
+    pub fn has_palmont(&self) -> bool {
+        self.tracks.iter().any(Track::is_in_palmont)
+    }
+
+    /// The list without the races of Palmont, for a world without the city.
+    pub fn without_palmont(&self) -> Self {
+        Self { tracks: self.tracks.iter().filter(|track| !track.is_in_palmont()).cloned().collect() }
+    }
 }
 
-/// The numbers of an event id (`10.2.1` from `race_bin_10/10_2_1_sprint`), to order the list by.
-fn event_key(name: &str) -> Vec<u32> {
-    let id = crate::career::event_id(name);
+/// Sort numerically, with a suffix after the forward event of the same number.
+fn event_key(id: &str) -> Vec<u32> {
     id.split('.').map(|part| part.parse().unwrap_or(u32::MAX)).collect()
 }
 
@@ -116,8 +128,18 @@ fn kind_message(kind: Option<RaceType>) -> &'static str {
     }
 }
 
+fn owning_bin(data: &GameplayData, race: &Race) -> Option<u8> {
+    let owner = data.bins.iter().find(|bin| bin.world_races.contains(&race.key) || bin.boss_races.contains(&race.key));
+    let bin = match owner {
+        Some(bin) => u8::try_from(bin.number).ok()?,
+        None => crate::career::race_event_id(race).split('.').next()?.parse().ok()?,
+    };
+    (1..=15).contains(&bin).then_some(bin)
+}
+
 fn track_of(data: &GameplayData, race: &Race, map: Option<&Calibration>) -> Track {
     let kind = i18n::text(kind_message(race.race_type), &Args::new());
+    let event = crate::career::race_event_id(race);
     let centres: Vec<glam::Vec3> = race
         .start
         .iter()
@@ -128,23 +150,27 @@ fn track_of(data: &GameplayData, race: &Race, map: Option<&Calibration>) -> Trac
     let length: f32 = centres.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
     Track {
         name: race.name.clone(),
-        title: format!("{kind} {}", crate::career::event_id(&race.name)),
+        title: crate::palmont::track_name(&event).unwrap_or_else(|| format!("{kind} {event}")),
         kind,
         length,
         race_type: race.race_type.unwrap_or(RaceType::Sprint),
         route: race.params.route_length,
         laps: u32::try_from(race.laps).unwrap_or(1).max(1),
         opponents: race.params.opponents.len(),
-        bin: event_key(&race.name).first().and_then(|bin| u8::try_from(*bin).ok()).filter(|bin| (1..=15).contains(bin)),
-        event: crate::career::event_id(&race.name),
+        bin: owning_bin(data, race),
         region: race.region.as_deref().and_then(Region::of),
         open_at_start: race.params.initially_unlocked || race.params.quick_race_open,
         crop: map.map_or(Crop::WHOLE, |map| Crop::around(&route_on_map(data, race, map))),
-        map_texture: map_texture(&crate::career::event_id(&race.name)),
+        map_texture: map_texture(&event),
+        event,
     }
 }
 
 impl Track {
+    pub fn is_in_palmont(&self) -> bool {
+        self.region == Some(Region::Palmont)
+    }
+
     /// The length the Quick Play brief shows, in metres: the stored `RaceLength`, else the length of the route.
     pub fn brief_length(&self) -> f32 {
         match self.route > 0.0 {
@@ -231,6 +257,30 @@ mod tests {
         let board = Board::from_data(&data, None);
         let found: Vec<(&str, bool)> = board.tracks.iter().map(|t| (t.event.as_str(), t.open_at_start)).collect();
         assert_eq!(found, [("10.3.1", true), ("10.5.1", false)]);
+    }
+
+    #[test]
+    fn reversed_route_has_its_own_name_map_and_owning_rival() {
+        let mut forward = race("race_bin_03/3_3_1_knockout", RaceType::Knockout);
+        forward.key = 100;
+        let mut reverse = race("race_bin_02/3_3_1_r_knockout", RaceType::Knockout);
+        reverse.key = 101;
+        reverse.event = Some("3.3.1.r".into());
+        let data = GameplayData {
+            races: vec![forward, reverse],
+            bins: vec![
+                nfsmw_data::gameplay::Bin { number: 2, world_races: vec![101], ..Default::default() },
+                nfsmw_data::gameplay::Bin { number: 3, world_races: vec![100], ..Default::default() },
+            ],
+            triggers: vec![finish_at(100.0)],
+            ..Default::default()
+        };
+        let board = Board::from_data(&data, None);
+        let forward = &board.tracks[0];
+        let reverse = &board.tracks[1];
+        assert_eq!((forward.bin, reverse.bin), (Some(3), Some(2)));
+        assert_eq!(reverse.event, "3.3.1.r");
+        assert_ne!(forward.map_texture, reverse.map_texture);
     }
 
     #[test]

@@ -7,16 +7,37 @@ use crate::garage::PreviewUpdate;
 use decode::{Prepared, Request};
 
 impl GarageScene {
-    pub(super) fn show_selection(&mut self, renderer: &mut dyn RenderBackend, selection: &Selection) -> Result<()> {
+    /// An Add tile is a settled empty room. A late worker must not put a car back in it.
+    pub(super) fn clear_preview(&mut self) {
+        self.previews.cancel();
+        self.model.preview_loading = false;
+        self.rollback = None;
+        self.backdrop.preview_pending(true);
+    }
+
+    pub(super) fn unavailable_slot(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        id: &str,
+        error: anyhow::Error,
+    ) -> Result<()> {
+        self.model.custom_slot_cars.remove(id);
         self.request_preview(
             renderer,
             Request {
-                selection: selection.clone(),
+                selection: Selection { car: crate::frontend::look::DEFAULT_CAR.into(), ..Selection::default() },
                 slot: None,
                 read_slot: false,
-                commit: false,
-                initial: self.initial_fallback.is_some(),
+                commit: true,
+                unavailable: Some(format!("Saved custom car could not be loaded: {error:#}")),
             },
+        )
+    }
+
+    pub(super) fn show_selection(&mut self, renderer: &mut dyn RenderBackend, selection: &Selection) -> Result<()> {
+        self.request_preview(
+            renderer,
+            Request { selection: selection.clone(), slot: None, read_slot: false, commit: false, unavailable: None },
         )
     }
 
@@ -24,7 +45,7 @@ impl GarageScene {
         let entry =
             self.model.cars.iter().find(|car| car.folder == request.selection.car).context("Car is not installed")?;
         ensure!(request.selection.color.is_none() || entry.paintable, "This car has a fixed livery");
-        if !request.read_slot && entry.parts.is_some() {
+        if request.unavailable.is_none() && !request.read_slot && entry.parts.is_some() {
             decode::validate(&self.model, self.physics.as_ref().context("Physics is loading")?, &request.selection)?;
             self.backdrop.set_car_shading(self.shading);
             if self.backdrop.restore_preview(renderer, &request.selection) {
@@ -67,14 +88,11 @@ impl GarageScene {
         if let Some((request, result)) = self.previews.poll(Request::matches) {
             let result = result.and_then(|prepared| self.finish_preview(renderer, request.clone(), Some(prepared)));
             if let Err(error) = result {
-                if request.initial && request.slot.is_some() {
-                    self.initial_warning = Some(format!("Saved custom car could not be loaded: {error:#}"));
-                    if let Some(fallback) = self.initial_fallback.clone() {
-                        if let Err(error) = self.show_selection(renderer, &fallback) {
-                            self.fail_preview(renderer, error);
-                        }
-                        return;
+                if let Some(id) = request.slot.as_deref().filter(|_| request.commit) {
+                    if let Err(error) = self.unavailable_slot(renderer, id, error) {
+                        self.fail_preview(renderer, error);
                     }
+                    return;
                 }
                 self.fail_preview(renderer, error);
             }
@@ -90,6 +108,7 @@ impl GarageScene {
         request: Request,
         prepared: Option<Prepared>,
     ) -> Result<()> {
+        let options = request.options();
         let mut selection = request.selection;
         if let Some(prepared) = prepared {
             let entry = self.model.cars.iter_mut().find(|car| car.folder == prepared.selection.car).unwrap();
@@ -99,7 +118,12 @@ impl GarageScene {
             }
             decode::validate(&self.model, self.physics.as_ref().context("Physics is loading")?, &selection)?;
             self.backdrop.set_car_shading(self.shading);
-            self.backdrop.show_preview(renderer, &selection, prepared.model, decode::options())?;
+            // The preset and the stock E46 have different geometry even with no user parts.
+            let mut key = selection.clone();
+            if let Some(preset) = &options.preset {
+                key.car = format!("{}:{preset}", key.car);
+            }
+            self.backdrop.show_preview(renderer, &key, prepared.model, options)?;
         }
         let (rpm, turbo) =
             decode::validate(&self.model, self.physics.as_ref().context("Physics is loading")?, &selection)?;
@@ -109,7 +133,7 @@ impl GarageScene {
         self.rendered = Some(selection.clone());
         self.model.draft = selection.clone();
         self.model.preview_update = PreviewUpdate::None;
-        if request.commit || request.initial {
+        if request.commit {
             self.model.applied = selection.clone();
             self.baseline = selection.clone();
             self.model.custom_slot = request.slot;
@@ -119,9 +143,8 @@ impl GarageScene {
         self.model.preview_loading = false;
         self.backdrop.preview_pending(false);
         self.rollback = None;
-        self.initial_fallback = None;
         self.refresh_unlock_error(&selection);
-        self.model.message = self.initial_warning.take().map(Err);
+        self.model.message = request.unavailable.map(Err);
         Ok(())
     }
 
@@ -135,8 +158,6 @@ impl GarageScene {
             self.refresh_unlock_error(&selection);
         }
         self.model.preview_update = PreviewUpdate::Failed;
-        self.initial_fallback = None;
-        self.initial_warning = None;
         self.model.message = Some(Err(format!("{error:#}")));
     }
 

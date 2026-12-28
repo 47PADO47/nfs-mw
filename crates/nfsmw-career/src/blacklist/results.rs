@@ -8,8 +8,6 @@
 //!
 //! Rules the specs do not settle are marked **unconfirmed** next to the code:
 //!
-//! - Race cash is paid on a first place only **[unconfirmed]**: economy-flows section 7 says "placed first", while
-//!   blacklist section 4.2 step 4 says "on every finish". This follows economy-flows.
 //! - The challenge ladder (bins 18 and 19) has no rule here that a Blacklist can apply. Which pursuit challenge
 //!   unlocks the next one is the unlock list of each race record, which the caller owns. The caller reports whether
 //!   every required race of bin 19 is done through [`EventResult::challenge_series_complete`].

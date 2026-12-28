@@ -1,11 +1,13 @@
 //! The engine voice: a `kira` sound that runs one or two Ginsu synthesisers (the accelerate and the
 //! decelerate loop) and resamples their output to the device. The game thread sets the mix through an
-//! [`EngineHandle`]; the audio thread reads it once per callback.
+//! [`EngineHandle`]. The audio thread consumes updates on a 60 Hz clock.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::filter::{CutoffHandle, VoiceFilter};
+use super::stream_levels::MONO_CENTRE;
 use blackbox_ginsu::{GinsuData, GinsuSynth, SynthParams};
 use kira::Frame;
 use kira::info::Info;
@@ -82,13 +84,35 @@ struct Request {
     revision: u64,
 }
 
+/// One 5 FPS frame at the 60 Hz controller rate. Never carry a queue
+/// across render frames if the sound device falls behind.
+const FRAME_CAPACITY: usize = 12;
+
 struct Requests {
     latest: Request,
+    frame: VecDeque<Request>,
+}
+
+impl Requests {
+    fn submit(&mut self, next: Request, first: bool) {
+        if first {
+            self.frame.clear();
+        }
+        if self.frame.back().is_some_and(|last| last.revision == next.revision) {
+            self.frame.pop_back();
+        }
+        if self.frame.len() == FRAME_CAPACITY {
+            self.frame.pop_front();
+        }
+        self.latest = next;
+        self.frame.push_back(next);
+    }
 }
 
 struct Control {
     request: Mutex<Requests>,
-    frequency: Cell,
+    // The completed controller tick and its frequency must be read as a single sample.
+    feedback: AtomicU64,
     closed: AtomicBool,
     consumed_revision: AtomicU64,
     wet_sender: Mutex<Option<super::wet::Sender>>,
@@ -111,24 +135,31 @@ impl EngineHandle {
     pub fn set(&self, mix: EngineMix) {
         if let Ok(mut request) = self.0.request.lock() {
             let next = Request { mix, revision: request.latest.revision.wrapping_add(1) };
-            request.latest = next;
+            request.submit(next, true);
         }
     }
 
-    pub fn set_tick(&self, mix: EngineMix, revision: u64) {
+    pub fn set_tick(&self, mix: EngineMix, revision: u64, first_in_frame: bool) {
         if let Ok(mut request) = self.0.request.lock() {
-            let next = Request { mix, revision };
-            request.latest = next;
+            request.submit(Request { mix, revision }, first_in_frame);
         }
     }
 
-    /// Latest completed synthesis frequency, before device-rate/dynamic-pitch resampling.
+    /// The latest revision accepted by the audio thread.
     pub fn consumed_revision(&self) -> Option<u64> {
         let revision = self.0.consumed_revision.load(Ordering::Relaxed);
         (revision != u64::MAX).then_some(revision)
     }
     pub fn current_frequency(&self) -> f32 {
-        self.0.frequency.get()
+        f32::from_bits(self.0.feedback.load(Ordering::Relaxed) as u32)
+    }
+
+    /// The sampled layer follows the previous synthesized tick. At a partial
+    /// device buffer boundary the audio thread can still be one tick behind.
+    pub fn previous_frequency(&self, revision: u64) -> Option<f32> {
+        let sample = self.0.feedback.load(Ordering::Relaxed);
+        let previous = revision.checked_sub(1)? as u32;
+        ((sample >> 32) as u32 == previous).then(|| f32::from_bits(sample as u32))
     }
 }
 
@@ -154,8 +185,8 @@ impl SoundData for EngineVoice {
         let decel = self.decel.map(|d| Stream::new(d, self.start.decel.frequency)).transpose()?;
         let request = Request { mix: self.start, revision: 0 };
         let control = Arc::new(Control {
-            request: Mutex::new(Requests { latest: request }),
-            frequency: Cell::new(accel.synth.current_frequency()),
+            request: Mutex::new(Requests { latest: request, frame: VecDeque::with_capacity(FRAME_CAPACITY) }),
+            feedback: AtomicU64::new(u64::from(accel.synth.current_frequency().to_bits())),
             closed: AtomicBool::new(false),
             consumed_revision: AtomicU64::new(u64::MAX),
             wet_sender: Mutex::new(None),
@@ -173,6 +204,7 @@ impl SoundData for EngineVoice {
                 filter_handle,
                 control_left: 0.0,
                 release_left: 0.12,
+                panner: Default::default(),
                 wet_sender: None,
             }),
             EngineHandle(control),
@@ -226,6 +258,7 @@ struct EngineSound {
     filter_handle: CutoffHandle,
     control_left: f64,
     release_left: f64,
+    panner: super::multichannel::Panner,
     wet_sender: Option<super::wet::Sender>,
 }
 
@@ -253,9 +286,8 @@ impl Sound for EngineSound {
         let mut written = 0;
         while written < out.len() {
             if self.control_left <= dt * 0.001 {
-                // Retarget from the latest coherent controller state; never accumulate permanent latency after a stalled callback.
-                if let Ok(requests) = self.control.request.try_lock() {
-                    self.request = requests.latest;
+                if let Ok(mut requests) = self.control.request.try_lock() {
+                    self.request = requests.frame.pop_front().unwrap_or(requests.latest);
                 }
                 self.control_left += 1.0 / 60.0;
             }
@@ -273,8 +305,9 @@ impl Sound for EngineSound {
             let closed = self.control.closed.load(Ordering::Relaxed);
             let pan = (f32::from(self.request.mix.azimuth) / 65536.0 * std::f32::consts::TAU).sin();
             let dry = clean(self.request.mix.dry, 0.0, 1.0);
-            let left_gain = dry * (1.0 - pan).sqrt();
-            let right_gain = dry * (1.0 + pan).sqrt();
+            // Equal power, as every other mono voice: each side gets the voice at -3 dB when it is straight ahead.
+            let left_gain = dry * MONO_CENTRE * (1.0 - pan).sqrt();
+            let right_gain = dry * MONO_CENTRE * (1.0 + pan).sqrt();
             for frame in chunk.iter_mut() {
                 let mut sample = self.accel.sample(accel, dt);
                 if let Some(stream) = &mut self.decel {
@@ -284,7 +317,6 @@ impl Sound for EngineSound {
                     self.release_left = (self.release_left - dt).max(0.0);
                     sample *= (self.release_left / 0.12) as f32;
                 }
-                // Constant-power pan normalized to the established centre gain.
                 *frame = Frame::from_mono(sample);
             }
             let cutoff = clean(self.request.mix.low_pass_hz, 0.0, 25_000.0);
@@ -292,16 +324,28 @@ impl Sound for EngineSound {
             self.filter.process(chunk, dt, info);
             let mut wet = [0.0_f32; 256];
             let wet_gain = self.control.wet_gain.get();
+            let wide = super::multichannel::enabled();
             for (i, frame) in chunk.iter_mut().enumerate() {
                 wet[i] = (frame.left + frame.right) * 0.5 * wet_gain;
+                if wide {
+                    *frame *= dry;
+                    continue;
+                }
                 frame.left *= left_gain;
                 frame.right *= right_gain;
+            }
+            if wide {
+                self.panner.route(chunk, written, super::multichannel::Placement::Player, 0, true);
             }
             if let Some(sender) = &self.wet_sender {
                 sender.mono(written, &wet[..chunk.len()]);
             }
-            self.control.frequency.set(self.accel.synth.current_frequency());
             self.control_left = (self.control_left - take as f64 * dt).max(0.0);
+            if self.control_left <= dt * 0.001 {
+                let frequency = self.accel.synth.current_frequency();
+                let sample = (self.request.revision << 32) | u64::from(frequency.to_bits());
+                self.control.feedback.store(sample, Ordering::Relaxed);
+            }
             written += take;
         }
     }

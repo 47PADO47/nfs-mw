@@ -28,8 +28,9 @@ pub struct Room {
     instances: Vec<Instance>,
     casters: Vec<Instance>,
     floor_texture: Option<TextureHandle>,
+    board: Option<TextureHandle>,
     normal_materials: Vec<NormalMaterialHandle>,
-    light: Option<super::backdrop_light::BackdropLight>,
+    light: Option<super::backdrop_light::BackdropLights>,
 }
 
 /// Textures of the room by name hash.
@@ -53,7 +54,7 @@ pub struct RoomData {
     shift: f32,
     floor: Option<u32>,
     /// The scenery light (`backdrop_light.rs`), `None` when the install's presets are unusable.
-    light: Option<super::backdrop_light::BackdropLight>,
+    light: Option<super::backdrop_light::BackdropLights>,
     /// The file's particle placements (`room_fx.rs`).
     placements: Vec<nfsmw_data::world::emitter_placements::Placement>,
 }
@@ -62,6 +63,11 @@ impl RoomData {
     /// The stage file's particle placements, in the unturned stage frame.
     pub fn placements(&self) -> &[nfsmw_data::world::emitter_placements::Placement] {
         &self.placements
+    }
+
+    /// The stage file's texture `name`.
+    pub fn texture(&self, name: u32) -> Option<&blackbox_tpk::Texture> {
+        self.packs.iter().flat_map(|pack| &pack.textures).find(|texture| texture.name_hash == name)
     }
 
     /// Reads and parses the stage file of `stage` (once per session, see `nfsmw_data::memo`).
@@ -121,6 +127,7 @@ impl Room {
             .and_then(|hash| map.get(&hash))
             .filter(|(_, blend)| *blend == BlendMode::AlphaBlend)
             .map(|(handle, _)| *handle);
+        let board = map.get(&super::blackboard::TEXTURE).map(|(handle, _)| *handle);
         let turn = Mat4::from_translation(glam::Vec3::new(0.0, data.shift, 0.0))
             * Mat4::from_rotation_z(data.yaw.to_radians());
         let mut meshes = Vec::new();
@@ -147,12 +154,16 @@ impl Room {
             casters.push(Instance::keyed(mesh, turn, key));
         }
         let normal_materials = normals.into_values().collect();
-        Self { meshes, textures, instances, casters, floor_texture, normal_materials, light: data.light }
+        Self { meshes, textures, instances, casters, floor_texture, board, normal_materials, light: data.light }
     }
 
     /// The scenery light the room was authored for, when the install's presets are usable.
     pub fn light(&self) -> Option<super::backdrop_light::BackdropLight> {
-        self.light
+        *self.light.as_ref()?.active()
+    }
+
+    pub(super) fn select_lighting(&mut self, renderer: &dyn RenderBackend) -> bool {
+        self.light.as_mut().is_some_and(|banks| banks.select(renderer.graphics().post.colour_treatment))
     }
 
     /// The room's parts in the order the stage file lists its solids, one instance per mesh. The renderer draws blended
@@ -165,6 +176,11 @@ impl Room {
 
     pub(super) fn shadow_casters(&self) -> &[Instance] {
         &self.casters
+    }
+
+    /// The wall with the list chalked on it (`blackboard/`); only the safe house has it.
+    pub(super) fn board(&self) -> Option<TextureHandle> {
+        self.board
     }
 
     pub(super) fn floor_texture(&self) -> Option<TextureHandle> {

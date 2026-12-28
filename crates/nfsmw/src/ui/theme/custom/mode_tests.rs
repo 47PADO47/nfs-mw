@@ -51,6 +51,17 @@ fn a_chase_in_a_race_keeps_the_race_layout() {
 }
 
 #[test]
+fn a_pursuit_event_is_laid_out_as_a_chase() {
+    let event = |count, phase| {
+        let state = state(Some(RaceStage::Running), Some(race(count)), phase);
+        resolve(&HudState { pursuit_event: true, ..state })
+    };
+    assert_eq!(event(Some(Count::Two), PursuitPhase::None), HudMode::RaceIntro, "its countdown is a race's");
+    assert_eq!(event(None, PursuitPhase::None), HudMode::FreeRoam, "no standings before the police come");
+    assert_eq!(event(None, PursuitPhase::Active), HudMode::Pursuit(PursuitPhase::Active));
+}
+
+#[test]
 fn every_chase_phase_is_its_own_pursuit_mode() {
     for phase in [
         PursuitPhase::Active,
@@ -105,8 +116,7 @@ fn an_element_shared_by_both_modes_does_not_fade() {
 #[test]
 fn the_detail_follows_the_preset() {
     let of = |preset| Detail::of(&HudSettings { preset, ..HudSettings::default() });
-    assert_eq!(of(HudPreset::Minimal), Detail::Minimal);
-    assert_eq!(of(HudPreset::Balanced), Detail::Balanced);
+    assert_eq!(of(HudPreset::Original), Detail::Original);
     assert_eq!(of(HudPreset::Advanced), Detail::Advanced);
-    assert!(Detail::Minimal < Detail::Balanced && Detail::Balanced < Detail::Advanced);
+    assert!(Detail::Original < Detail::Advanced);
 }

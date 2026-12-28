@@ -54,11 +54,11 @@ pub fn follow(heli: Vec3, player: &Player, skid_timer: f32, skid_ready: bool, ga
         lead *= 0.75;
     }
     let mut seek = player.position + player.forward * lead;
-    let dist = horizontal_distance(heli, player.position);
-    seek.y = player.position.y + follow_height(dist, skid_timer);
+    seek.y += follow_height(heli.distance(player.position), skid_timer);
 
-    let d = horizontal_distance(heli, seek);
-    let to_seek = (seek - heli).normalize_or_zero();
+    let offset = (seek - heli).with_y(0.0);
+    let d = offset.length();
+    let to_seek = offset.normalize_or_zero();
     let mut along = to_seek.dot(player.velocity);
     if along < 0.0 {
         along *= 0.5;
@@ -236,6 +236,16 @@ mod tests {
         assert!((goal.drive.x - 42.0).abs() < 1e-4, "lead is 30 + 0.4*30 = 42 m ahead");
         assert!((goal.drive.y - 12.0).abs() < 1e-4, "12 m above the player when far");
         assert_eq!(goal.dest_velocity, player().velocity);
+    }
+
+    #[test]
+    fn following_an_uphill_car_keeps_the_lead_height_and_uses_horizontal_closing_speed() {
+        let player = Player { forward: Vec3::new(0.96, 0.28, 0.0), velocity: Vec3::new(72.0, 21.0, 0.0), ..player() };
+        for (height, expected) in [(50.0, 24.6), (12.0, 18.6)] {
+            let goal = follow(Vec3::new(-40.0, height, 0.0), &player, -10.0, false, &Gains::default());
+            assert!(goal.drive.distance(Vec3::new(43.2, expected, 0.0)) < 1e-4);
+            assert!((goal.speed - 102.0).abs() < 1e-4);
+        }
     }
 
     #[test]

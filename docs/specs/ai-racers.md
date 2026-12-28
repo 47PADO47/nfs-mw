@@ -27,7 +27,7 @@ Evidence tags as in [docs/README.md](../README.md#evidence-tags). Sources: the d
 - **The rewrite's pick** when the character names no usable car: a stock car of the install in a fixed order that
   starts from the race's hash, so that the same race gives the same cars **[unconfirmed]**. Cars named by
   `PresetRide` resolve through the front-end preset data when the car is installed; otherwise the pick above is used.
-- Ordinary quick-race computer opponents receive maximum ordinary performance hardware. Model choice and hardware
+- Career and ordinary quick-race computer opponents receive maximum ordinary performance hardware. Model choice and hardware
   are separate; humans retain their selected build. See [race-play-path-parity.md](race-play-path-parity.md).
 - **The opponent's name** is fixed in a career race when the data fixes one (a Blacklist rival, the prologue's opponents,
   [racer-names.md](racer-names.md)); every other racer's is drawn from the language table's `RACERNAME_000` to `RACERNAME_149`
@@ -51,14 +51,14 @@ analytical estimate, not a physical launch trial. See
   (the quick race writes 33, 66 or 100);
 - career: `SkillLevel / 100` of the character (the street rivals' and bosses' values are in
   [formats/gameplay-races.md](../formats/gameplay-races.md) section 4), adjusted by the adaptive difficulty
-  (taken as 0 here **[unconfirmed]**).
+  from the [signed career bonus](career-racer-matching.md).
 
 ## 4. Creating the field
 
 On entering a race ([race-mode.md](race-mode.md) section 2) the world:
 
-1. removes the free-roam traffic and any pursuit near the start, or turns them to the race's `TrafficLevel`
-   percent (0 for drag) and `CopsInRace` **[unconfirmed]** — the rewrite sets the traffic target to
+1. removes the free-roam traffic and cops **[PC binary]** ([traffic-race-population.md](traffic-race-population.md)
+   section 2), then uses the race's `TrafficLevel` percent (0 for drag) and `CopsInRace` **[unconfirmed]** — the rewrite sets the traffic target to
    `TrafficLevel`/100 of the setting and bars the cops unless the race is a pursuit race or challenge (`race-mode.md`, police in
    races; the rewrite ignores `CopsInRace`) **[ours]**;
 2. places the player on the start marker and the opponents on the grid, [ai-racers-route.md](ai-racers-route.md)

@@ -51,7 +51,7 @@ impl PursuitFlow {
             true => cx.disp_go_ahead(),
             false => cx.disp_ack(),
         }
-        let another = cx.roster.closest(true, true);
+        let another = cx.roster.closest(false, true);
         let first_voice = cx.roster.find(first).map(|a| a.voice);
         if let Some(other) = another
             && cx.roster.find(other).map(|a| a.voice) != first_voice

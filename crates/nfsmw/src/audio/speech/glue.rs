@@ -1,7 +1,5 @@
 //! Speech inside [`Audio`]: loaded on first use, updated every frame.
 
-use kira::track::TrackBuilder;
-
 use super::random::Rng;
 use super::{Context, Files, KiraSink, Outcome, Speech, SpeechParams};
 use crate::audio::Audio;
@@ -27,10 +25,14 @@ mod session_tests;
 
 impl Default for SpeechSlot {
     fn default() -> Self {
-        Self { state: State::Unloaded, volume: 0.9, context: Context::default(), pursuit_secs: 0.0 }
+        Self { state: State::Unloaded, volume: 1.0, context: Context::default(), pursuit_secs: 0.0 }
     }
 }
 impl SpeechSlot {
+    pub(in crate::audio) fn volume(&self) -> f32 {
+        self.volume
+    }
+
     pub(in crate::audio) fn channel_busy(&self) -> bool {
         match &self.state {
             State::Ready(speech) => speech.dispatcher.busy(),
@@ -45,9 +47,22 @@ const BIG: &str = "SOUND/SPEECH/copspeech.big";
 const EVT: &str = "SOUND/SPEECH/copspeech.evt";
 
 impl SpeechSlot {
+    pub(in crate::audio) fn set_paused(&mut self, paused: bool) {
+        if let Some(speech) = self.loaded_mut() {
+            speech.sink.set_paused(paused);
+        }
+    }
+
     /// Whether the speech volume lets requests through.
     pub(in crate::audio) fn audible(&self) -> bool {
         self.volume > super::AUDIBLE
+    }
+
+    pub(in crate::audio) fn loaded(&self) -> Option<&Speech> {
+        match &self.state {
+            State::Ready(speech) => Some(speech),
+            _ => None,
+        }
     }
 
     pub(in crate::audio) fn loaded_mut(&mut self) -> Option<&mut Speech> {
@@ -78,6 +93,7 @@ impl Audio {
     }
 
     fn load_speech(&mut self) -> Result<Speech, String> {
+        let _trace = blackbox_trace::scope("Audio: load speech");
         let db = self.database()?;
         let events = nfsmw_data::speech::events(&db);
         if events.is_empty() {
@@ -89,7 +105,11 @@ impl Audio {
         let big = self.dir.resolve(BIG).ok_or_else(|| format!("{BIG} is not in the install"))?;
         let files = Files::open(&index, &evt, big, Rng::for_run(Stream::SpeechFiles))?;
         let track = match self.output.as_mut() {
-            Some(out) => Some(out.manager.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?),
+            Some(out) => Some(crate::audio::multichannel::group(
+                &mut out.manager,
+                &mut out.parents,
+                crate::audio::multichannel::Tap::Centre,
+            )?),
             None => None,
         };
         let mut speech = Speech::new(
@@ -99,7 +119,8 @@ impl Audio {
             Box::new(KiraSink::new(track)),
             Rng::for_run(Stream::SpeechEvents),
         );
-        speech.set_volume(self.speech.volume);
+        speech.set_volume(self.speech_track_gain());
+        speech.sink.set_paused(self.streams_paused());
         Ok(speech)
     }
 
@@ -109,7 +130,8 @@ impl Audio {
         let State::Ready(speech) = &mut self.speech.state else { return };
         speech.set_context(self.speech.context);
         speech.dispatcher_mut().set_pursuit_secs(self.speech.pursuit_secs);
-        speech.update(dt);
+        let chirp = speech.update(dt);
+        self.update_radio_static(chirp, dt);
         // The audio trace marks when a line starts to sound (the stop is traced by `silence_speech`).
         if !was_busy && self.speech.channel_busy() {
             self.trace_stream(
@@ -124,6 +146,23 @@ impl Audio {
     /// The speech volume (linear, 0 to 1). Zero refuses requests and keeps speech from loading.
     pub fn set_speech_volume(&mut self, amplitude: f32) {
         self.speech.volume = amplitude;
+        self.apply_speech_volume();
+    }
+
+    fn speech_track_gain(&self) -> f32 {
+        if self.stream_levels.active() {
+            // The authored slot includes both sliders. Retain the request gate.
+            if self.speech.audible() { 1.0 } else { 0.0 }
+        } else {
+            self.options().relative(crate::audio::Group::Radio)
+        }
+    }
+
+    pub(in crate::audio) fn apply_speech_volume(&mut self) {
+        let amplitude = self.speech_track_gain();
+        if let Some(out) = self.output.as_mut() {
+            out.radio.set_volume(crate::audio::volume::decibels(amplitude), kira::Tween::default());
+        }
         if let State::Ready(speech) = &mut self.speech.state {
             speech.set_volume(amplitude);
         }

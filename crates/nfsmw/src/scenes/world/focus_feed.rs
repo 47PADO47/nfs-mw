@@ -1,9 +1,12 @@
 //! The per-frame focus filter handed to the renderer: the speedbreaker vignette and the high-speed radial blur, and the
-//! pursuit look's grade, flash and blur (`pursuit_look.rs`).
+//! pursuit look's grade and flash (`pursuit_look.rs`).
 
 use blackbox_gfx::RenderBackend;
 
-use super::WorldScene;
+use super::{View, WorldScene};
+
+/// Wings, bumpers and a rider reach past the body's own box, metres.
+const SHARP_MARGIN: glam::Vec3 = glam::Vec3::new(0.35, 0.25, 0.6);
 
 impl WorldScene {
     /// Says once, at init, when the renderer does not draw the high-speed radial blur.
@@ -29,20 +32,60 @@ impl WorldScene {
     /// Builds this frame's focus filter and gives it to the renderer, with the pursuit look. `sim_dt` is the world's
     /// step, `real_dt` the frame's.
     pub(super) fn feed_focus(&mut self, renderer: &mut dyn RenderBackend, sim_dt: f32, real_dt: f32) {
-        let mut focus = self.breaker_visuals.update(self.sound_speedbreaker_active, sim_dt);
+        let slow = self.sound_speedbreaker_active || self.moment_shots.cams.slow_look();
+        let mut focus = match self.scripted_camera() {
+            true => self.breaker_visuals.clear(),
+            false => self.breaker_visuals.update(slow, sim_dt),
+        };
         let (speed, burning) = self.players.lead().map_or((0.0, false), |drive| (drive.speed(), drive.nos_burning()));
         let curve = self.breaker_visuals.speed_blur(speed, burning, sim_dt);
         focus.radial_blur = self.tuning.motion_blur.radial_blur(curve);
         self.add_nitrous_screen(&mut focus, sim_dt);
+        if let Some(look) = self.pursuit_look_frame(sim_dt, real_dt) {
+            renderer.set_colour_look(look.look);
+            if let Some(shot) = &mut self.photo_shot {
+                shot.look = look.look;
+            }
+        }
         // A scene's `ENISMotionBlur` 0 holds the blur off until the scene ends (`docs/specs/nis-events.md` section 2.2).
         if self.nis.is_playing() && self.nis.screen().motion_blur_off() {
             focus.radial_blur = 0.0;
         }
-        if let Some(look) = self.pursuit_look_frame(sim_dt, real_dt) {
-            focus.radial_blur = focus.radial_blur.max(self.tuning.motion_blur.radial_blur(look.radial_blur));
-            renderer.set_colour_look(look.look);
+        if self.tuning.scene_depth_of_field && self.nis.is_playing() {
+            focus.depth_of_field = self.nis.depth_of_field();
         }
         renderer.set_focus_filter(focus);
+        renderer.set_motion_blur(self.motion_blur_frame(sim_dt, real_dt));
+    }
+
+    /// The velocity blur of this frame, when the player chose it. The shutter only opens while a car is driven: menus,
+    /// scenes with their own cameras, the free camera and a held world stay sharp.
+    fn motion_blur_frame(&self, sim_dt: f32, real_dt: f32) -> Option<blackbox_gfx::MotionBlur> {
+        let modern = self.tuning.motion_blur.modern?;
+        let driven = self.view == View::Chase && !self.extra.freecam && !self.garage_open && sim_dt > 0.0;
+        let open = driven && !self.nis.is_playing() && !self.story_movie.is_playing();
+        let car = self.players.lead().map(|drive| {
+            let pose = drive.pose();
+            let (width, length) = drive.half_extents();
+            blackbox_gfx::SharpCar {
+                to_world: glam::Mat4::from_rotation_translation(pose.rotation, pose.position),
+                half: glam::Vec3::new(length, width, drive.half_height()) * self.tuning.car_scale + SHARP_MARGIN,
+            }
+        });
+        Some(blackbox_gfx::MotionBlur {
+            exposure: match open {
+                true => modern.exposure(),
+                false => 0.0,
+            },
+            frame_time: real_dt,
+            camera_turns: modern.camera_turns,
+            car,
+        })
+    }
+
+    /// Whether a scene or a pursuit breaker's cut has the camera: neither shows the driving camera's screen effects.
+    fn scripted_camera(&self) -> bool {
+        self.nis.is_playing() || self.moment.hides_hud()
     }
 
     /// A jump's chase started. The original starts it with the jump, inside the reset that never starts the look; the
@@ -62,13 +105,20 @@ impl WorldScene {
         if self.nis.arrest_playing() {
             return Some(self.pursuit_look.arrest());
         }
-        if self.nis.is_playing() {
+        if self.scripted_camera() {
             self.pursuit_look.hold();
         }
         let (heat, pursued) = self.traffic.as_ref().map_or((0.0, false), |t| (t.vehicle_heat(), t.is_pursuing()));
-        let frame = self.pursuit_look.update(heat, pursued, sim_dt, real_dt);
-        // From inside a bike's helmet the start of a chase is shown at a fraction of its strength: the flash and the blur would hide
-        // the road, and the other cameras keep them.
+        let mut frame = self.pursuit_look.update(heat, pursued, sim_dt, real_dt);
+        let flash = match self.nis.is_playing() {
+            true => self.nis.screen().photo_age(),
+            false => self.moment_shots.cams.flash_age(),
+        };
+        if let Some(age) = flash {
+            frame.look.brightness += self.pursuit_look.photo_brightness(age) - 1.0;
+        }
+        // From inside a bike's helmet the start of a chase is shown at a fraction of its strength: the flash would hide the road,
+        // and the other cameras keep it.
         Some(match self.bike_helmet_active() {
             true => frame.scaled(super::pursuit_look::HELMET_SHARE),
             false => frame,

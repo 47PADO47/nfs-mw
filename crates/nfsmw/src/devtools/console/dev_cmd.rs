@@ -1,18 +1,68 @@
-//! Running the `vehicle`, `gear` and `devtools` console commands.
+//! Running the console commands of the developer tools.
 
 use super::dev_parse::{DevCommand, DevtoolsCommand, GearCommand, VehicleCommand};
-use crate::app::Host;
+use crate::app::{Host, Picture};
+use crate::devtools::car_list::{Kind, kind_of};
+use crate::devtools::hud_scenarios;
 use crate::devtools::panels::{DevPanels, Panel, Request};
+use crate::devtools::picture;
+use crate::devtools::shot::Shot;
 use crate::devtools::vehicle;
 use crate::garage::options::{Change, VehicleOptions};
 
 const NONE: &str = "no vehicle on show (drive starts one in the world; view-car shows one)";
 
-pub(super) fn run(command: DevCommand, host: &mut Host, dev: &mut DevPanels) -> Result<String, String> {
+/// Runs `command`. `then`: the lines that run right after it.
+pub(super) fn run(
+    command: DevCommand,
+    host: &mut Host,
+    dev: &mut DevPanels,
+    then: &mut Vec<String>,
+) -> Result<String, String> {
     match command {
+        DevCommand::Shot(None) => Ok(Shot::of(host.scene.as_mut()).line()),
+        DevCommand::Shot(Some(shot)) => {
+            let now = Shot::of(host.scene.as_mut());
+            then.extend(shot.commands(now.car.as_deref()));
+            Ok(String::new())
+        }
+        DevCommand::ShotOf(file) => {
+            then.push(picture::line_of(&file)?);
+            Ok(String::new())
+        }
+        DevCommand::Picture { file, clean } => {
+            let path = picture::file(file.as_deref())?;
+            let said = path.display().to_string();
+            host.picture = Some(Picture::new(path, clean));
+            Ok(said)
+        }
+        DevCommand::Spawn { car, place } => {
+            then.push(spawn(&car, &place, host));
+            Ok(String::new())
+        }
+        DevCommand::Scenario(scenario) => {
+            hud_scenarios::switch(scenario);
+            Ok(scenario.name().to_owned())
+        }
+        // `exec` answers it: the switches are settings.
+        DevCommand::Surfaces { .. } => Ok(String::new()),
+        DevCommand::Lines(lines) => {
+            then.extend(lines);
+            Ok(String::new())
+        }
         DevCommand::Vehicle(command) => run_vehicle(command, host, dev),
         DevCommand::Gear(command) => run_gear(command, host),
         DevCommand::Devtools(command) => run_devtools(command, host, dev),
+    }
+}
+
+/// The line that puts `car` on the road: a police car comes from the pursuit, any other from the traffic.
+fn spawn(car: &str, place: &[String], host: &mut Host) -> String {
+    let dir = host.scene.vehicle().and_then(|scene| scene.install_dir());
+    let tables = dir.and_then(|dir| nfsmw_data::car::CarTables::load(dir).ok());
+    match kind_of(car, tables.as_ref()) {
+        Kind::Police | Kind::ModPolice(_) if !place.iter().any(|word| word == "parked") => format!("pursuit cop {car}"),
+        _ => format!("traffic spawn {car} {}", place.join(" ")),
     }
 }
 
@@ -59,10 +109,11 @@ fn run_devtools(command: DevtoolsCommand, host: &mut Host, dev: &mut DevPanels) 
             dev.simulated = true;
             Ok(String::new())
         }
-        DevtoolsCommand::Open(Panel::Garage) if host.scene.garage().is_none() => {
+        DevtoolsCommand::Open(Panel::Garage, _) if host.scene.garage().is_none() => {
             Err("this scene has no garage".to_owned())
         }
-        DevtoolsCommand::Open(panel) => {
+        DevtoolsCommand::Open(panel, page) => {
+            dev.go_to = page.map(|page| (panel, page));
             dev.request(Request::Open { panel, from_menu: false });
             Ok(format!("{} ({})", panel.label(), panel.key()))
         }

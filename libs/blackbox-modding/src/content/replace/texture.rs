@@ -48,6 +48,17 @@ pub enum Convert {
     Rgba8,
 }
 
+/// What a replacing picture's alpha channel holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlphaUse {
+    /// What the replaced texture's alpha held (for a road strip, its reflection mask).
+    #[default]
+    Authored,
+    /// Paint coverage of a road texture, 0 to 1 (`docs/specs/road-surface-detail.md`, "Paint mask channel").
+    Paint,
+}
+
 /// One texture replaced or added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextureEntry {
@@ -60,6 +71,11 @@ pub struct TextureEntry {
     pub convert: Convert,
     /// Pictures larger than this on a side are halved until they fit (the mod's own limit; the game has its own too).
     pub max_size: Option<u32>,
+    /// What the picture's alpha holds (`alpha = "paint"`).
+    pub alpha: AlphaUse,
+    /// For a road strip: a texture the set adds (`[[texture]] name = ...`) whose RGB is the strip's own shine map, in
+    /// place of the specular map it shares with other strips (`shine = "NAME"`).
+    pub shine: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +91,9 @@ pub(super) struct RawTexture {
     #[serde(default)]
     format: Convert,
     max_size: Option<u32>,
+    #[serde(default)]
+    alpha: AlphaUse,
+    shine: Option<String>,
 }
 
 /// A texture name: letters, digits, `_`, `-`, `.`, 1 to 63 bytes (the format keeps 23 in the pack but hashes the whole name).
@@ -131,11 +150,23 @@ impl RawTexture {
                 ));
             }
         };
+        if let Some(shine) = self.shine.as_ref().filter(|name| !is_texture_name(name)) {
+            return Err(ContentError::InvalidText(shine.clone()));
+        }
         if let Some(size) = self.max_size
             && !(MIN_SIZE..=MAX_SIZE).contains(&size)
         {
             return Err(field("texture.max_size", "4 to 16384"));
         }
-        Ok(TextureEntry { replaces, name, source, state: self.state, convert: self.format, max_size: self.max_size })
+        Ok(TextureEntry {
+            replaces,
+            name,
+            source,
+            state: self.state,
+            convert: self.format,
+            max_size: self.max_size,
+            alpha: self.alpha,
+            shine: self.shine,
+        })
     }
 }

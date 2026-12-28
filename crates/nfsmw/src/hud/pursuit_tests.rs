@@ -302,11 +302,7 @@ fn radar_direction_is_hidden_without_a_target_and_shows_for_a_nearby_patrol() {
     step(
         &mut rt,
         &mut binding,
-        &HudState {
-            radar: Some(super::RadarHud { angle: 0.5, distance: 30.0 }),
-            cop_nearby: true,
-            ..Default::default()
-        },
+        &HudState { radar: Some(super::RadarHud::cop(0.5, 30.0)), cop_nearby: true, ..Default::default() },
     );
     assert!(visible(&rt, id, 24));
     step(&mut rt, &mut binding, &chase(3.0, 0.0));
@@ -389,4 +385,46 @@ fn the_cooldown_bar_is_hidden_with_the_mirror_on_before_the_evade() {
     step(&mut rt, &mut b, &HudState::default());
     assert!(!visible(&rt, id, RADAR_BACKING), "the mirror supplies its own detector backing");
     assert!(!visible(&rt, id, COOLDOWN), "the radar's group does not bring the bar with it");
+}
+
+/// The cue of the meter and the cooldown bar changing places plays on each flip, and not when the board appears or
+/// leaves (`docs/specs/frontend-audio.md`, "Cues the HUD plays").
+#[test]
+fn the_meter_and_the_cooldown_bar_sound_when_they_change_places() {
+    use crate::audio::menu::take;
+    let (mut rt, _, mut b) = setup();
+    take();
+    let mut cues = |state: &HudState| {
+        step(&mut rt, &mut b, state);
+        take()
+    };
+    assert!(cues(&HudState::default()).is_empty());
+    assert!(cues(&chase(3.0, 0.0)).is_empty(), "the board appears without a cue");
+    assert_eq!(cues(&chase(4.0, 0.5)), [12], "the cooldown starts");
+    assert!(cues(&chase(5.0, 0.6)).is_empty(), "once");
+    assert_eq!(cues(&chase(6.0, 0.0)), [12], "the cops are back");
+    assert!(cues(&HudState::default()).is_empty(), "the board leaves without a cue");
+    assert!(cues(&chase(1.0, 0.5)).is_empty(), "a board that opens in cooldown has no flip");
+}
+
+/// A cop in range makes the detector click at the end of each cycle; a chase silences it.
+#[test]
+fn the_detector_clicks_while_a_cop_is_in_range() {
+    use crate::audio::menu::take_radar_click;
+    let (mut rt, _, mut b) = setup();
+    let _ = take_radar_click();
+    let mut clicks = |state: &HudState| {
+        (0..30)
+            .filter(|_| {
+                b.advance_mirror_fade(0.1);
+                step(&mut rt, &mut b, state);
+                take_radar_click().is_some()
+            })
+            .count()
+    };
+    let near = HudState { radar: Some(crate::hud::RadarHud::cop(0.0, 30.0)), ..Default::default() };
+    assert_eq!(clicks(&HudState::default()), 0, "no cop");
+    assert!(clicks(&near) > 5, "a cop close by");
+    let hunted = HudState { radar: near.radar, ..chase(3.0, 0.0) };
+    assert_eq!(clicks(&hunted), 0, "the chase hides the detector");
 }

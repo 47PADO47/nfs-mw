@@ -19,6 +19,7 @@ fn network(points: &[[f32; 3]], edges: &[[u16; 2]]) -> RoadNetwork {
     let segments = edges
         .iter()
         .map(|ends| RoadSegment {
+            packed_xz: None,
             nodes: *ends,
             length: Vec3::from_array(points[usize::from(ends[0])])
                 .distance(Vec3::from_array(points[usize::from(ends[1])])),
@@ -73,8 +74,8 @@ fn tracker_keeps_the_nearby_continuation_instead_of_a_distant_collinear_endpoint
     let index = SegmentIndex::build(&net);
     let first = body(5.0, 20.0);
     let weighted = closest_segment(&net, &index, first.position, Vec3::Z, 1.0, SegmentFilter::default()).unwrap();
-    assert_eq!(weighted.segment, 0, "fixture exposes the old weighted endpoint association");
-    assert!(weighted.point.distance(first.position) > 40.0);
+    assert_eq!(weighted.segment, 1, "the heading match cannot erase distance beyond a road end");
+    assert!(weighted.point.distance(first.position) < 0.5);
     let mut tracker = RoadTracker::default();
     tracker.update(&net, &index, Some(first), 1.0 / 60.0);
     assert_eq!(tracker.current().unwrap().segment, 1);

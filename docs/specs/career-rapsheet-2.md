@@ -82,7 +82,9 @@ pass flag 0; the ranking detail passes `0x10`. **[exe]**
 ### 1.4 The detail page (`RapSheetRankingsDetail`)
 
 Argument `stat`. Ten visible rows (`RANK_n`, `PLAYER_NAME_n` `0xBD1C275C`, `VEHICLE_n` `0x2112BA8F`, `TIME_n`
-`0x7C4B7FFE`, each + n-1) over a scrolling list. The title object `0x8224E17C` shows the statistic's label: `RAP_PD_`
+`0x7C4B7FFE`, each + n-1 for rows 1 to 9; row 10 has its own names, `0x5933242B`, `0x60A1130C`, `0x436A0C9F` and
+`0x05BB7FEE`) over a scrolling list. The view's title `0x001E4FDA` and the switch key's labels `0x0DD2F4FB` and
+`0x9AE9B5CD` (which name the other view) are filled here as on the rankings page. The title object `0x8224E17C` shows the statistic's label: `RAP_PD_`
 `PURSUIT_LENGTH`, `COPS_INVOLVED`, `COPS_DAMANGED`, `COPS_DESTROYED`, `SPIKE_STRIPS_DODGED`, `ROADBLOCKS_DODGED`,
 `HELICOPTERS_INVOLVED`, `COST_TO_STATE`, `INFRATIONS_RECORDED`, `BOUNTY_ACCUMULATED` for statistic 0 to 9. **[exe]**
 
@@ -107,10 +109,12 @@ The rank cell is the number (`%$d`) or `--` (`RAP_RANKINGS_UNRANKED_RANK`) when 
 
 Row types: statistic 0 uses the **timer** slot (the value is `value * 4000 + 0.5` ticks, formatted with flag `0x10`);
 the other nine use the plain slot (value printed `%$.0f`). The player's name cell shows the profile name (`%s`).
-After building, the list scrolls down `rank - 6` times (only when positive) so the player row lies in view, then the
-object `POS<k>` (k = row index inside the window, 1 to 10) plays its highlight script. Up and down move the highlight
-and repeat the `POS` script. The key `0xC519BFC4` toggles the detail's own view byte and rebuilds. On leave the detail's
-view byte is copied back to the page's. **[exe]**
+After building, the list scrolls down `rank - 6` times (only when positive) so the player row lies in view. **[exe]**
+The highlight always marks the player's own row: the message `POS<k>` (k = the row's place in the window, 1 to 10), or
+`0x58B123F7` when the row is out of view. Up and down scroll the list, one row on every press, and stop at the last full
+page; no row is a cursor, and the arrows of the scroll bar stay bright at both ends. **[runtime]**
+The key `0xC519BFC4` toggles the detail's own view byte and rebuilds. On leave the detail's view byte is copied back
+to the page's. **[exe]**
 
 ### 1.5 Table data **[verified]**
 
@@ -208,8 +212,12 @@ is cleared again was not found.) Differences to the normal pages:
 | `Login2_ENDGAME` | same as `Login2` (leave 5.98 s, done 6.58 s). The class writes the profile name into the list entry `0x03CC94D6` as `> %s` when the counter is 3 |
 | `Main_ENDGAME` | the main page without buttons (the menu entries are shown as plain text) plus the warrant sequence. When the counter is 4 the class fills the figures exactly as file 1 section 3 and also puts `RAP_PLAYER_NAME` into the warrant line `0x22F33E0A`. The warrant lines are static labels (`EG_*`): "ISSUES POLICE WARRANT", name, "CURRENT VEHICLE: BLUE BMW M3 GTR", "LAST SEEN: NORTH OUT OF ROCKPORT", "ISSUE LEVEL:" with `> CITYWIDE`, `> STATE`, `> NATIONAL` appearing in turn (scripts of 6.4 s, 3.2 s, 5.2 s), "DETAILS:" and the button "SUBMIT" |
 
-The vehicle and last-seen lines are fixed text, not the player's car. How `Main_ENDGAME` ends (a timeline event or
-Accept on "SUBMIT") was not followed to the end **[unconfirmed]**; the class advances on any `EXIT_COMPLETE`.
+The vehicle and last-seen lines are fixed text, not the player's car. `Main_ENDGAME` ends by itself: its scripts follow each other
+down to the package's `EXIT_COMPLETE`, on which the class advances. The mark goes down the six entries to the warrant (0.8 s
+on each of the first two, 0.5 s on the others), the warrant opens 2.4 s later, its three levels are marked for 6.4, 3.2 and
+5.2 s, "SUBMIT" lights up and is pressed 2 s later, the verdict ("NATIONAL WARRANT ISSUED") follows after 0.4 s and stays
+for 4.6 s, and the page leaves in 0.8 s: about 32 s in all, read from the package's scripts. The time before the mark starts
+to move, about 2 s, is an estimate **[unconfirmed]**.
 
 ## 4. Profile card and the completion percentages
 

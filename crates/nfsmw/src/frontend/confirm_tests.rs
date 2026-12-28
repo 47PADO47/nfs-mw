@@ -14,7 +14,7 @@ fn an_alert_remembers_what_to_run_when_closed() {
 
 #[test]
 fn game_answers_are_the_original_labels() {
-    let c = Confirm::quit_to(QuitTo::Main, false);
+    let c = Confirm::new(Text::Game(QUIT_MESSAGE), Command::QuitTo(QuitTo::Main));
     assert_eq!(c.message, Text::Game(QUIT_MESSAGE));
     assert_eq!(c.yes, Text::Game(YES));
     assert_eq!(c.no, Text::Game(NO));
@@ -34,8 +34,28 @@ fn the_restart_question_is_the_attention_dialog_with_ok_and_cancel() {
 }
 
 #[test]
+fn the_pause_menus_quit_questions_look_like_the_restart_question() {
+    for to in [QuitTo::Main, QuitTo::QuickRace, QuitTo::Career] {
+        let c = Confirm::quit_to(to, true);
+        assert_eq!((c.yes, c.no), (Text::Game(OK), Text::Game(CANCEL)), "{to:?}");
+        assert_eq!(c.look, Some(Look::Attention), "{to:?}");
+        assert!(!c.focus_yes, "Cancel has the focus");
+        assert_eq!(*c.on_yes, Command::QuitTo(to));
+    }
+}
+
+#[test]
 fn custom_text_stays_as_given() {
     let c = Confirm::new(Text::Literal("Delete car?".into()), Command::QuitGame);
     assert_eq!(c.message, Text::Literal("Delete car?".into()));
     assert_eq!(*c.on_yes, Command::QuitGame);
+}
+
+#[test]
+fn a_question_is_attention_and_leaving_the_game_a_selection() {
+    let look = |c: Confirm| (c.look, c.title);
+    let of = |look: Look| (Some(look), Some(Text::Game(look.parts().0)));
+    assert_eq!(look(Confirm::new(Text::Game(0x7431_7cbc), Command::Resume)), of(Look::Attention), "buying a car");
+    assert_eq!(look(Confirm::quit_to(QuitTo::Main, true)), of(Look::Attention), "a race would be lost");
+    assert_eq!(look(Confirm::quit_game()), of(Look::Selection));
 }

@@ -29,6 +29,11 @@ pub struct Interactive {
 }
 
 impl Interactive {
+    /// The pursuit music sounds.
+    pub(in crate::audio) fn sounding(&self) -> bool {
+        self.conductor.playing()
+    }
+
     pub(in crate::audio) fn selected(&self) -> bool {
         self.conductor.playing() || (self.last.1 && self.forced.unwrap_or(self.last.0).pursuit.is_some())
     }
@@ -52,7 +57,7 @@ impl Audio {
         let mut kira;
         let stage: &mut dyn Stage = match (self.output.as_mut(), &*files) {
             (Some(out), Files::Ready(files)) => {
-                kira = KiraStage { music: &mut out.music, files };
+                kira = KiraStage { music: &mut out.pursuit_music, files };
                 &mut kira
             }
             (None, _) => {
@@ -72,6 +77,7 @@ impl Audio {
     }
 
     fn load_pursuit_files(&self) -> Files {
+        let _trace = blackbox_trace::scope("Audio: load pursuit music");
         let load = || {
             let map = self.dir.read(MAP).map_err(|e| format!("{MAP}: {e}"))?;
             let mus = self.dir.resolve(STREAMS).ok_or_else(|| format!("{STREAMS} is not in the install"))?;

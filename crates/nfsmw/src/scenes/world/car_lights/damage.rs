@@ -6,6 +6,10 @@ pub(super) fn marker_flags(marker: u32) -> u32 {
     [
         ("LEFT_HEADLIGHT", 1),
         ("RIGHT_HEADLIGHT", 2),
+        ("LEFT_DRL", 1),
+        ("RIGHT_DRL", 2),
+        ("LEFT_DAYTIME_RUNNING_LIGHT", 1),
+        ("RIGHT_DAYTIME_RUNNING_LIGHT", 2),
         ("CENTRE_HEADLIGHT", 4),
         ("LEFT_BRAKELIGHT", 8),
         ("RIGHT_BRAKELIGHT", 16),

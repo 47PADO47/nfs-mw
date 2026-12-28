@@ -1,8 +1,13 @@
 //! The mixer's output: the sound device, the silent output of hidden runs ([`super::silent`]) or the test replay.
+#[cfg(windows)]
+use super::device::Device as DefaultBackend;
+#[cfg(not(windows))]
+use kira::DefaultBackend;
 use kira::backend::Backend;
 use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
-use kira::{AudioManager, AudioManagerSettings, DefaultBackend, Tween};
+use kira::{AudioManager, AudioManagerSettings, Tween};
 
+use super::multichannel::{self, Tap};
 use super::silent::SilentBackend;
 use super::{Output, filter, wet};
 
@@ -42,41 +47,97 @@ impl OutputManager {
 }
 
 /// The tracks every output has, in the order the mixer graph expects them.
-fn tracks<B: Backend>(
+pub(super) fn tracks<B: Backend>(
     settings: B::Settings,
     wrap: impl FnOnce(AudioManager<B>) -> OutputManager,
 ) -> Result<Output, String>
 where
-    B::Error: std::fmt::Display,
+    B::Error: std::fmt::Debug,
     B::Settings: Default,
 {
     let mut main = MainTrackBuilder::new();
     let wet = main.add_effect(wet::Bus::builder());
+    main.add_effect(Tap::Master);
     let manager = AudioManager::<B>::new(AudioManagerSettings {
         main_track_builder: main,
         backend_settings: settings,
         ..Default::default()
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("{e:?}"))?;
     let mut manager = wrap(manager);
-    let sfx = manager.add_sub_track(TrackBuilder::new())?;
-    let world = manager.add_sub_track(TrackBuilder::new())?;
-    let mut music_builder = TrackBuilder::new();
-    let music_filter = music_builder.add_effect(filter::MusicFilterBuilder);
-    let music = manager.add_sub_track(music_builder)?;
-    let engine = manager.add_sub_track(TrackBuilder::new())?;
+    let mut parents = Vec::new();
+    let mut sfx = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
+    let ambience = sfx.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
+    let mut world = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
+    let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
+    let mut engine = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
-    Ok(Output { manager, sfx, world, music, music_filter, engine, hud, wet })
+    let radio = multichannel::group(&mut manager, &mut parents, Tap::Centre)?;
+    let movie = multichannel::group(&mut manager, &mut parents, Tap::Group)?;
+    Ok(Output {
+        plain: PlainTracks::new(&mut sfx, &mut world, &mut engine)?,
+        manager,
+        parents,
+        sfx,
+        world,
+        music,
+        songs,
+        pursuit_music,
+        movie,
+        music_filter,
+        engine,
+        hud,
+        radio,
+        wet,
+        ambience,
+    })
+}
+
+/// Mod and preview samples without an authored mixer output still need
+/// live controls. Nest them under the same pause and presentation gates.
+pub(super) struct PlainTracks {
+    pub sfx: TrackHandle,
+    pub world: TrackHandle,
+    pub engine: TrackHandle,
+}
+
+impl PlainTracks {
+    pub fn new(sfx: &mut TrackHandle, world: &mut TrackHandle, engine: &mut TrackHandle) -> Result<Self, String> {
+        let child = |track: &mut TrackHandle| track.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string());
+        Ok(Self { sfx: child(sfx)?, world: child(world)?, engine: child(engine)? })
+    }
+}
+
+/// The music group and the two tracks inside it.
+pub(super) struct MusicTracks {
+    pub music: TrackHandle,
+    pub songs: TrackHandle,
+    pub pursuit_music: TrackHandle,
+    pub music_filter: filter::CutoffHandle,
+}
+
+pub(super) fn music_tracks(manager: &mut OutputManager) -> Result<MusicTracks, String> {
+    let mut builder = TrackBuilder::new();
+    let music_filter = builder.add_effect(filter::MusicFilterBuilder);
+    let mut music = manager.add_sub_track(builder)?;
+    let songs = music.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
+    let pursuit_music = music.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
+    Ok(MusicTracks { music, songs, pursuit_music, music_filter })
 }
 
 impl Output {
     /// The default sound device, or with `silent` the silent output that opens no device.
-    pub(super) fn open(silent: bool) -> Result<Self, String> {
+    pub(super) fn open(silent: bool, mode: crate::settings::AudioOutput) -> Result<Self, String> {
         if silent {
             log::info!("audio: silent output (no sound device is opened)");
             return tracks::<SilentBackend>((), |manager| OutputManager::Silent(Box::new(manager)));
         }
-        tracks::<DefaultBackend>(Default::default(), |manager| OutputManager::Device(Box::new(manager)))
+        #[cfg(not(windows))]
+        let mode = {
+            let _ = mode;
+            Default::default()
+        };
+        tracks::<DefaultBackend>(mode, |manager| OutputManager::Device(Box::new(manager)))
     }
 }
 
@@ -86,7 +147,7 @@ mod tests {
 
     #[test]
     fn the_silent_choice_builds_the_silent_manager() {
-        let output = Output::open(true).unwrap();
+        let output = Output::open(true, Default::default()).unwrap();
         assert_eq!(output.manager.kind(), "silent");
     }
 }

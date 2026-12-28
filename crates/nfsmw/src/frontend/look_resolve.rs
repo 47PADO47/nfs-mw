@@ -5,7 +5,7 @@ use blackbox_hash::bstring_hash;
 use game_install::GameDir;
 use nfsmw_data::car::{CarTables, list, pick_folder};
 
-use super::{CarLook, DEFAULT_CAR};
+use super::CarLook;
 
 /// The `CARS/` folder and preset of `look`. A look with no record keeps its own names.
 pub(super) fn resolve(look: &CarLook, dir: &GameDir) -> (String, Option<String>) {
@@ -13,11 +13,19 @@ pub(super) fn resolve(look: &CarLook, dir: &GameDir) -> (String, Option<String>)
     let folders = list(dir);
     let by_name = || match pick_folder(&folders, &look.car) {
         Some(folder) if !look.car.is_empty() => (folder.to_owned(), None),
-        _ => (DEFAULT_CAR.to_owned(), None),
+        _ => CarLook::default_car().resolve(dir),
     };
     let Ok(tables) = CarTables::load(dir) else { return by_name() };
-    // A preset ride's handle is the hash of its name (`career-flow.md` section 3); the preset names its car type.
-    let preset = tables.presets.iter().find(|preset| bstring_hash(&preset.preset_name) == record.handle);
+    // A garage copy can have a numeric handle while its customization still names the rival preset.
+    let source = record.customization.as_ref().map(|parts| parts.preset_handle());
+    let preset = tables.presets.iter().find(|preset| {
+        let hash = bstring_hash(&preset.preset_name);
+        hash == record.handle
+            || (source == Some(hash)
+                && hash != 0
+                && hash != u32::MAX
+                && preset.vehicle_key as u32 == record.vehicle_key)
+    });
     if let Some(preset) = preset
         && let Some(folder) = pick_folder(&folders, &preset.car_type_name)
     {

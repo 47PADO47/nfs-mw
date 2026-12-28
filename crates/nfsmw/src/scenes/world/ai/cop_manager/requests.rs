@@ -11,8 +11,16 @@ pub enum Role {
     Patrol,
     /// It joins the player's chase (`StartPursuit`).
     Chase,
+    /// A pursuit challenge places this car at rest at a race marker.
+    Challenge,
     /// It holds an authored roadblock position (`StartRoadBlock`).
     Roadblock,
+}
+
+impl Role {
+    pub fn joins_chase(self) -> bool {
+        matches!(self, Self::Chase | Self::Challenge)
+    }
 }
 
 /// One request: the car, where, which way it faces, and what it does.
@@ -32,6 +40,18 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Two identical worlds can have different marker orders before a car stands.
+    pub fn hash_into(&self, hash: &mut crate::scenes::world::StateHasher) {
+        hash.u64(self.waiting.len() as u64);
+        for request in &self.waiting {
+            hash.u32(request.role as u32);
+            hash.u64(request.name.len() as u64);
+            hash.bytes(request.name.as_bytes());
+            hash.vec3(request.at);
+            hash.vec3(request.forward);
+        }
+    }
+
     pub fn push(&mut self, request: Request) {
         self.waiting.push(request);
     }
@@ -54,9 +74,19 @@ impl Queue {
         self.waiting.retain(|request| !place(request));
     }
 
-    /// Drops every request of `role` (a chase request has no chase to join once the chase is over).
-    pub fn drop_role(&mut self, role: Role) {
-        self.waiting.retain(|request| request.role != role);
+    pub fn has_challenge_cops(&self) -> bool {
+        self.waiting.iter().any(|request| request.role == Role::Challenge)
+    }
+
+    /// A failed model cannot fulfill the challenge opening. Release its spots
+    /// so the heat wave can supply an opening car instead.
+    pub fn challenge_model_failed(&mut self, name: &str) {
+        self.waiting.retain(|request| request.role != Role::Challenge || !request.name.eq_ignore_ascii_case(name));
+    }
+
+    /// Once the chase ends, neither ordinary nor challenge requests can join it.
+    pub fn drop_chase_requests(&mut self) {
+        self.waiting.retain(|request| !request.role.joins_chase());
     }
 }
 
@@ -101,7 +131,8 @@ mod tests {
         let mut queue = Queue::default();
         queue.push(request("a", Role::Chase));
         queue.push(request("b", Role::Patrol));
-        queue.drop_role(Role::Chase);
+        queue.push(request("c", Role::Challenge));
+        queue.drop_chase_requests();
         assert_eq!(queue.len(), 1);
     }
 }

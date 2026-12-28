@@ -29,9 +29,10 @@ impl WorldScene {
         // The marked placements were picked at `refresh`; what changes between frames is only which scenery groups
         // are in and which signal heads a junction controller has taken over.
         let collision = self.residency.collision();
-        let signals = self.traffic_setting.lights;
         let traffic = self.traffic.as_ref();
-        let controlled = |head| signals && traffic.is_some_and(|traffic| traffic.controls_signal_head(head));
+        // The stopping rule only gates vehicle behavior. Matched heads
+        // already draw the controller's glow in both modes.
+        let controlled = |head| traffic.is_some_and(|traffic| traffic.controls_signal_head(head));
         let candidates = lights
             .candidates
             .iter()
@@ -52,6 +53,7 @@ impl WorldScene {
         lights.draw(
             &self.residency.shared.materials,
             super::super::car_light_flares::FlareView {
+                glare: 0.0,
                 camera: lens.position,
                 forward: lens.forward,
                 fov_degrees: lens.fov_y_degrees,

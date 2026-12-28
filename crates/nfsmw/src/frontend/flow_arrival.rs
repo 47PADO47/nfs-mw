@@ -3,8 +3,8 @@
 //! opens what the step names. This file starts the sequence at the safe house entry, carries the screens' way out on to
 //! the next step, and saves the profile for the autosave step.
 //!
-//! The sequence runs over the menu backdrop: its first screen releases the world, as the tutorial movies do, and leaving
-//! it starts free roam again. A step screen is wrapped ([`StepScreen`]) so that its exit (the switch to the safe house
+//! The full-screen result and reward screens keep the world frozen until the movie takes over.
+//! Leaving the safe house starts free roam again. A step screen is wrapped ([`StepScreen`]) so that its exit (the switch to the safe house
 //! menu, or the region screen's Resume) hands the sequence back with the stepper state of that step.
 //!
 //! The rules are the stepper's; the tests here walk it through the steps of each stage.
@@ -30,11 +30,6 @@ pub(super) fn is_due(career: &CareerHandle) -> bool {
     career.with_loaded(|career| career.rival_beaten.is_some()).unwrap_or(false)
 }
 
-/// Takes the pending arrival: true when one was due, which the safe house entry then runs instead of the menu.
-pub(super) fn take_due(career: &CareerHandle) -> bool {
-    career.with_loaded(|career| career.rival_beaten.take().is_some()).unwrap_or(false)
-}
-
 impl Frontend {
     /// The safe house is entered with an arrival due: the autosave gate is read once, the safe house menu stands before the
     /// world, and the sequence starts from the stepper's start value.
@@ -50,6 +45,7 @@ impl Frontend {
         log::info!("arrival: a rival is beaten; autosave possible: {autosave}");
         self.career.set_prelude(true);
         self.in_safe_house = true;
+        self.paused.set(true);
         self.latch = true;
         self.screens.clear();
         self.blacklist_step(BlacklistStepper::new(), host, env);
@@ -68,10 +64,14 @@ impl Frontend {
         log::info!("career: Blacklist sequence screen {name}");
         self.latch = true;
         self.screens.clear();
-        self.show_backdrop(host);
+        // These packages supply their own full-screen background. Avoid a synchronous
+        // world teardown and an unused garage build on the winning frame.
+        if !self.paused.get() || self.menu_in_window {
+            self.show_backdrop(host);
+        }
         let mod_rows = env.mods.is_some_and(crate::modding::Mods::has_mods_page);
         let look = factory::look_for(name, &args);
-        let inner = factory::make(name, args, mod_rows);
+        let inner = factory::make(name, args, mod_rows, env.settings.ui_style);
         let commands = self.screens.open_with(name, Box::new(StepScreen { inner, look, next: stepper }), true, env);
         self.stage = Stage::Menus;
         self.sync_backdrop(host);

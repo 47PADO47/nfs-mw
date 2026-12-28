@@ -6,6 +6,7 @@ use selection::{Variants, horn_fade, horn_in_range};
 fn emitter(position: Vec3) -> TrafficEmitter {
     TrafficEmitter {
         id: 77,
+        body: 11,
         profile: TrafficProfile { horn: Some(11), engine: Some(2), whoosh: Some(9) },
         position,
         forward: Vec3::X,

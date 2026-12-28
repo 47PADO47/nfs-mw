@@ -56,6 +56,8 @@ pub struct ReplaceSet {
     pub value_label: String,
     /// The set has no option: it applies whenever its mod is loaded.
     pub always: bool,
+    /// A condition on one of the mod's settings (`host::Condition`): the set applies only while it holds.
+    pub when: Option<String>,
     /// Who wins a conflict: the higher number; on a tie the mod that loads later.
     pub priority: i32,
     pub limits: FitLimits,
@@ -70,6 +72,8 @@ pub struct ReplaceSet {
     pub adds: Vec<Place>,
     /// The game the models and textures were made for, when the manifest names one (the game checks it has a reader).
     pub source_game: Option<String>,
+    /// The part of the world the models are replaced in, by a name the game knows; everywhere when the manifest names none.
+    pub city: Option<String>,
 }
 
 impl ReplaceSet {
@@ -110,11 +114,13 @@ struct RawSet {
     value_label: Option<String>,
     #[serde(default)]
     always: bool,
+    when: Option<String>,
     #[serde(default)]
     priority: i32,
     #[serde(default)]
     fit: SwapFit,
     source_game: Option<String>,
+    city: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -198,6 +204,12 @@ pub fn parse(stem: &str, text: &str) -> Result<ReplaceSet, ContentError> {
     if models.is_empty() && texture_entries.is_empty() && adds.is_empty() {
         return Err(field("set", "a set replaces or adds at least one model or texture"));
     }
+    if head.city.is_some() && texture_entries.iter().any(|entry| entry.replaces.is_some()) {
+        return Err(field(
+            "set.city",
+            "a set for one city replaces models only: a texture is one picture for the whole world",
+        ));
+    }
     if (!models.is_empty() || !adds.is_empty()) && files.geometry.is_none() {
         return Err(field("files.geometry", "needed: the set has models or objects"));
     }
@@ -208,6 +220,7 @@ pub fn parse(stem: &str, text: &str) -> Result<ReplaceSet, ContentError> {
         value: head.value,
         value_label: head.value_label,
         always: set.always,
+        when: set.when,
         priority: head.priority,
         limits,
         geometry: files.geometry,
@@ -216,6 +229,7 @@ pub fn parse(stem: &str, text: &str) -> Result<ReplaceSet, ContentError> {
         texture_entries,
         adds,
         source_game: head.source_game,
+        city: head.city,
     })
 }
 
@@ -228,6 +242,7 @@ struct Head {
     priority: i32,
     fit: SwapFit,
     source_game: Option<String>,
+    city: Option<String>,
 }
 
 fn head(stem: &str, set: &RawSet) -> Result<Head, ContentError> {
@@ -255,6 +270,10 @@ fn head(stem: &str, set: &RawSet) -> Result<Head, ContentError> {
         Some(name) if !is_value(name) => return Err(ContentError::InvalidId(name.clone())),
         other => other.clone(),
     };
+    let city = match &set.city {
+        Some(name) if !is_value(name) => return Err(ContentError::InvalidId(name.clone())),
+        other => other.clone(),
+    };
     Ok(Head {
         kind,
         kind_label: set.kind_label.clone(),
@@ -263,6 +282,7 @@ fn head(stem: &str, set: &RawSet) -> Result<Head, ContentError> {
         priority: set.priority,
         fit: set.fit,
         source_game,
+        city,
     })
 }
 

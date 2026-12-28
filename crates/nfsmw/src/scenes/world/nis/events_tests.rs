@@ -162,3 +162,76 @@ fn an_unknown_event_decodes_to_its_id() {
     let package = sequence();
     assert_eq!(decode(&package, &event(0x1234_5678, &[])), Some(NisEvent::Other(0x1234_5678)));
 }
+
+#[test]
+fn object_cues_keep_their_markers_instance_ids_and_group_names() {
+    let mut package = Package::default();
+    package.strings.insert(1, "env_extrasparks".into());
+    package.strings.insert(2, "SCENERY_GROUP_NIS_RAMP".into());
+    let start = event(0xC1AF_4FDD, &[1, 23, 0.5_f32.to_bits(), 41, 1, 1]);
+    let Some(NisEvent::Object { cue: WorldEvent::ObjectEffect(effect), .. }) = decode(&package, &start) else {
+        panic!("missing object effect");
+    };
+    assert_eq!(effect.effect, vlt_hash("env_extrasparks"));
+    assert_eq!((effect.position, effect.instance), (23, 41));
+    assert!(effect.tracking);
+    assert_eq!(
+        decode(&package, &event(0x3338_EFB8, &[41])),
+        Some(NisEvent::Object { system: 0, cue: WorldEvent::StopObjectEffect(41) })
+    );
+    assert_eq!(
+        decode(&package, &event(0x5096_49B1, &[2, 1])),
+        Some(NisEvent::Geometry { name: "SCENERY_GROUP_NIS_RAMP".into(), enabled: true })
+    );
+}
+
+#[test]
+fn steering_cues_blend_the_front_pair_within_the_vehicle_limit() {
+    let package = Package::default();
+    let mut motion = super::super::car_events::CarMotion::default();
+    let mut wheels = [nfsmw_data::car::WheelPose::default(); 4];
+    let cue = event(0x7282_975D, &[(-30.0_f32).to_bits(), 10.0_f32.to_bits()]);
+    let Some(NisEvent::Car { event, .. }) = decode(&package, &cue) else { panic!("steering") };
+    motion.apply(event, 0.0);
+    motion.steer(&mut wheels, 0.4, glam::Vec3::ZERO);
+    assert_eq!(wheels.map(|w| w.steer), [-0.4, -0.4, 0.0, 0.0]);
+    motion.apply(CarEvent::Steering { degrees: 36.0, blend: 0.5 }, 0.1);
+    motion.steer(&mut wheels, 0.4, glam::Vec3::new(10.0, 2.0, 0.0));
+    assert!((wheels[0].steer - 0.39703).abs() < 0.0002);
+}
+
+#[test]
+fn spline_steering_uses_full_speed_but_turns_in_the_wheel_plane() {
+    use glam::Vec3;
+    let motion = super::super::car_events::CarMotion::default();
+    let mut wheels = [nfsmw_data::car::WheelPose::default(); 4];
+    for (velocity, expected) in [
+        (Vec3::new(0.8, 0.6, 0.0), 0.0),
+        (Vec3::new(0.6, 0.1, 0.0), 0.0),
+        (Vec3::new(0.6, 0.1, 1.0), 0.16351),
+        (Vec3::new(-0.6, 0.1, 1.0), -0.16351),
+        (Vec3::new(-0.0, 0.1, 1.0), 0.5),
+    ] {
+        motion.steer(&mut wheels, 0.5, velocity);
+        assert!((wheels[0].steer - expected).abs() < 0.0002, "{velocity:?}");
+    }
+}
+
+#[test]
+fn spline_front_wheels_follow_travel_in_both_directions_until_detached() {
+    use glam::Vec3;
+    let mut motion = super::super::car_events::CarMotion::default();
+    let mut wheels = [nfsmw_data::car::WheelPose::default(); 4];
+    for (forward, expected) in [(10.0, 0.16574), (-10.0, -0.16574), (30.0, 0.0346)] {
+        motion.steer(&mut wheels, 0.5, Vec3::new(forward, 2.0, 0.0));
+        assert!((wheels[0].steer - expected).abs() < 0.0002);
+        assert_eq!(wheels[1].steer, wheels[0].steer);
+        assert_eq!([wheels[2].steer, wheels[3].steer], [0.0; 2]);
+    }
+    motion.steer(&mut wheels, 0.5, Vec3::Y * 0.5);
+    assert_eq!(wheels[0].steer, 0.0);
+    motion.apply(CarEvent::Detach, 0.2);
+    wheels[0].steer = 0.3;
+    motion.steer(&mut wheels, 0.5, Vec3::ZERO);
+    assert_eq!(wheels[0].steer, 0.3);
+}

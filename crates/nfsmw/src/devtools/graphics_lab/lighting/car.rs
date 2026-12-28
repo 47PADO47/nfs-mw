@@ -1,7 +1,27 @@
 //! Player-facing car lighting with independent diagnostic overrides.
-use super::super::{GraphicsLab, Settings, controls};
+use super::super::kit::{self, Fmt};
+use super::super::{GraphicsLab, Settings};
 use crate::settings::CarShading;
 use blackbox_gfx::RenderExperiments;
+
+/// What the car lighting row says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lighting {
+    Original,
+    Enhanced,
+    /// Enhanced with some of its parts off.
+    Tuned,
+}
+
+impl Lighting {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Original => "Original PC",
+            Self::Enhanced => "Enhanced",
+            Self::Tuned => "Tuned",
+        }
+    }
+}
 
 fn enhanced(options: &RenderExperiments) -> bool {
     options.paint_response
@@ -25,63 +45,68 @@ fn select(settings: &mut Settings, options: &mut RenderExperiments, original: bo
 }
 
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
-    let defaults = super::super::profiles::defaults(settings).appearance.lighting;
-    let custom = super::dependencies::for_selection(
-        settings.car_shading,
-        lab.options.original_world_materials,
-        lab.options.shadow_projection.is_some(),
-    )
-    .custom_car;
-    ui.strong("Car materials and lighting");
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Car lighting:");
-        if ui
-            .selectable_label(
-                settings.car_shading == CarShading::Glossy && enhanced(&lab.options),
-                "Enhanced (automatic)",
-            )
-            .clicked()
-        {
-            select(settings, &mut lab.options, false);
-        }
-        if ui.selectable_label(settings.car_shading == CarShading::Original, "Original PC").clicked() {
-            select(settings, &mut lab.options, true);
-        }
-    });
+    let d = super::super::profiles::defaults(settings).appearance.lighting;
+    let projected = lab.options.shadow_projection.is_some();
+    let material = lab.options.original_world_materials;
+    let custom = super::dependencies::for_selection(settings.car_shading, material, projected).custom_car;
+    kit::heading(ui, "Cars");
+    let mut look = match (settings.car_shading, enhanced(&lab.options)) {
+        (CarShading::Glossy, true) => Lighting::Enhanced,
+        (CarShading::Glossy, false) => Lighting::Tuned,
+        _ => Lighting::Original,
+    };
+    let all: &[Lighting] = match look {
+        Lighting::Tuned => &[Lighting::Original, Lighting::Enhanced, Lighting::Tuned],
+        _ => &[Lighting::Original, Lighting::Enhanced],
+    };
+    let help = "Enhanced lights each paint, glass and metal by its own finish and by what is around the car. Original PC rebuilds the old look.";
+    if kit::pick_named(ui, "Car lighting", &mut look, all, None, |look| look.name().to_owned(), help) {
+        select(settings, &mut lab.options, look == Lighting::Original);
+    }
     if custom {
-        ui.checkbox(&mut lab.options.per_car_environment, "Per-car environment lighting");
-        ui.small("Paint finish controls reflections and clearcoat. Sunlight follows weather; indirect light follows the captured sky, scenery and shelter.");
-        if !enhanced(&lab.options) {
-            ui.small("Advanced overrides are active. Select Enhanced (automatic) to restore the coordinated lighting features.");
-        }
-        ui.add_enabled_ui(lab.options.car_skylight, |ui| {
-            controls::slider(ui, &mut lab.options.indirect_strength, 0.0..=2.0,
-                "Indirect light strength", 1.0)
-                .on_hover_text("1.0 keeps the calibrated sky/ground balance. Changes diffuse fill only; direct sunlight and reflections are unaffected.");
+        let o = &mut lab.options;
+        let help = "Every car mirrors its own surroundings, not only yours.";
+        kit::toggle(ui, "Per-car environment lighting", &mut o.per_car_environment, d.per_car_environment, help);
+        kit::needs(ui, o.car_skylight, "Turn on Ambient light on cars in Car lighting details.", |ui| {
+            let help = "Fill light in the shade. Sunlight and reflections stay as they are.";
+            let value = &mut o.indirect_strength;
+            kit::slider(ui, "Ambient strength", value, 0.0..=2.0, d.indirect_strength, Fmt::TIMES, help);
         });
     }
-    if settings.car_shading.is_original() {
-        ui.small("Reconstructed PC materials and light rig. Original rendering still has parity gaps. Enhanced tuning stays saved for switching back.");
-    }
-    ui.collapsing("Advanced car lighting", |ui| {
-        ui.add_enabled_ui(custom, |ui| {
-            controls::checkbox(ui, &mut lab.options.paint_response, "Finish and material response", defaults.paint_response)
-                .on_hover_text("Uses each paint, metal, glass and carbon material's highlight width and reflection response.");
-            controls::checkbox(ui, &mut lab.options.clearcoat, "Material clearcoat", defaults.clearcoat)
-                .on_hover_text("Uses the coat assigned to each material. Matte gets a broad, weak coat; glass does not receive a second coat.");
-            controls::checkbox(ui, &mut lab.options.local_reflection_correction, "Nearby reflection placement", defaults.local_reflection_correction)
-                .on_hover_text("Uses current capture depth to improve nearby reflection placement. Hidden geometry and distant surfaces retain the probe fallback.");
-            controls::checkbox(ui, &mut lab.options.weather_car_lighting, "Weather-matched sunlight", defaults.weather_car_lighting)
-                .on_hover_text("Matches direct car light to the world's sun and cloud lighting. Does not dim environment light a second time.");
-            controls::checkbox(ui, &mut lab.options.car_skylight, "Environment indirect light", defaults.car_skylight)
-                .on_hover_text("Replaces fixed fill lights with broad lighting from the local environment capture, including roofs and nearby scenery.");
-            ui.small("Traffic retains authored diffuse lighting with shared environment fill. Paint-only finish tuning keeps glass, trim and cargo separate.");
-            ui.add_enabled_ui(lab.options.car_skylight, |ui| {
-                controls::slider(ui, &mut lab.options.sky_strength, 0.0..=2.0, "Upper environment / sky", defaults.sky_strength);
-                controls::slider(ui, &mut lab.options.ground_strength, 0.0..=2.0, "Lower environment / ground", defaults.ground_strength);
-                ui.small("These are calibration multipliers. Captured brightness and colour already change with weather, time and nearby surfaces.");
-            });
-        });
+    kit::group(ui, "Car lighting details", |ui| {
+        kit::needs(ui, custom, "For Enhanced car lighting.", |ui| parts(ui, &mut lab.options, &d));
+    });
+}
+
+/// The parts Enhanced switches on together, each on its own.
+fn parts(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
+    let help = "Highlights and reflections by paint, metal, glass and carbon.";
+    kit::toggle(ui, "Material response", &mut o.paint_response, d.paint_response, help);
+    let help = "A gloss coat over the paint. Matte paint gets a weak one, glass none.";
+    kit::toggle(ui, "Clearcoat", &mut o.clearcoat, d.clearcoat, help);
+    let help = "Puts nearby things at the right place in the reflection.";
+    kit::toggle(
+        ui,
+        "Parallax-corrected reflections",
+        &mut o.local_reflection_correction,
+        d.local_reflection_correction,
+        help,
+    );
+    let help = "Sunlight on cars dims with the clouds, as on the world.";
+    kit::toggle(ui, "Weather-matched sunlight", &mut o.weather_car_lighting, d.weather_car_lighting, help);
+    let help = "Soft light from the sky, the road and roofs in place of fixed fill lights.";
+    kit::toggle(ui, "Ambient light on cars", &mut o.car_skylight, d.car_skylight, help);
+    kit::needs(ui, o.car_skylight, "Turn on Ambient light on cars.", |ui| {
+        kit::slider(ui, "Sky ambient strength", &mut o.sky_strength, 0.0..=2.0, d.sky_strength, Fmt::TIMES, "");
+        kit::slider(
+            ui,
+            "Ground ambient strength",
+            &mut o.ground_strength,
+            0.0..=2.0,
+            d.ground_strength,
+            Fmt::TIMES,
+            "",
+        );
     });
 }
 

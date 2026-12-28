@@ -16,9 +16,11 @@ fn switches() -> Switches {
 
 fn fixture(street: bool) -> Fixture {
     Fixture {
+        style: Style::Road,
         position: Vec3::new(0.0, 0.0, 8.0),
         direction: Vec3::NEG_Z,
         street,
+        lens: None,
         lens_half: Vec2::splat(0.3),
         glow_position: Vec3::new(0.0, 0.0, 8.0),
         lantern_half_height: 0.0,
@@ -57,10 +59,10 @@ fn glow_budget_keeps_the_nearest_256_and_fades_towards_the_boundary() {
     push_glows(&candidates, &switches(), &mut glows);
     assert_eq!(glows.len(), GLOW_BUDGET, "tunnel fixtures and street bulbs beyond the budget draw no bulb");
     // The 257th street bulb sits at 266 m, so the last kept ones fade over the 32 m before it.
-    assert_eq!(glows[0].1, 1.0);
-    let last = glows[GLOW_BUDGET - 1];
-    assert!(last.1 > 0.0 && last.1 < 0.05, "the last bulb almost faded: {}", last.1);
-    assert!(glows.windows(2).all(|pair| pair[0].1 >= pair[1].1));
+    assert_eq!(glows[0].intensity, 1.0);
+    let last = &glows[GLOW_BUDGET - 1];
+    assert!(last.intensity > 0.0 && last.intensity < 0.05, "the last bulb almost faded: {}", last.intensity);
+    assert!(glows.windows(2).all(|pair| pair[0].intensity >= pair[1].intensity));
 }
 
 #[test]
@@ -68,8 +70,8 @@ fn glows_without_a_full_budget_fade_at_the_glow_distance() {
     let candidates = [at(100.0, 0), at(GLOW_DISTANCE - FADE_METRES * 0.5, 1)];
     let mut glows = Vec::new();
     push_glows(&candidates, &switches(), &mut glows);
-    assert_eq!(glows[0].1, 1.0);
-    assert!((glows[1].1 - 0.5).abs() < 1e-5, "half way through the fade: {}", glows[1].1);
+    assert_eq!(glows[0].intensity, 1.0);
+    assert!((glows[1].intensity - 0.5).abs() < 1e-5, "half way through the fade: {}", glows[1].intensity);
     assert_eq!(fade(100.0, 100.0), 0.0);
     assert_eq!(fade(100.0, 100.0 - FADE_METRES), 1.0);
     assert_eq!(glow_distance(600.0), 600.0);
@@ -103,16 +105,16 @@ fn lanterns_without_glass_keep_a_glow_and_lose_the_lens() {
     let mut lantern = fixture(true);
     lantern.lantern_half_height = 0.4;
     let plain = candidate(&lantern, Mat4::IDENTITY, InstanceKey::new(3, 1), 0, Vec3::ZERO, &switches());
-    assert_eq!((plain.glow.2, plain.glow.3), (Vec3::ZERO, Vec3::ZERO), "no lens panel is guessed");
+    assert_eq!((plain.glow.x, plain.glow.y), (Vec3::ZERO, Vec3::ZERO), "no lens panel is guessed");
     assert_eq!(plain.light.shadow_exclude, Some(InstanceKey::new(3, 1)));
     lantern.glass = true;
     let glass = candidate(&lantern, Mat4::IDENTITY, InstanceKey::new(3, 1), 0, Vec3::ZERO, &switches());
     let mut glows = Vec::new();
     push_glows(&[plain, glass], &switches(), &mut glows);
-    assert_eq!(glows[0].4, Vec3::ZERO, "without glass the camera-facing glow stays");
-    assert_eq!(glows[1].4, Vec3::Z * 0.4, "emissive glass replaces the sprite");
+    assert!(!glows[0].glass, "without glass the camera-facing glow stays");
+    assert!(glows[1].glass, "emissive glass replaces the sprite");
     let road = candidate(&fixture(true), Mat4::IDENTITY, InstanceKey::new(3, 2), 0, Vec3::ZERO, &switches());
-    assert_ne!(road.glow.2, Vec3::ZERO);
+    assert_ne!(road.glow.x, Vec3::ZERO);
     assert_eq!(road.light.shadow_exclude, None);
     assert_eq!(road.light.range, 35.0);
     assert_eq!(candidate(&fixture(false), Mat4::IDENTITY, road.owner, 0, Vec3::ZERO, &switches()).light.range, 18.0);

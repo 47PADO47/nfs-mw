@@ -17,7 +17,8 @@ use super::{Active, TEST_LOCK, active, rewrite, set_active};
 /// The old trees profile as a set, merged: what the one mechanism makes of a profile.
 pub(super) fn build(profile: &ModelSwapProfile, models: Vec<Solid>, textures: Vec<Texture>) -> Active {
     let set = Arc::new(from_model_swap("x", profile));
-    Active::build(vec![LoadedSet { owner: "mod".into(), order: 0, set, models, added: textures, replaced: Vec::new() }])
+    let pictures = textures.into_iter().map(Into::into).collect();
+    Active::build(vec![LoadedSet { owner: "mod".into(), order: 0, set, models, added: pictures, replaced: Vec::new() }])
 }
 
 /// `model` fitted into the local solid `stock`.
@@ -252,12 +253,14 @@ fn texture(name: &str) -> Texture {
     }
 }
 
-fn section(solids: Vec<Solid>) -> SectionData {
+pub(super) fn section(solids: Vec<Solid>) -> SectionData {
     SectionData {
         index: 0,
+        shared: false,
         solids,
         textures: vec![texture("STOCKTEX")],
         decoded: vec![None],
+        finer: Vec::new(),
         anims: Vec::new(),
         scrolls: Vec::new(),
         scenery: Vec::new(),
@@ -275,7 +278,8 @@ fn profile(solid: &str, model: &str) -> ModelSwapProfile {
     .unwrap()
 }
 
-fn pack() -> Active {
+/// Replaces `XT_STOCK`.
+pub(crate) fn pack() -> Active {
     let models = vec![tree("MW12_TREE_L0", "MW12_LEAF", 10.0, 3.0, 0)];
     build(&profile("XT_STOCK", "MW12_TREE_L0"), models, vec![texture("MW12_LEAF"), texture("UNUSED")])
 }
@@ -295,7 +299,7 @@ fn a_section_gets_the_models_for_its_solids_and_no_copy_of_the_textures() {
     let names: Vec<&str> = data.textures.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["STOCKTEX"], "the textures stay in the pack: the world uploads them once, into the shared sets");
     assert_eq!(data.decoded.len(), data.textures.len());
-    let packed: Vec<&str> = pack.textures().iter().map(|t| t.name.as_str()).collect();
+    let packed: Vec<&str> = pack.textures().iter().map(|t| t.texture.name.as_str()).collect();
     assert_eq!(packed, ["MW12_LEAF", "UNUSED"]);
 }
 
@@ -304,12 +308,12 @@ fn two_sets_that_share_a_pack_add_its_textures_once() {
     let one = |id: &str, solid: &str| {
         let models = vec![tree("MW12_TREE_L0", "MW12_LEAF", 10.0, 3.0, 0)];
         let set = Arc::new(from_model_swap(id, &profile(solid, "MW12_TREE_L0")));
-        let added = vec![texture("MW12_LEAF"), texture("UNUSED")];
+        let added = vec![texture("MW12_LEAF").into(), texture("UNUSED").into()];
         LoadedSet { owner: "mod".into(), order: 0, set, models, added, replaced: Vec::new() }
     };
     let both = Active::build(vec![one("trees", "XT_STOCK"), one("bushes", "XT_BUSH")]);
     assert_eq!(both.swaps(), 2);
-    let names: Vec<&str> = both.textures().iter().map(|t| t.name.as_str()).collect();
+    let names: Vec<&str> = both.textures().iter().map(|t| t.texture.name.as_str()).collect();
     assert_eq!(names, ["MW12_LEAF", "UNUSED"], "the textures of a shared pack exist once in the world");
 }
 
@@ -318,6 +322,18 @@ fn a_section_with_nothing_to_replace_is_left_alone() {
     let mut data = section(vec![tree("XT_OTHER", "STOCKTEX", 5.0, 2.0, 0)]);
     pack().apply(&mut data);
     assert_eq!(data.textures.len(), 1);
+}
+
+#[test]
+fn a_relief_mapped_model_keeps_its_tangents_when_it_is_fitted() {
+    let mut source = SolidSource::from_solid(&tree("WALL", "WALLTEX", 10.0, 3.0, 0)).unwrap();
+    source.groups.truncate(1);
+    source.groups[0].effect_id = 3;
+    source.groups[0].tangents = vec![[0.6, 0.0, 0.8, -1.0]; 4];
+    let fitted = fit(&write(source), &tree("STOCK", "STOCKTEX", 20.0, 3.0, 0), SwapFit::Height).unwrap();
+    assert_eq!((fitted.groups[0].effect_id, fitted.vertex_buffers[0].stride), (3, 60));
+    let [x, y, z, side] = fitted.tangent(0);
+    assert!((x * x + y * y + z * z - 1.0).abs() < 1e-4 && z > 0.5 && side == -1.0);
 }
 
 #[test]

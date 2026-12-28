@@ -12,14 +12,28 @@ impl AiCar {
             return;
         }
         let body = self.body();
+        if let Some(target) = self.manners.steers_at(&body) {
+            self.target = target;
+            return;
+        }
         if self.speed == 0.0 && Vec2::new(body.velocity.x, body.velocity.z).length() < 1.0 {
             return;
         }
-        let reach = self.avoidable_radius.max(2.0 * body.velocity.length());
-        let occlusion =
-            traffic::steering_occlusion(&self.nav, &body, reach, traffic::others(ctx.bodies, ctx.me, ctx.player));
+        let sweep = self.avoidable_radius.max(2.0 * body.velocity.length());
+        let occlusion = traffic::steering_occlusion(
+            &mut self.nav,
+            &body,
+            sweep,
+            traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player),
+        );
         self.target = occlusion.as_ref().map_or(self.nav.position, |value| value.position);
         self.blocked = occlusion.is_some_and(|value| value.avoidable != 0);
+    }
+
+    /// The requested speed, whether a car is in the way and whether the road ended, for recordings.
+    #[cfg(test)]
+    pub(in crate::scenes::world::ai) fn traffic_decision(&self) -> (f32, bool, bool) {
+        (self.speed, self.blocked, self.nav.dead_end)
     }
 }
 

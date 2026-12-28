@@ -123,9 +123,12 @@ pub enum Command {
         /// For Pause_Main.fng and MainMenu_Sub.fng: the option categories.
         #[arg(long)]
         options: bool,
-        /// Preview the safe-house menu with an in-memory career, without reading or writing a profile.
+        /// Preview a safe-house screen with an in-memory career, without reading or writing a profile.
         #[arg(long, hide = true, conflicts_with_all = ["pause", "options"])]
         safehouse: bool,
+        /// Open the screen as the Blacklist sequence does: a rival's bio with the introduction.
+        #[arg(long, hide = true, requires = "safehouse")]
+        sequence: bool,
         /// Preview the SMS inbox with an in-memory career holding these delivered messages, oldest first: `--sms 15,17,123`.
         #[arg(long, hide = true, value_name = "IDS", value_delimiter = ',', conflicts_with_all = ["pause", "options"])]
         sms: Vec<u32>,
@@ -244,6 +247,9 @@ pub enum Command {
         /// With --drive: a scripted driver, e.g. "3:throttle=1;2:throttle=1,steer=0.4;1:brake=1".
         #[arg(long, value_name = "SCRIPT", hide = true, requires = "drive")]
         drive_script: Option<String>,
+        /// Skip the race intro so a scripted screenshot can start its countdown on the grid.
+        #[arg(long, hide = true, requires = "race")]
+        skip_cinematics: bool,
         #[command(flatten)]
         race_run: RaceRunArgs,
         #[command(flatten)]

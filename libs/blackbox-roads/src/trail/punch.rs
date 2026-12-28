@@ -61,7 +61,7 @@ pub(super) struct Drift {
 }
 
 /// Seconds until the two cars' noses are closest (negative once they separate), or 3 s when they move alike.
-fn approach_time(rel: Vec2, vel: Vec2) -> f32 {
+fn approach_time(rel: Vec3, vel: Vec3) -> f32 {
     let speed2 = vel.length_squared();
     match speed2 < 1e-4 {
         true => NO_APPROACH_TIME,
@@ -70,7 +70,7 @@ fn approach_time(rel: Vec2, vel: Vec2) -> f32 {
 }
 
 /// A cross-section ahead of the point, found at the nearest forward-projection sign change.
-fn closest_cookie_ahead(cookies: &[Cookie], point: Vec2) -> Option<usize> {
+pub(super) fn closest_cookie_ahead(cookies: &[Cookie], point: Vec2) -> Option<usize> {
     let mut best = None;
     let mut closest = f32::INFINITY;
     let mut previous = 0.0;
@@ -163,7 +163,7 @@ fn judge(reference: &Cookie, me: &Body, a: &Body, traffic: bool) -> Option<Judge
     let combined = my_extent + his_extent;
     let relative = xz(a.position - me.position);
     let dist_ahead = relative.dot(f);
-    let my_speed = xz(me.velocity).length();
+    let my_speed = me.velocity.length();
     let inside = match traffic || my_speed < 20.0 {
         true => dist_ahead + his_extent < my_extent,
         false => dist_ahead - his_extent <= my_extent,
@@ -179,9 +179,10 @@ fn judge(reference: &Cookie, me: &Body, a: &Body, traffic: bool) -> Option<Judge
     }
     // Where the noses meet if both keep going.
     let gap = (dist_ahead - combined).max(0.0);
-    let my_nose = xz(me.position) + f * my_extent.min(gap);
-    let his_nose = xz(a.position) - f * his_extent.min(gap);
-    let rel_velocity = xz(a.velocity - me.velocity);
+    let road = Vec3::new(f.x, 0.0, f.y);
+    let my_nose = me.position + road * my_extent.min(gap);
+    let his_nose = a.position - road * his_extent.min(gap);
+    let rel_velocity = a.velocity - me.velocity;
     let time = approach_time(his_nose - my_nose, rel_velocity);
     let closing = (his_nose - my_nose).dot(rel_velocity) < 0.0;
     let judged = Judged { dist_ahead, combined, inside, time };

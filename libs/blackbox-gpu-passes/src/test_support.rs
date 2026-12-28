@@ -55,14 +55,14 @@ impl Gpu {
         })
     }
 
-    /// Submit `encoder` after copying the square `target` out of it, and return its pixels as rows of
+    /// Submit `encoder` after copying `target` out of it, and return its pixels as rows of
     /// RGBA bytes (no row padding).
     pub fn finish(&self, mut encoder: wgpu::CommandEncoder, target: &wgpu::Texture) -> Vec<u8> {
-        let width = target.width();
+        let (width, height) = (target.width(), target.height());
         let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test readback"),
-            size: u64::from(row * width),
+            size: u64::from(row * height),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -73,7 +73,7 @@ impl Gpu {
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(row),
-                    rows_per_image: Some(width),
+                    rows_per_image: Some(height),
                 },
             },
             target.size(),
@@ -83,6 +83,6 @@ impl Gpu {
         slice.map_async(wgpu::MapMode::Read, |_| {});
         self.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         let mapped = slice.get_mapped_range().unwrap();
-        (0..width as usize).flat_map(|y| mapped[y * row as usize..][..(width * 4) as usize].iter().copied()).collect()
+        (0..height as usize).flat_map(|y| mapped[y * row as usize..][..(width * 4) as usize].iter().copied()).collect()
     }
 }

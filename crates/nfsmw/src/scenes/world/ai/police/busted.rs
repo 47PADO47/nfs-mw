@@ -102,7 +102,7 @@ impl Police {
         let report = BustReport::from_log(&self.infractions, &self.settings.fines);
         // The chooser's "class" is the perp's heat, cut to a whole number (`nis-player.md` section 2.2) [decomp].
         let class = arrest::class_of_heat(self.heat_value());
-        let started = self.bust.start(false, class, roll, report);
+        let started = self.bust.start(self.pursuit_context().bust_restarts, class, roll, report);
         log::info!("busted: arrest scene {}", self.bust.arrest_scene().unwrap_or("none"));
         started
     }
@@ -114,28 +114,30 @@ impl Police {
 }
 
 impl super::super::TrafficWorld {
-    /// The horizontal distance to the nearest cop whose height matches the player's (`height_gate`); infinite with
-    /// none. A cop on a bridge above or a road below does not count.
-    pub(super) fn nearest_matched_cop(&self, at: Vec3) -> f32 {
+    /// Only the pursuit's roadblock query can add a parked unit to the bust distance.
+    fn matched_cops(&self, at: Vec3) -> impl Iterator<Item = Vec3> + '_ {
         let gate = self.police.bust_tuning().height_gate;
+        let hidden = self.hidden_from_cars();
         self.cars
             .iter()
-            .filter(|car| car.is_cop() || (car.is_roadblock() && car.is_live_police()))
-            .filter(|car| height_matches(car.avoidable().position.y - at.y, gate))
-            .map(|car| horizontal(car.avoidable().position - at).length())
-            .fold(f32::INFINITY, f32::min)
+            .filter(move |car| {
+                car.sight_active()
+                    && match car.is_roadblock() {
+                        true => !hidden && car.is_live_police(),
+                        false => car.is_cop(),
+                    }
+            })
+            .map(|car| car.avoidable().position)
+            .filter(move |position| height_matches(position.y - at.y, gate))
     }
 
-    /// The position (physics space) of the nearest cop whose height matches the player's, the one
-    /// `nearest_matched_cop` measures; `None` with none. The pursuit camera frames it.
+    pub(super) fn nearest_matched_cop(&self, at: Vec3) -> f32 {
+        self.matched_cops(at).map(|pos| horizontal(pos - at).length()).fold(f32::INFINITY, f32::min)
+    }
+
+    /// The pursuit camera frames the same unit used by the bust meter.
     pub fn nearest_matched_cop_position(&self, at: Vec3) -> Option<Vec3> {
-        let gate = self.police.bust_tuning().height_gate;
-        self.cars
-            .iter()
-            .filter(|car| car.is_cop() || (car.is_roadblock() && car.is_live_police()))
-            .filter(|car| height_matches(car.avoidable().position.y - at.y, gate))
-            .map(|car| car.avoidable().position)
-            .min_by(|a, b| horizontal(*a - at).length().total_cmp(&horizontal(*b - at).length()))
+        self.matched_cops(at).min_by(|a, b| horizontal(*a - at).length().total_cmp(&horizontal(*b - at).length()))
     }
 
     /// The busted meter for the HUD, 0 to 1.
@@ -159,6 +161,11 @@ impl super::super::TrafficWorld {
     /// ends in a race. Does nothing when no arrest scene is playing.
     pub fn arrest_scene_over(&mut self) {
         let _ = self.police.bust.arrest_scene_over();
+    }
+
+    /// A bust in a race has had its arrest scene: `true` once, when the restart menu is due.
+    pub fn take_race_bust(&mut self) -> bool {
+        self.police.bust.take_race_bust()
     }
 
     /// The bust sequence's ticket, once, when the front end should show it: this chase's infractions and their fines.
@@ -188,7 +195,7 @@ impl super::super::TrafficWorld {
         self.police.reset_blink = 0.0;
         self.cars.retain(|car| !car.is_police());
         // The original restarts the world after the ticket, which locks the cops out again.
-        self.cops.lock_out();
+        self.lock_out_cops();
         true
     }
 
@@ -203,6 +210,11 @@ impl super::super::TrafficWorld {
 
     pub fn pursuit_time(&self) -> f32 {
         self.police.pursuit_time
+    }
+
+    /// Whether the chase's statistics run ([`super::PursuitContext::stats_accumulate`]).
+    pub fn chase_counted(&self) -> bool {
+        self.police.stats_accumulate()
     }
 
     /// Signed proximity/arrest warning consumed by the authored five-part pursuit bar.

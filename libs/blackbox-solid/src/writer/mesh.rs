@@ -88,7 +88,7 @@ fn index_bytes(solid: &SolidSource, plan: &Plan) -> Vec<u8> {
 /// The vertices of one run of groups, in group order: 36 bytes each, or 60 for a run of a tangent effect (the 36 bytes,
 /// the first UV again as the second set, then the tangent as four floats; the layout the reader decodes).
 fn vertex_bytes(run: &[GroupSource], layout: &SolidLayout) -> Vec<u8> {
-    let tangent = run.first().is_some_and(|g| layout.tangent_effects.contains(&g.effect_id));
+    let tangent = run.first().is_some_and(|g| layout.tangents.effects.contains(&g.effect_id));
     let stride = if tangent { TANGENT_VERTEX_STRIDE } else { BASE_VERTEX_STRIDE };
     let mut out = Vec::with_capacity(run.iter().map(|g| g.vertices.len()).sum::<usize>() * stride);
     for group in run {
@@ -103,7 +103,7 @@ fn vertex_bytes(run: &[GroupSource], layout: &SolidLayout) -> Vec<u8> {
 }
 
 /// Bytes of a tangent-effect vertex.
-const TANGENT_VERTEX_STRIDE: usize = 60;
+pub(super) const TANGENT_VERTEX_STRIDE: usize = 60;
 
 /// The second UV set (a copy of the first) and the tangent that follow the 36 common bytes.
 fn push_tangent_tail(out: &mut Vec<u8>, v: &Vertex, tangent: [f32; 4]) {

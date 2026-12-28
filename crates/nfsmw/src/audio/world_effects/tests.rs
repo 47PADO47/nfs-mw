@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn both_halves_of_a_player_crash_follow_the_same_other_vehicle() {
+    let mut hit = CarEvent::test_hit(Vec3::X, 1.0);
+    hit.other_body = Some(42);
+    assert_eq!(hit.crash_partner(Some(11)), Some(42));
+    hit.vehicle = Some(crate::audio::ContactVehicle { identity: 42, profile: 7 });
+    hit.other_body = Some(11);
+    assert_eq!(hit.crash_partner(Some(11)), Some(42));
+    assert_eq!(hit.crash_partner(Some(7)), None);
+    assert_eq!(hit.crash_partner(None), None);
+}
+
+#[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
 fn installed_world_effect_audio_uses_authored_event_stitches_and_admission() {
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
@@ -106,14 +118,14 @@ fn installed_two_car_impacts_stream_the_car2car_moment() {
     let crash = **two_car.iter().min_by_key(|s| s.sweeteners.iter().map(|w| w.threshold).min()).unwrap();
     let view = AudioView::default();
     let point = Vec3::X * 4.0;
-    audio.play_impact_sweetener(crash, 0.0, point, view);
+    audio.play_impact_sweetener(crash, &CarEvent::test_hit(point, 0.0), view);
     let threshold = crash.sweeteners.iter().map(|s| s.threshold).min().unwrap();
     assert_eq!(audio.world_effects.sweetener.playing().is_some(), threshold == 0, "below every threshold");
-    audio.play_impact_sweetener(crash, 0.9, point, view);
+    audio.play_impact_sweetener(crash, &CarEvent::test_hit(point, 0.9), view);
     assert_eq!(audio.world_effects.sweetener.playing(), Some(car2car));
     audio.stop_world_effect_audio();
     if let Some(wall) = streaming.iter().find(|s| !s.has("TWO_CAR") && !s.has("EVENT")) {
-        audio.play_impact_sweetener(wall, 1.0, point, view);
+        audio.play_impact_sweetener(wall, &CarEvent::test_hit(point, 1.0), view);
         assert_eq!(audio.world_effects.sweetener.playing(), None, "{:?} has no admitting description", wall.name);
     }
 }

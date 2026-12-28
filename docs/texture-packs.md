@@ -118,8 +118,7 @@ fonts option ([hd-content-support](specs/hd-content-support.md)), which reads th
 - Start-up logs one line per source (its id, rank, file count and folder) and one for the whole (the textures that have a
   replacement and how many more than one source names), as warnings so release builds show them. A source folder that does not
   exist is reported.
-- F8, Detail tab, "HD content": each source with its file count and how many textures it has replaced so far, how many
-  replacements a higher mod's own copy held back, and the size cap.
+- F3, the Details page of a mod: how many of the texture files in its `textures/` folder have been used so far.
 - A file that cannot be read or decoded is logged at debug level (`RUST_LOG=nfsmw_data::texture_packs=debug`) and skipped.
 
 ## Converting a pack that ships as game files

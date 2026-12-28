@@ -13,6 +13,7 @@ use nfsmw_data::car::physics::SurfaceTable;
 use super::manager::{MAX_MOD_RECORDS, Rule};
 use super::traffic::Cruise;
 use super::{Focus, TrafficWorld};
+use crate::traffic_requests::Stay;
 
 /// The rules the mod traffic cars add to the pattern `pattern`: at most [`MAX_MOD_RECORDS`] of them.
 pub(super) fn rules_for(pattern: &str) -> Vec<Rule> {
@@ -53,9 +54,11 @@ impl TrafficWorld {
             let name = ask.car.to_ascii_lowercase();
             if self.failed.contains(&name) {
                 log::warn!("traffic: {} cannot be placed: its model did not load", ask.car);
+                self.not_placed = Some(format!("{} cannot be loaded", ask.car));
                 continue;
             }
             let placed = match self.models.iter().position(|m| m.name.eq_ignore_ascii_case(&ask.car)) {
+                Some(index) if ask.stay == Stay::Parked => self.park_model_at(index, &ask, focus, collision, surfaces),
                 Some(index) => self.spawn_model_at(index, ask.at, ask.heading, focus, collision, surfaces),
                 None => {
                     self.request_traffic_model(&ask.car);
@@ -63,11 +66,15 @@ impl TrafficWorld {
                 }
             };
             if placed {
+                if let Some(car) = self.cars.last_mut() {
+                    car.set_stay(ask.stay);
+                }
                 continue;
             }
             ask.seconds_left -= tick;
             if ask.seconds_left <= 0.0 {
                 log::warn!("traffic: {} was not placed at ({:.0}, {:.0}) in time", ask.car, ask.at[0], ask.at[1]);
+                self.not_placed = Some(format!("There is no room for {} here", ask.car));
                 continue;
             }
             waiting.push(ask);

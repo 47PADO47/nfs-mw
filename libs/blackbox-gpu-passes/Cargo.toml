@@ -13,6 +13,7 @@ test-support = ["dep:pollster"]
 
 [dependencies]
 blackbox-gfx.workspace = true
+blackbox-trace.workspace = true
 bytemuck.workspace = true
 glam.workspace = true
 log.workspace = true

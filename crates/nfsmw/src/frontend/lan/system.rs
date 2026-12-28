@@ -240,7 +240,8 @@ fn load_lists(cars: &mut Vec<String>, loaded: &mut bool, menu: &mut LanMenu) {
     }
     let Some(board) = crate::frontend::quick_race::board() else { return };
     let mut tracks = vec![city()];
-    tracks.extend(board.tracks.iter().filter_map(|track| {
+    // The other players may not have the files of Palmont.
+    tracks.extend(board.tracks.iter().filter(|track| !track.is_in_palmont()).filter_map(|track| {
         let mode = track_mode(track.race_type)?;
         Some(TrackChoice { id: fe_hash_upper(&track.name), title: track.title.clone(), mode: Some(mode) })
     }));

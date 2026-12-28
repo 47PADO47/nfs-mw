@@ -49,3 +49,30 @@ must preserve the previous engine and transmission speeds, clutch state/timer,
 attributes, actual wheel feedback, controls and call order. Sequence replay must
 initialize once and preserve subsequent engine state. Missing wheel feedback
 must be reported as missing or diagnostic, never silently treated as exact.
+
+## Stationary engine movement
+
+At a standing start the primary car has an extra visual roll around its
+forward axis. The body's physical pitch and suspension travel are separate.
+Keep the wheel and brake matrices, collision transform and camera independent
+of the roll. Apply it to body parts and their lights. An intro's scripted
+body movement owns its own frames.
+
+Read the base model's engine rev angle, speed, response and three vibration
+parameters from ecar. Normalize the displayed RPM from idle to maximum RPM.
+Normalize current horsepower between idle power and the maximum power across
+the torque samples with full induction. Current power uses the smoothed RPM,
+engine torque at that speed, throttle and induction.
+
+Ignore changes in normalized power below 0.005. Ramp positive power change
+per second times EngineRev across 0 to 0.2. The maximum kick is EngineRevAngle
+times the current power and RPM shares. Approach the requested kick at most
+EngineRevSpeed degrees per second, keeping the result within the current
+maximum. Add a sine at EngineVibrationFreq Hz with amplitude in degrees
+equal to RPM share times (EngineVibrationMin plus EngineVibrationMax times
+RPM share). The clock wraps every ten seconds.
+
+Sample this motion in simulation time and interpolate for display. In this
+implementation it starts with the standing grid, continues into the race and
+resets whenever the grid is cancelled, the race ends or the car is replaced.
+A stationary car with no gas stays quiet at idle. Leave rolling starts alone.

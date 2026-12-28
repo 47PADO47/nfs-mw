@@ -97,6 +97,7 @@ fn the_map_icon_pools_are_the_package_objects() {
     assert_eq!(names.len(), styles.len());
     let pool = |name: &str| styles.iter().find(|s| s.name() == name).unwrap().icons();
     assert_eq!(pool(blip_styles::RACE_SPRINT)[0], "MMICON_SPRINT_0");
+    assert_eq!(pool(blip_styles::RACE_CAMERA).last().unwrap(), "SPEED_TRAP_RACE_CAM_7");
     assert_eq!(pool(blip_styles::RACE_SPEEDTRAP).last().unwrap(), "MMICON_SPEEDTRAP_7");
     assert_eq!(
         pool(blip_styles::AUTO_SHOP),
@@ -140,6 +141,13 @@ fn the_races_are_zone_gated_and_the_interiors_always_eligible() {
     let styles = blip_styles::map_icon_styles();
     let find = |name: &str| styles.iter().find(|s| s.name() == name).unwrap();
     let idle = |style: &'static str| blip(style, false);
+    for (style, visibility) in [
+        (blip_styles::RACE_CAMERA, Visibility::Always),
+        (blip_styles::SPEED_CAMERA, Visibility::Always),
+        (blip_styles::RACE_SPEEDTRAP, Visibility::InZone),
+    ] {
+        assert_eq!(find(style).visibility(&idle(style)), visibility);
+    }
     assert_eq!(find(blip_styles::RACE_SPRINT).visibility(&idle(blip_styles::RACE_SPRINT)), Visibility::InZone);
     assert_eq!(find(blip_styles::RACE_SPRINT).fallback_colour(), None);
     assert_eq!(find(blip_styles::AUTO_SHOP).visibility(&idle(blip_styles::AUTO_SHOP)), Visibility::Always);

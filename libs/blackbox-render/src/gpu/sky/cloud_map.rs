@@ -45,7 +45,12 @@ impl CloudMap {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | match cfg!(test) {
+                    true => wgpu::TextureUsages::COPY_SRC,
+                    false => wgpu::TextureUsages::empty(),
+                },
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
@@ -97,38 +102,8 @@ impl CloudMap {
             return;
         };
         let _trace = blackbox_trace::scope("Renderer CPU: cloud map rebuilt");
-        let pipeline = self.pipeline.get_or_insert_with(|| {
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("cloud lighting generation"),
-                bind_group_layouts: &[Some(bindings[0].0), Some(bindings[1].0)],
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("cloud lighting generation"),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: shader,
-                    entry_point: Some("cache_vertex"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: shader,
-                    entry_point: Some("cache_fragment"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Rgba16Float,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        });
+        let pipeline =
+            self.pipeline.get_or_insert_with(|| pipeline(device, shader, bindings[0].0, bindings[1].0, true));
         if let Some(timing) = timing.as_mut() {
             timing.open(encoder, super::super::timing::pair::CLOUDS);
         }
@@ -161,4 +136,61 @@ impl CloudMap {
         self.origin = origin;
         self.updates += 1;
     }
+
+    #[cfg(test)]
+    pub(super) fn reference_lighting(
+        &mut self,
+        device: &wgpu::Device,
+        shader: &wgpu::ShaderModule,
+        globals: &wgpu::BindGroupLayout,
+        material: &wgpu::BindGroupLayout,
+    ) {
+        self.pipeline = Some(pipeline(device, shader, globals, material, false));
+        self.schedule = Schedule::default();
+    }
+}
+
+fn pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    globals: &wgpu::BindGroupLayout,
+    material: &wgpu::BindGroupLayout,
+    paired: bool,
+) -> wgpu::RenderPipeline {
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("cloud lighting generation"),
+        bind_group_layouts: &[Some(globals), Some(material)],
+        immediate_size: 0,
+    });
+    blackbox_gpu_passes::compile::render(
+        device,
+        &wgpu::RenderPipelineDescriptor {
+            label: Some("cloud lighting generation"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("cache_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("cache_fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("PAIR_CLOUD_LIGHT", f64::from(u8::from(paired)))],
+                    ..Default::default()
+                },
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        },
+    )
 }

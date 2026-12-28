@@ -36,7 +36,7 @@ impl WorldScene {
         let Some(centre) = next_gate(engine.course(), me.progress.reached) else { return };
         let gate = engine.course().checkpoints.get(me.progress.reached).or(engine.course().finish.as_ref());
         let forward = gate.map_or(Vec3::Z, |g| g.forward);
-        drive.place_exactly(spawn_at(centre, forward), 20.0);
+        drive.place_exactly(super::grid::at_road_height(self.traffic.as_ref(), spawn_at(centre, forward)), 20.0);
     }
 }
 

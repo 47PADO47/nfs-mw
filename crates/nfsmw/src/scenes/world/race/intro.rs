@@ -6,20 +6,21 @@
 use std::collections::VecDeque;
 
 use glam::Vec3;
+use nfsmw_career::settings::Flags;
 use nfsmw_career::story::{
     AfterIntroNis, IntroContext, IntroStep, StoryFields, after_intro_nis, intro_steps, nis_shell_steps,
 };
 use nfsmw_data::gameplay::{RaceStory, RaceType};
 
 use super::{RaceSession, Stage};
+use crate::scenes::world::WorldScene;
 use crate::scenes::world::moment::heading_angle;
 use crate::scenes::world::road::Spawn;
 use crate::scenes::world::scene_space::Anchor;
-use crate::scenes::world::{WorldScene, space};
 
 /// Seconds the message card stays up: until the last of `SixDaysLater.fng`'s own scripts ends (`hud/message_card.rs`),
-/// 4700 ticks at the FEng runtime's 960 a second.
-pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / blackbox_feng::runtime::TICKS_PER_SECOND;
+/// 4700 ticks.
+pub(super) const MESSAGE_SECS: f32 = crate::hud::CARD_TICKS / crate::ui::TICKS_PER_SECOND;
 /// The language label of the message card's text, the one `SixDaysLater.fng` carries: "SIX DAYS LATER..."
 /// (`story-flow-2.md` F-04). The stand-in draws it when the install has no such package.
 pub(super) const MESSAGE_LABEL: u32 = 0x290C_9B44;
@@ -68,6 +69,23 @@ pub(in crate::scenes::world) enum Playing {
     Movie,
     /// The NIS plays.
     Nis,
+}
+
+impl Stage {
+    /// Grid placement queues the intro. Its first cue runs on the following update.
+    pub(in crate::scenes::world) fn staging(&self) -> bool {
+        matches!(self, Self::Loading { .. } | Self::Intro { current: Playing::Idle, .. })
+    }
+
+    /// The story must cover the old camera until the next cue takes over.
+    pub(in crate::scenes::world) fn waiting_for_picture(&self) -> bool {
+        match self {
+            Self::Intro { current: Playing::Idle | Playing::Message { .. }, .. }
+            | Self::Outro { current: Playing::Message { .. }, .. } => true,
+            Self::Outro { current: Playing::Idle, steps, .. } => !steps.is_empty(),
+            _ => false,
+        }
+    }
 }
 
 /// The world's side of a story sequence: it starts a cue, and says whether the movie or NIS that plays is over.
@@ -207,6 +225,15 @@ pub(super) fn intro_queue(session: &RaceSession) -> VecDeque<IntroStep> {
     intro_plan(&session.origin.race.story, session.options.career)
 }
 
+/// The finale enters through a challenge, so it has no grid-loading step to queue
+/// its story. Its movie belongs to the event, independent of the career completion flag.
+pub(super) fn challenge_stage(story: &RaceStory, career: bool, finale: bool) -> Stage {
+    if !career || !finale {
+        return Stage::Running;
+    }
+    Stage::Intro { steps: intro_plan(story, true), current: Playing::Idle }
+}
+
 /// The intro steps of a race with the story fields `race`, played in the career when `career` is set. Every step comes
 /// from the race's own fields: a message card only where the race sets `IntroMessageID` (`story-flow-2.md` F-04).
 pub(super) fn intro_plan(race: &RaceStory, career: bool) -> VecDeque<IntroStep> {
@@ -252,7 +279,7 @@ impl StoryWorld for WorldScene {
             }
             Cue::Movie(name) => self.start_movie(&name),
             Cue::Tutorial(tutorial) => {
-                self.story_movie.note_tutorial(tutorial.bit);
+                self.note_tutorial(tutorial.bit);
                 self.start_movie(tutorial.movie)
             }
             Cue::Nis { scene, track, at } => self.start_race_nis(&scene, track, at),
@@ -272,14 +299,50 @@ impl WorldScene {
     /// One frame of the intro. The steps run on the grid, with the car held and the racers waiting; when the last one is
     /// over the countdown starts (or, for the NIS shell, the outro).
     pub(super) fn race_intro(&mut self, session: &mut RaceSession, dt: f32) -> bool {
-        let env = IntroEnv::of(session, self.story_movie.tutorials_seen());
+        let env = IntroEnv::of(session, self.tutorials_seen());
         let Stage::Intro { steps, current } = &mut session.stage else { return true };
         let progress = drive(self, current, dt, &mut || next_intro_cue(steps, &env));
         if progress == Progress::Running {
+            self.read_intro_nis(&env, steps.front());
+            return true;
+        }
+        // The pursuit has no grid engine. The next running frame starts the chase.
+        if session.challenge.is_some() {
+            session.stage = Stage::Running;
             return true;
         }
         self.after_intro(session, env.nis_shell);
         true
+    }
+
+    /// Reads the scene of the step after the one that plays, so that it starts at once.
+    fn read_intro_nis(&mut self, env: &IntroEnv, next: Option<&IntroStep>) {
+        let Some(IntroStep::Nis { scene, .. }) = next else { return };
+        let anchor = self.race_start_anchor(env.spawn);
+        self.nis.read_ahead(&self.dir, scene, env.track, anchor);
+    }
+
+    /// Reads the scene a race's intro has, while the race loads.
+    pub(super) fn read_first_nis(&mut self, session: &RaceSession) {
+        if !self.rules.race_screens {
+            return;
+        }
+        let steps = intro_queue(session);
+        let scene = steps.iter().find(|step| matches!(step, IntroStep::Nis { scene, .. } if !scene.is_empty()));
+        self.read_intro_nis(&IntroEnv::of(session, self.tutorials_seen()), scene);
+    }
+
+    /// The tutorials that have played: the career's flags, which its save keeps, and this world's own for a career race
+    /// outside a career.
+    fn tutorials_seen(&self) -> u32 {
+        let flags = self.career.handle.with(|career| career.settings.flags.0).unwrap_or(0);
+        flags | self.story_movie.tutorials_seen()
+    }
+
+    /// A tutorial plays: once per career, so the career's flag is set (`story-flow-2.md` F-03).
+    fn note_tutorial(&mut self, bit: u32) {
+        self.story_movie.note_tutorial(bit);
+        self.career.handle.with(|career| career.settings.flags = career.settings.flags.with(Flags(bit)));
     }
 
     /// Carries on from the end of the intro: the countdown, or the outro of the NIS shell race.
@@ -299,12 +362,11 @@ impl WorldScene {
         let rolling = session.origin.race.params.rolling_start;
         if !rolling {
             let story = &session.origin.race.story;
-            let scene = story
-                .quick_race_nis
-                .as_deref()
-                .or(story.intro_nis.as_deref())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("GenericStart");
+            let intro = intro_plan(story, session.options.career).into_iter().find_map(|step| match step {
+                IntroStep::Nis { scene, .. } if !scene.is_empty() => Some(scene),
+                _ => None,
+            });
+            let scene = intro.as_deref().unwrap_or("GenericStart");
             self.nis.begin_countdown_audio(scene);
         }
         let opening_roll = session.plan.first().and_then(|player| player.rolling_speed);
@@ -380,9 +442,8 @@ impl WorldScene {
     /// The anchor of the race's start: the start placement, stood on the ground and facing the way the car faces.
     fn race_start_anchor(&mut self, spawn: Spawn) -> Anchor {
         let at = spawn.position;
-        let (collision, _) = self.residency.world_parts();
         let ground =
-            space::ground_below(collision, at.x, at.y, at.z + space::CAR_GROUND_ABOVE, at.z - 10.0).unwrap_or(at.z);
+            super::grid::intro_ground(self.traffic.as_ref(), self.residency.collision(), spawn).unwrap_or(at.z);
         let forward = Vec3::new(spawn.heading.cos(), spawn.heading.sin(), 0.0);
         Anchor::facing(Vec3::new(at.x, at.y, ground), heading_angle(forward))
     }

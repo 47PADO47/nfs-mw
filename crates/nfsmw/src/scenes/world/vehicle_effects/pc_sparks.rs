@@ -12,12 +12,14 @@ pub(in crate::scenes::world) struct PcSparks {
     hits: Vec<PcSource>,
     scrape: Vec<PcSource>,
     pub emitted: u64,
+    /// The wind they drift along with, metres a second.
+    pub wind: Vec3,
     limit: usize,
 }
 
 impl Default for PcSparks {
     fn default() -> Self {
-        Self { particles: Vec::new(), hits: Vec::new(), scrape: Vec::new(), emitted: 0, limit: 1024 }
+        Self { particles: Vec::new(), hits: Vec::new(), scrape: Vec::new(), emitted: 0, wind: Vec3::ZERO, limit: 1024 }
     }
 }
 
@@ -111,7 +113,10 @@ impl PcSparks {
         self.scrape.clear();
     }
     pub fn age(&mut self, dt: f32) {
-        self.particles.iter_mut().for_each(|p| p.step(dt));
+        for particle in &mut self.particles {
+            particle.step(dt);
+            particle.point += self.wind * dt;
+        }
         self.particles.retain(PcParticle::alive);
     }
 
@@ -139,15 +144,17 @@ impl PcSparks {
         textures: &HashMap<u32, (TextureHandle, BlendMode)>,
         out: &mut Vec<TexturedEffect>,
     ) {
-        self.geometry_with_brightness(forward, textures, out, 1.0);
+        self.geometry_with(forward, textures, out, [1.0, 0.0]);
     }
 
-    pub fn geometry_with_brightness(
+    /// [`Self::geometry`] at a brightness, and with the distance over which a particle fades into the scene as a share of
+    /// its half size. Only `EffectLayer::soft_textured` reads the fade.
+    pub fn geometry_with(
         &self,
         forward: Vec3,
         textures: &HashMap<u32, (TextureHandle, BlendMode)>,
         out: &mut Vec<TexturedEffect>,
-        brightness: f32,
+        [brightness, fade]: [f32; 2],
     ) {
         let right = forward.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
         let up = right.cross(forward).try_normalize().unwrap_or(Vec3::Z);
@@ -177,7 +184,7 @@ impl PcSparks {
                     position: corners[i].to_array(),
                     color: p.color(),
                     uv: uv[i],
-                    detail: [brightness, 0.0],
+                    detail: [brightness, fade * half],
                 });
             }
         }

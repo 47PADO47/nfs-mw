@@ -235,8 +235,8 @@ After an enable pass the game recomputes `CrossesBarrier` / `CrossesDriveThrough
 the enabled barrier lines cross ([ai-road-network.md](ai-road-network.md) section 5.3): first clear both barrier flags of
 every segment, then for each enabled barrier test the segments found near its endpoints and set `0x10` (full
 barrier, drive-through = 0) or `0x20`. Segments of the road(s) under an exemption point are skipped: in a race, the
-roads at the race's start points; in free roam, one fixed point (physics position `(-2511, 148, 1783)`, direction `(-0.7, 0, 0.7)`). Racers, the player, GPS and race routes respect the flag; cops and helicopters do not (so cops can
-route through a gate line, but the wall stops them physically). All six region gates have drive-through = 0.
+roads at the markers of the race's `BarrierExemptions` list; in free roam, one fixed point (physics position `(-2511, 148, 1783)`, direction `(-0.7, 0, 0.7)`). Racers, the player, GPS and race routes respect the flag; cops and helicopters do not, and
+the wall does not stop a cop or a traffic car either ([race-barriers.md](race-barriers.md) section 6). All six region gates have drive-through = 0.
 
 ## 5. What "gate zone" means (and does not)
 

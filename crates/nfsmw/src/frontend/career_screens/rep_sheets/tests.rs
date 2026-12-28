@@ -274,8 +274,8 @@ fn a_trap_not_yet_unlocked_is_locked() {
 
 #[test]
 fn a_recorded_speed_is_written_in_the_players_unit() {
-    assert_eq!(speed_text(Some(100.0), true, "KPH"), "100 KPH");
-    assert_eq!(speed_text(Some(100.0), false, "MPH"), "62 MPH");
-    assert_eq!(speed_text(None, true, "KPH"), "--");
-    assert_eq!(speed_text(Some(0.0), false, "MPH"), "--");
+    assert_eq!(speed_text(Some(100.0), true, "KPH"), "100.00 KPH");
+    assert_eq!(speed_text(Some(100.0), false, "MPH"), "62.14 MPH");
+    assert_eq!(speed_text(None, true, "KPH"), "0.00 KPH");
+    assert_eq!(speed_text(Some(0.0), false, "MPH"), "0.00 MPH");
 }

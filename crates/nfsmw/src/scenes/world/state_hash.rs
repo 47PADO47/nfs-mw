@@ -85,6 +85,7 @@ impl WorldScene {
             };
             hash.bool(true);
             hash.car(sim);
+            player.drive.hash_steer_assist(&mut hash);
         }
         hash.bool(self.traffic.is_some());
         if let Some(traffic) = &self.traffic {
@@ -102,6 +103,7 @@ impl WorldScene {
         };
         hash.bool(true);
         hash.bytes(race.stage.name().as_bytes());
+        race.lane.hash_into(hash);
         let Some(engine) = &race.engine else {
             hash.bool(false);
             return;

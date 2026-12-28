@@ -47,9 +47,13 @@ pub(crate) fn read_collection<'c>(
     let class_key = vault.u32(at(l.class))?;
     let parent = vault.u32(at(l.parent))?;
     let entry_count = vault.u32(at(l.entry_count))? as usize;
-    let type_count = vault.u32(at(l.type_count))? as usize;
+    let type_count = usize::from(vault.u16(at(l.type_count))?);
+    let types_len = match l.types_len {
+        Some(field) => usize::from(vault.u16(at(field))?).max(type_count),
+        None => type_count,
+    };
 
-    let entries_at = l.header_len.saturating_add(type_count.saturating_mul(4));
+    let entries_at = l.header_len.saturating_add(types_len.saturating_mul(4));
     let expected = entries_at.saturating_add(entry_count.saturating_mul(e.len));
     if export.size != expected {
         return Err(Error::UnsupportedLayout {

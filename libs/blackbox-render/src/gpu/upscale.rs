@@ -2,7 +2,7 @@
 
 use super::Renderer;
 use super::post::{FSR1_EASU, FSR1_RCAS, Fsr3Pass, RcasScale, fsr1_passes};
-use blackbox_gfx::{fsr1_active, rcas_stops};
+use blackbox_gfx::{FrameParams, fsr1_active, rcas_stops};
 
 use crate::{DEFAULT_UPSCALE_SHARPNESS, Upscaler, clamp_texture_lod_bias, clamp_upscale_sharpness};
 
@@ -80,6 +80,26 @@ impl Renderer {
         fsr1_active(self.upscale.upscaler, self.render_scale)
     }
 
+    /// Whether the frame being drawn goes through DLSS Ray Reconstruction, which denoises the traced shadows while
+    /// it upscales. The shadow rays then keep their noise and the surface prepass writes the guides.
+    pub(super) fn reconstructing(&self, frame: &FrameParams) -> bool {
+        self.graphics.ray_reconstruction.enabled
+            && self.upscale.upscaler == Upscaler::Dlss
+            && self.jittered()
+            && self.reconstruction_supported()
+            && self.ray_shadows_active(frame)
+    }
+
+    #[cfg(all(windows, feature = "streamline", streamline_sdk))]
+    pub(super) fn reconstruction_supported(&self) -> bool {
+        self.dlss.as_ref().is_some_and(super::dlss::Runtime::reconstruction_supported)
+    }
+
+    #[cfg(not(all(windows, feature = "streamline", streamline_sdk)))]
+    pub(super) fn reconstruction_supported(&self) -> bool {
+        false
+    }
+
     /// Put the post chain in line with the upscaler, the render scale and the sharpness, and the scene
     /// targets with the chain.
     pub(super) fn sync_upscale_passes(&mut self) {
@@ -109,7 +129,7 @@ impl Renderer {
                 &self.device,
                 self.graphics.upscale_quality,
                 self.pipeline_cache.as_ref(),
-                runtime.failed.clone(),
+                runtime,
             );
             self.post.set_temporal(Some(Box::new(pass)));
             return;

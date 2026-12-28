@@ -3,11 +3,13 @@
 
 use std::rc::Rc;
 
+mod dispatch;
 mod opening;
 mod patrol_join;
 mod placement;
 mod wave_scale;
 
+pub(super) use dispatch::Clock;
 use opening::Opening;
 
 use blackbox_collision::CollisionWorld;
@@ -71,6 +73,7 @@ pub struct Pursuit {
     /// The reference rows `rows` are scaled from, and the F8 wave scale (`wave_scale`).
     wave: wave_scale::Wave,
     player: Performance,
+    dispatch: Clock,
     spawn_timer: f32,
     requested_missing: u32,
     fast_spawn_next: bool,
@@ -109,6 +112,7 @@ impl Pursuit {
             player,
             last_seen: None,
             damaged: Default::default(),
+            dispatch: Clock::default(),
             spawn_timer,
             requested_missing: 0,
             fast_spawn_next: false,
@@ -172,6 +176,7 @@ impl Pursuit {
 
     /// Spawn decisions must remain visible to determinism checks before their future cars differ.
     pub(super) fn hash_spawn_into(&self, hash: &mut crate::scenes::world::StateHasher) {
+        self.dispatch.hash_into(hash);
         hash.f32(self.spawn_timer);
         hash.u32(self.involved);
         hash.u32(self.requested_missing);
@@ -286,11 +291,11 @@ impl TrafficWorld {
 
     /// Ends the chase with `reason` and removes the cops. The reason stays readable after it (the end card, the camera).
     pub fn end_pursuit(&mut self, reason: EndReason) {
-        self.cops.requests.drop_role(super::cop_manager::requests::Role::Chase);
+        self.cops.requests.drop_chase_requests();
         self.pursuit = None;
         self.police.end(reason);
         if reason == EndReason::Evaded {
-            self.cops.lock_out();
+            self.lock_out_cops();
         }
         match reason == EndReason::Busted && self.arrest_active() {
             true => {
@@ -299,7 +304,9 @@ impl TrafficWorld {
                 }
             }
             // An escape leaves the roadblocks standing: their cars and props go by the rules that retire what nobody sees.
-            false => self.cars.retain(|car| !car.is_police() || (reason == EndReason::Evaded && car.is_roadblock())),
+            false => self.cars.retain(|car| {
+                !car.is_police() || (reason == EndReason::Evaded && (car.is_roadblock() || car.rival_unit))
+            }),
         }
         self.seen_by_cops = false;
         if reason != EndReason::Evaded {
@@ -320,6 +327,7 @@ impl TrafficWorld {
     /// A cop car model did not load: a chase that is running drops the wave's entries of it (`Pursuit::drop_model`),
     /// and the support requests that take it (`ai/support`).
     pub(super) fn cop_model_failed(&mut self, name: &str) {
+        self.cops.requests.challenge_model_failed(name);
         let Some(pursuit) = self.pursuit.as_mut() else { return };
         pursuit.drop_model(name);
         pursuit.support.model_failed(name);
@@ -333,19 +341,11 @@ impl TrafficWorld {
         self.helicopter_rig = Some(rig);
     }
 
-    /// Keeps the wave on the road: removes cops that fell far behind and sends in the next one when its
-    /// time has come. `sim_dt` is the simulated time since the last call.
-    pub(super) fn update_pursuit(
-        &mut self,
-        sim_dt: f32,
-        focus: Focus,
-        collision: &CollisionWorld,
-        surfaces: &SurfaceTable,
-    ) {
+    /// Runs one manager pass using its fixed task delta.
+    fn dispatch_cops(&mut self, sim_dt: f32, focus: Focus, collision: &CollisionWorld, surfaces: &SurfaceTable) {
         if let Some(pursuit) = self.pursuit.as_mut() {
             pursuit.cop_due = false;
         }
-        self.note_police_fleet();
         let Some(player) = focus.body else { return };
         if !self.police.can_begin() {
             return;
@@ -362,26 +362,12 @@ impl TrafficWorld {
         }
         let busy = self.pursuit.as_ref().is_some_and(|p| p.support.is_busy()) || self.roadblocks.has_pending_support();
         self.police.set_support_busy(busy);
-        let level = self.police.level();
         let cooldown = self.police.cooldown_status() == blackbox_pursuit::CooldownStatus::CoolDown;
         if self.pursuit.is_some() {
             self.join_requesting_patrol(cooldown);
         }
-        let Some(pursuit) = self.pursuit.as_mut() else { return };
-        pursuit.set_wave_scale(self.police.wave_scale());
-        if let Some(level) = level
-            && pursuit.follow_heat(level)
-        {
-            let wave: Vec<String> = pursuit.wave().map(|w| w.0.to_owned()).collect();
-            log::info!("pursuit: heat {level}, the wave is now {}", wave.join(", "));
-            // The new level's cars load ahead of the others still waiting (a jump of several levels finds them queued).
-            if let Some(loader) = self.model_loader.as_mut() {
-                loader.prioritize_cops(&wave);
-            }
-        }
-        pursuit.spawn_timer -= sim_dt;
-        self.update_budget(sim_dt, focus);
         self.flee_surplus(focus, cooldown);
+        self.reinforce_rival(focus, collision, surfaces);
         if self.world_moment || self.cops.new_pursuits_suppressed() {
             return;
         }
@@ -393,7 +379,7 @@ impl TrafficWorld {
         // The chase's contingent fills the wave: no support, roadblock or fleeing cars (`ai-pursuit-cops.md` 3.3 and 5).
         let alive = self.cars.iter().filter(|c| in_chase(c)).count();
         let wanted = pursuit.wanted(self.police.settings(), cooldown);
-        if pursuit.spawn_timer > 0.0 {
+        if pursuit.spawn_timer >= 0.0 || (pursuit.involved == 0 && self.cops.requests.has_challenge_cops()) {
             return;
         }
         // The manager asks the pursuit for its next cop type only below the active-car budget
@@ -468,10 +454,15 @@ impl TrafficWorld {
         let latched = self.roadblocks.dispatcher_latched();
         let helicopter = self.helicopter_status().map_or("no helicopter".to_owned(), |h| {
             format!(
-                "helicopter {:?}, {:.0} s of fuel{}",
+                "helicopter {:?}, {:.0} s of fuel{}{}",
                 h.mode,
                 h.fuel_secs,
-                if h.in_sight { ", sees you" } else { "" }
+                if h.in_sight { ", sees you" } else { "" },
+                self.police.helicopter_transform().map_or(String::new(), |pose| {
+                    let (at, nose) = (pose.w_axis, pose.x_axis);
+                    let heading = nose.y.atan2(nose.x).to_degrees();
+                    format!(", at ({:.1}, {:.1}, {:.1}) heading {heading:.0}", at.x, at.y, at.z)
+                })
             )
         });
         format!(

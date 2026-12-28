@@ -12,17 +12,17 @@ pub(super) struct Visible {
     pub garage: bool,
     /// The graphics lab.
     pub graphics_lab: bool,
-    /// The metrics overlay, at any level above off.
+    /// The metrics overlay, at any level above off, or the shot line.
     pub metrics: bool,
-    /// The scene's readout line (bottom left).
+    /// The scene's readout line.
     pub readout: bool,
-    /// The trace recording indicator.
-    pub trace: bool,
+    /// A short notice: the trace recorder's, a testing heat's or the testing options' (`notices.rs`).
+    pub notices: bool,
     /// The clipboard and browser feedback message.
     pub platform_feedback: bool,
     /// The label of a `--hud-scenario` run.
     pub scenario: bool,
-    /// The devtools menu, the vehicle panel, or the controller's buttons over another panel.
+    /// The devtools menu or the vehicle panel.
     pub devtools: bool,
 }
 
@@ -36,7 +36,7 @@ impl Visible {
             graphics_lab,
             metrics,
             readout,
-            trace,
+            notices,
             platform_feedback,
             scenario,
             devtools,
@@ -47,7 +47,7 @@ impl Visible {
             || graphics_lab
             || metrics
             || readout
-            || trace
+            || notices
             || platform_feedback
             || scenario
             || devtools
@@ -94,7 +94,7 @@ mod tests {
             Visible { graphics_lab: true, ..Visible::default() },
             Visible { metrics: true, ..Visible::default() },
             Visible { readout: true, ..Visible::default() },
-            Visible { trace: true, ..Visible::default() },
+            Visible { notices: true, ..Visible::default() },
             Visible { platform_feedback: true, ..Visible::default() },
             Visible { scenario: true, ..Visible::default() },
             Visible { devtools: true, ..Visible::default() },

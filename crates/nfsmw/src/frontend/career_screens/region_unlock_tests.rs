@@ -1,5 +1,4 @@
 use super::*;
-use nfsmw_career::regions::UnlockState;
 use nfsmw_career::regions::unlock::SOUND_ACCEPT;
 
 #[test]
@@ -66,4 +65,29 @@ fn the_continue_hit_box_is_around_its_centre() {
     assert!(is_continue_point(centre + Vec2::new(89.0, -23.0), centre));
     assert!(!is_continue_point(centre + Vec2::new(0.0, 40.0), centre));
     assert!(!is_continue_point(centre + Vec2::new(-200.0, 0.0), centre));
+}
+
+/// The page of the coast, as a look with its own page draws it.
+fn listed() -> RegionUnlockLogic {
+    RegionUnlockLogic { picture: region_unlock_screen(12), listed: true, ..RegionUnlockLogic::default() }
+}
+
+#[test]
+fn a_look_with_its_own_page_gets_the_picture_and_the_way_on() {
+    let page = listed().list(&UiAssets::empty()).expect("a page");
+    assert_eq!((page.style, page.scroll), (MenuStyle::Story, 0.0));
+    let picture = page.entries[0].icon.expect("the picture");
+    assert_eq!(picture.texture, resource_handle("RIVAL_13_BG"));
+    assert!(matches!(listed().footer(), Footer::Continue));
+    assert!(RegionUnlockLogic { listed: false, ..listed() }.list(&UiAssets::empty()).is_none());
+}
+
+#[test]
+fn the_page_goes_dark_while_it_leaves_and_asks_for_nothing_more() {
+    let mut logic = listed();
+    logic.screen.input(UnlockInput::Accept);
+    logic.screen.tick(300);
+    let page = logic.list(&UiAssets::empty()).expect("a page");
+    assert_eq!(page.scroll, 0.5);
+    assert!(matches!(logic.footer(), Footer::Loading { waits: false }));
 }

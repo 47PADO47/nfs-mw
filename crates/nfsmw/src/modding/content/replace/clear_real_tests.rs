@@ -23,8 +23,12 @@ fn bushes(mod_dir: &std::path::Path) -> Active {
     let geometry = std::fs::read(mod_dir.join("files").join(set.geometry.as_ref().unwrap())).unwrap();
     let models = blackbox_solid::read_solids(&geometry).unwrap();
     let pack = std::fs::read(mod_dir.join("files").join(set.textures.as_ref().unwrap())).unwrap();
-    let added: Vec<_> =
-        blackbox_tpk::read_texture_packs(&pack).unwrap().into_iter().flat_map(|pack| pack.textures).collect();
+    let added: Vec<_> = blackbox_tpk::read_texture_packs(&pack)
+        .unwrap()
+        .into_iter()
+        .flat_map(|pack| pack.textures)
+        .map(Into::into)
+        .collect();
     Active::build(vec![LoadedSet { owner: "test".into(), order: 0, set, models, added, replaced: Vec::new() }])
 }
 

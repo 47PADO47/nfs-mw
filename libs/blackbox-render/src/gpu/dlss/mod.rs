@@ -10,6 +10,7 @@ pub(super) mod pass;
 pub(super) mod presentation;
 #[cfg(test)]
 mod presentation_tests;
+mod reconstruction;
 #[cfg(test)]
 mod test_window;
 #[cfg(test)]
@@ -28,9 +29,18 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 pub(super) struct Runtime {
     pub supported: bool,
     pub failed: Arc<AtomicBool>,
+    /// Ray Reconstruction is installed and this adapter runs it.
+    reconstruction: bool,
+    /// Ray Reconstruction failed in this session; frames go through Super Resolution instead.
+    pub reconstruction_failed: Arc<AtomicBool>,
 }
 
 impl Runtime {
+    /// Whether frames can be denoised and upscaled together by Ray Reconstruction.
+    pub(super) fn reconstruction_supported(&self) -> bool {
+        self.reconstruction && !self.reconstruction_failed.load(Ordering::Acquire)
+    }
+
     /// This integration permits one Streamline device session per process.
     pub(super) fn create(desc: &mut wgpu::InstanceDescriptor, directx: bool) -> Result<(wgpu::Instance, Self), String> {
         if STARTED.load(Ordering::Acquire) {
@@ -42,7 +52,12 @@ impl Runtime {
         if IN_USE.swap(true, Ordering::AcqRel) {
             return Err("another renderer owns Streamline".into());
         }
-        let runtime = Self { supported: false, failed: Arc::default() };
+        let runtime = Self {
+            supported: false,
+            failed: Arc::default(),
+            reconstruction: false,
+            reconstruction_failed: Arc::default(),
+        };
         let directory = std::env::var_os("STREAMLINE_PLUGIN_DIR")
             .map(PathBuf::from)
             .or_else(|| std::env::current_exe().ok()?.parent().map(PathBuf::from))
@@ -94,12 +109,15 @@ impl Runtime {
         }
         if unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }.is_some() {
             self.supported = dx12::attach(device, queue) && native::supported(0);
+            self.reconstruction = self.supported && native::reconstruction_supported(0);
             return;
         }
         // SAFETY: the borrowed device is live and belongs to this Streamline loader.
         let Some(device) = (unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }) else { return };
         use ash::vk::Handle;
-        self.supported = native::supported(device.raw_physical_device().as_raw());
+        let adapter = device.raw_physical_device().as_raw();
+        self.supported = native::supported(adapter);
+        self.reconstruction = self.supported && native::reconstruction_supported(adapter);
         if !self.supported {
             log::warn!("Streamline DLSS is unavailable on this adapter; using normal upscaler fallback");
         }

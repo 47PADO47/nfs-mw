@@ -33,11 +33,59 @@ impl Harness {
         }
     }
 
+    /// The screens opened from now on are drawn in the Custom look.
+    pub fn custom(mut self) -> Self {
+        self.settings.ui_style = crate::settings::UiStyle::Custom;
+        self.screens.set_list_geometry(crate::frontend::screens::ListGeometry::of(&self.settings));
+        self
+    }
+
+    /// The list a look draws the top screen from.
+    pub fn list(&self) -> crate::ui::theme::MenuList {
+        let shown = self.screens.presented(&Default::default(), crate::input::InputDevice::Xbox);
+        shown.last().and_then(|top| top.list.clone()).expect("the look draws a list")
+    }
+
+    /// Selects a row of the top screen's list and presses it, with the pad or with the mouse.
+    pub fn choose(&mut self, row: usize, mouse: bool) {
+        if mouse {
+            let point = self.row_point(row);
+            self.hover(point);
+            self.click(point);
+        } else {
+            let from = self.list().selected;
+            for _ in 0..from.abs_diff(row) {
+                self.press(if from < row { pad::DOWN } else { pad::UP });
+            }
+            self.press(pad::ACCEPT);
+        }
+        self.run(0, 60);
+    }
+
+    /// A point on a row, where the look draws it.
+    fn row_point(&self, row: usize) -> Vec2 {
+        let (list, look) = (self.list(), crate::frontend::screens::ListGeometry::of(&self.settings));
+        let points = (0..480 * 60).map(|i| Vec2::new((i / 480) as f32 * 14.0 - 420.0, (i % 480) as f32 - 240.0));
+        let on: Vec<Vec2> = points.filter(|&at| look.row_at(at, &list, list.aspect) == Some(row)).collect();
+        *on.get(on.len() / 2).unwrap_or_else(|| panic!("row {row} is not on the screen"))
+    }
+
+    pub fn hover(&mut self, point: Vec2) {
+        let mut env =
+            Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
+        self.screens.hover_row(Some(point), &mut env);
+        self.run(0, 1);
+    }
+
     pub fn open(&mut self, name: &str, logic: Box<dyn ScreenLogic>) {
+        self.open_held(name, logic, 0);
+    }
+
+    pub fn open_held(&mut self, name: &str, logic: Box<dyn ScreenLogic>, mask: u32) {
         let mut env =
             Env { settings: &mut self.settings, changed: &mut self.changed, caps: test_caps::native(), mods: None };
         self.commands = self.screens.open_with(name, logic, true, &mut env);
-        self.run(0, 100);
+        self.run(mask, 100);
     }
 
     pub fn run(&mut self, mask: u32, frames: usize) {
@@ -99,8 +147,8 @@ impl Page for FixturePage {
     fn name(&self, at: usize) -> String {
         format!("row {at}")
     }
-    fn summary(&self, at: usize) -> String {
-        format!("details {at}")
+    fn card(&self, at: usize, _: bool) -> crate::ui::theme::PartCard {
+        crate::ui::theme::PartCard { name: format!("details {at}"), ..Default::default() }
     }
     fn heading(&self) -> u32 {
         blackbox_text::label_hash("REP_SHEET_RACE_EVENTS")
@@ -128,6 +176,8 @@ fn sheet(kind: Kind) -> Sheet {
         maps: Maps::default(),
         zoom: Zoom::at(Crop::WHOLE),
         shown_map: None,
+        first: 0,
+        metric: true,
         vertical: false,
         args: Args::default(),
     }
@@ -237,6 +287,68 @@ fn career_playtest_sheet_footers_have_bound_keyboard_and_controller_icons() {
                 1,
                 "{name} {device:?}: duplicate Back"
             );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs installed career sheets and their help packages"]
+fn career_sheet_tips_use_the_bound_button_and_the_package_closes_to_the_same_sheet() {
+    use crate::frontend::prompts::{HintLabel, sheets::TIPS};
+    use crate::input::{Bindings, InputDevice};
+    let mut h = Harness::installed();
+    for (kind, name, help) in [
+        (Kind::Race, screen::SAFE_HOUSE_RACE_SHEET, "SafehouseRaceSheet_HELP.fng"),
+        (Kind::Milestones, screen::SAFE_HOUSE_MILESTONES, "SafehouseMilestones_HELP.fng"),
+        (Kind::Bounty, screen::SAFE_HOUSE_BOUNTY, "SafeHouseBounty_HELP.fng"),
+    ] {
+        h.open(name, Box::new(sheet(kind)));
+        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+            let tree = h.presented(device);
+            let tips = HintLabel::Game(TIPS).text();
+            assert_eq!(
+                tree.nodes.iter().filter(|n| n.visible && n.text.as_deref() == Some(&tips)).count(),
+                1,
+                "{name}"
+            );
+        }
+        // The covered sheet can bring back its own Esc and Back during the help entrance.
+        let back = HintLabel::Back.text();
+        let bindings = Bindings::default();
+        let tips = (pad::BUTTON0 << 1) | (pad::BUTTON0 << 5);
+        for frame in 0..92 {
+            h.run(if frame < 2 { tips } else { 0 }, 1);
+            if !h.screens.top().is_some_and(|s| s.eq_ignore_ascii_case(help)) {
+                continue;
+            }
+            for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+                let stack = h.screens.presented_trees(&bindings, device);
+                let (_, covered) = stack.split_last().expect("help overlay");
+                for sheet in covered {
+                    assert!(
+                        sheet.draw_order.iter().all(|&i| sheet.nodes[i].text.as_deref() != Some(&back)),
+                        "{name} still shows Back under {help} on frame {frame} with {device:?}"
+                    );
+                }
+            }
+        }
+        assert!(h.screens.top().is_some_and(|s| s.eq_ignore_ascii_case(help)));
+        for device in [InputDevice::Xbox, InputDevice::Keyboard] {
+            let stack = h.screens.presented_trees(&bindings, device);
+            assert_eq!(
+                stack.iter().flat_map(|t| &t.nodes).filter(|n| n.visible && n.text.as_deref() == Some(&back)).count(),
+                1,
+                "overlapping back hints on {help}"
+            );
+            let overlay = stack.last().unwrap();
+            assert!(overlay.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some(&back)));
+        }
+        h.press(pad::BACK);
+        h.run(0, 90);
+        assert_eq!(h.screens.top(), Some(name));
+        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+            let sheet = h.presented(device);
+            assert!(sheet.draw_order.iter().any(|&i| sheet.nodes[i].text.as_deref() == Some(&back)));
         }
     }
 }

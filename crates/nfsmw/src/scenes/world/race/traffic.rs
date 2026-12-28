@@ -2,7 +2,15 @@
 
 use nfsmw_data::gameplay::{RaceParams, RaceType};
 
-use super::RaceSession;
+use blackbox_race::Course;
+use blackbox_roads::Route;
+
+use super::shortcuts::Shortcut;
+use super::{RaceSession, Stage};
+use crate::scenes::world::WorldScene;
+
+#[cfg(test)]
+pub(super) mod installed_tests;
 
 impl RaceSession {
     pub(in crate::scenes::world) fn traffic_context(&self) -> (u32, Option<&str>) {
@@ -14,6 +22,39 @@ impl RaceSession {
         };
         (density, params.traffic_pattern.as_deref())
     }
+
+    /// Whether the race does not run yet: the roads stay empty until the countdown
+    /// (`docs/specs/traffic-race-population.md` section 2).
+    pub(in crate::scenes::world) fn holds_traffic(&self) -> bool {
+        waits(&self.stage)
+    }
+}
+
+impl WorldScene {
+    /// Traffic may appear on the main road and on any of the alternatives.
+    pub(super) fn start_race_traffic(
+        &mut self,
+        course: &Course,
+        route: Option<&Route>,
+        shortcuts: &[Shortcut],
+        params: &RaceParams,
+    ) {
+        self.flush_race_traffic();
+        let Some(traffic) = self.traffic.as_mut() else { return };
+        traffic.prepare_drag_traffic(&params.drag_traffic, !self.rules.lockstep_streaming);
+        let Some(route) = route.filter(|_| course.finish.is_some()) else { return };
+        traffic.set_race_roads(Some(route), shortcuts.iter().map(|s| &s.path));
+    }
+
+    pub(super) fn flush_race_traffic(&mut self) {
+        let Some(traffic) = self.traffic.as_mut() else { return };
+        traffic.flush_traffic();
+        traffic.set_race_roads(None, []);
+    }
+}
+
+fn waits(stage: &Stage) -> bool {
+    matches!(stage, Stage::Loading { .. } | Stage::Intro { .. } | Stage::Staged { .. })
 }
 
 fn density(params: &RaceParams, selected: Option<i32>) -> u32 {
@@ -37,5 +78,13 @@ mod tests {
         assert_eq!(density(&forced, Some(10)), 10);
         assert_eq!(density(&forced, Some(-10)), 0);
         assert_eq!(density(&forced, Some(150)), 100);
+    }
+
+    #[test]
+    fn traffic_race_population_the_roads_stay_empty_until_the_race_runs() {
+        assert!(waits(&Stage::Loading { waited: 1.0 }));
+        assert!(waits(&Stage::Staged { lead: 180 }));
+        assert!(!waits(&Stage::Running));
+        assert!(!waits(&Stage::Results { left: 2.0 }));
     }
 }

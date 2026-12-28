@@ -1,4 +1,4 @@
-//! Changing the licence plate of a mod car outside the shop: the F6 diagnostic garage and the `plate` / `plate-design` console
+//! Changing the licence plate of a mod car outside the shop: the vehicle panel (F11) and the `plate` / `plate-design` console
 //! commands (`scenes/world/garage/plate_command.rs`).
 //!
 //! Both only offer a plate to a car that has one: a mod car whose manifest has a `[customization.plate]`
@@ -11,6 +11,7 @@ use nfsmw_data::car::customization::{Catalog, PlateDesignChoice};
 use nfsmw_data::car::mods::custom::{self, Plate};
 
 use super::{Model, plates};
+use crate::devtools::kit;
 
 /// The name of the plate without a design.
 pub(crate) const PLAIN: &str = "Plain plate";
@@ -74,63 +75,56 @@ pub(crate) fn design_id(designs: &[PlateDesignChoice], wanted: &str) -> Result<S
     }
 }
 
-/// The F6 garage's plate row: a text field and a design chooser, only for a car with a plate (the design chooser only when the
-/// plate offers designs). The text applies when the field loses focus (Enter, or a click elsewhere), so the car is not built
-/// again at every key.
+/// The plate rows of the vehicle panel: a text field and a design list, only for a car with a plate (the designs only when the
+/// plate offers some). The text applies when the field loses focus (Enter, or a click elsewhere), so the car is not built again
+/// at every key.
 pub(super) fn show(ui: &mut egui::Ui, model: &mut Model, catalog: &Catalog) {
     let folder = model.draft.car.clone();
     let Some(plate) = supported(catalog, &folder) else { return };
-    ui.collapsing("License plate", |ui| {
-        text_row(ui, model, plate, &folder);
-        if !catalog.plate_designs.is_empty() {
-            design_row(ui, model, catalog, plate, &folder);
-        }
-        let own = model.draft.parts.plate.is_none() && model.draft.parts.plate_design.is_none();
-        if ui.add_enabled(!own, egui::Button::new("Restore the car's own plate")).clicked() {
-            model.draft.parts.plate = None;
-            model.draft.parts.plate_design = None;
-        }
-        ui.weak("This session only: the garage's License Plate page keeps a text for the car.");
-    });
+    kit::heading(ui, "Licence plate");
+    text_row(ui, model, plate, &folder);
+    if !catalog.plate_designs.is_empty() {
+        design_row(ui, model, catalog, plate, &folder);
+    }
+    let parts = &mut model.draft.parts;
+    let own = parts.plate.is_none() && parts.plate_design.is_none();
+    if !own && kit::action(ui, "The car's own plate", "Put back", "") {
+        parts.plate = None;
+        parts.plate_design = None;
+    }
 }
+
+const KEPT: &str = "Until the game closes. The garage's own plate page keeps it.";
 
 fn text_row(ui: &mut egui::Ui, model: &mut Model, plate: &Plate, folder: &str) {
     let id = egui::Id::new(("garage_plate_text", folder));
     let now = worn(plate, folder, model.draft.parts.plate.as_deref());
-    let mut text = ui.data_mut(|data| data.get_temp::<String>(id)).unwrap_or_else(|| now.clone());
-    let response = ui
-        .horizontal(|ui| {
-            ui.label("Text");
-            ui.add(egui::TextEdit::singleline(&mut text).desired_width(110.0).char_limit(plate.slots as usize))
-        })
-        .inner;
+    let kept = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_else(|| now.clone());
+    let mut text = kept.clone();
+    let finished = kit::text(ui, "Plate text", &mut text, "", KEPT);
     text = typed(plate, &text);
-    if response.has_focus() {
-        ui.data_mut(|data| data.insert_temp(id, text));
+    if finished {
+        ui.data_mut(|data| data.remove::<String>(id));
+        if plate.registration(&text) != now {
+            model.draft.parts.plate = chosen(plate, &text);
+        }
         return;
     }
-    ui.data_mut(|data| data.remove::<String>(id));
-    if response.lost_focus() && plate.registration(&text) != now {
-        model.draft.parts.plate = chosen(plate, &text);
+    if text != kept {
+        ui.data_mut(|data| data.insert_temp(id, text));
     }
 }
 
 fn design_row(ui: &mut egui::Ui, model: &mut Model, catalog: &Catalog, plate: &Plate, folder: &str) {
-    let picked = model.draft.parts.plate_design.clone();
-    let shown = design_name(plate, catalog, folder, picked.as_deref());
-    ui.horizontal(|ui| {
-        ui.label("Design");
-        egui::ComboBox::from_id_salt(("garage_plate_design", folder)).selected_text(shown).show_ui(ui, |ui| {
-            if ui.selectable_label(shown == PLAIN, PLAIN).clicked() {
-                model.draft.parts.plate_design = Some(String::new());
-            }
-            for design in &catalog.plate_designs {
-                if ui.selectable_label(shown == design.name, &design.name).clicked() {
-                    model.draft.parts.plate_design = Some(design.id.clone());
-                }
-            }
-        });
-    });
+    let shown = design_name(plate, catalog, folder, model.draft.parts.plate_design.as_deref()).to_owned();
+    let names: Vec<&str> =
+        std::iter::once(PLAIN).chain(catalog.plate_designs.iter().map(|design| design.name.as_str())).collect();
+    let mut at = names.iter().position(|name| *name == shown).unwrap_or(0);
+    let all: Vec<usize> = (0..names.len()).collect();
+    if kit::pick_named(ui, "Plate design", &mut at, &all, None, |at| names[*at].to_owned(), KEPT) {
+        let id = at.checked_sub(1).map(|at| catalog.plate_designs[at].id.clone());
+        model.draft.parts.plate_design = Some(id.unwrap_or_default());
+    }
 }
 
 #[cfg(test)]

@@ -60,12 +60,24 @@ has the first mode.
 | Open | a free race of an entered bin |
 | Done | the race is in the bin's `races_won` list, saved as flag 2 of its race record |
 
-A done race can be run again. The panel shows the race kind and its icon (`Mode_Icon_*`), the track name
-(`TRACKNAME_<event>`), the best time, the cash a win pays (`CashValue`), the route length and, for a circuit or knockout, the
-laps. The average and the top speed are the best of the player's finished runs (`records.toml`, from the racer's distance and top
-speed; **[ours]**: the original keeps two derived u16 in the race record, not read). The "Cop Probability" row is hidden:
-the data it comes from is not known.
-The map is the city picture of the race, zoomed to its route as the track select does.
+A done race can be run again. Use the complete installed EventID, including a reverse suffix, for
+the request and saved score. For the translated name and the city picture replace dots with underscores
+and uppercase the resource key. Do not remove the suffix or substitute another race on the same road.
+A row gets its length from RaceLength and its picture from TRACK_MAP_<event>. The track list supplies the
+preview crop when available. Start with the entire map if the track catalog is still loading.
+
+The panel shows the race kind and its icon, name, cash, cop probability and the alternating stat lines.
+CopsInRace selects Maximum when true and Minimum otherwise. The package cycles between distance and
+laps even for a single lap. Its companion ticker shows the current career's bounty and cash.
+**[exe]** **[verified]**
+
+For the active career, use the per-event score in its profile. The time is the fastest lap for
+circuit and knockout, the fastest completion for sprint, tollbooth and drag. A speedtrap score is
+not a time. Show the installed empty time label for an absent result. The following two unsigned
+fields store top and average speed respectively in hundredths of a metre per second. Convert to the
+chosen unit and show two decimals, including 0.00 with the unit before the first run. Update completed career
+runs before saving and preserve unrelated flags and scores. The quick-race records file remains
+available to quick race. **[exe]**
 
 The sheet opens on the first open race that is not done. Accept asks `REP_SHEET_RACE_CONFIRM` and, on Yes, leaves for the
 world, which starts the event as a career race (`Command::LaunchEvent`, the same path as the rival challenge button). Its
@@ -122,19 +134,37 @@ reload forgot every race won and every rival state.
 ## 7. From the pause menu and in the Remastered look **[ours]**
 
 The original opens in-game twins for the reputation overview, race sheet, milestones, and bounty [exe]. The remake opens
-`InGameReputationOverview.fng` and `InGameMilestones.fng` from Pause in the Original look. The race
-sheet, and bounty still use the safe-house packages over the frozen world [ours]. Back goes to the
-pause menu. A Yes on a race starts it in the running world (`Scene::start_career_event`) and a Yes on a jump moves the car
+all four from Pause. The twins of the three sheets show the same rows. Their layout differs: a text there is a group with
+the text and its shadow, the race sheet has no race icon and no track name, and all three show the career's bounty and
+cash above the footer. Their titles are `BL_REP_RACE_EVENTS`, `PRP_HEADER_MILESTONES` and `TIP_BOUNTY_HEADER` [exe].
+Rival Bio has no twin. Back goes to the pause menu. A Yes on a race starts it in the running world (`Scene::start_career_event`) and a Yes on a jump moves the car
 (`Scene::jump_player`), then the game goes on.
 
 The Remastered look has no overview package. Its Blacklist wall (the list of rivals) opens a list for the pressed rival:
 Race Events, Milestone Events, Bounty, Bio and the Challenge Rival button (greyed while the rival's button is off, absent
 for a beaten rival). Back from a sheet returns to that list, and from the list to the wall.
 
-## 8. Open
+## 8. Sheet prompts and ticker
 
-1. The "Cop Probability" value (the script scan of the label's users is disabled in this Ghidra setup, so its code was
-not found). 2. The sheet's second row mode (every bin from the career's bin up) and what switches it. 3. The one-time bounty
-warning `blacklist_bounty_spawn_point_first_time` (its flag is not known). 4. The in-game twins' own object layout.
-5. Exact original sheet input/scroll animation and trap artwork. Bounty regional artwork is verified above; the
-package's circuit placeholders are not content.
+Keep the bounty and cash ticker above the map on the race sheet. Its panel
+shares an object name with the profile header on other screens. Input-device
+prompt replacement must preserve this panel.
+
+### Sheet tips
+
+Race Events, Milestones and Bounty in the safe house advertise Tips after
+Back and Accept. The installed screens already push their own help panel
+on the fifth button message. Use the actual menu button 1 binding, which
+sends that message (1 on the keyboard or Y on an Xbox controller by default).
+Keep the keyboard's navigation hint. Only the help panel offers Back while
+it covers a sheet, including the first frame of the transition. Hide the
+covered sheet's keyboard Back group as well as its controller prompts, even
+when a script makes that group visible during the fade. The same Tips input
+also dismisses the panel. Keep the selection and restore the sheet's route
+and prompts when the panel closes.
+
+## 9. Open
+
+1. What switches the sheet to the second row mode (every bin from the career's bin up).
+2. The flag for the one-time bounty warning.
+3. Exact scroll animation and trap artwork.

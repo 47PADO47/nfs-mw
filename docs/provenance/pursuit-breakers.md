@@ -1,5 +1,21 @@
 # Scenery sequences and pursuit breakers
 
+### Vehicle admission to placed props
+
+PC 1.3 static trigger construction (0x667e70 and 0x7701d0), the full rigid-body query (0x781840,
+0x7669f0) and matrix reconstruction (0x6200f0) establish the activation box in
+[prop attributes](../specs/prop-attributes.md). The placed trigger flags omit the tilt bit.
+The CC0 world trigger manager also describes the projected vehicle box.
+In an isolated control, omit the construction supports from the avoidance list but keep physical
+contacts enabled. A wagon drove through the bend at street speed. The fallen barrel's trigger was
+tested and never admitted it. No breaker fired. The control establishes contact eligibility only.
+
+The PC scenery callback (0x6772c0) and damage callback (0x6a85b0) both gate on the length of the
+same three-component incoming normal velocity before dispatch. See the measured callback fields
+in [cop contact provenance](cop-destruction-contacts.md). In a controlled tractor run the tipped
+barrel activated and touched other objects. The first sampled normal speeds were below 1 m/s,
+with no scaffold event. Activation and impact signalling are separate.
+
 - **Spec:** [pursuit breakers](../specs/pursuit-breakers.md); format
   [model hierarchies](../formats/model-hierarchies.md).
 - **Sources:** installed PC 1.3 event packages, attribute collections, collision

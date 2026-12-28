@@ -1,15 +1,41 @@
 //! The `vehicle`, `gear` and `devtools` console commands as plain data: text in, [`DevCommand`] out. `dev_cmd.rs` runs them.
 
+use crate::devtools::hud_scenarios::HudScenario;
 use crate::devtools::pad_nav::Button;
 use crate::devtools::panels::Panel;
 use crate::garage::rider_gear::Part;
 
-/// A `vehicle`, `gear` or `devtools` command.
+use crate::devtools::shot::Shot;
+
+/// A command of the developer tools themselves.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DevCommand {
     Vehicle(VehicleCommand),
     Gear(GearCommand),
     Devtools(DevtoolsCommand),
+    /// Say the shot line of this view, or go back to another (`devtools/shot.rs`).
+    Shot(Option<Shot>),
+    /// Go back to the view of a picture, from the line in its file.
+    ShotOf(String),
+    /// Take a picture: its file, and whether the panels stay out of it.
+    Picture {
+        file: Option<String>,
+        clean: bool,
+    },
+    Spawn {
+        car: String,
+        /// The metres ahead and the way it drives, as `traffic spawn` takes them.
+        place: Vec<String>,
+    },
+    /// The HUD fixture a `--hud-scenario` run shows from now on.
+    Scenario(HudScenario),
+    /// Switch varied walls and decals, to compare them.
+    Surfaces {
+        walls: bool,
+        decals: bool,
+    },
+    /// The lines a shortcut stands for.
+    Lines(Vec<String>),
 }
 
 /// `vehicle ...`: what the vehicle on show can change (`garage::options`).
@@ -43,14 +69,16 @@ pub enum GearCommand {
 /// `devtools ...`: the panels, without the keyboard.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DevtoolsCommand {
-    Open(Panel),
+    /// A panel, on the page of this name.
+    Open(Panel, Option<String>),
     Close,
     /// A controller button pressed once, for tests and screenshots.
     Press(Button),
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 9] = [
+pub const DEV_COMMANDS: [(&str, &str); 11] = [
+    ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
     (
         "vehicle [slots]",
         "the slots of the vehicle on show with their numbered choices, from its own data (components or categories)",
@@ -61,17 +89,18 @@ pub const DEV_COMMANDS: [(&str, &str); 9] = [
     ),
     ("vehicle reset", "every slot back to stock and the body paint to the vehicle's own"),
     ("vehicle groups", "the groups of slots, which of them can be switched, and what the vehicle's data lacks"),
-    ("vehicle group <name> on|off|stock", "switch a group of optional equipment, or put the group back to stock"),
-    ("vehicle color <RRGGBB|stock>", "the body colour of a vehicle that can be repainted"),
+    ("vehicle group <name> <on|off|stock>", "switch a group of optional equipment, or put the group back to stock"),
+    ("vehicle color <RRGGBB|stock>", "the body color of a vehicle that can be repainted"),
     ("vehicle panel", "open the vehicle panel (F11)"),
     (
         "gear [list] | set <part> <number|id|name|stock> | stock",
         "the rider's gear: list it, change one part (body, helmet, suit, gloves, boots), take it all off; kept in the profile",
     ),
     (
-        "devtools [menu|vehicle|console|lab|extra|garage|close|press <button>]",
-        "open a developer panel or the menu (L3 + R3 on a controller), close them, or press a controller button (up down left right a b lb rb)",
+        "devtools [menu|vehicle|mods|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
+        "open a developer panel, on a page of it (devtools lab shadows), close them, or press a controller button",
     ),
+    ("scenario <name>", "in a --hud-scenario run, show another HUD fixture (racing, search, map-compact...)"),
 ];
 
 /// Parses `name` (lower case) and its arguments when `name` is one of these commands; `None` for any other name.
@@ -80,8 +109,51 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "vehicle" => Some(vehicle(args).map(DevCommand::Vehicle)),
         "gear" => Some(gear(args).map(DevCommand::Gear)),
         "devtools" => Some(devtools(args).map(DevCommand::Devtools)),
-        _ => None,
+        "shot" => Some(shot(args)),
+        "screenshot" => Some(Ok(picture(args))),
+        "spawn" => Some(spawn(args)),
+        "scenario" => Some(args.join("-").parse().map(DevCommand::Scenario)),
+        "surfaces" => Some(surfaces(args)),
+        _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }
+}
+
+/// `screenshot [file] [all]`; the name may have spaces in it.
+fn picture(args: &[&str]) -> DevCommand {
+    let (name, clean) = match args {
+        [name @ .., "all"] => (name, false),
+        name => (name, true),
+    };
+    DevCommand::Picture { file: (!name.is_empty()).then(|| name.join(" ")), clean }
+}
+
+fn shot(args: &[&str]) -> Result<DevCommand, String> {
+    if args.is_empty() {
+        return Ok(DevCommand::Shot(None));
+    }
+    if args.last().is_some_and(|word| word.to_ascii_lowercase().ends_with(".png")) {
+        return Ok(DevCommand::ShotOf(args.join(" ")));
+    }
+    let shot = Shot::parse(args)?;
+    crate::devtools::shot::check(&shot)?;
+    Ok(DevCommand::Shot(Some(shot)))
+}
+
+fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
+    let (walls, decals) = match args {
+        ["all"] => (true, true),
+        ["walls"] => (true, false),
+        ["decals"] => (false, true),
+        ["off"] => (false, false),
+        _ => return Err("usage: surfaces <all|walls|decals|off>".into()),
+    };
+    Ok(DevCommand::Surfaces { walls, decals })
+}
+
+fn spawn(args: &[&str]) -> Result<DevCommand, String> {
+    let [car, place @ ..] = args else { return Err("usage: spawn <car> [meters] [parked] [oncoming] [color]".into()) };
+    let place = place.iter().map(|word| (*word).to_owned()).collect();
+    Ok(DevCommand::Spawn { car: (*car).to_owned(), place })
 }
 
 const VEHICLE_USAGE: &str = "usage: vehicle [slots | set <slot> <choice> | reset | groups | group <name> on|off|stock | color <RRGGBB|stock> | panel]";
@@ -100,7 +172,7 @@ fn vehicle(args: &[&str]) -> Result<VehicleCommand, String> {
                 "on" => Some(true),
                 "off" => Some(false),
                 "stock" => None,
-                _ => return Err("usage: vehicle group <name> on|off|stock".into()),
+                _ => return Err("usage: vehicle group <name> <on|off|stock>".into()),
             };
             Ok(VehicleCommand::Group { name: (*name).to_owned(), on })
         }
@@ -116,9 +188,9 @@ fn color(value: &str) -> Result<Option<[u8; 3]>, String> {
     }
     let hex = value.trim_start_matches('#');
     if hex.len() != 6 || !hex.is_ascii() {
-        return Err("the colour is RRGGBB or stock".into());
+        return Err("the color is RRGGBB or stock".into());
     }
-    let number = u32::from_str_radix(hex, 16).map_err(|_| "the colour is RRGGBB or stock".to_owned())?;
+    let number = u32::from_str_radix(hex, 16).map_err(|_| "the color is RRGGBB or stock".to_owned())?;
     Ok(Some([(number >> 16) as u8, (number >> 8) as u8, number as u8]))
 }
 
@@ -138,17 +210,19 @@ fn gear(args: &[&str]) -> Result<GearCommand, String> {
     }
 }
 
-const DEVTOOLS_USAGE: &str = "usage: devtools [menu|vehicle|console|lab|extra|garage|close|press <button>]";
+const DEVTOOLS_USAGE: &str = "usage: devtools [menu|vehicle|console|lab|extra|garage] [page] | close | press <button>";
 
 fn devtools(args: &[&str]) -> Result<DevtoolsCommand, String> {
     match args {
-        [] => Ok(DevtoolsCommand::Open(Panel::Menu)),
+        [] => Ok(DevtoolsCommand::Open(Panel::Menu, None)),
         ["close"] => Ok(DevtoolsCommand::Close),
         ["press", button] => Button::of_word(button)
             .map(DevtoolsCommand::Press)
-            .ok_or_else(|| "the buttons are up, down, left, right, a, b, lb and rb".to_owned()),
-        [word] => Panel::of_word(word).map(DevtoolsCommand::Open).ok_or_else(|| DEVTOOLS_USAGE.to_owned()),
-        _ => Err(DEVTOOLS_USAGE.into()),
+            .ok_or_else(|| "the buttons are up, down, left, right, a, b, x, lb, rb, lt and rt".to_owned()),
+        [word, page @ ..] => {
+            let panel = Panel::of_word(word).ok_or_else(|| DEVTOOLS_USAGE.to_owned())?;
+            Ok(DevtoolsCommand::Open(panel, (!page.is_empty()).then(|| page.join(" "))))
+        }
     }
 }
 
@@ -201,12 +275,31 @@ mod tests {
 
     #[test]
     fn devtools_commands() {
-        assert_eq!(ok("devtools", &[]), DevCommand::Devtools(DevtoolsCommand::Open(Panel::Menu)));
-        assert_eq!(ok("devtools", &["vehicle"]), DevCommand::Devtools(DevtoolsCommand::Open(Panel::Vehicle)));
+        assert_eq!(ok("devtools", &[]), DevCommand::Devtools(DevtoolsCommand::Open(Panel::Menu, None)));
+        assert_eq!(
+            ok("devtools", &["vehicle", "rider", "gear"]),
+            DevCommand::Devtools(DevtoolsCommand::Open(Panel::Vehicle, Some("rider gear".into())))
+        );
         assert_eq!(ok("devtools", &["close"]), DevCommand::Devtools(DevtoolsCommand::Close));
         assert_eq!(ok("devtools", &["press", "a"]), DevCommand::Devtools(DevtoolsCommand::Press(Button::A)));
-        assert!(parse("devtools", &["press", "x"]).unwrap().is_err());
+        assert!(parse("devtools", &["press", "z"]).unwrap().is_err());
         assert!(parse("devtools", &["nothing"]).unwrap().is_err());
         assert!(parse("car", &[]).is_none());
+    }
+
+    #[test]
+    fn shot_and_spawn_commands() {
+        assert_eq!(ok("shot", &[]), DevCommand::Shot(None));
+        let DevCommand::Shot(Some(shot)) = ok("shot", &["time=12"]) else { panic!("a shot") };
+        assert_eq!(shot.time, Some(12.0));
+        assert!(parse("shot", &["nonsense"]).unwrap().is_err());
+        assert_eq!(ok("shot", &["my", "bay.png"]), DevCommand::ShotOf("my bay.png".into()));
+        assert_eq!(ok("screenshot", &[]), DevCommand::Picture { file: None, clean: true });
+        let file = Some("bay".to_owned());
+        assert_eq!(ok("screenshot", &["bay", "all"]), DevCommand::Picture { file, clean: false });
+        let place = vec!["60".to_owned(), "parked".to_owned()];
+        assert_eq!(ok("spawn", &["VAN", "60", "parked"]), DevCommand::Spawn { car: "VAN".into(), place });
+        assert!(parse("spawn", &[]).unwrap().is_err());
+        assert_eq!(ok("time", &["noon"]), DevCommand::Lines(vec!["environment hour 12".into()]));
     }
 }

@@ -1,5 +1,5 @@
 // Camera-aligned fog cells share light evaluation between nearby pixels.
-struct Globals { view_proj: mat4x4<f32>, camera_pos: vec4<f32>, light_dir: vec4<f32>, fog_color: vec4<f32>, fog_range: vec4<f32>, rayleigh: vec4<f32>, mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32> };
+struct Globals { view_proj: mat4x4<f32>, camera_pos: vec4<f32>, light_dir: vec4<f32>, fog_color: vec4<f32>, fog_range: vec4<f32>, scatter_rayleigh: vec4<f32>, scatter_mie: vec4<f32>, to_sun: vec4<f32>, surface_ambient: vec4<f32>, surface_diffuse: vec4<f32>, camera_right: vec4<f32>, clip_plane: vec4<f32>, water: vec4<f32>, air: vec4<f32> };
 struct Shelter { bounds: vec4<f32>, info: vec4<f32>, points: array<vec4<f32>,8> };
 struct Params { inverse: mat4x4<f32>, options: vec4<f32>, grid: vec4<u32>, previous_view_proj: mat4x4<f32>, previous_camera: vec4<f32>, temporal: vec4<f32>, shadow_indices: array<vec4<u32>,32>, positions: array<vec4<f32>,128>, directions: array<vec4<f32>,128>, colors: array<vec4<f32>,128>, uppers: array<vec4<f32>,128>, shelters: array<Shelter,24> };
 struct ShadowData {
@@ -8,10 +8,11 @@ struct ShadowData {
     depth_spans: vec4<f32>, softness: vec4<f32>, contact: vec4<f32>, ambient: vec4<f32>,
     environment: vec4<f32>, world: vec4<f32>, debug: vec4<f32>, projected: vec4<f32>,
     resolutions: vec4<f32>, cloud: vec4<f32>, world_light: array<vec4<f32>,9>,
-    local_matrices: array<mat4x4<f32>,16>, local_positions: array<vec4<f32>,128>,
-    local_directions: array<vec4<f32>,128>, local_colors: array<vec4<f32>,128>,
-    local_uppers: array<vec4<f32>,128>, local_weights: array<vec4<f32>,4>,
-    local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,256>,
+    local_matrices: array<mat4x4<f32>,64>, local_positions: array<vec4<f32>,256>,
+    local_directions: array<vec4<f32>,256>, local_colors: array<vec4<f32>,256>,
+    local_uppers: array<vec4<f32>,256>, local_weights: array<vec4<f32>,16>,
+    local_layers: array<vec4<u32>,16>,
+    local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var<uniform> params: Params;
@@ -25,7 +26,7 @@ struct ShadowData {
 
 fn shadow_visibility(i:u32,p:vec3<f32>)->f32 {
     let slot=params.shadow_indices[i/4u][i%4u];
-    if slot>=16u || slot>=u32(shadows.local_options.y) { return 1.0; }
+    if slot>=64u || slot>=u32(shadows.local_options.y) { return 1.0; }
     let weight=shadows.local_weights[slot/4u][slot%4u];
     if weight<=0.0 { return 1.0; }
     let clip=shadows.local_matrices[slot]*vec4(p,1.0);
@@ -33,7 +34,7 @@ fn shadow_visibility(i:u32,p:vec3<f32>)->f32 {
     let position=clip.xyz/clip.w;
     let uv=position.xy*vec2(0.5,-0.5)+0.5;
     if position.z<0.0 || position.z>1.0 || any(uv<vec2(0.0)) || any(uv>vec2(1.0)) { return 1.0; }
-    return mix(1.0,textureSampleCompareLevel(shadow_map,shadow_sampler,uv,i32(slot),position.z-0.00003),weight);
+    return mix(1.0,textureSampleCompareLevel(shadow_map,shadow_sampler,uv,i32(shadows.local_layers[slot/4u][slot%4u]),position.z-0.00003),weight);
 }
 
 fn reproject(p:vec3<f32>,current:vec4<f32>)->vec4<f32> {
@@ -127,7 +128,7 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
     let index=(id.z*params.grid.y+id.y)*params.grid.x+id.x;
     let mask=masks[id.y*params.grid.x+id.x];
     // No light reaches this column: its scattered light is zero and its transmission never reaches the image.
-    if params.temporal.z==0.0 && all(mask==vec4(0u)) { cells[index]=vec4(0.0); return; }
+    if all(mask==vec4(0u)) { cells[index]=vec4(0.0); return; }
     let uv=(vec2<f32>(id.xy)+0.5)/vec2<f32>(params.grid.xy);
     let h=params.inverse*vec4(uv*vec2(2.0,-2.0)+vec2(-1.0,1.0),0.000001,1.0);
     let direction=normalize(h.xyz/h.w-globals.camera_pos.xyz);
@@ -154,23 +155,28 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
             if params.uppers[i].w>0.5 { cone*=1.0-smoothstep(0.10,0.30,dot(ray_to_sample,params.uppers[i].xyz)); }
             let edge=max(1.0-d2/(range*range),0.0);
             let fade=1.0-smoothstep(params.options.w*0.8,params.options.w,t);
-            light+=params.colors[i].rgb*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
+            // Rain picks up a short, brighter shaft immediately below each downlight.
+            // Keep the near-camera guard and avoid boosting headlights or distant rows.
+            let down=smoothstep(0.8,0.98,-params.directions[i].z);
+            let mist=1.0+params.temporal.w*weather*down*cone*1.12*(1.0-smoothstep(1.0,12.25,d2))*(1.0-smoothstep(36.0,110.0,t));
+            // Headlights show in fog as a short, soft beam.
+            let low_beam=select(0.0,1.0-smoothstep(3.0,24.0,sqrt(d2)),params.uppers[i].w>0.5);
+            let beam=1.0+2.5*clamp(globals.scatter_rayleigh.w-1.0,0.0,1.0)*low_beam;
+            light+=params.colors[i].rgb*mist*beam*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
         }
     }
     var source=light*amount*0.012;
-    var extinction=amount*0.004;
-    if params.temporal.z>0.0 {
-        let sun=-globals.light_dir.xyz;
-        let g=0.65;
-        let phase=(1.0-g*g)/(12.56637*pow(max(1.0+g*g-2.0*g*dot(direction,sun),0.01),1.5));
-        let twilight=1.0-smoothstep(0.05,0.5,abs(sun.z));
-        let haze=clamp((params.options.w-globals.fog_range.x)/max(globals.fog_range.y-globals.fog_range.x,1.0),0.0,1.0);
-        let medium=density*(0.00008+0.0005*haze+0.002*weather+0.0006*twilight);
-        let jitter=fract(52.9829189*fract(dot(vec2<f32>(id.xy),vec2(0.06711056,0.00583715))))-0.5;
-        let offset=jitter*2.0*slice*params.options.w/f32(params.grid.z);
-        source+=params.temporal.z*medium*phase*sun_visibility(p+direction*offset)*cloud_visibility(p,sun)*mix(vec3(1.0),globals.surface_diffuse.rgb,globals.surface_ambient.w);
-        extinction=max(extinction,medium);
+    // A lamp above the camera lights the first cells of almost every ray at once.
+    // Ease in over the first pool of light and taper distant rows before they pile up.
+    // Only local in-scattering changes. Transmission stays independent.
+    if params.temporal.w>0.0 {
+        let near_weight=mix(0.10,1.0,smoothstep(2.0,26.0,t));
+        let far_weight=1.0-0.60*smoothstep(55.0,210.0,t);
+        source*=mix(1.0,near_weight*far_weight,params.temporal.w);
     }
+    // Fog lies in front of the light as well. This light is added to the picture, so it fades here.
+    source=weather_fogged(source,p,0.0,0.0);
+    let extinction=amount*0.004;
     let current=vec4(source,extinction);
     // An unlit cell takes no history colour (any lit history fails the confidence test), so skip its loads.
     if all(source==vec3(0.0)) { cells[index]=current; return; }
@@ -182,7 +188,7 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
 fn integrate_volume(@builtin(global_invocation_id) id:vec3<u32>) {
     if any(id.xy>=params.grid.xy) { return; }
     // An unlit column adds nothing; the composite ignores transmission.
-    if params.temporal.z==0.0 && all(masks[id.y*params.grid.x+id.x]==vec4(0u)) {
+    if all(masks[id.y*params.grid.x+id.x]==vec4(0u)) {
         for(var z=0u;z<params.grid.z;z++) { integrated[(z*params.grid.y+id.y)*params.grid.x+id.x]=vec4(0.0,0.0,0.0,1.0); }
         return;
     }

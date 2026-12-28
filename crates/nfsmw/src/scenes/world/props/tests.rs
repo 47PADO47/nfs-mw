@@ -36,6 +36,7 @@ pub(super) fn placement(id: u32, at: Vec3, mass: f32, no_car_effect: bool, detac
     let dynamics = PropDynamics {
         sound_profile: 0,
         camera_avoidable: false,
+        ai_avoidable: false,
         mass,
         tensor_scale: Vec3::splat(3.0),
         body: RigidBodySpec::default(),
@@ -121,6 +122,21 @@ fn movable_prop_transfers_momentum_and_remains_drawn() {
     assert!((transform.w_axis.x - before.z).abs() > 0.1);
     assert_eq!(world.knocked_count(), 1);
     assert_eq!(world.len(), 1);
+}
+
+#[test]
+fn a_prop_whose_number_is_taken_still_stands_in_the_way() {
+    let mut world = PropWorld::default();
+    let mut far = [placement(3, Vec3::new(500.0, 0.6, 0.0), 100.0, false, 0.0)];
+    world.add_tile(1, &mut far);
+    let mut p = [placement(3, Vec3::new(0.0, 0.6, 0.0), 100.0, false, 0.0)];
+    world.add_tile(2, &mut p);
+    assert!(p[0].prop_id != 0 && p[0].prop_id != far[0].prop_id);
+    let mut impact = Impact::default();
+    world.collide_vehicle(&mut car(20.0), None, &mut impact);
+    assert_eq!(impact.smacked, vec![(p[0].prop_id, PROP_COST)]);
+    world.remove_tile(2);
+    assert_eq!(world.len(), 1, "the other one stays");
 }
 
 #[test]
@@ -323,4 +339,16 @@ fn knocked_props_are_hidden_for_a_while_and_come_back() {
     assert!(world.hidden(p.prop_id), "still gone just before the time is up");
     world.step(&ground, 1.5);
     assert!(!world.hidden(p.prop_id), "back after REGENERATE_AFTER seconds");
+}
+
+impl PropWorld {
+    /// A vehicle transfers impulses to resident bodies, including previously fallen ones.
+    pub fn collide_vehicle(
+        &mut self,
+        vehicle: &mut Vehicle,
+        geometry: Option<BodyGeometryFrame<'_>>,
+        impact: &mut Impact,
+    ) {
+        self.collide_vehicle_admitted(vehicle, geometry, impact, 0, true, || true);
+    }
 }

@@ -53,20 +53,26 @@ against a local install selected with `NFSMW_GAME_DIR`.
 
 | Doc | What it covers |
 |---|---|
+| [command-line.md](command-line.md) | Starting the game, viewers, display options and LAN switches |
 | [renderers.md](renderers.md) | The `renderer` setting (native Black Box or Bevy), what each can do, every graphics key with its CLI, environment and TOML names, restart rules, the `gfx` console command |
 | [bevy-backend.md](bevy-backend.md) | The optional Bevy renderer spike: how it fits the game's `App`, axes, colour, instancing, the measured results against the native renderer, known gaps |
+| [texture-streaming.md](texture-streaming.md) | Big shared textures at full size only near the camera: what is read, when, and how a texture changes size while it is drawn |
 | [low-end.md](low-end.md) | Weak GPUs and laptops: what each graphics setting costs, the low, medium and high presets, a low-end config and how to read the performance overlay |
 | [post-processing.md](post-processing.md) | Optional tone mapping, bloom and anti-aliasing (FXAA; SMAA and TAA on the Bevy renderer): settings, menu rows, what each does and how to compare them |
+| [colour-looks.md](colour-looks.md) | The one list for the colours of the picture, brighter nights, the order of the colour steps and where bright light is cut off |
+| [film-effects.md](film-effects.md) | Film grain, lens distortion and colour fringes: off by default, settings, how they are drawn and how world marks follow the bend |
 | [visual-treatment.md](visual-treatment.md) | Installed PC midday colour treatment for the native renderer |
 | [texture-packs.md](texture-packs.md) | Texture replacement with loose DDS files: which route to use (per texture or whole files), a mod's `textures/` folder and the `texture_packs` setting, their order, the folder layouts (names, hashes, NextGenGraphics `TexturePackInfo.json`), formats, the `texture_max_size` cap, scope and the measured cost of a 4x pack |
 | [ambient-occlusion.md](ambient-occlusion.md) | Spatial and temporal ambient-only AO: shared geometry, history rejection, comparison and GPU validation |
 | [optional-reflections.md](optional-reflections.md) | Optional cached local probes and selective current-frame car reflections |
 | [cached-shadows.md](cached-shadows.md) | Optional exact static shadow reuse, dynamic casters, memory costs and invalidation |
 | [vehicle-effects.md](vehicle-effects.md) | Original PC sparks, experimental restored sparks and wind trails using base-game assets |
+| [launcher.md](launcher.md) | The launcher: game files and disc images, first settings, mods, update check |
 | [architecture.md](architecture.md) | `libs/` (engine-generic) vs `crates/` (MW), finding the install, the streamed city, graphics backends, Windows/Linux, roadmap |
 | [world-interactions.md](world-interactions.md) | Contact, dynamic scenery and frame-rate parity work, validation and remaining gaps |
 | [traffic-interactions-audit.md](traffic-interactions-audit.md) | Traffic/cargo merge regressions, verified fixes, collision-placement findings and remaining parity work |
 | [specs/traffic-presets.md](specs/traffic-presets.md) | Reference/Extended traffic ranges, F8 density and budget controls, collision support and remaining parity gaps |
+| [specs/traffic-signals.md](specs/traffic-signals.md) | Traffic lights and indicators, an extension of the rewrite: stopping, queues, giving way, flashing lamps |
 | [specs/traffic-driving-parity.md](specs/traffic-driving-parity.md) | Physical-step steering, event density and pattern precedence, retired custom rules and remaining original-game comparisons |
 | [world-interactions-todo.md](world-interactions-todo.md) | Deferred collision, cleanup, trailer and pursuit-breaker work with acceptance checks |
 | [testing.md](testing.md) | the kinds of tests, the real-install tests and how to run them |
@@ -79,11 +85,12 @@ against a local install selected with `NFSMW_GAME_DIR`.
 | [hud-settings.md](hud-settings.md) | The Custom HUD's `[custom_hud]` table: presets, size, map, information, accessibility, camera shake and FOV, console keys |
 | [HUD_DESIGN_SYSTEM.md](HUD_DESIGN_SYSTEM.md), [HUD_REFERENCE_BOARD.md](HUD_REFERENCE_BOARD.md) | The Custom HUD's visual source of truth (Rockport / Signal System: colour, type, layout, the map from the game's own picture and icons) and its reference images |
 | [upscaling.md](upscaling.md) | Render scale, bilinear and FSR 1 upscaling, the temporal upscalers and their quality modes, ReShade limits, seams for DLSS |
-| [native-dlss.md](native-dlss.md) | Optional Streamline DLSS SR/DLAA, Reflex and Frame Generation on native Windows Vulkan/DX12 |
+| [native-dlss.md](native-dlss.md) | Optional Streamline DLSS SR/DLAA, Reflex, Frame Generation and Ray Reconstruction on native Windows Vulkan/DX12 |
+| [bounce-light.md](bounce-light.md) | Optional per-pixel ray-traced bounce light on native Vulkan |
 | [reshade.md](reshade.md) | Using ReShade or vkBasalt: backends, the reverse-Z depth settings, render scale limits |
 | [reshade-shaders/](reshade-shaders/README.md) | Survey of a local ReShade effect pack (33 files): what each does, licence tiers, ideas worth taking and what the repo already has |
 | [tire-effects.md](tire-effects.md) | Tire smoke, ground-following marks, runtime controls and reproducible driving checks |
-| [tire-surface-dust.md](tire-surface-dust.md) | Dry tire particles from the installed surface records: grass, sand, dirt and leaves |
+| [tire-surface-dust.md](specs/tire-surface-dust.md) | Dry tire particles from the installed surface records: grass, sand, dirt and leaves |
 | [vehicle-effects.md](vehicle-effects.md) | Optional collision sparks and high-speed wind trails using stock-install definitions |
 | [exhaust-flames.md](exhaust-flames.md) | Tail-pipe flames for nitrous, gear changes and lift-off sputter pops: the `exhaust_flames` setting, console, budgets and checks |
 | [controller-settings.md](controller-settings.md) | Independent response options and saved keyboard, mouse and gamepad rebinding |
@@ -91,6 +98,7 @@ against a local install selected with `NFSMW_GAME_DIR`.
 | [decisions/](decisions/0001-bevy.md) | Architecture decision records: [0001 Bevy as the game framework](decisions/0001-bevy.md) (proposed), [0003 The renderer after milestone 8](decisions/0003-renderer-after-milestone-8.md) (proposed), [0004 Two renderers behind one interface](decisions/0004-swappable-renderers.md) (proposed), [0005 Mods are native plugins behind a stable C ABI](decisions/0005-native-mod-plugins.md) (proposed), [0006 Multiplayer netcode](decisions/0006-multiplayer-netcode.md) (proposed), [0007 The optional telemetry server](decisions/0007-telemetry-server.md) (proposed), [0008 Themeable UI](decisions/0008-ui-themes.md) (proposed), [0009 Multiplayer netcode revisions](decisions/0009-multiplayer-netcode-revisions.md) (accepted), [0010 Co-op and the N-player world](decisions/0010-coop-and-the-n-player-world.md) (accepted), [0012 Localization](decisions/0012-localization.md) (accepted), [0013 The Custom HUD 2026](decisions/0013-custom-hud.md) (accepted), [0014 Vehicle components](decisions/0014-vehicle-components.md) (proposed), [0015 Replacing models, textures and worlds](decisions/0015-mod-content-replacement.md) (accepted), [0016 Handling hooks and the optional ac-handling mod](decisions/0016-handling-hooks.md) (proposed) |
 | [modding/](modding/README.md) | Native plugin mods (milestone 12): the catalogue of what a mod can do, the API in three parts (core, world, content) and the NFS:MW interface, with [ADR 0005](decisions/0005-native-mod-plugins.md). Mod cars are cars of their own: [stats](modding/car-stats.md), [bikes](modding/bikes.md) (two wheels, the [integration](specs/vehicle-two-wheel-integration.md)), [shop and paints](modding/car-customization.md), [sound](modding/car-sound.md), [collision](modding/car-collision.md), [lamps](modding/car-lamps.md), [police cars](modding/cop-cars.md); the worked example is the [2012 cars mod](../mods/nfsmw-2012-content/README.md) |
 | [modding/fairhaven.md](modding/fairhaven.md) | Fairhaven, the 2012 city, as a second world made from the user's install when the camera comes near each of its 169 units: the rule, the shape, the mapping from 2012 data to the game's section files, settings, numbers. Host side: [specs/second-world.md](specs/second-world.md) | Built: geometry, pictures, props, sea, collision; verified offscreen with a car and a bike |
+| [specs/carbon-world.md](specs/carbon-world.md) | NFS: Carbon's city joined to Rockport over a new bridge, read from the player's own Carbon install: the switch, the tables, the looks, the bridge, format differences | Built: driving, traffic, [police](specs/carbon-police.md), [props](specs/carbon-props.md), [maps](specs/carbon-map.md), collision, [three races](specs/carbon-races.md) with [progress](specs/palmont-progress.md) of their own |
 | [plans/gfx-renderers/](plans/gfx-renderers/README.md) | Plan for swappable renderers (native Black Box and Bevy) behind one interface: [interface](plans/gfx-renderers/interface.md), [Bevy backend](plans/gfx-renderers/bevy-backend.md), [upscalers and settings](plans/gfx-renderers/upscalers-settings.md), [PR list](plans/gfx-renderers/pr-list.md), [status and handoff](plans/gfx-renderers/status.md), [verification and risks](plans/gfx-renderers/verification-risks.md) |
 | [plans/tracks-and-fairhaven-feasibility.md](plans/tracks-and-fairhaven-feasibility.md) | Feasibility of RIDE 6 tracks and the full 2012 Fairhaven map: what a second world needs from the host, proofs, cost by layer, streamed versus converted, staged milestones | Research with working evidence; Fairhaven built since (see the next row) |
 | [plans/fairhaven-progress.md](plans/fairhaven-progress.md) | Fairhaven in the game: layers built, numbers measured (conversion time, size, frame time), commands, open issues and the resume point | Updated after every layer |
@@ -282,7 +290,9 @@ World rendering: [material routing](specs/world-material-routing.md),
 
 Road and glass: [reflective surfaces](specs/world-reflect-materials.md),
 [architectural windows](specs/world-window-materials.md),
-[projected wet-road captures](specs/wet-road-reflections.md), [puddle contours and rain rings](puddle-ripples.md).
+[projected wet-road captures](specs/wet-road-reflections.md), [puddle contours and rain rings](puddle-ripples.md),
+[road surface detail, variation and paint](specs/road-surface-detail.md),
+[texture variation](specs/texture-variation.md), [surface layers](specs/surface-layers.md) (varied walls and decals).
 
 Car rendering: [original material families](specs/car-material-shading.md),
 [light rigs and authored specular scale](specs/car-lighting.md).

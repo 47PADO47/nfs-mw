@@ -10,6 +10,9 @@ use super::super::cop_manager::roam::{Event, Level, Tuning};
 use super::*;
 use crate::audio::{PlayerFeed, RoamEvent, RoamFeed};
 
+/// The last seconds of the cop lockout in which a menu race's 911 call is made (the speech machine's own window).
+const SCRIPTED_WINDOW: f32 = 20.0;
+
 impl super::super::TrafficWorld {
     /// Reads the thresholds of the install: how hard a traffic hit is and the 911 figures of every heat row.
     pub fn load_911_data(&mut self, db: &blackbox_attrib::Database) {
@@ -22,7 +25,9 @@ impl super::super::TrafficWorld {
     pub(in crate::scenes::world::ai) fn update_911(&mut self, dt: f32) {
         let chasing = self.is_pursuing() || self.police.bust.active();
         let heat = self.police.patrol_heat();
-        self.cops.roam.set_speech(self.police.speech_enabled());
+        let context = self.police.pursuit_context();
+        let blocked = self.police.speech_enabled() || !context.roaming() || context.dday;
+        self.cops.roam.set_fallback_blocked(blocked);
         if let Some(lifetime) = self.cops.roam.tick(dt, chasing, heat) {
             log::info!("911: no speech can say the report, so the call is made without it");
             self.start_911_call(lifetime);
@@ -67,6 +72,7 @@ impl super::super::TrafficWorld {
             return None;
         }
         let view = self.speech_view?;
+        let context = self.police.pursuit_context();
         let at = Vec3::from_array(space::to_physics(view.position));
         let forward = Vec3::from_array(space::to_physics(view.forward)).normalize_or_zero();
         let player = PlayerFeed {
@@ -91,14 +97,22 @@ impl super::super::TrafficWorld {
                 Event::HitTraffic { closing } => RoamEvent::HitTraffic { intensity: tuning.intensity(closing) },
             })
             .collect();
+        let lockout = self.cops.lockout_left();
+        let menu_race = !context.roaming();
+        let pursuit_race = context.racing && context.pursuit_event;
+        // In a race started from a menu the last seconds of the lockout make the call: the machine is stepped for them.
+        let scripted = menu_race && !pursuit_race && !context.dday && lockout > 0.0 && lockout < SCRIPTED_WINDOW;
         Some(RoamFeed {
             player,
             speed_mph: view.speed.abs() / super::super::traffic::MPH,
             heat: self.police.patrol_heat(),
-            lockout_remaining: self.cops.lockout_left(),
+            lockout_remaining: lockout,
             events,
             restarted: self.cops.roam.take_restarted(),
-            armed: self.cops.roam.armed(),
+            armed: self.cops.roam.armed() || scripted,
+            menu_race,
+            pursuit_race,
+            dday: context.dday,
         })
     }
 

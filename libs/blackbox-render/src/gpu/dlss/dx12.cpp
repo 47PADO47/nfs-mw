@@ -140,11 +140,11 @@ extern "C" int bb_sl_dx12_configure(void* window, uint32_t width, uint32_t heigh
     dx.factory->MakeWindowAssociation(static_cast<HWND>(window), DXGI_MWA_NO_ALT_ENTER);
     return dx.swapchain->SetColorSpace1(static_cast<DXGI_COLOR_SPACE_TYPE>(color_space));
 }
-extern "C" int bb_sl_dx12_evaluate(const Image* images, const Frame* frame) {
+extern "C" int bb_sl_dx12_evaluate(const Image* images, uint32_t count, const Frame* frame) {
     auto& slot = dx.evaluation[dx.next_evaluation++ % 3];
     HRESULT hr = dx_slot(slot);
     if (FAILED(hr)) return hr;
-    int result = bb_sl_evaluate(slot.commands, images, frame);
+    int result = bb_sl_evaluate(slot.commands, images, count, frame);
     hr = slot.commands->Close();
     if (FAILED(hr)) return hr;
     ID3D12CommandList* lists[] = {slot.commands};

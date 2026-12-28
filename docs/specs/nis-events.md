@@ -145,8 +145,8 @@ shake; `ENISDetach` hands the car from its channel to its physics (its speed fie
 | Event | Hash | Payload | Scenes | Occurrences | Meaning and evidence |
 |---|---|---|---|---|---|
 | ECellCall | `885F756E` | 4: i `fID` | 2 | 3 | Phone call. Ids 13 and 11 in `EndingNis03`; id 12 in `IntroNis10`. See [career phone](career-phone.md) section 5.1. [verified] |
-| ECameraPhotoFinish | `2096C371` | none | 8 | 33 | Photo-finish camera. Used in `IntroNis04`, `IntroNis06`, `IntroNis07`, `IntroNisBL07`, `IntroNisBL07End`, `IntroNisBL10`, `IntroNisBL12`, `IntroNisBL16`. The handler is in `Frontend/MenuScreens/InGame/PhotoFinish.cpp` (decomp), not read here. |
-| EDDaySpeech | `A67E8286` | none | 1 | 1 | A speech line, in `IntroNisDD`. [verified]; handler not read. |
+| ECameraPhotoFinish | `2096C371` | none | 8 | 33 | Photo-finish camera. Used in `IntroNis04`, `IntroNis06`, `IntroNis07`, `IntroNisBL07`, `IntroNisBL07End`, `IntroNisBL10`, `IntroNisBL12`, `IntroNisBL16`. The PC event triggers a pulse for two racers. See [scene handoffs](nis-handoffs.md). |
+| EDDaySpeech | `A67E8286` | none | 1 | 1 | Schedules `D_Day` in `IntroNisDD`. [PC] |
 | EPlayObjectEffect | `C1AF4FDD` | 4: p `fEffect`; 8: c `fPosition`; 12: f `fIntensity`; 16: c `fID`; 20: u `fTracking`; 24: u `fAllowHiddenSpawn` | 3 | 5 | Starts an effect on an object. Used in `IntroNis07`, `IntroNisBL03`, `IntroNisBL16`. The `fID` pairs with `EStopObjectEffect`. [decomp layout] |
 | EStopObjectEffect | `3338EFB8` | 4: c `fID` | 1 | 1 | Stops the effect with that id (`IntroNisBL16`). [verified] |
 
@@ -192,8 +192,7 @@ marked *stub* needs only to be parsed and ignored until its handler is known.
 **Camera and screen effects**
 - `ENISPixelate`, `ENISOverlayMessage` (an overlay package and message), `ENISMotionBlur`, `ENISFakeFar`, `ENISRain`.
   Each sets a screen-level state.
-- `ECameraPhotoFinish`: a call into the photo-finish camera. It needs the photo-finish screen; the handler in
-  `PhotoFinish.cpp` (decomp) is not yet read.
+- `ECameraPhotoFinish`: trigger the treatment pulse when two racers are present. [PC]
 - `ENISTimeOfDay`: time of day, update rate, sun azimuth and overcast. Needs the world's lighting state.
 
 **Car effects**
@@ -208,7 +207,7 @@ marked *stub* needs only to be parsed and ignored until its handler is known.
 
 **World**
 - `ENISNukeSmack` (smacks breakables in a radius; the decomp has the matching function).
-- `ENISWolrdGeometry` (shows or hides a scenery group; one use, a stub until the group lookup is known).
+- `ENISWolrdGeometry` (shows or hides a scenery group; the ramp in the seventh Blacklist intro).
 - `ENISPlayEffect`, `EPlayObjectEffect`, `EStopObjectEffect` (named effects with a magnitude; the object pair is matched
   by `fID`).
 
@@ -255,7 +254,7 @@ The stream queue (`SFXObj_NISStream::QueueNISStream`) does four things. [decomp]
 
 2. It picks a camera track. Only index 0 uses the NIS's track number; every other scene uses track 0. [decomp]
 3. It picks the section. Normal play uses the *complete* section. A skip (the button-through path) uses the *end*
-   section; for two blacklist entries it remaps indices 24 and 26 to 23 and 25. [decomp]
+   section; the two short Blacklist endings share their parent's selector. [decomp]
 4. It queues the stream on the speech module: the start stream for indices 0 to 35, the busted stream for 36 to 67. It
    sets the NIS mixer input (input 6 for start, input 7 for busted) to full volume, or to zero when skipping. [decomp]
 
@@ -277,8 +276,7 @@ CRC. [decomp] The install's `SOUND/STREAMS/NISAudio.csi` holds the same four int
 
 The mapping from these parameters to one stream in the `.big` is inside the CSIS library and the `.evt` table.
 The start mapping is now verified by native sample requests (section 7.5).
-General CSIS interpretation and the blacklist/end selection policies retain
-their separate unverified limits.
+For the Blacklist and end selectors see [scene sound](nis-handoffs.md).
 
 ### 7.5 When the audio starts
 
@@ -288,7 +286,7 @@ queues the same event with section 4. The sample requests resolve to the
 installed `0x4023` phrase bank, takes 18 and 19. Its request parameter order is
 scene (1), track (2), section (3). This is the 32-take bank, not the 34-take
 arrest/end bank. The previous count-based start/end assignment was reversed.
-The blacklist/end selector policies retain their separate validation limits.
+The installed tests cover the remaining selectors separately.
 
 - The stream is ready when its channel has buffered data and its queue callback has run. The stream module's update
   sets both. [decomp]
@@ -298,6 +296,13 @@ The blacklist/end selector policies retain their separate validation limits.
   which sends the start, is not in `NISActivity.cpp`. So the frame of scene time zero, relative to the audio start, is
   **[unconfirmed – needs Ghidra]**: find `NISActivity::Play` (the `READY_TO_PLAY` to `PLAYING` change) in `speed.exe`.
 - The activity counts 31 ticks in the ready state before it plays, and it does not play while paused. [decomp: `OnTask`]
+
+**[measured, opening only]** The radio line and the stereo take have distinct starts. In six PC
+recordings the interval between them exceeds the host's by 507–527 ms throughout the line. The stereo
+take keeps its offset across the end of the line. The apparent jump in a mono comparison comes from
+the louder signal changing. For the opening, keep the radio event on its own clock and request the
+prefetched take when the existing ready counter expires. Do not pause or seek at the end of the line.
+The absolute output latency and the start rule for other scenes remain unconfirmed.
 
 ### 7.6 The clock and the end
 
@@ -332,16 +337,11 @@ The blacklist/end selector policies retain their separate validation limits.
   5. RPM is clamped to 1000 to 10000 and torque to 0 to 100. The result goes to the car's engine state.
 - A separate pattern, `RevPat5`..`RevPat12` (hard-coded, not from a file), plays the 3-2-1 countdown. [decomp]
 
-### 7.8 A likely decomp error in the table lookup [unconfirmed – needs Ghidra]
+### 7.8 Name lookup [PC]
 
-`GetCsisEventIndex(hash)` scans the 68-row table and returns the row whose **second** slot (the name pointer) equals the
-hash. The table's first slot holds the `bStringHash` of the name. The stream queue and the rev loader both call this
-lookup with the scene key. As written in the CC0 decomp, the comparison never matches a hash, so the lookup returns -1
-for every scene. In that case no NIS would queue a stream or open a rev file.
-
-The PC game plays NIS audio. So either the decomp is wrong here (the compare should use the hash slot) or the caller
-passes something else. To settle it, check `GetCsisEventIndex` in `speed.exe` through its symbol, and check which slot
-of the table it reads.
+Both the lookup and the queue compare the first word of each twelve-byte
+entry with the name hash. The other fields are the selector mask and the
+name. See [the PC table investigation](../provenance/nis-handoffs.md).
 
 ## 8. Facts still missing
 
@@ -351,14 +351,13 @@ of the table it reads.
 3. `NISActivity::Play` (the start frame) and its caller; the frame of scene time zero relative to the audio start.
 4. Whether the scene clock follows the audio time. The callback variable is written but not read in the CC0 file.
 5. The caller of `SFXCTL_Physics::UpdateNIS`, and its time base.
-6. The CSIS mapping from interface parameters to one stream in `NISAudio.big`, through `NISAudio.evt` and `.idx`.
-7. Whether `GetCsisEventIndex` compares the hash slot on the PC (section 7.8).
-8. Seven audio table names have no NIS bundle in the install: `ArrestM23`, `ArrestM23b`, `EndingNis01`, `EndingNis02`,
+6. Confirm the selected Blacklist and end takes in live play.
+7. Seven audio table names have no NIS bundle in the install: `ArrestM23`, `ArrestM23b`, `EndingNis01`, `EndingNis02`,
    `GarageEnter`, `GarageExit`, `OPMRivalIntro`. Find the bundles that hold them, if any.
-9. The `UCrc32` variant used for car channel keys and for the `c` fields (`fPosition`, `fID`).
-10. What cop door index 3 refers to, and the meaning of `fCarDoorAnimLength`.
-11. Whether any NIS uses a sequence stored outside its own bundle.
-12. The `SpeechManager` side of the stream (`NISSFXModule.cpp` was read; `SpeechManager` was not).
+8. The `UCrc32` variant used for car channel keys and for the `c` fields (`fPosition`, `fID`).
+9. What cop door index 3 refers to, and the meaning of `fCarDoorAnimLength`.
+10. Whether any NIS uses a sequence stored outside its own bundle.
+11. The `SpeechManager` side of the stream (`NISSFXModule.cpp` was read; `SpeechManager` was not).
 
 ## 9. Sources
 

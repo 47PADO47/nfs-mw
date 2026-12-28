@@ -128,7 +128,13 @@ Engine requests contain coherent frequency, pitch and volume state. No callback
 may observe fields from different updates. Frequency-request revisions reflect
 controller updates, not arbitrary callback buffer sizes. A stalled callback
 resumes from the latest coherent request, without replaying an unbounded backlog.
-The audio callback
+When several 60 Hz updates arrive together, deliver them in order at the synthesis
+clock, keeping at most one render frame and at most twelve updates (the 5 FPS
+case). A new frame discards any unconsumed older batch. Multiple updates of one
+revision replace its mix. The sample layer reads the last completed
+synthesis tick. For further ticks in a batch it takes the controller's current
+frequency, since they have not been rendered yet. A new sample in that batch
+starts at its own time offset. This queue is local to the rewrite. The audio callback
 must not block on the game thread or allocate for normal parameter changes.
 
 Populate turbo tuning from the selected turbosfx data. Use decoded sample

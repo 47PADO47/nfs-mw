@@ -65,6 +65,7 @@ fn released_message(bit: usize) -> u32 {
 /// The controller state the engine keeps between frames.
 #[derive(Clone, Debug, Default)]
 pub struct PadState {
+    controller: bool,
     now: u32,
     last: u32,
     /// Ticks each bit has been held.
@@ -117,6 +118,34 @@ impl PadState {
 }
 
 impl Runtime {
+    /// Choose the slower controller repeat cadence without changing the animation clock.
+    pub fn set_controller_repeat(&mut self, controller: bool) {
+        self.pad.controller = controller;
+    }
+
+    /// Keep the package's input messages, but leave the target and repeat policy to the host.
+    pub fn set_manual_navigation(&mut self, package: PackageId, manual: bool) {
+        if let Some(p) = self.running_mut(package) {
+            p.manual_navigation = manual;
+        }
+    }
+
+    /// Sends the directions and the triggers that neither the current button nor the package answers to the game, with
+    /// the usual repeat and without a sound. A host that draws its own list over a package needs them: a package that has
+    /// no use for a direction never mentions it.
+    pub fn set_host_directions(&mut self, package: PackageId, on: bool) {
+        if let Some(p) = self.running_mut(package) {
+            p.host_directions = on;
+        }
+    }
+
+    /// Whether a pad message goes straight to the host (see [`Runtime::set_host_directions`]).
+    fn goes_to_host(&self, package: PackageId, button: Option<usize>, message: u32) -> bool {
+        self.running(package).is_some_and(|p| p.host_directions)
+            && !button.is_some_and(|b| self.has_response(package, b, message))
+            && !self.has_package_response(package, message)
+    }
+
     /// Sets the pad state for the next [`Runtime::update`]: a mask of [`pad`] bits.
     pub fn set_pad_mask(&mut self, mask: u32) {
         self.pad_next = mask;
@@ -135,6 +164,11 @@ impl Runtime {
         if let Some(p) = self.running_mut(package) {
             p.input_enabled = enabled;
         }
+    }
+
+    /// Whether the package takes input now: it switches its own input off and on in its responses.
+    pub fn input_enabled(&self, package: PackageId) -> bool {
+        self.usable(package)
     }
 
     /// With this on, a start press also counts as accept for the package.
@@ -246,6 +280,9 @@ impl Runtime {
         }
         if bit != 4 && pressed {
             self.remember_press(package, bit, current);
+            if (bit == 7 || bit == 8) && self.goes_to_host(package, current, pressed_message(bit)) {
+                self.queue(pressed_message(bit), None, package, Target::Game);
+            }
             self.send_pad_message(package, current, pressed_message(bit));
         }
         if released {
@@ -288,8 +325,15 @@ impl Runtime {
             if !both_down {
                 continue;
             }
-            let repeat = if self.pad.fast & (1 << case) != 0 { FAST_REPEAT } else { FIRST_REPEAT };
-            let repeating = held_for >= repeat && !just_pressed;
+            let fast = self.pad.fast & (1 << case) != 0;
+            let repeat = match (self.pad.controller, fast) {
+                (true, false) => (self.ticks_per_second * 0.5).round().max(1.0) as u32,
+                (true, true) => (self.ticks_per_second * 0.2).round().max(1.0) as u32,
+                (false, false) => FIRST_REPEAT,
+                (false, true) => FAST_REPEAT,
+            };
+            let repeating =
+                held_for >= repeat && !just_pressed && !self.running(package).is_some_and(|p| p.manual_navigation);
             if !just_pressed && !repeating {
                 continue;
             }
@@ -308,6 +352,9 @@ impl Runtime {
     /// A direction fired: tell the current button or the package, and move the focus.
     fn fire_direction(&mut self, package: PackageId, message: u32, case: usize) {
         let current = self.current(package);
+        if self.goes_to_host(package, current, message) {
+            return self.queue(message, None, package, Target::Game);
+        }
         let Some(button) = current else {
             if self.has_package_response(package, message) {
                 self.queue(message, None, package, Target::ThisGlobal);
@@ -321,7 +368,8 @@ impl Runtime {
             let no_nav = answer.is_some_and(|r| r.responses.iter().any(|x| x.kind == ResponseKind::Button(0x104)));
             (o.map_or(0, |o| o.flags), answer.map(|_| no_nav))
         };
-        let navigates = flags_of_button & flags::DONT_NAVIGATE == 0;
+        let navigates =
+            flags_of_button & flags::DONT_NAVIGATE == 0 && !self.running(package).is_some_and(|p| p.manual_navigation);
         let direction = case_direction(case);
         let new_button = match answers {
             Some(no_nav) => {

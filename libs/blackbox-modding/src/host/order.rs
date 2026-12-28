@@ -1,9 +1,10 @@
 //! Dependency and load-order resolution (ADR 0005 section 3).
 //!
-//! Three steps, repeated until nothing changes:
+//! Steps, repeated until nothing changes:
 //!
 //! 1. a mod whose dependency is missing, rejected, or in a version its requirement does not accept is rejected;
-//! 2. every mod in a dependency or load-order cycle is rejected, with the members of the cycle as the reason.
+//! 2. a mod that names another as a conflict is rejected while that one is there;
+//! 3. every mod in a dependency or load-order cycle is rejected, with the members of the cycle as the reason.
 //!
 //! What is left is sorted topologically. Edges are `dependencies` and `load.after`/`load.before`; ties break by id,
 //! ascending, so the same set of mods always loads in the same order.
@@ -14,7 +15,7 @@ use super::discovery::{Candidate, Discovery};
 use super::reject::{RejectReason, Rejected};
 
 /// The mods that will load, in load order, and the ones refused while ordering.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Resolution {
     /// Mods in load order. Each one's dependencies come before it.
     pub ordered: Vec<Candidate>,
@@ -37,6 +38,9 @@ pub fn resolve(discovery: Discovery) -> Resolution {
     }
     loop {
         if drop_unsatisfied(&mut alive, &mut rejected) {
+            continue;
+        }
+        if drop_conflicting(&mut alive, &mut rejected) {
             continue;
         }
         if drop_cycles(&mut alive, &mut rejected) {
@@ -83,6 +87,23 @@ fn drop_unsatisfied(alive: &mut BTreeMap<String, Candidate>, rejected: &mut Vec<
         if let Some(candidate) = alive.remove(&id) {
             rejected.push(Rejected::of_candidate(candidate, reason));
         }
+    }
+    true
+}
+
+/// Reject the first mod, by id, that does not run beside one that is there. Returns whether one was rejected. One at a time, so
+/// of two mods that name each other one is left.
+fn drop_conflicting(alive: &mut BTreeMap<String, Candidate>, rejected: &mut Vec<Rejected>) -> bool {
+    let clash = alive.iter().find_map(|(id, candidate)| {
+        candidate.manifest.conflicts.iter().find_map(|conflict| {
+            let found = &alive.get(&conflict.id)?.manifest.version;
+            let reason = RejectReason::Conflict { id: conflict.id.clone(), version: found.to_string() };
+            conflict.requirement.matches(found).then(|| (id.clone(), reason))
+        })
+    });
+    let Some((id, reason)) = clash else { return false };
+    if let Some(candidate) = alive.remove(&id) {
+        rejected.push(Rejected::of_candidate(candidate, reason));
     }
     true
 }

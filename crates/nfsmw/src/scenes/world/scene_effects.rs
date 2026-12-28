@@ -14,6 +14,7 @@ impl WorldScene {
             self.impact_fx.clear();
         }
         self.spark_style = style;
+        self.impact_fx.enhanced = style == crate::settings::SparkStyle::Enhanced;
         if let Some(drive) = self.players.lead_mut() {
             drive.vehicle_effects.set_style(style);
         }

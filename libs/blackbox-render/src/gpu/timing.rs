@@ -24,8 +24,19 @@ pub(super) const PASSES: [&str; PAIRS] = [
     "reflection_faces",
     "colour_pass",
     "post",
+    // The sun cascades one by one, inside `shadows`.
+    "cascade_0",
+    "cascade_1",
+    "cascade_2",
+    "cascade_3",
+    // The lamp maps and the cascade history, inside `local_shadows`.
+    "lamp_shadows",
+    "cascade_history",
+    "bounce_light",
+    // Inside `colour_pass`.
+    "sun_shafts",
 ];
-const PAIRS: usize = 12;
+const PAIRS: usize = 20;
 /// Pairs after [`PAIRS`] for the post chain's passes, one each in chain order (`Timing::post_pass`).
 const POST_PAIRS: usize = 12;
 const QUERIES: usize = (PAIRS + POST_PAIRS) * 2;
@@ -42,6 +53,12 @@ pub(super) mod pair {
     pub const REFLECTION_FACES: usize = 9;
     pub const COLOUR: usize = 10;
     pub const POST: usize = 11;
+    /// The first sun cascade; the others follow it.
+    pub const CASCADE: usize = 12;
+    pub const LAMP_SHADOWS: usize = 16;
+    pub const CASCADE_HISTORY: usize = 17;
+    pub const BOUNCE: usize = 18;
+    pub const SUN_SHAFTS: usize = 19;
 }
 
 pub(super) const FEATURES: wgpu::Features =
@@ -217,5 +234,18 @@ impl Timing {
             );
         });
         self.next = (active + 1) % self.slots.len();
+    }
+}
+
+impl super::Renderer {
+    /// The last frame's costs, with the newest that the GPU has reported.
+    pub(super) fn measured(&self) -> blackbox_gfx::FramePerformance {
+        let mut performance = self.performance;
+        performance.activity = self.activity.sample();
+        if let Some(timing) = &self.timing {
+            performance.gpu_render_ms = timing.latest.map(|sample| sample[0]);
+            performance.gpu_sample = timing.completed;
+        }
+        performance
     }
 }

@@ -4,6 +4,8 @@
 
 use glam::{Mat4, Quat, Vec3};
 
+use crate::components::Clip;
+
 /// What a node draws.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum NodeKind {
@@ -54,8 +56,9 @@ pub struct UiNode {
     pub z: f32,
     /// False when the node or an ancestor is transparent, hidden or off-screen in depth.
     pub visible: bool,
-    /// Always `None`: the engine clip path is unused.
-    pub clip: Option<[f32; 4]>,
+    /// The region an image's quad is cut to on the screen, exactly along its edge: a turned map tile inside a round map.
+    /// `None` for the game's own packages, which never clip.
+    pub clip: Option<Clip>,
 }
 
 /// All nodes of a package, in file order (parents first), plus the order to draw them in.

@@ -1,4 +1,17 @@
 //! A bounded spotlight supplied by a game, independent of the renderer backend.
+/// Angular modulation for a bounded spotlight with an upper cutoff.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BeamCutoff {
+    pub normal: [f32; 3],
+    pub asymmetric_projector: bool,
+    /// Concentrate additional diffuse light near the optical axis beyond the foreground.
+    pub long_throw: bool,
+}
+impl From<[f32; 3]> for BeamCutoff {
+    fn from(normal: [f32; 3]) -> Self {
+        Self { normal, asymmetric_projector: false, long_throw: false }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LocalLight {
     pub position: [f32; 3],
@@ -9,8 +22,9 @@ pub struct LocalLight {
     /// Artistic diffuse illumination in the renderer's authored colour domain.
     pub color: [f32; 3],
     pub inner_cos: f32,
-    /// Optional world up for an upper beam fade, from about 6 to 17 degrees above horizontal.
-    pub upper_plane: Option<[f32; 3]>,
+    /// Optional world-space cutoff plane. Fade where the outgoing unit ray dotted with this vector rises
+    /// from 0.10 to 0.30. A longer normal gives a sharper edge.
+    pub upper_plane: Option<BeamCutoff>,
     /// Whether this light spends a local shadow-map slot.
     pub casts_shadow: bool,
     /// Scene object that must not block its own light.
@@ -18,9 +32,9 @@ pub struct LocalLight {
 }
 impl LocalLight {
     pub fn valid(&self) -> bool {
-        let upper_valid = self
-            .upper_plane
-            .is_none_or(|v| v.iter().all(|x| x.is_finite()) && v.iter().map(|x| x * x).sum::<f32>() > 0.001);
+        let upper_valid = self.upper_plane.is_none_or(|v| {
+            v.normal.iter().all(|x| x.is_finite()) && v.normal.iter().map(|x| x * x).sum::<f32>() > 0.001
+        });
         upper_valid
             && self.position.iter().chain(&self.direction).chain(&self.color).all(|v| v.is_finite())
             && self.range.is_finite()

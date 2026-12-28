@@ -44,7 +44,7 @@ fn is_support(name: &str) -> bool {
 }
 
 /// The triangles of the groups of a solid, in the solid's own coordinates.
-fn triangles_of(solid: &Solid, out: &mut Vec<Triangle>) {
+pub(crate) fn triangles_of(solid: &Solid, out: &mut Vec<Triangle>) {
     for group in &solid.groups {
         let first = group.first_index as usize;
         let Some(indices) = solid.indices.get(first..first + group.num_indices as usize) else { continue };

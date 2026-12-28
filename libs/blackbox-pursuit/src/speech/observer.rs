@@ -20,6 +20,9 @@ const U_TURN_RESULT: u32 = 16;
 pub(super) const LOST: u32 = 32;
 const ARREST: u32 = 64;
 
+/// The places the cops know by name are the areas 0 to 23; the map's other areas have none.
+const PLACES: u8 = 24;
+
 /// The busted level at which the arrest bullhorn begins.
 const ARREST_LEVEL: f32 = 0.8;
 
@@ -365,15 +368,13 @@ impl Observer {
         if cx.core.los_count < 1 || cx.time_in_view() < 2.0 {
             return;
         }
-        let Some(place) = cx.snap.player.offroad_id else { return };
-        if self.offroad_now == Some(place) {
+        let place = cx.snap.player.offroad_id;
+        if self.offroad_now == place {
             return;
         }
         let Some(cop) = cx.roster.closest(true, true) else { return };
-        self.offroad_now = Some(place);
-        if place >= 24 {
-            return;
-        }
+        self.offroad_now = place;
+        let Some(place) = place.filter(|&place| place < PLACES) else { return };
         let seen_before = self.offroad_history & (1 << place) != 0;
         cx.offroad(cop, place, seen_before);
     }

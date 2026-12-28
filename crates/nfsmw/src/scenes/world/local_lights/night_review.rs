@@ -133,8 +133,8 @@ fn installed_dual_streetlights_emit_and_glow_at_night() {
                 let Some(fs) = p.lods.iter().flatten().find_map(|mesh| fixtures.get(mesh)) else { return false };
                 fs.len() == 2
                     && fs.iter().all(|f| {
-                        let at = p.transform.transform_point3(f.position);
-                        world.street_glows.iter().any(|(glow, fade, _, _, _)| *fade > 0.0 && glow.distance(at) < 0.01)
+                        let at = p.transform.transform_point3(f.glow_position);
+                        world.street_glows.iter().any(|lamp| lamp.intensity > 0.0 && lamp.at.distance(at) < 0.01)
                     })
             });
             assert!(both, "at least one installed dual fixture must keep both glow positions");
@@ -215,13 +215,11 @@ fn installed_signal_poles_have_powered_lamps_at_night() {
                 .iter()
                 .find(|f| f.street && (8.2..8.6).contains(&f.position.z) && (-3.1..-2.5).contains(&f.position.y))?;
             let (transform, _) = super::super::visibility::current_pose(placed, world.residency.props())?;
-            let at = transform.transform_point3(fixture.position);
+            let at = transform.transform_point3(fixture.glow_position);
             (at.truncate().distance(glam::Vec2::new(1204.0, 2130.0)) < 50.0).then_some(at)
         })
         .expect("a nearby signal pole with a lamp is resident");
-    assert!(
-        world.street_glows.iter().any(|(at, intensity, _, _, _)| *intensity > 0.0 && at.distance(signal_at) < 0.02)
-    );
+    assert!(world.street_glows.iter().any(|lamp| lamp.intensity > 0.0 && lamp.at.distance(signal_at) < 0.02));
     // View the actual fixture from below. Only the bulb glow changes between captures.
     world.camera.position = signal_at + Vec3::new(8.0, 0.0, -3.0);
     let toward = (signal_at - world.camera.position).normalize();

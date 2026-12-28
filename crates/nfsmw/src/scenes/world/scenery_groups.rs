@@ -132,11 +132,9 @@ impl WorldScene {
     pub(super) fn refresh_road_barriers(&mut self) {
         let racing = self.race.is_some();
         let Some(traffic) = self.traffic.as_mut() else { return };
-        let active = match racing {
-            true => Vec::new(),
-            false => self.scenery_groups.active_barriers(traffic.track_barriers()),
-        };
-        let marked = traffic.mark_road_barriers(&active);
-        log::debug!("road barriers: {} line(s) on, {marked} segment(s) closed to routes", active.len());
+        let active = self.scenery_groups.active_barriers(traffic.track_barriers());
+        let count = active.len();
+        let marked = traffic.mark_road_barriers(active, racing);
+        log::debug!("road barriers: {count} line(s) on, {marked} segment(s) closed to routes");
     }
 }

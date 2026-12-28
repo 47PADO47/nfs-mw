@@ -23,26 +23,16 @@ scrolling, prompts and save return. Related source settings listed here do not e
   do offer a confirmed reset action, and F8 Graphics Lab has section and individual-control resets. These are not
   a standard options category reset. The recorded shortcut's exact reset scope and confirmation behavior remain
   unverified; do not infer them from the footer alone.
-- [ ] **Player: independent Race Information, Split Time, Score and Leaderboard controls.** The recorded Player page
-  shows four separate switches in addition to Transmission, Camera and Gauges. The remake's Player page has only
-  those three latter rows. The [HUD page](../crates/nfsmw/src/frontend/hud_options.rs) has `RaceInfo`; its Custom HUD
-  consumers gate both the race strip and leaderboard together. It is a partial alternative, not four independent
-  controls or an Original-style equivalent. The [original HUD binding](../crates/nfsmw/src/hud/bind.rs) still binds
-  race and leaderboard data; their existence does not establish independent visibility switches. Determine the
-  recorded switches' exact effects and persistence before implementing them.
+- [x] **Player: Gauges, Race Information, Split Time, Score and Leaderboard.** Five rows with the original's values
+  ([player options](specs/player-options.md)). The points display of the Original HUD is still missing, so Score only
+  acts in the Custom HUD.
 - [x] **Gameplay: Game Moment Camera.** The row (`[game_moments] camera`, the original's label) switches every game
   moment shot, and four rows below it pick the kinds ([game-moment-camera](specs/game-moment-camera.md)).
-- [ ] **Gameplay: Car Damage switch.** No matching row exists in the current
-  [Gameplay category](../crates/nfsmw/src/frontend/options_rows.rs). Vehicle damage code exists; its existence does not
-  supply the recorded on/off control. Determine the original switch semantics and persistence before wiring it; do not
-  disable the underlying feature by assumption.
-- [ ] **Audio: Interactive Music, EA Trax and Audio Mode rows.** The recorded page shows independent switches for
-  Interactive Music and EA Trax, plus Audio Mode. The remake has an
-  [interactive music conductor](../crates/nfsmw/src/audio/interactive/glue.rs), a
-  [`radio` setting and consumer](../crates/nfsmw/src/audio/radio/glue.rs), and per-song jukebox modes. The inspected
-  Audio menu does not expose the three recorded controls. The `radio` setting controls radio playback, but has not
-  been established as an exact equivalent of the recorded EA Trax switch. Verify original audio-mode choices and
-  device behavior before defining a replacement.
+- [x] **Gameplay: Car Damage switch.** See [player options](specs/player-options.md).
+- [x] **Audio: Interactive Music and EA Trax rows.** EA Trax is the `radio` setting.
+- [ ] **Audio: Audio Mode row.** Verify the original's choices and device behavior before defining a replacement.
+- **Video: Over Bright** is not offered: it belongs to the original's own glow pass, which this renderer replaces with its
+  bloom.
 - [ ] **Online Options: Connection Quality Warning.** This switch appears in the recorded modded menu. No matching
   row was found in the inspected remake categories. Its original network context and an equivalent warning's
   behavior remain unverified; do not assume the online systems are otherwise equivalent.
@@ -77,8 +67,7 @@ scrolling, prompts and save return. Related source settings listed here do not e
   window; Left/Right changes its mode. The displayed native labels are Off, Menu, Racing and All. Fresh-profile
   defaults and exact reference cycle order remain open under UI-007–008; the existing installed DefPlay values
   were retained. See [EA Trax](specs/eatrax-jukebox.md).
-- **Player:** Transmission, Camera and Gauges are rows with live settings; the Gauges row gates the whole HUD,
-  so its equivalence to the recorded Gauges switch is unverified. The
+- **Player:** The
   recorded camera value `DRIFT` may be mod-specific. Different camera values alone do not establish a missing option
   or matching camera behavior. See [Player options](specs/player-options.md) and
   [HUD application](../crates/nfsmw/src/hud/plugin.rs).

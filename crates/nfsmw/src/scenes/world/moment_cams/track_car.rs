@@ -123,7 +123,7 @@ impl TrackCar {
     pub fn view(&self, car: &Car) -> (Vec3, f32) {
         let offset = LOOK[self.framing as usize];
         let target = car.position + car.forward * offset.x + car.left * offset.y + car.up * offset.z;
-        let distance = self.eye.distance(car.position).max(1.0);
+        let distance = self.eye.distance(target).max(1.0);
         let fov = 2.0 * FRAME_HALF.atan2(distance) / std::f32::consts::TAU * 65536.0;
         (target, fov.clamp(FOV_MIN, FOV_MAX))
     }
@@ -179,7 +179,10 @@ mod tests {
         let (target, fov) = shot.view(&car());
         assert_eq!(target, Vec3::new(1.2, 0.0, -0.2));
         let degrees = fov / 65536.0 * 360.0;
-        assert!((degrees - 18.74).abs() < 0.05, "{degrees}");
+        assert!((degrees - 18.70).abs() < 0.05, "{degrees}");
+        let chase = TrackCar { eye: Vec3::X * 8.0, framing: Framing::Pursued };
+        let (look, lens) = chase.view(&car());
+        assert!((chase.eye.distance(look) * (lens * std::f32::consts::PI / 65536.0).tan() - 3.3).abs() < 1e-4);
         let close = TrackCar { eye: Vec3::new(0.0, 2.0, 0.0), framing: Framing::Plain };
         assert_eq!(close.view(&car()).1, FOV_MAX);
     }

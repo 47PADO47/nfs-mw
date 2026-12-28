@@ -28,10 +28,10 @@ and complete Xbox 360 simulation equivalence have not been established.
 | Density scale | 100% | 100% |
 
 The Video menu offers Reference, Extended and Custom beside detail options. Custom retains
-the current values and directs the player to F8 Traffic. Editing an advanced
+the current values and directs the player to World > Traffic (F5). Editing an advanced
 range value selects Custom. Density and actor budget stay independent of the
-range preset and are only exposed in F8. F8 provides reset, live previews, named presets and A/B
-comparison; Save profile persists startup settings. Old files without traffic
+range preset and are only exposed in the World panel, which saves them as they change. F8 provides named presets and A/B
+comparison. Old files without traffic
 tuning keep existing explicit traffic counts and gain Reference range defaults.
 
 The active budget is a ceiling, not guaranteed density: the player, chasing
@@ -52,9 +52,23 @@ The original registration runs roughly every two rendered frames; 30 Hz
 matches that cadence at 60 FPS while keeping simulation independent of the
 actual rendering rate. This is not a verified high-FPS original schedule.
 Disabled traffic resets the clock rather than accumulating a catch-up burst.
-Original frame-dependent timing, inactive actor reuse and the
-four-second new-instance timer remain timing-parity gaps. No startup or live
-preset change flushes existing traffic. Lower budgets drain through recycling.
+Original frame-dependent timing remains a gap. Normal population reuses idle
+cars and makes a new one at most every four seconds
+([traffic-race-population.md](traffic-race-population.md) section 3); High, Very
+High, budgets above 20 and custom fills do not. No startup or live preset change flushes existing
+traffic; a race start does. Lower budgets drain through recycling.
+
+## Races
+
+While a race session runs, whatever its kind, traffic uses the Reference ranges
+(spawn band, unseen range, offscreen grace, no minimap keeping) and the cars do
+not stop for the traffic lights or use indicators, which the original does not
+have ([traffic-signals.md](traffic-signals.md)). The player's range preset and
+those two settings apply again when the race is released. The
+density scale, the actor budget and the population tuning stay the player's own.
+The Extended ranges are made for open-world driving: in a race they put new
+cars farther up the course and keep passed cars in the shared budget for
+longer, which changes how much traffic a race meets. **[ours]**
 
 ## Custom population presets
 

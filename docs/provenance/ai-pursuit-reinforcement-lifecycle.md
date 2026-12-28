@@ -22,3 +22,33 @@ capture's count limits and timing are not adopted as defaults.
 Checks are separate: a synthetic production-placement regression proves cursor
 and initial-speed contracts; installed encounter tests cover their integration.
 Neither by itself establishes complete original-game pursuit parity.
+
+## 2026-12-16 dispatch clocks
+
+Read-only sources were the PC [task scheduler](../specs/police-ai-parity-core.md#cadence),
+the PC manager constructor and pursuit request checks, and the CC0 reconstruction
+linked above (`AICopManager.cpp` task registration and pursuit dispatch,
+`AIPursuit.cpp` task, attachment, backup, cop and roadblock requests).
+The [timing contract](../specs/ai-pursuit-reinforcement-lifecycle.md#dispatch-clocks)
+and [lottery gates](../specs/ai-pursuit-roadblocks.md#1-request-when-a-roadblock-is-wanted)
+were written before implementing the changes.
+
+One privately supplied recording of a modded PC 1.3 career finale gave 10,961
+active samples in the interval with steady probe health. Excluding the opening
+and transitions left 1,372 ordinary attempts with 83 successes, 1,301 failed
+roadblock calls, 22 successful roadblocks and two backup calls. Group attempts
+by their verified call sites and compare adjacent simulation timestamps after
+failure. Classify the time scale independently from the race stream, requiring
+the same multiplier at the samples bracketing the interval and throughout it.
+Of 1,285 normal-speed reinforcement intervals, 1,281 span two ticks. The four
+longer gaps do not establish which admission gate intervened. All 1,186
+normal-speed and 26 quarter-speed roadblock intervals span two ticks. Changes
+of speed are excluded. Both backup calls show the first four-tick
+debit. These observations check local scheduling. The install includes a limit
+adjuster. Active fleet size, the random sequence, exact phase at attachment,
+road choices and success rates are outside this comparison.
+
+Headless scene regressions exercise missed requests on every physics tick
+and record the gaps between actual attempts at both time scales. The fixed
+manager produced 33.33 ms and 8.33 ms respectively. The tests also check the
+backup's first debit, a time-scale change mid-decision and a chase restart.

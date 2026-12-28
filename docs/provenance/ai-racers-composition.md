@@ -75,3 +75,29 @@ ordinary performance match. The remake had skipped that match for this career ev
 At the first stock sample, 0.017 s after the timer started, Razor was at 6,109 RPM. The earlier
 remake capture has 1,467 RPM at the timer boundary. Those samples fall on different simulation
 ticks. Matching the installed hardware does not establish staging RPM or checkpoint timing.
+
+### Race roads near gates
+
+Read the PC race segment measurement, immediate path search and road selection. The original combines
+directed road location with a constrained path to each goal. Two isolated career sprints also showed
+all observed drivers using the inside road through a gate reached by several connectors. In the remake
+the first search failed on the closest connector and the fallback lifted real barriers through the
+bend. The additional approach search is a remake strategy to preserve the gate, contiguous path and
+wall constraints. It does not assert the same search algorithm as the PC. An installed audit checks
+the active race walls and checkpoint crossings separately from the driven replays.
+
+### Prologue launch fixture
+
+A paired PC career capture of the second Mustang launch reports about 323.78 hp
+for the player's car and 646.04 for the opponent. The installed starter preset
+links to a different engine and gearbox from its geometry folder. A direct
+world test loaded the 633.09 hp geometry-folder car with the starter appearance
+and skipped career preparation. The normal queue already follows the preset
+link. Through that path the opponent requested 31.24 m/s at five seconds.
+The PC request was 31.05 m/s at 4.92 seconds. Stage RPM and throttle histories
+still differ. This is a launch comparison with different driver inputs.
+
+Six PC starts across two career events and four custom race courses were aligned to the master timer event.
+The race action's off-time for the first opponent was between 3.067 and 3.100 seconds at the nearest action
+sample. A longer pre-intro action on one circuit reset at the countdown. This measures the clock origin
+independently of whether a particular car can spend nitrous.

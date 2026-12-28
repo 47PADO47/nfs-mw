@@ -58,6 +58,7 @@ pub struct VoiceStatus {
 
 /// One playing sound. Dropping it ends the sound.
 pub trait Voice {
+    fn place(&mut self, _place: crate::audio::multichannel::Placement) {}
     fn set_channels(&mut self, _channels: u16) {}
     fn set_effects(&mut self, _effects: VoiceEffects) {}
     fn set_gain(&mut self, gain: f32);
@@ -122,6 +123,7 @@ const MIN_RATE: f32 = 0.01;
 #[derive(Default)]
 pub struct Voices {
     pub(super) trace: Option<ModuleTrace>,
+    pub(super) placement: Option<crate::audio::multichannel::Placement>,
     pub slots: Vec<Option<Box<dyn Voice>>>,
     /// The parameters of the object the module's class controller made (the sputter's output), if it exists.
     pub object: Option<Vec<i32>>,
@@ -245,6 +247,9 @@ impl Host for PartHost<'_> {
             self.voices.failed = true;
             return false;
         };
+        if let Some(place) = self.voices.placement {
+            voice.place(place);
+        }
         voice.set_channels(self.sampler.channels(self.bank, entry.index as usize));
         voice.set_effects(VoiceEffects::read(inputs));
         if self.voices.slots.len() <= player {

@@ -171,3 +171,21 @@ fn windows_require_global_reflection_instead_of_aliasing_a_group_texture_slot() 
     let mut unsupported = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
     assert_eq!(window_materials(&mut unsupported, &model, &lookup, &mut HashMap::new()), [None, None]);
 }
+
+#[test]
+fn only_plain_groups_with_a_plant_texture_are_lit_as_leaves() {
+    let mut model = solid();
+    let hedge = blackbox_hash::bstring_hash("ORG_CT_HEDGELP");
+    model.texture_hashes[0] = hedge;
+    model.groups[0].effect_id = 0;
+    let mut materials = vec![None, None];
+    plants::route(&model, &mut materials);
+    assert_eq!(materials, [Some(Shading::WorldFoliage), None], "other effects keep their own material");
+    let mut taken = vec![Some(Shading::WorldDistant), None];
+    plants::route(&model, &mut taken);
+    assert_eq!(taken, [Some(Shading::WorldDistant), None], "a routed group stays as it is");
+    model.texture_hashes[0] = 10;
+    let mut wall = vec![None, None];
+    plants::route(&model, &mut wall);
+    assert_eq!(wall, [None, None]);
+}

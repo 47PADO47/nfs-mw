@@ -39,4 +39,37 @@ impl Telemetry {
             false => 0.0,
         }
     }
+
+    /// Visual estimate of hot exhaust flow. Never used to trigger fuel or sound events.
+    pub fn exhaust_load(&self, throttle: f32) -> f32 {
+        if self.shifting {
+            return 0.0;
+        }
+        let revs = match self.red_line > self.idle {
+            true => ((self.rpm - self.idle) / (self.red_line - self.idle)).clamp(0.0, 1.0),
+            false => 0.75,
+        };
+        let boost = f32::from(self.has_induction) * (self.boost_psi / 16.0).clamp(0.0, 1.0);
+        throttle.clamp(0.0, 1.0) * (0.32 + 0.68 * revs + 0.32 * boost)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhaust_load_uses_engine_range_and_only_positive_installed_boost() {
+        let mut t = Telemetry { idle: 1000.0, red_line: 7000.0, rpm: 4000.0, boost_psi: 16.0, ..Default::default() };
+        let mid = t.exhaust_load(1.0);
+        t.has_induction = true;
+        assert!(t.exhaust_load(1.0) > mid);
+        assert_eq!(t.exhaust_load(0.0), 0.0);
+        t.boost_psi = -8.0;
+        assert_eq!(t.exhaust_load(1.0), mid);
+        t.rpm = 7000.0;
+        assert!(t.exhaust_load(1.0) > mid);
+        t.shifting = true;
+        assert_eq!(t.exhaust_load(1.0), 0.0);
+    }
 }

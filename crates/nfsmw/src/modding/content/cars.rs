@@ -262,6 +262,7 @@ fn read_spec(dir: &GameDir, owner: &str, path: &Path) -> Result<(CarSpec, Option
         traffic,
         geometry_in_mod,
         stats,
+        original: car_mods::Original { handling: manifest.handling, sound: manifest.sound },
         engine_sound: manifest.engine_sound.as_ref().map(engine_sound_of),
         car_effects: manifest.car_sound.as_ref().map(car_effects_of),
     };
@@ -270,7 +271,7 @@ fn read_spec(dir: &GameDir, owner: &str, path: &Path) -> Result<(CarSpec, Option
 
 /// The manifest's `[customization]` as the game's own customization of a mod car.
 fn customization_of(table: &blackbox_modding::content::Customization) -> custom::Customization {
-    use blackbox_modding::content::Finish;
+    use blackbox_modding::content::{Finish, Glass};
     let part =
         |part: &blackbox_modding::content::Part| custom::Part { name: part.name.clone(), model: part.model.clone() };
     custom::Customization {
@@ -296,7 +297,13 @@ fn customization_of(table: &blackbox_modding::content::Customization) -> custom:
         tints: table
             .tints
             .iter()
-            .map(|tint| custom::Tint { name: tint.name.clone(), color: tint.color, opacity: tint.opacity })
+            .map(|tint| custom::Tint {
+                name: tint.name.clone(),
+                glass: match &tint.glass {
+                    Glass::Film { color, opacity } => custom::Glass::Film { color: *color, opacity: *opacity },
+                    Glass::Material(name) => custom::Glass::Material(name.clone()),
+                },
+            })
             .collect(),
         rims: table.rims.iter().map(part).collect(),
         spoilers: table.spoilers.iter().map(part).collect(),
@@ -322,6 +329,7 @@ fn customization_of(table: &blackbox_modding::content::Customization) -> custom:
             .map(|livery| custom::Livery { name: livery.name.clone(), texture: livery.texture.clone() })
             .collect(),
         default_livery: table.default_livery,
+        stock_paint_surface: table.stock_paint_surface,
         plate: table.plate.as_ref().map(plate_of),
     }
 }

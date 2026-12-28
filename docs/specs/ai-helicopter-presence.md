@@ -26,6 +26,9 @@ after the fleet check, and maps a chance of 0 to a weight of 100 in both the hel
 
 ## 2. Taken out of play by distance
 
+The rules below describe stock limits. The optional [enhanced police limits](pursuit-limit-options.md)
+keep a pursuing helicopter assigned while ground units still have contact. **[user]**
+
 The cop manager's out-of-play pass looks at every active cop. A vehicle that is out of the game camera's view and farther
 than **600 m** (a ground car: 375 m) from the point **75 m ahead of its target** along the target's direction is removed
 from the world at once: no exit flight, no turning back. **[binary]** The removal counts as the helicopter leaving the

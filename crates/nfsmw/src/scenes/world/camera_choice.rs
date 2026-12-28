@@ -27,6 +27,9 @@ impl WorldScene {
         if let Some(lens) = self.garage_lens(aspect) {
             return lens;
         }
+        if let Some(camera) = self.final_loss_camera() {
+            return camera.lens(aspect);
+        }
         if let Some(lens) = self.moment.lens(aspect) {
             return lens;
         }
@@ -97,6 +100,9 @@ impl WorldScene {
     /// The selected retained shot on the physical body, independent of render interpolation.
     pub(super) fn simulation_lens(&self, aspect: f32) -> Lens {
         let _trace = blackbox_trace::scope("World: simulation lens");
+        if let Some(camera) = self.final_loss_camera() {
+            return camera.lens(aspect);
+        }
         if let Some(lens) = self.moment.lens(aspect) {
             return lens;
         }
@@ -184,7 +190,11 @@ impl WorldScene {
             return None;
         }
         let lens = self.gameplay_lens(self.drawn_aspect);
-        Some(crate::hud::HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport: [0.0, 0.0] })
+        Some(crate::hud::HudCamera {
+            view_proj: lens.view_proj().to_cols_array_2d(),
+            viewport: [0.0, 0.0],
+            bend: Default::default(),
+        })
     }
 
     /// Raw custom intent. Speedbreaker optics belong to the real-time camera timeline.

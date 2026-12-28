@@ -68,6 +68,12 @@ impl Nos {
     }
 
     pub fn update(&mut self, spec: &NosSpec, i: &NosInput) {
+        self.update_with_catch_up(spec, 0.0, i);
+    }
+
+    /// The racing engine adjusts tank changes only. The torque and the
+    /// release timer stay the same as for the unassisted car.
+    pub(crate) fn update_with_catch_up(&mut self, spec: &NosSpec, catch_up: f32, i: &NosInput) {
         let t = i.tuning.clamp(-1.0, 1.0);
         let boost_n = spec.torque_boost * (1.0 + 0.25 * t);
         let capacity_n = spec.nos_capacity * (1.0 - 0.25 * t);
@@ -94,7 +100,7 @@ impl Nos {
             );
         }
         if engaged && self.capacity > 0.0 {
-            self.capacity = (self.capacity - i.dt / capacity_n).max(0.0);
+            self.capacity = (self.capacity - (i.dt / capacity_n) * (1.0 - 0.5 * catch_up)).max(0.0);
             self.boost = 1.0 + boost_n;
             self.engaged = 1.0;
             return;
@@ -105,7 +111,7 @@ impl Nos {
             return;
         }
         if self.capacity < 1.0 && recharge > 0.0 {
-            self.capacity = (self.capacity + i.dt / recharge).min(1.0);
+            self.capacity = (self.capacity + (i.dt / recharge) * (1.0 + catch_up)).min(1.0);
         }
         self.engaged = 0.0;
     }

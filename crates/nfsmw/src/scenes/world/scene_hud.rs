@@ -1,13 +1,15 @@
 //! Visibility and composition of the world HUD.
 use nfsmw_data::world::DEFAULT_TRACK;
 
-use super::WorldScene;
+use super::{WorldScene, space};
+use crate::settings::SpeedUnits;
 
 impl WorldScene {
-    pub(super) fn note_police_speech_now(&mut self, phase: Option<blackbox_pursuit::siren::Phase>) {
+    pub(super) fn note_speech_now(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.note_police_speech(phase);
         }
+        self.career.phone.call_active = phone_call;
     }
 
     pub(super) fn scene_hud(&self) -> Option<crate::hud::HudState> {
@@ -37,12 +39,13 @@ impl WorldScene {
                 ..Default::default()
             });
         }
-        if self.moment.hides_hud() || self.moment_shots.cams.hides_hud() {
-            return None;
-        }
         let looking_back = self.players.lead().is_some_and(|d| d.camera_looking_back(self.camera_mode));
-        if looking_back && !self.tuning.show_hud_on_look_back {
-            return None;
+        if self.moment.hides_hud()
+            || self.moment_shots.cams.hides_hud()
+            || (looking_back && !self.tuning.show_hud_on_look_back)
+        {
+            // No sample leaves the viewer's idle instruments over the shot.
+            return Some(crate::hud::HudState { visible: false, ..Default::default() });
         }
         let mut state = self.hud_frame()?;
         // The minimap is the city's picture: a second world has none (`docs/specs/second-world.md`).
@@ -82,7 +85,7 @@ impl WorldScene {
         }
         let rain = self.rain.intensity();
         let look = self.player_look(&self.speech_look).unwrap_or_default();
-        let mut feed = self.traffic.as_ref()?.pursuit_feed()?;
+        let mut feed = self.traffic.as_ref()?.radio_feed()?;
         feed.rain_intensity = rain;
         feed.speech.player.car_type = look.car_type;
         feed.speech.player.car_colour = look.colour;
@@ -91,6 +94,9 @@ impl WorldScene {
             .audio_environment
             .as_ref()
             .map_or(crate::audio::environment_context::NO_SPEECH_PLACE, |map| map.speech_place(at));
+        feed.speech.player.metric = SpeedUnits::current() == SpeedUnits::Metric;
+        let camera = glam::Vec3::from_array(space::to_physics(self.gameplay_lens(1.0).position));
+        feed.speech.racer_distance = self.traffic.as_ref()?.nearest_racer(camera);
         Some(feed)
     }
 

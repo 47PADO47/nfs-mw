@@ -22,6 +22,7 @@ fn background(h: &Harness) -> blackbox_feng::UiTree {
 fn batch12_pause_tuning_and_options_keep_one_authored_background_beneath_their_pages() {
     let mut h = Harness::open(screen::PAUSE_MENU, Args { pause: true, ..Default::default() }).expect("installed menus");
     h.wait(1.0);
+    assert!(h.screens.has_pause_menu());
     let tree = background(&h);
     let shade = tree.nodes.iter().find(|node| node.name_hash == 0x2716_CDBF).expect("authored backdrop group");
     assert!(shade.visible && shade.world_colour[3] > 0);
@@ -30,10 +31,12 @@ fn batch12_pause_tuning_and_options_keep_one_authored_background_beneath_their_p
     h.press(pad::RIGHT);
     h.press(pad::ACCEPT);
     h.wait(1.0);
+    assert!(h.screens.has_pause_menu());
     background(&h);
     h.press(pad::ACCEPT);
     h.wait(1.0);
     assert_eq!(h.screens.top(), Some(screen::PAUSE_OPTIONS));
+    assert!(h.screens.has_pause_menu());
     background(&h);
     let mut env = Env { settings: &mut h.settings, changed: &mut h.changed, caps: test_caps::native(), mods: None };
     h.screens.open_with("Pause_Performance_Tuning.fng", Box::new(Cover), false, &mut env);
@@ -41,7 +44,9 @@ fn batch12_pause_tuning_and_options_keep_one_authored_background_beneath_their_p
     let pages = h.screens.presented(&Bindings::default(), InputDevice::Xbox);
     assert_eq!(pages.len(), 2, "the covering tuning page hides the pause menu, while retaining the background");
     background(&h);
+    assert!(h.screens.has_pause_menu());
     h.screens.clear();
+    assert!(!h.screens.has_pause_menu());
     let mut env = Env { settings: &mut h.settings, changed: &mut h.changed, caps: test_caps::native(), mods: None };
     h.screens.open(screen::MAIN_MENU, Args::default(), true, &mut env);
     h.wait(1.0);

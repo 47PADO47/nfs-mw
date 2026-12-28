@@ -1,6 +1,7 @@
 //! A [`ScreenLogic`] handles game messages from a package and changes its objects
 //! (docs/specs/frontend-menus.md, section 1).
 
+use blackbox_feng::package::ObjectKind;
 use blackbox_feng::{ObjectRef, PackageId, Runtime, fe_hash_upper};
 use blackbox_gfx::Capabilities;
 use glam::Vec2;
@@ -17,9 +18,11 @@ use crate::ui::UiAssets;
 pub enum Category {
     Audio,
     Video,
+    /// The Video page's second page (`graphics_page.rs`), opened from its last row.
+    VideoAdvanced,
     Gameplay,
     Player,
-    /// The Custom HUD's options (`hud_options.rs`), shown in every style.
+    /// The HUD page for the Custom and Remastered interfaces.
     Hud,
     Controls,
     /// Discord Rich Presence: its own icon and sub-screen (the toggles are `options_rows.rs`'s rows).
@@ -79,6 +82,8 @@ pub enum Command {
     OpenTuning,
     /// Return an eligible career free-roam session to the safe house.
     JumpToSafeHouse,
+    /// Give up the career race in progress and go on in free roam.
+    QuitRaceToFreeRoam,
     /// Replace the top screen with another.
     Switch(String, Args),
     Push(String, Args),
@@ -126,6 +131,8 @@ pub enum Command {
     },
     /// Close the pause menu and go on driving.
     Resume,
+    /// The photo page took its photo: the world shows it as one.
+    PhotoMoment(crate::viewer::PhotoMoment),
     /// Resume driving and request the speed camera photo autosave.
     AcceptTrapPhoto,
     /// End co-op from the pause menu: player 2's car leaves the world, then the game goes on for player 1 alone.
@@ -142,6 +149,7 @@ pub enum Command {
     LeaveCarLot,
     /// Set the GPS route to a point on the road (render space x, y), then close the map and go on driving.
     SetWaypoint([f32; 2]),
+    ClearWaypoint,
     /// Show the lap table of a race (`PostRace_Results.fng`) in place of the screen on top (`photo.rs`).
     ShowResults(crate::viewer::RaceReport),
     /// Show the win photo of a race again, in place of the results the photo's Race Stats opened (`post_race/screen.rs`).
@@ -172,6 +180,10 @@ pub enum Command {
     /// screen, as a rival challenge does (`flow_rival.rs`).
     LaunchEvent {
         event: String,
+    },
+    /// The driver chose Accept on the road event preview.
+    AcceptRaceMarker {
+        zone: String,
     },
     /// The milestones or bounty sheet, answered Yes: the world starts with the car at this marker (`flow_rival.rs`).
     JumpTo(crate::career::JumpPoint),
@@ -277,9 +289,15 @@ impl Cx<'_> {
             self.rt.set_text(ObjectRef { package: self.package, index }, text);
         }
     }
-    /// Sets the text of the string object with this name hash (and nothing else). Nothing when the screen has none.
+    /// Sets the text of the string with this name hash; of a group, every string directly inside it (a text and its
+    /// shadow). Nothing when the screen has none.
     pub fn text_object(&mut self, name_hash: u32, text: &str) {
         let Some(object) = self.object(name_hash) else { return };
+        let group =
+            self.rt.package(self.package).is_some_and(|def| def.objects[object.index].kind == ObjectKind::Group);
+        if group {
+            return self.text_group(name_hash, text);
+        }
         self.rt.set_text(object, text);
     }
 

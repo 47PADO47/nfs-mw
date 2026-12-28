@@ -18,3 +18,7 @@ pub const TEXTURE_ANIM_PACK_HEADER: u32 = 0x3030_0101;
 pub const TEXTURE_ANIM_PACK_ANIMS: u32 = 0x3030_0102;
 /// 16-byte frame entries (texture name hash + runtime pointers).
 pub const TEXTURE_ANIM_PACK_FRAMES: u32 = 0x3030_0103;
+/// NFS: Carbon's animated textures: one animation each, in a pack of their own inside a texture pack.
+pub const CARBON_TEXTURE_ANIM: u32 = 0xB331_2004;
+pub const CARBON_TEXTURE_ANIM_RECORD: u32 = 0x3331_2001;
+pub const CARBON_TEXTURE_ANIM_FRAMES: u32 = 0x3331_2002;

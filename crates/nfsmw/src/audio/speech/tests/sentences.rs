@@ -7,6 +7,7 @@ use ea_audio::speech::{Assembler, Chosen, Repeats, Sentences, SpeechIndex, Voice
 use game_install::GameDir;
 use nfsmw_data::speech::{SpeechEvent, events};
 
+use crate::audio::speech::dispatcher::WITHOUT_SENTENCE;
 use crate::audio::speech::params::{self, Param, SpeechParams, signature};
 use crate::audio::speech::random::Rng;
 use crate::audio::speech::{Files, Lines};
@@ -51,9 +52,9 @@ fn the_argument_lists_agree_with_the_tests_of_every_sentence() {
     let mut checked = 0;
     let mut done = std::collections::HashSet::new();
     for event in &world.events {
-        // `collworld_spin` carries the number of `collisionworld` (98) in the attribute database: one record, checked
-        // under the first name.
-        if !done.insert(event.id) {
+        // `collworld_spin` carries the number of `collisionworld` (98) in the attribute database: one record, whose
+        // arguments are those of `collisionworld`.
+        if event.name == WITHOUT_SENTENCE || !done.insert(event.id) {
             continue;
         }
         let Some(sentence) = u16::try_from(event.id).ok().and_then(|id| world.sentences.sentence(id)) else { continue };

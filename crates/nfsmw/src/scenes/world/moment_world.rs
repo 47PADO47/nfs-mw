@@ -21,7 +21,7 @@ impl WorldScene {
 
     /// The breaker sequences asked for these scenes this step. The first the rules allow plays.
     pub(super) fn play_moments(&mut self, scenes: Vec<String>) {
-        if scenes.is_empty() {
+        if scenes.is_empty() || self.moments_blocked() {
             return;
         }
         if !self.moment_allowed(MomentKind::Breakers) {
@@ -58,6 +58,9 @@ impl WorldScene {
         self.moment.advance(sim_dt);
         self.sync_moment_ownership();
         if self.moment.take_cut() {
+            if !self.moment.hides_hud() {
+                self.moment_shots.cams.back_to_gameplay();
+            }
             self.cut.arm();
         }
         if let Some(traffic) = self.traffic.as_mut() {
@@ -87,6 +90,15 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut() {
             drive.set_cinematic_input(Some(input));
         }
+    }
+
+    pub(super) fn interrupt_breaker(&mut self) {
+        self.moment.interrupt();
+        self.sync_moment_ownership();
+        if let Some(traffic) = self.traffic.as_mut() {
+            traffic.hold_busted(false);
+        }
+        self.cut.arm();
     }
 
     fn sync_moment_ownership(&mut self) {

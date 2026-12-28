@@ -3,13 +3,20 @@
 //! The model is pure. Callers pass the frame time, the zone samples and the base roll; nothing here
 //! reads the game or the GPU. Values the spec has not measured yet are parameters, not constants.
 
+pub mod breeze;
 mod curtain;
+mod downpour;
 pub mod drops;
+pub mod front;
 pub mod lens;
+pub mod lens_water;
+pub mod lightning;
 pub mod rain;
+pub mod shower;
 #[cfg(test)]
 mod tests;
 pub mod wind;
+pub mod windblown;
 
 /// A chance below this forces the rain off (the script hook's threshold).
 pub const DRY_THRESHOLD: f32 = 0.01;

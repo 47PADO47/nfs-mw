@@ -269,3 +269,20 @@ fn a_bad_engine_sound_is_refused() {
     }
     assert!(car("[engine_sound]\nidle_rpm = 800.0\nredline_rpm = 7000.0\nlayers = []\n").is_err());
 }
+
+#[test]
+fn a_car_names_the_installed_car_it_drives_and_sounds_like() {
+    let manifest = car("handling = \"bmwm3gtr\"\nsound = \"BMWM3GTR\"").unwrap();
+    assert_eq!(manifest.handling.as_deref(), Some("BMWM3GTR"));
+    assert_eq!(manifest.sound.as_deref(), Some("BMWM3GTR"));
+    assert_eq!(car("").unwrap().handling, None);
+    assert_eq!(car("handling = \"a car\""), Err(ContentError::InvalidInstalledCar("handling", "a car".to_owned())));
+}
+
+#[test]
+fn an_installed_car_takes_the_place_of_the_cars_own_table() {
+    let stats = car("handling = \"CAMARO\"\n[stats]\nmass_kg = 1400.0");
+    assert_eq!(stats, Err(ContentError::InstalledCarConflict("handling")));
+    let engine = car(&format!("sound = \"CAMARO\"\n{ENGINE}"));
+    assert_eq!(engine, Err(ContentError::InstalledCarConflict("sound")));
+}

@@ -40,6 +40,20 @@ pub enum Pick {
     Patrol(usize),
 }
 
+/// A place on the road that can take a car.
+pub(super) struct Site {
+    nav: RoadNav,
+    /// The distance from the player the probe aimed for, metres.
+    distance: f32,
+}
+
+impl Site {
+    /// The point on the lane, physics space.
+    pub(super) fn position(&self) -> Vec3 {
+        self.nav.position
+    }
+}
+
 impl TrafficWorld {
     /// Tries to add the car `pick` ahead of `focus`. Returns whether it worked.
     pub(super) fn spawn_one(
@@ -50,32 +64,31 @@ impl TrafficWorld {
         collision: &CollisionWorld,
         surfaces: &SurfaceTable,
     ) -> bool {
-        self.population_stats.attempts += 1;
-        match self.try_spawn_one(pick, cruise, focus, collision, surfaces) {
-            Ok(()) => {
-                self.population_stats.spawned += 1;
-                true
-            }
-            Err(reason) => {
-                self.population_stats.rejected[reason as usize] += 1;
-                false
-            }
+        let Some(site) = self.find_site(matches!(pick, Pick::Patrol(_)), focus, collision) else { return false };
+        // Patrols use the heat row's separate population cap, including when traffic is disabled.
+        if let Pick::Traffic(model) = pick
+            && !self.has_room(model, &site, focus)
+        {
+            return false;
         }
+        self.stand(pick, site, cruise, collision, surfaces)
     }
 
-    fn try_spawn_one(
-        &mut self,
-        pick: Pick,
-        cruise: Cruise,
-        focus: Focus,
-        collision: &CollisionWorld,
-        surfaces: &SurfaceTable,
-    ) -> Result<(), Rejection> {
-        let occupied = self.population_slots(focus);
+    /// Probes the road once for a traffic car, or for a patrol. The kind of car is not known yet.
+    pub(super) fn find_site(&mut self, patrol: bool, focus: Focus, collision: &CollisionWorld) -> Option<Site> {
+        self.population_stats.attempts += 1;
+        self.probe_road(patrol, focus, collision).map_err(|reason| self.reject(reason)).ok()
+    }
+
+    pub(super) fn reject(&mut self, reason: Rejection) {
+        self.population_stats.rejected[reason as usize] += 1;
+    }
+
+    fn probe_road(&mut self, patrol: bool, focus: Focus, collision: &CollisionWorld) -> Result<Site, Rejection> {
         let rng = &mut self.rng.population;
-        let probe = match pick {
-            Pick::Traffic(_) => traffic_probe(rng, focus, &self.policy),
-            Pick::Patrol(_) => patrol_probe(rng, cop_probe_focus(&self.cops, focus)),
+        let probe = match patrol {
+            false => traffic_probe(rng, focus, &self.policy),
+            true => patrol_probe(rng, cop_probe_focus(&self.cops, focus)),
         };
         let Probe { distance, at, dir } = probe;
         let heading = space::to_physics(Vec3::new(dir.cos(), dir.sin(), 0.0));
@@ -87,10 +100,55 @@ impl TrafficWorld {
         {
             return Err(Rejection::Lane);
         }
-        let pick = match pick {
-            Pick::Traffic(i) => Pick::Traffic(self.trim_for_lane(i, nav.position, focus)),
-            patrol => patrol,
+        if !patrol && !self.on_race_roads(nav.segment) {
+            return Err(Rejection::Route);
+        }
+        if collision.resident_near(nav.position.to_array(), 40.0) == Some(false) {
+            return Err(Rejection::Collision);
+        }
+        let render_at = space::to_render(nav.position.to_array());
+        if glam::Vec2::new(render_at.x - focus.position[0], render_at.y - focus.position[1]).length() > distance + 50.0
+        {
+            return Err(Rejection::Projection);
+        }
+        let others = self.cars.iter().map(|c| (c.physics_position(), c.trailer_length()));
+        let spaced = match patrol {
+            false => clear_spawn(nav.position, focus, self.policy.spawn_min as f32, 0.0, others),
+            // A patrol keeps the cop manager's lane spacing and window, measured from the camera.
+            true => cop_spawn_point_valid(&self.cops, nav.position, focus) && cop_lane_clear(&self.cars, &nav),
         };
+        match spaced {
+            true => Ok(Site { nav, distance }),
+            false => Err(Rejection::Spacing),
+        }
+    }
+
+    /// Whether the budget and the spacing at `site` have room for the traffic model at `index` with its trailer.
+    pub(super) fn has_room(&mut self, index: usize, site: &Site, focus: Focus) -> bool {
+        let trailer = self.models[index].trailer.as_ref();
+        if self.traffic_slots(focus) + 1 + usize::from(trailer.is_some()) > self.target {
+            self.reject(Rejection::Budget);
+            return false;
+        }
+        let length = trailer.map_or(0.0, |t| 2.0 * t.physics.spec.dimension.z);
+        let others = self.cars.iter().map(|c| (c.physics_position(), c.trailer_length()));
+        if !clear_of_cars(site.nav.position, length, others) {
+            self.reject(Rejection::Spacing);
+            return false;
+        }
+        true
+    }
+
+    /// Puts the car `pick` on the road at `site`. Returns whether it stands.
+    pub(super) fn stand(
+        &mut self,
+        pick: Pick,
+        site: Site,
+        cruise: Cruise,
+        collision: &CollisionWorld,
+        surfaces: &SurfaceTable,
+    ) -> bool {
+        let Site { mut nav, distance } = site;
         let model: &TrafficModel = match pick {
             Pick::Traffic(i) => &self.models[i],
             Pick::Patrol(i) => &self.cop_models[i].model,
@@ -100,33 +158,8 @@ impl TrafficWorld {
             Pick::Traffic(_) => super::mod_traffic::scaled(cruise, &model.name),
             Pick::Patrol(_) => cruise,
         };
-        let slots = 1 + usize::from(model.trailer.is_some());
-        // Patrols use the heat row's separate population cap, including when traffic is disabled.
-        if matches!(pick, Pick::Traffic(_)) && occupied + slots > self.target {
-            return Err(Rejection::Budget);
-        }
         nav.half_width = model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);
-        if collision.resident_near(nav.position.to_array(), 40.0) == Some(false) {
-            return Err(Rejection::Collision);
-        }
-        let render_at = space::to_render(nav.position.to_array());
-        if glam::Vec2::new(render_at.x - focus.position[0], render_at.y - focus.position[1]).length() > distance + 50.0
-        {
-            return Err(Rejection::Projection);
-        }
-        let length = model.trailer.as_ref().map_or(0.0, |t| 2.0 * t.physics.spec.dimension.z);
-        let others = self.cars.iter().map(|c| (c.physics_position(), c.trailer_length()));
-        let spaced = match pick {
-            Pick::Traffic(_) => clear_spawn(nav.position, focus, self.policy.spawn_min as f32, length, others),
-            // A patrol keeps the cop manager's lane spacing and window, measured from the camera.
-            Pick::Patrol(_) => {
-                cop_spawn_point_valid(&self.cops, nav.position, focus) && cop_lane_clear(&self.cars, &nav)
-            }
-        };
-        if !spaced {
-            return Err(Rejection::Spacing);
-        }
         let render = space::to_render(nav.position.to_array());
         let facing = space::to_render(nav.forward.to_array());
         let spawn = Spawn { position: render, heading: facing.y.atan2(facing.x) };
@@ -137,19 +170,27 @@ impl TrafficWorld {
             START_LOOK_AHEAD,
             &mut self.rng.population,
         );
+        let period = match pick {
+            Pick::Traffic(_) => super::traffic::THINK_STEPS,
+            Pick::Patrol(_) => super::cop::THINK_STEPS,
+        };
         let start = Start {
-            stagger: (self.rng.population.next_f32() * 10.0) as u32,
+            stagger: (self.rng.population.next_f32() * period as f32) as u32,
             speed: START_SPEED_FACTOR * cruise.street.min(cruise.highway),
             cruise,
             patrol: matches!(pick, Pick::Patrol(_)),
         };
         let car = AiCar::place(model, Role::Traffic, nav, spawn, start, &WorldGround { collision, surfaces });
-        let Some(car) = car else { return Err(Rejection::Ground) };
+        let Some(car) = car else {
+            self.reject(Rejection::Ground);
+            return false;
+        };
         let towing =
             car.trailer().map_or(String::new(), |t| format!(" with a {:.1} m trailer", 2.0 * t.half_dimensions().z));
         log::info!("traffic: {}{towing} at ({:.0}, {:.0}), {} m ahead", car.name, render.x, render.y, distance as i32);
         self.admit(car);
-        Ok(())
+        self.population_stats.spawned += 1;
+        true
     }
 }
 
@@ -280,7 +321,7 @@ impl TrafficWorld {
             START_LOOK_AHEAD,
             &mut self.rng.population,
         );
-        let cruise = super::mod_traffic::scaled(Cruise::default(), &model.name);
+        let cruise = super::mod_traffic::scaled(Cruise::default(), super::asked::unpainted(&model.name));
         let start = Start {
             stagger: (self.rng.population.next_f32() * 10.0) as u32,
             speed: START_SPEED_FACTOR * cruise.street.min(cruise.highway),
@@ -291,7 +332,7 @@ impl TrafficWorld {
         else {
             return false;
         };
-        log::info!("traffic: {} at ({:.0}, {:.0}), asked for by a mod", car.name, render.x, render.y);
+        log::info!("traffic: {} at ({:.0}, {:.0}), asked for by name", car.name, render.x, render.y);
         self.admit(car);
         true
     }

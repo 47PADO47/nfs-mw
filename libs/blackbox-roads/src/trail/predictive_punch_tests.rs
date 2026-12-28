@@ -170,3 +170,11 @@ fn civilian_queue_ignores_nonclosing_bodies_outside_the_native_side_clearance() 
     punch_avoidables(&mut cookies, &body(0.0, 0.0), [other], true, 1.0, Drift::default());
     assert!(cookies.iter().all(|cookie| cookie.flags & CUT == 0));
 }
+
+#[test]
+fn approach_includes_height_and_vertical_relative_velocity_on_a_grade() {
+    let p = Vec3::new(0.0, 3.0, 6.0);
+    let v = Vec3::new(0.0, 2.0, -3.0);
+    assert!((approach_time(p, v) - 12.0 / 13.0).abs() < 1e-6);
+    assert_eq!(approach_time(p, Vec3::Y), -3.0);
+}

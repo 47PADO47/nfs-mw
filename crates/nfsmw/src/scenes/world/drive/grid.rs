@@ -1,6 +1,13 @@
 //! The race grid: before GO the player's body is held while its pedals remain under driver control.
 
 use super::{Drive, DriveInput, SpawnRequest};
+use blackbox_driver::{ControllerKind, DriveFlags, DriveRequest, Driver};
+
+pub(super) struct SteeringAssist {
+    target: glam::Vec3,
+    driver: Driver,
+    time: f32,
+}
 use crate::scenes::world::road::Spawn;
 
 /// Below this speed (m/s) the assist leaves the steering to the player.
@@ -11,6 +18,9 @@ impl Drive {
     /// so the engine can be revved. Body holding prevents departure independently of pedal input.
     pub fn hold_on_grid(&mut self, held: bool) {
         self.gridded = held;
+        if !held {
+            self.grid_motion = None;
+        }
         if let Some(sim) = self.sim.as_mut() {
             sim.set_race_staging(held);
         }
@@ -44,9 +54,27 @@ impl Drive {
     }
 
     /// Sets the point the car steers at by itself (physics space), or clears it. While it is set, the car's steering
-    /// follows the point above 1 m/s and the player's own steering is ignored (`docs/specs/race-mode.md` section 8).
+    /// follows the point above 1 m/s forward and the player's own steering is ignored (`docs/specs/race-mode.md` section 8).
     pub fn set_steer_assist(&mut self, aim: Option<glam::Vec3>) {
-        self.assist_aim = aim;
+        match aim {
+            None => self.assist_aim = None,
+            Some(target) => {
+                let controller = self.assist_aim.get_or_insert_with(|| SteeringAssist {
+                    target,
+                    driver: Driver::new(ControllerKind::Pid, true),
+                    time: 0.0,
+                });
+                controller.target = target;
+            }
+        }
+    }
+
+    pub(in crate::scenes::world) fn hash_steer_assist(&self, hash: &mut crate::scenes::world::StateHasher) {
+        if let Some(assist) = &self.assist_aim {
+            hash.vec3(assist.target);
+            hash.f32(assist.time);
+            assist.driver.visit_state(&mut |word| hash.u32(word));
+        }
     }
 
     /// The steering the player asks for now, -1 to 1 (positive to the right), whatever the assist does with it.
@@ -55,14 +83,21 @@ impl Drive {
     }
 
     /// The input with the assist's steering, when it is on and the car is moving.
-    pub(super) fn assisted(aim: Option<glam::Vec3>, sim: &super::sim::CarSim, input: DriveInput) -> DriveInput {
-        let Some(aim) = aim else { return input };
+    pub(super) fn assisted(
+        aim: Option<&mut SteeringAssist>,
+        sim: &super::sim::CarSim,
+        input: DriveInput,
+        dt: f32,
+    ) -> (DriveInput, bool) {
+        let Some(aim) = aim else { return (input, false) };
         let view = sim.driver_view();
-        if view.forward_speed.abs() < ASSIST_MIN_SPEED {
-            return input;
+        if view.forward_speed < ASSIST_MIN_SPEED {
+            return (input, false);
         }
-        let (steer, _) = blackbox_driver::simple_steering(view.position, view.forward, aim, view.max_steer, false);
-        DriveInput { steer, ..input }
+        let request = DriveRequest { target: aim.target, speed: view.speed, flags: DriveFlags(DriveFlags::STEER) };
+        let steer = aim.driver.step(&view, &request, dt, aim.time).steer;
+        aim.time += dt;
+        (DriveInput { steer, ..input }, true)
     }
 
     /// Asks for the car to be put exactly at `spawn` (the race's start), rolling at `speed` m/s (0 for a standing
@@ -78,6 +113,17 @@ impl Drive {
             exact: Some(spawn),
             strict: true,
         });
+    }
+}
+
+impl Drive {
+    /// Makes the car ready for a race start, as the original prepares every racer at each start and restart: the
+    /// damage is repaired, the nitrous tank and the Speedbreaker meter are full and the Speedbreaker is off
+    /// (`docs/specs/race-restart.md` section 5).
+    pub fn prepare_for_race(&mut self) {
+        self.repair();
+        self.refill_extra(true, false);
+        self.breaker.refill();
     }
 }
 

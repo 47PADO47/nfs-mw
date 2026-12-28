@@ -1,7 +1,6 @@
 //! Player preferences and explicit, session-only testing overrides for F5.
 pub mod reference;
 pub mod storage;
-pub mod view;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -17,7 +16,7 @@ pub struct CameraPreferences {
     pub preserve_framing: bool,
     pub center_key: String,
     pub hide_ui_key: String,
-    /// The game pauses while the F5, F6 or F8 overlay is open (single player only), so a screenshot or a toggle is not
+    /// The game pauses while a developer panel is open (single player only), so a screenshot or a toggle is not
     /// interrupted by the chase.
     pub pause_overlays: bool,
 }
@@ -129,8 +128,9 @@ pub struct State {
     pub selected_bookmark: Option<Bookmark>,
     pub freecam: bool,
     pub free_fov: Option<f32>,
+    /// The view the last frame was drawn from, whichever camera it was.
+    pub view: Option<crate::viewer::camera::pose::Pose>,
     pub hide_ui: bool,
-    pub tab: usize,
     pub name: String,
     pub relative: bool,
     pub coordinates: [f32; 2],
@@ -144,9 +144,11 @@ pub struct State {
     pub pending_jump: Option<(i32, Option<u8>)>,
     /// The last reference jump that landed: the place, where the car stands (render x, y) and its heading (degrees).
     pub landed: Option<(i32, [f32; 2], f32)>,
-    /// A short message for the on-screen toast (the heat keys), taken by the overlay.
+    /// A short message for the on-screen toast (the heat keys, a failed autosave), taken by the overlay.
     pub toast: Option<String>,
     pub trace: reference::TraceView,
+    /// How many cars on the road were put there by name.
+    pub placed_cars: usize,
 }
 #[derive(Clone)]
 pub enum Action {

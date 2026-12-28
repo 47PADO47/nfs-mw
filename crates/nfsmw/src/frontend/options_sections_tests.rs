@@ -41,7 +41,7 @@ fn the_default_section_has_no_title_and_is_first_on_every_page() {
 #[test]
 fn a_page_without_sections_is_its_rows_as_they_were() {
     for category in [Category::Audio, Category::Player, Category::Controls, Category::Discord, Category::Hud] {
-        assert_eq!(page(category, &caps(), Vec::new()), own_rows(category, &caps()));
+        assert_eq!(page(category, &caps(), Vec::new()), own_rows(category, &caps(), UiStyle::Original));
     }
 }
 
@@ -50,14 +50,17 @@ fn gameplay_groups_the_experimental_rows_and_the_rider_rows_and_keeps_the_rest_u
     let page = page(Category::Gameplay, &caps(), Vec::new());
     assert_eq!(heading_titles(&page), ["Experimental", "RIDE 6"]);
     let experimental = under(&page, "Experimental");
-    assert_eq!(experimental, [Setting::TurnSignals, Setting::CopHealthBars, Setting::AirControl]);
+    assert_eq!(
+        experimental,
+        [Setting::TrafficLights, Setting::TurnSignals, Setting::CopHealthBars, Setting::AirControl]
+    );
     let ride6 = under(&page, "RIDE 6");
     assert_eq!(ride6[0], Setting::RiderGear);
     assert!(ride6.iter().all(|setting| matches!(setting, Setting::RiderGear | Setting::Rider(_))));
     assert!(ride6.iter().filter(|setting| matches!(setting, Setting::Rider(_))).count() == 5);
     let first_heading = page.iter().position(|row| row.setting.is_heading()).unwrap();
     let default: Vec<Setting> = page[..first_heading].iter().map(|row| row.setting).collect();
-    for ordinary in [Setting::HudLayout, Setting::UiStyle, Setting::Camera, Setting::Language, Setting::Autosave] {
+    for ordinary in [Setting::HudLayout, Setting::UiStyle, Setting::Hud, Setting::Language, Setting::Autosave] {
         assert!(default.contains(&ordinary), "{ordinary:?} stays in the default section");
     }
     assert!(!default.contains(&Setting::TurnSignals) && !default.contains(&Setting::RiderGear));
@@ -65,8 +68,8 @@ fn gameplay_groups_the_experimental_rows_and_the_rider_rows_and_keeps_the_rest_u
 
 #[test]
 fn every_row_of_a_page_is_in_exactly_one_section() {
-    for category in [Category::Gameplay, Category::Video] {
-        let flat = own_rows(category, &caps());
+    for category in [Category::Gameplay, Category::Video, Category::VideoAdvanced] {
+        let flat = own_rows(category, &caps(), UiStyle::Original);
         let mut sectioned: Vec<Row> = page(category, &caps(), Vec::new());
         sectioned.retain(|row| !row.setting.is_heading());
         assert_eq!(sectioned.len(), flat.len(), "{category:?}: nothing lost or doubled");
@@ -77,16 +80,36 @@ fn every_row_of_a_page_is_in_exactly_one_section() {
 }
 
 #[test]
-fn the_video_page_groups_its_experimental_rows() {
-    let page = page(Category::Video, &caps(), Vec::new());
-    assert_eq!(heading_titles(&page), ["Experimental"]);
-    let experimental = under(&page, "Experimental");
-    assert!(experimental.contains(&Setting::Renderer(RendererSetting::RayTracing)));
-    assert!(experimental.contains(&Setting::Graphics(GraphicsSetting::AmbientOcclusion)));
-    assert!(experimental.contains(&Setting::SpeedTrails) && experimental.contains(&Setting::SpeedTrailStyle));
+fn the_advanced_page_opens_on_the_quality_choices_and_groups_the_rest() {
+    use crate::frontend::graphics_page::PageSetting;
+    let page = page(Category::VideoAdvanced, &caps(), Vec::new());
+    assert_eq!(heading_titles(&page), ["Picture", "Effects", "Display", "Extras"]);
+    assert!(under(&page, "Picture").contains(&Setting::Page(PageSetting::Vignette)));
+    assert!(under(&page, "Effects").contains(&Setting::SpeedTrails));
+    assert!(under(&page, "Display").contains(&Setting::Page(PageSetting::Monitor)));
+    assert!(under(&page, "Extras").contains(&Setting::Metrics));
     let heading_at = page.iter().position(|row| row.setting.is_heading()).unwrap();
-    assert!(page[..heading_at].iter().any(|row| row.setting == Setting::WindowMode), "the ordinary rows come first");
-    assert!(page[..heading_at].iter().any(|row| row.setting == Setting::Vsync));
+    assert!(page[..7].iter().all(|row| matches!(row.setting, Setting::Page(PageSetting::Level(_)))));
+    assert_eq!(heading_at, 14, "seven quality choices, then distances, filtering, shadows and wet roads");
+}
+
+#[test]
+fn the_video_page_has_the_presets_on_top_and_upscaling_and_rays_in_plain_sight() {
+    use crate::frontend::graphics_options::GraphicsSetting;
+    use crate::frontend::graphics_page::PageSetting;
+    use crate::frontend::graphics_switches::Switch;
+    let mut rtx = Capabilities::mock_dlss("blackbox", blackbox_gfx::GraphicsApi::Vulkan);
+    let page = page(Category::Video, &rtx, Vec::new());
+    assert_eq!(page[0].setting, Setting::Graphics(GraphicsSetting::Quality));
+    assert_eq!(heading_titles(&page), ["Upscaling", "Ray Tracing", "Picture", "More"]);
+    assert_eq!(under(&page, "Upscaling")[0], Setting::Upscaler);
+    assert!(under(&page, "Upscaling").contains(&Setting::Page(PageSetting::Switch(Switch::RayReconstruction))));
+    assert!(under(&page, "Ray Tracing").contains(&Setting::Page(PageSetting::Switch(Switch::RayShadows))));
+    assert!(under(&page, "Picture").contains(&Setting::Page(PageSetting::Switch(Switch::SunShafts))));
+    assert_eq!(under(&page, "More"), [Setting::AdvancedGraphics]);
+    rtx.ray_tracing = blackbox_gfx::RtSupport::None;
+    let page = super::page(Category::Video, &rtx, Vec::new());
+    assert_eq!(under(&page, "Ray Tracing"), [Setting::Page(PageSetting::RayTracing)]);
 }
 
 #[test]

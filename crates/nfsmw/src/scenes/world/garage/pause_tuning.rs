@@ -34,7 +34,7 @@ impl WorldScene {
                 .then_some(career.settings.car_handle)
             })
             .flatten();
-        self.career.garage = Some(super::session::ShopSession { baseline, handle, yaw: 2.4 });
+        self.career.garage = Some(super::session::ShopSession::new(baseline, handle));
         self.garage.reset_draft();
         self.garage.shop = handle.is_some();
         self.garage.lock_car = true;

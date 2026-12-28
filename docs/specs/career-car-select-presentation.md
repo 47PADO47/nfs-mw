@@ -38,9 +38,11 @@ its alias, handle and native-record fingerprint match. The car name must also ma
 the existing extension merge policy. Only the installed catalogue is memoized; records and extensions are read anew
 for each request. Geometry assembly uses the restored part selection and explicit saved RGB paint.
 
-A failed selected-record load leaves the backdrop without a car and records the error; it must not display the
-unrelated default BMW under the chosen car's identity. Replacing the backdrop discards the old worker receiver, so
-an older result cannot replace a newer selection. Closing returns camera ownership to the next screen.
+The native record is sufficient to display its car. If the optional garage extension cannot be read or contains
+a part that is unavailable on this installation, log the reason and use the validated native selection for both
+the preview and the road. Loading does not rewrite either record. A successfully decoded extension must still
+match the selected car. A failure to decode the native car itself leaves the backdrop empty and reports the error.
+Replacing the backdrop discards the old worker receiver, so an older result cannot replace a newer selection. Closing returns camera ownership to the next screen.
 Entering this selector marks the existing safe-house prelude: Resume Free Roam starts a new driving scene with the
 selected career car, rather than trying to resume the replaced scene. Non-career bust payment keeps its direct resume.
 

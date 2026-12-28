@@ -3,6 +3,11 @@ use super::{CarSim, Impact};
 use crate::audio::{CarContact, ContactVehicle};
 
 impl CarSim {
+    /// The body's audio identity survives render slot changes and ends with this simulation.
+    pub(in crate::scenes::world) fn sound_identity(&self) -> u64 {
+        self.sound_identity
+    }
+
     pub(super) fn queue_non_player_sounds(&mut self, impact: &Impact) {
         if !self.collision_role.player {
             self.pending_sound_contacts.extend_from_slice(&impact.sounds);

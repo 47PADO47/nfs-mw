@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings::Flags;
 
 fn settings(cash: u32) -> CareerSettings {
     let mut settings = CareerSettings::new_career();
@@ -82,4 +83,17 @@ fn cheaper_model_parts_refund_the_net_credit_once() {
     assert_eq!((cart.total, cart.refund), (0, 500));
     checkout(&mut settings, &mut markers, &cart).unwrap();
     assert_eq!(settings.cash, 600);
+}
+
+#[test]
+fn a_backroom_marker_buys_a_unique_part_only_once_every_ordinary_level_is_unlocked() {
+    let mut settings = settings(1000);
+    let mut markers = MarkerInventory::empty();
+    markers.add_entries(10, 0, 1);
+    let spoiler = Item { entity: 12, level: 7, cost: 0, trade_in: 0, marker: Some((10, 0)) };
+    settings.shop_unlocks[12 * 8] = 4;
+    assert!(matches!(quote(&settings, &markers, &[spoiler]), Err(ShopError::Locked { .. })));
+    settings.shop_unlocks[12 * 8] = 5;
+    assert_eq!(quote(&settings, &markers, &[spoiler]).unwrap().markers, [(10, 0)]);
+    assert!(matches!(quote(&settings, &markers, &[Item { marker: None, ..spoiler }]), Err(ShopError::Locked { .. })));
 }

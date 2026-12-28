@@ -1,6 +1,7 @@
 # Garage menu, shopping and unlock awards
 
 - **Specs:** [garage-shop](../specs/garage-shop.md),
+  [garage-part-order](../specs/garage-part-order.md),
   [garage-records](../specs/garage-records.md),
   [garage-frontend](../specs/garage-frontend.md),
   [garage-decals](../specs/garage-decals.md).
@@ -33,3 +34,10 @@
 - **Remaining comparison:** live original cash totals and refunds, backroom marker
   behavior, heat ordering, animations, camera transitions, rendering and real
   controller interaction require direct original/remake comparison.
+- **Part order and unlock progress, 2026-12-18:** the same matched binary was
+  read for the part list builder and its database search, the performance
+  package list, the part/category status and unlock checks, the bin-entry
+  award, the visit counter and the status icons. The spec states the rules in
+  its own words; no routine, address or decompiled name is in the sources.
+  Synthetic tests pin the rules; an ignored installed test checks that the
+  catalogues follow the search order. No live original menu was compared.

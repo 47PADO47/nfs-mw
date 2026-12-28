@@ -42,3 +42,27 @@ fn career_batch13_safe_house_my_cars_keeps_the_selected_backdrop_live() {
     });
     CareerHandle::shared().clear();
 }
+
+#[test]
+#[ignore = "requires installed menu packages and career tables; set NFSMW_GAME_DIR"]
+fn the_underground_2_bonus_is_paid_and_shown_once_before_the_career_goes_on() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rig = install_rig().expect("installed menu fixture");
+    let data = CareerData::load(&rig.fe.dir).unwrap();
+    rig.fe.career = CareerHandle::shared();
+    rig.fe.career.set(Career::new("UG2", Arc::new(data), &Default::default()).unwrap());
+    rig.fe.save = false;
+    rig.with(|fe, host, env| {
+        let cash = |fe: &Frontend| fe.career.with_loaded(|career| career.cash());
+        env.settings.ug2_bonus = true;
+        fe.resume_career(host, env);
+        assert_eq!(fe.screens.top(), Some(screen::DIALOG), "the notice comes first");
+        assert_eq!(cash(fe), Some(10_000));
+        assert_eq!(fe.stage, Stage::Menus, "the prologue waits for it");
+        fe.apply(vec![Command::Pop, Command::ResumeCareer], host, env);
+        assert_eq!(cash(fe), Some(10_000), "paid once");
+        assert_ne!(fe.screens.top(), Some(screen::DIALOG));
+        assert_eq!(fe.quick_race.as_deref(), Some("16.1.0"), "the prologue starts");
+    });
+    CareerHandle::shared().clear();
+}

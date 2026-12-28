@@ -62,7 +62,9 @@ fn car(gear: i32, throttle: f32) -> CarState {
         velocity: Vec3::new(40.0, 0.0, 0.0),
         gear,
         throttle,
+        exhaust_load: 1.0,
         nitrous: false,
+        bottle: 1.0,
     }
 }
 
@@ -88,6 +90,14 @@ fn a_mod_car_without_shift_timing_falls_back_on_the_racers() {
     assert_eq!(mod_timing(8.0, 0.0), MOD_SHIFT_TIMING);
     let own = ShiftTiming { speed: 8.0, angle: 0.5 };
     assert_eq!(mod_timing(own.speed, own.angle), own, "a record that has a timing keeps it");
+}
+
+#[test]
+fn a_mod_opponent_keeps_its_powered_upshift_flame() {
+    let mut fx = flames(true, MOD_SHIFT_TIMING, 0);
+    fx.step_opponent(STEP, &car(3, 1.0));
+    fx.step_opponent(STEP, &car(4, 1.0));
+    assert_eq!(active(&fx).intensity, 1.0);
 }
 
 #[test]

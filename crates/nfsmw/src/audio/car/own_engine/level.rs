@@ -15,8 +15,8 @@ use nfsmw_data::car::mods::{CurveInput, EngineSound};
 
 use super::mixing::{EngineInputs, mix_inputs};
 
-/// The level the engine is brought to at the nominal engine volume, in dB re full scale (the stock cars measure -17 to
-/// -22 dB over a sweep).
+/// The level the engine is brought to at the nominal engine volume, in dB re full scale, before the 3 dB a centred mono
+/// voice loses on each side (the stock cars measure -17 to -22 dB over a sweep there).
 pub const TARGET_DB: f32 = -19.0;
 /// The engine volume of the dynamic mixer at which the target holds (what the mixer gives a car on the road).
 pub const NOMINAL_ENGINE_VOLUME: f32 = 0.415;

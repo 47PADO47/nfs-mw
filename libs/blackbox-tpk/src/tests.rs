@@ -3,8 +3,8 @@ use blackbox_chunk::{PAD_BYTE, ids};
 use crate::info::InfoRecord;
 use crate::reader::read_compressed_texture;
 use crate::{
-    AlphaUsage, PixelFormat, TexturePack, layout, read_texture_packs, read_texture_packs_filtered,
-    read_texture_packs_ranged,
+    AlphaUsage, PixelFormat, TexturePack, layout, read_texture_packs, read_texture_packs_coarse,
+    read_texture_packs_filtered, read_texture_packs_ranged, visit_textures_ranged,
 };
 
 const V5: &layout::PackLayout = layout::LAYOUTS[0];
@@ -21,7 +21,7 @@ fn pixel_formats() {
 #[test]
 fn layouts_by_version() {
     assert_eq!(layout::for_version(5).unwrap().info.len, 0x7C);
-    assert!(layout::for_version(8).is_none());
+    assert!(layout::for_version(9).is_none());
 }
 
 fn info_record(name: &str, hash: u32, w: u16, h: u16, image_size: u32, mips: u8) -> Vec<u8> {
@@ -269,6 +269,9 @@ fn assert_ranged_matches(file: &[u8], keep: impl Fn(u32) -> bool + Copy) -> usiz
     let ranged = read_texture_packs_ranged(&mut src, keep).unwrap();
     assert_eq!(ranged, expected(file, keep));
     assert_eq!(ranged, read_texture_packs_filtered(file, keep).unwrap());
+    let mut visited = Vec::new();
+    visit_textures_ranged(&mut std::io::Cursor::new(file), keep, |texture| visited.push(texture)).unwrap();
+    assert_eq!(visited, ranged.iter().flat_map(|pack| pack.textures.clone()).collect::<Vec<_>>());
     src.read
 }
 
@@ -305,4 +308,30 @@ fn ranged_read_touches_only_the_wanted_pixels() {
     let file = plain_pack(&big, None);
     let read = assert_ranged_matches(&file, |h| h == 0x103);
     assert!(read < file.len() / 4, "read {read} of {} bytes", file.len());
+}
+
+#[test]
+fn a_coarse_read_leaves_the_finest_levels_in_the_file_and_says_where_they_are() {
+    // 16x16 DXT1 with two levels would be 128 + 32 bytes; the helper's records say 8x8 with as many levels as fit.
+    let file = plain_pack(&sample_textures(), None);
+    let whole = &read_texture_packs(&file).unwrap()[0].textures;
+    let unrelated = chunk(0x0003_0201, &[7; 120]);
+    let shifted = [unrelated.clone(), file].concat();
+    let range = unrelated.len() as u64..shifted.len() as u64;
+    let mut src = std::io::Cursor::new(&shifted);
+    let (packs, left_out) = read_texture_packs_coarse(&mut src, range.clone(), |shape| shape.mip_levels).unwrap();
+    for (coarse, whole) in packs[0].textures.iter().zip(whole) {
+        assert_eq!(coarse.mip_levels, 1, "one level is always read");
+        assert_eq!(coarse.mip(0), whole.mip(whole.mip_levels - 1));
+        assert_eq!((coarse.width, coarse.name_hash), (whole.width >> (whole.mip_levels - 1), whole.name_hash));
+        let rest = left_out.iter().find(|rest| rest.name_hash == whole.name_hash);
+        assert_eq!(rest.map_or(0, |rest| rest.levels), whole.mip_levels - 1);
+        let Some(rest) = rest else { continue };
+        assert_eq!((rest.width, rest.height), (whole.width, whole.height));
+        let start = rest.offset as usize;
+        assert_eq!(shifted[start..start + rest.len], whole.data[..rest.len]);
+    }
+    let (packs, left_out) = read_texture_packs_coarse(&mut src, range, |_| 0).unwrap();
+    assert_eq!(&packs[0].textures, whole);
+    assert!(left_out.is_empty());
 }

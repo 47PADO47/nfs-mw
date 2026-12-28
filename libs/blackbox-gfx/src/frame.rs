@@ -196,6 +196,24 @@ pub struct Scattering {
     pub distance_scale: f32,
     /// Authored multiplier of the in-scattered light.
     pub in_scatter_scale: f32,
+    /// How foggy the air is, 0 to 1. Fog looks alike on every material and lights up at night; clear air keeps each
+    /// material family's own rules.
+    pub fog: f32,
+    /// Where that fog lies.
+    pub bank: FogBank,
+}
+
+/// The shape of weather fog. The default is even fog at every height.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FogBank {
+    /// The height up to which it is thickest, metres.
+    pub base: f32,
+    /// How fast it thins above that, per metre.
+    pub thinning: f32,
+    /// How far one sees in it, metres; it leaves what is near clearer. 0 lets it thicken evenly with the distance.
+    pub sight: f32,
+    /// How much brighter it is towards the sun. Below 0, at night: how much darker overhead than at the horizon.
+    pub glow: f32,
 }
 
 /// Scene surface lighting. Materials select the ambient, diffuse and specular terms they support.

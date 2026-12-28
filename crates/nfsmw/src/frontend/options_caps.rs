@@ -13,6 +13,10 @@ use crate::settings::{Partial, Settings};
 impl Setting {
     /// Dependency checks use the running renderer's values, keeping stored preferences intact.
     pub fn enabled_in(self, s: &Settings, caps: &Capabilities) -> bool {
+        // Ray tracing's own row on the native renderer knows the session; what runs says nothing about it.
+        if let Setting::Page(_) = self {
+            return self.enabled(&s.with_upscaler(caps));
+        }
         if self == Setting::RenderScale {
             // Even a temporal request falling back to FSR 1 takes its size from Upscale Quality.
             return self.enabled(s);
@@ -31,14 +35,12 @@ impl Setting {
         match self {
             Setting::Graphics(GraphicsSetting::VisualTreatment) => Some("visual_treatment"),
             Setting::Graphics(GraphicsSetting::Reflections) => Some("reflections"),
-            Setting::Graphics(GraphicsSetting::RoadReflections) => Some("road_reflections"),
             Setting::Graphics(GraphicsSetting::TextureFiltering) => Some("texture_filtering"),
             Setting::Graphics(GraphicsSetting::Shadows) => Some("shadows"),
             Setting::Graphics(GraphicsSetting::AmbientOcclusion) => Some("ao"),
             Setting::Upscaler => Some("upscaler"),
             Setting::Post(PostSetting::Aa) => Some("post_aa"),
             Setting::Post(PostSetting::Tonemap) => Some("post_tonemap"),
-            Setting::Post(PostSetting::Bloom) => Some("post_bloom"),
             Setting::Renderer(RendererSetting::RayTracing) => Some("ray_tracing"),
             _ => None,
         }

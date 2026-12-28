@@ -81,6 +81,7 @@ fn four_ray_plane_filter_improves_reference_error_and_history_never_recurses() {
         ray_soft_shadows: true,
         ray_shadow_samples: 4,
         ray_shadow_resolution: 100,
+        ray_shadow_adaptive: false,
         ray_shadow_filter: 0.0,
         sun_angle: 1.0,
         ..Default::default()

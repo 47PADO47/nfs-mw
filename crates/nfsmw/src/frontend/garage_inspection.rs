@@ -16,7 +16,7 @@ const AUTO_HORIZONTAL_INPUT: f32 = 0.5;
 const ENTRY_SECONDS: f32 = 0.555;
 
 #[derive(Default)]
-pub(super) struct Inspection {
+pub(in super::super) struct Inspection {
     pose: Option<CameraPose>,
     idle: f32,
     showcase: bool,
@@ -28,23 +28,23 @@ pub(super) struct Inspection {
 }
 
 impl Inspection {
-    pub(super) fn set_showcase(&mut self, showcase: bool) {
+    pub(in super::super) fn set_showcase(&mut self, showcase: bool) {
         self.showcase = showcase;
     }
 
-    pub(super) fn set_enabled(&mut self, enabled: bool) {
+    pub(in super::super) fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
     }
 
-    pub(super) fn set_shape(&mut self, shape: Option<CameraAngle>) {
+    pub(in super::super) fn set_shape(&mut self, shape: Option<CameraAngle>) {
         self.shape = shape;
     }
 
-    pub(super) fn pose(&self) -> Option<CameraPose> {
+    pub(in super::super) fn pose(&self) -> Option<CameraPose> {
         self.pose
     }
 
-    pub(super) fn take_pose(&mut self) -> Option<CameraPose> {
+    pub(in super::super) fn take_pose(&mut self) -> Option<CameraPose> {
         self.idle = 0.0;
         self.returning = false;
         self.automatic = false;
@@ -75,7 +75,7 @@ impl Inspection {
     }
 
     /// A returned pose hands control back to the installed screen's camera mover.
-    pub(super) fn update(
+    pub(in super::super) fn update(
         &mut self,
         input: &ActionState,
         base: Option<CameraPose>,

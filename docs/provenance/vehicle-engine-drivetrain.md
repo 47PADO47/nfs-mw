@@ -81,3 +81,12 @@ Tracked for the implementer; none blocks starting.
   whether `GEAR_EFFICIENCY` and `TORQUE_CONVERTER` are non-trivial in the shipped data.
 - **Q8** Brake units: `BRAKES` in ft·lb scaled by 4 (and `EBRAKE` by 10) look like tuning fudge; check
   real stopping distances. Also `FLYWHEEL_MASS` units and `FLOW_RATE` (appears display-only).
+
+### Simple suspension wheel speeds
+
+The PC engine controller reads axle speeds and writes wheel speeds on first-gear slip and over-rev.
+Verified the simple suspension's actual getter and setter slots against its constructor. Both access
+the same angular-velocity state without substituting the display speed. The on-ground test uses
+positive suspension compression. In an isolated career grid trace an opponent's driven-wheel slip
+remains high while the body is held stationary and its RPM stays near the limiter. This is separate
+from the player tire integration policy and from ambient traffic's rolling chassis.

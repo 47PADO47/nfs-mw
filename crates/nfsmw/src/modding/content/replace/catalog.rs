@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use blackbox_modding::content::{REPLACE_FOLDER, ReplaceSet, parse_replace_set};
+use blackbox_modding::host::Condition;
 
+use super::city::City;
 use crate::modding::content::{ModDir, toml_files};
 
 /// The games whose models and textures this host reads as they are: the running one.
@@ -19,6 +21,8 @@ pub struct SetRecord {
     pub owner: String,
     pub order: usize,
     pub set: Arc<ReplaceSet>,
+    /// The condition on the mod's settings the set applies under (`when`).
+    pub when: Option<Condition>,
 }
 
 impl SetRecord {
@@ -99,9 +103,11 @@ impl Catalog {
         let result = std::fs::read_to_string(&path)
             .map_err(|error| error.to_string())
             .and_then(|text| parse_replace_set(&stem, &text).map_err(|error| error.to_string()))
-            .and_then(|set| self.accept(set));
+            .and_then(|set| Ok((condition(m, &set)?, self.accept(set)?)));
         match result {
-            Ok(set) => self.sets.push(SetRecord { owner: m.id.clone(), order, set: Arc::new(set) }),
+            Ok((when, set)) => {
+                self.sets.push(SetRecord { owner: m.id.clone(), order, set: Arc::new(set), when });
+            }
             Err(reason) => {
                 if log {
                     log::warn!("mod {}: replacement set {} is not added: {reason}", m.id, path.display());
@@ -115,6 +121,9 @@ impl Catalog {
     fn accept(&self, set: ReplaceSet) -> Result<ReplaceSet, String> {
         if let Some(game) = set.source_game.as_deref().filter(|game| !READABLE_GAMES.contains(game)) {
             return Err(format!("it is made for {game:?}, which this game has no reader for"));
+        }
+        if let Some(name) = set.city.as_deref().filter(|name| City::named(name).is_none()) {
+            return Err(format!("there is no city {name:?} (rockport, palmont)"));
         }
         if !set.always
             && let Some(taken) = self.find(&set.kind, &set.value)
@@ -168,6 +177,16 @@ impl Catalog {
             });
         }
         kinds
+    }
+}
+
+/// The condition of `set`, when it is one the settings of its mod can meet.
+fn condition(m: &ModDir, set: &ReplaceSet) -> Result<Option<Condition>, String> {
+    let Some(text) = &set.when else { return Ok(None) };
+    let when = Condition::parse(text).ok_or_else(|| format!("`when = {text:?}` is not a condition"))?;
+    match when.problem(&m.settings) {
+        Some(problem) => Err(format!("`when = {text:?}`: {problem}")),
+        None => Ok(Some(when)),
     }
 }
 

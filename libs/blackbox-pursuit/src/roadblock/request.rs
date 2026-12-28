@@ -105,9 +105,14 @@ impl Requester {
     /// `RequestRoadBlock`: returns whether this request reaches the manager. `rolls` are two uniform numbers in
     /// `0..=1`: the first sets the next wait, the second is the percentage roll.
     pub fn request(&mut self, ask: &Ask, odds: &Odds, rolls: [f32; 2]) -> bool {
+        self.request_with(ask, odds, || rolls)
+    }
+
+    fn request_with(&mut self, ask: &Ask, odds: &Odds, rolls: impl FnOnce() -> [f32; 2]) -> bool {
         if ask.busted || ask.bailed || ask.roadblock_exists || self.timer >= 0.0 || ask.min_delay > ask.pursuit_time {
             return false;
         }
+        let rolls = rolls();
         self.timer = Self::RETRY_BASE + rolls[0].clamp(0.0, 1.0) * Self::RETRY_SPREAD;
         let reaches = self.armed;
         let percent = rolls[1].clamp(0.0, 1.0) * 100.0;
@@ -144,7 +149,13 @@ impl Dispatcher {
     /// One manager run: asks the pursuit unless a request is latched, and says whether a roadblock should be built now.
     /// A latch that finds a roadblock standing lets go (the manager clears it when the pursuit has a roadblock).
     pub fn poll(&mut self, ask: &Ask, odds: &Odds, rolls: [f32; 2]) -> bool {
-        if !self.latched && self.requester.request(ask, odds, rolls) {
+        self.poll_with(ask, odds, || rolls)
+    }
+
+    /// Draw the delay and chance only on a fresh, eligible roll. A pending
+    /// placement retry must leave the lottery's random stream alone.
+    pub fn poll_with(&mut self, ask: &Ask, odds: &Odds, rolls: impl FnOnce() -> [f32; 2]) -> bool {
+        if !self.latched && self.requester.request_with(ask, odds, rolls) {
             self.latched = true;
         }
         if self.latched && ask.roadblock_exists {
@@ -285,6 +296,25 @@ mod tests {
         assert!(d.is_latched());
         assert!(d.poll(&ask(), &heat_five(), [0.0, 0.0]), "it is kept for the next run");
         d.built();
+        assert!(!d.is_latched());
+    }
+
+    #[test]
+    fn only_a_fresh_eligible_request_spends_lottery_draws() {
+        let mut d = Dispatcher::default();
+        let never = || panic!("a gated or latched request rolled again");
+        let odds = heat_five();
+        assert!(!d.poll_with(&ask(), &odds, never));
+        d.tick(1.0);
+        assert!(!d.poll_with(&Ask { pursuit_time: 0.0, ..ask() }, &odds, never));
+        assert!(!d.poll_with(&ask(), &odds, || [0.0, 0.0]));
+        d.tick(8.0);
+        assert!(!d.poll_with(&ask(), &odds, never));
+        d.tick(0.1);
+        assert!(d.poll_with(&ask(), &odds, || [0.5, 0.99]));
+        d.tick(11.0);
+        assert!(d.poll_with(&ask(), &odds, never));
+        assert!(!d.poll_with(&Ask { roadblock_exists: true, ..ask() }, &odds, never));
         assert!(!d.is_latched());
     }
 

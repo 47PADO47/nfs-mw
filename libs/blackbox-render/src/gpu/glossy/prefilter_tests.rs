@@ -4,6 +4,45 @@ use crate::gpu::test_support;
 use glam::Vec3;
 
 #[test]
+fn kernels_have_unit_directions_and_the_expected_solid_angle() {
+    let sharp = kernel(0);
+    assert_eq!(sharp[0], [128.0, 1.0, 0.0, 0.0]);
+    assert_eq!(sharp[1], [0.0, 0.0, 1.0, 1.0]);
+    for level in 1..LEVELS {
+        let rows = kernel(level);
+        assert_eq!(rows[0][0], (SIZE >> level) as f32);
+        let count = rows[0][1] as usize;
+        assert!((32..=64).contains(&count));
+        for &[x, y, z, lod] in &rows[1..=count] {
+            let l = Vec3::new(x, y, z);
+            assert!(l.is_normalized() && z > 0.0);
+            let nh = (l + Vec3::Z).normalize().z;
+            let a2 = (level as f32 / (LEVELS - 1) as f32).powi(4);
+            let pdf = a2 / (4.0 * std::f32::consts::PI * (nh * nh * (a2 - 1.0) + 1.0).powi(2));
+            let texel = 4.0 * std::f32::consts::PI / (6.0 * (source::SIZE as f32).powi(2));
+            let expected = (0.5 * (1.0 / (64.0 * pdf * texel)).log2()).max(0.0);
+            assert!((expected - lod).abs() < 0.002, "level {level}: {lod} vs {expected}");
+        }
+    }
+    assert_eq!(kernel(LEVELS - 1)[0][1], 32.0);
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn shared_source_reads_preserve_distinct_midgrey_encodings() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((2, 2)).expect("GPU adapter");
+    let face = [128_u8, 128, 128, 255].repeat(256 * 256);
+    r.set_environment_faces(256, [&face; 6]);
+    update(&mut r);
+    let filter = r.glossy.as_ref().unwrap().filtered.as_ref().unwrap();
+    let points = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.45], [0.0, 1.0, 0.0, 1.0]];
+    for [encoded, _, _, linear] in samples(&r, filter, &points) {
+        assert!((encoded - 0.502).abs() < 0.003 && (linear - 0.216).abs() < 0.003, "{encoded} / {linear}");
+    }
+}
+
+#[test]
 fn source_pyramid_shader_validates() {
     let module = naga::front::wgsl::parse_str(source::SHADER).unwrap();
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())

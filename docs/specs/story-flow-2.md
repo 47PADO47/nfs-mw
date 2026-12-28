@@ -262,6 +262,42 @@ The front end starts the stepper (first call, counter -1 to 0) when the request 
 set, the bio sets a counter of -1 to 4 and steps: step 5 plays `blacklist_15`, step 6 (stage 15) sets "opening seen"
 and opens the reputation overview (F-18).
 
+**[ours]** The runtime requests step 0 after the winning outro of the last linked race, before
+free-roam autosave. Carry the defeated rank into this read-only result screen. The bio and movie use
+the newly entered stage. This compensates for applying stage advance immediately at the race result.
+The exact request timing still needs a matched live capture.
+
+#### The marker screen's timing **[exe]**
+
+The package owns the time of `SafeHouseMarkers.fng`. It switches its own input off while something plays and tells the
+game when that is over. The clock is 1200 ticks a second.
+
+| Part | What plays | Input |
+|---|---|---|
+| Opening, 6.07 s | The congratulations. Then the cards come one after the other: the first after 0.57 s of the second script, the next each 0.33 s later, 0.5 s per card. | Off. No card is selected. It ends with the message that the screen has opened, and then the first card is selected. |
+| A pick, 1.75 s | The chosen card turns. Its new picture and name come 1.58 s after the press. | Off until the turn ends. The reward is applied at the press. |
+| Continue, 0.5 s | The cards and the panels go away. | Off. The sequence goes on when the package says that the screen has closed. |
+
+- Left on the first card selects the last one, and Right on the last card the first one. A held direction moves once.
+- After the second pick the prompt becomes Continue at once. The selection stays on the card that was picked.
+- A card that lies face up has its own two looks, selected and not selected.
+
+**[ours]** The Remastered list and the Custom row of cards keep the same times for the opening and the turns, and leave
+at once. A package that never answers does not lock the player in: each part has a longest time (9, 2.5 and 1 second).
+**[PC]** During the opening, the package receives one message for each group that has new
+items. It animates the corresponding icon and its NEW badge. The categories are independent of
+the rewards offered on the cards and of the two picks. Read the current stage after advancing.
+
+| Group | Show when |
+| --- | --- |
+| Cars | A car in the career catalogue has this exact unlock rank |
+| Parts | Any career NEW field for entities 11 to 15 is set |
+| Performance | Any career NEW field for entities 4 to 10 is set |
+| Visual | Any career NEW field for entities 17, 18, 23, 40, 43 or 50 is set |
+
+An unset NEW field is -1. Reading it here never consumes the shop's visit count.
+See [marker announcements](../provenance/marker-announcements.md).
+
 ### 4.7 The bin advance (rewrite rule) **[unconfirmed]**
 
 No script or native path was found that moves `CurrentBin` from N to N-1 (CB 5.3, CS 5). The rewrite uses:
@@ -344,7 +380,7 @@ box containment (`lose_trigger` is a 30 x 50 x 60 box).
 | 3 | `RapSheetMain_ENDGAME.fng`. The warrant figures appear when the counter is 4. |
 | 4 | `MainMenu_Sub.fng` |
 
-4. Where bit 18 is cleared, and how `RapSheetMain_ENDGAME` ends (timeline or "SUBMIT"): F-34. **[exe]** (CR2 3).
+4. Where bit 18 is cleared: F-34. **[exe]** (CR2 3). `RapSheetMain_ENDGAME` ends by its own timeline (CR2 3).
 
 ### 5.5 Resume after the win
 
@@ -361,7 +397,7 @@ repo), or the install data (the crate reader in `crates/nfsmw-data` or a throwaw
 |---|---|---|---|
 | F-01 | 1.2, 2.1 | **Answer:** the movie plays, through the NIS player. The four prologue races with both fields (16.1.0 `storyfmv_rac01` and `IntroNisDD`; 16.2.2 `storyfmv_cro06_coh06a` and `GenericStart`; 16.2.3 `storyfmv_raz08` and `IntroNis05`; 16.2.1 `storyfmv_pin11` and `IntroNis04`) go to `intronis`. Its `NIS.Play` call passes `IntroMovie` as the fifth argument (`NIS.Play(racestart, IntroNIS, 'Intro', IntroCameraTrack, IntroMovie, '')`), and the NIS completion goes to `prerace`. The order inside the NIS player is native **[unconfirmed]**. Only four handlers read `IntroMovie`: the intro choice (two handlers), intromovie (`EPlayRaceMovie`) and intronis (NIS argument). The tutorial and prerace states do not read it. **[verified]** (Lua) | Data: the four races' intro attributes. Lua intro_message handler of `basicrace`. Native side **[exe]**: an empty scene name makes the event do nothing, so the final race's movie is not played twice ([provenance](../provenance/story-flow.md#f-01-the-movie-on-the-nis-path)). |
 | F-02 | 1.1 intromovie | **Answer:** always `intronis`. The `basicrace` intromovie handler on `notifymoviefinished` sends `ChangeState('intronis')` with no test. **[verified]** | Lua: `basicrace` intromovie handler, the `ChangeState` target. |
-| F-03 | 1.1 tutorial | **Answer [exe]:** only in career (play mode 2) with a current race: drag (type 2) plays `drag_tutorial` if settings bit 6 (`0x40`) is clear, tollbooth (4) `tollbooth_tutorial` if bit 8 (`0x100`) is clear, speed trap (5) `speedtrap_tutorial` if bit 7 (`0x80`) is clear, and sets the bit; any other case posts the movie-finished message (`0x20D60DBF`) at once, so the state moves on with no movie. | done |
+| F-03 | 1.1 tutorial | **Answer [exe]:** only in career (play mode 2) with a current race: drag (type 2) plays `drag_tutorial` if settings bit 6 (`0x40`) is clear, tollbooth (4) `tollbooth_tutorial` if bit 8 (`0x100`) is clear, speed trap (5) `speedtrap_tutorial` if bit 7 (`0x80`) is clear, and sets the bit; any other case posts the movie-finished message (`0x20D60DBF`) at once, so the state moves on with no movie. The rewrite keeps the same bits in the career's flags word, so a tutorial plays once per career. | done |
 | F-04 | 1.1 intro_message, outro_message | **Answer [exe]:** `EShowMessageScreen(id)` opens `SixDaysLater.fng` (the "days later" title card) with the message id as the screen's argument; the only race that sets one is 16.1.1 (id 2). The package (in `FrontB.lzc`) shows the string "SIX DAYS LATER..." (label `0x290C9B44`, `FONT_MW_BODY`) and a `Number2.tga` image over a dark `BasePoly` panel; its scripts run about 4.2 s (`nfsmw dump-screen SixDaysLater.fng`). | done |
 | F-05 | 1.2, 5.1 | **Answer:** hashes (lookup2, `docs/formats/attributes.md`): `IntroMovie` 0xF572EDE8, `IntroNIS` 0xDEC18D3E, `QuickRaceNIS` 0x5987FB25, `OutroNIS` 0x54932966, `OutroMovie` 0xB70268C0, `IntroMessageID` 0x5468366D, `OutroMessageID` 0xC36E3532, `BossRace` 0xFF5EE5D6, `PostRaceActivity` 0x64273C71, `CashValue` 0xD8BAA07B. Of the gameplay collections, 202 set `IntroNIS`, 8 set `IntroMovie` (7 of them also `IntroNIS`), 52 set `QuickRaceNIS`, and 1 sets `OutroNIS` (`16_nis_rog_razor`, `EndingNis03`). Boss races with a scanned field: 34 of 38 have an `IntroNIS`.  **[verified]** | Data: attribute names hashed per `docs/formats/attributes.md`; all gameplay collections read this pass. |
 | F-06 | 1.2 step 2 | **Answer:** the quick-race test is `Game.IsCareerMode()` returning false, not the play-mode byte. The message in `IntroMessageID` (when not -1) comes first; the choice runs in the message-done handler. **[verified]** | Lua: `basicrace` intro_message. Race status play mode at `+0x1964` (RM). |
@@ -392,7 +428,7 @@ repo), or the install data (the crate reader in `crates/nfsmw-data` or a throwaw
 | F-31 | 5.3 | **Answer:** `win_trigger` is a planet (sphere) trigger, parent class `planetrigger`, Position (-960.9, 2647.3, 208.8). Its own entries have no radius; the parent holds a float of 50.0 (its field name is not known, so the radius is **[unconfirmed]**). Its Rotation float is -147.4 (the same value as the win NIS marker). The Lua test: sender is `win_trigger`, element is the player, speed at least 180 km/h (`GetSimableSpeedKmh`), and `SimableAngle(player, win_trigger)` at least 0.8 (the constant is 0.800000011920929). The reference direction inside `SimableAngle` is native **[unconfirmed]**. Below either value the handler returns with no change. **[verified]** (data, Lua) | Data: `win_trigger` (`Position`, `Rotation`, `Dimensions`), vault `epic_pursuit`. Lua: the win handler's arguments. |
 | F-32 | 5.2 | **Answer:** all in vault `epic_pursuit`, class `gameplay`. `win_nis_marker` (parent `marker`, Position (-954.8, 2652.0, 207.1)): the win handler plays NIS `EndingNis04` there as `Outro`. `lose_trigger` (box, parent `boxtrigger`, Position (-988.5, 2627.1, 200.1), Dimensions 30 x 50 x 60): on entry before a win, detaches the camera and totals the racer. `barrier_area` (parent `areaunlocktrigger`, Position (-365.6, 3004.6, 188.4)): on entry hides its icon and the GPS; after 300 s and more than 500 m away it is the GPS target and the door trigger (5.3). `startgrid1` (parent `startgrid`, Position (4341.4, 48.7, 10.9)) and `taggedcarmarker1` to `6` (Positions between x 4233 and 4323, y 48 to 61, z 8 to 10) are named by no Lua handler; their use is native **[unconfirmed]**. Rotation of the markers is a float in degrees-like range (unit **[unconfirmed]**). **[verified]** (data, Lua) | Data: their attributes. Lua: the `epic_pursuit` copies. |
 | F-33 | 5.3 | The native call that opens `SCENERY_GROUP_DOOR`, and the race's `Barriers` entry for it. | Ghidra: the barrier-group toggle called from the copy. Data: `Barriers` of `race_bin_01/epic_pursuit`. |
-| F-34 | 5.4 | Where context bit 18 (`0x40000`) is cleared (CR2 3: not found), and how `RapSheetMain_ENDGAME` ends (timeline or "SUBMIT"). | Ghidra: writers of the context word bit 18; the class at `0x00532B90`; the exit of `RapSheetMain_ENDGAME`. |
+| F-34 | 5.4 | Where context bit 18 (`0x40000`) is cleared (CR2 3: not found). | Ghidra: writers of the context word bit 18; the class at `0x00532B90`. |
 | F-35 | 5.4 | Which code sets settings bit 14 (`0x4000`): the post-race return or the Game Won path (SAVE 3.3), and which comes first. | Ghidra: the post-race return `0x00623F80`; the writers of settings flags bit 14. |
 
 Not blocking the machines (for the record): the consumer of the race `Reputation` attribute (`0x477EC5AA`, CB 4.2);
@@ -420,3 +456,34 @@ is the one to build.
 | C-12 | Arrival order | CF 7.3 puts the autosave after the region screen. CSH 5.3 (corrected) puts it at step 3, before the bio. | Follow CSH 5.3 (section 4.6). |
 | C-13 | Loss path | CSE 1.2: a loss shows "the losing screen through raceover". CSE 1.1: `raceover` goes to postrace. | Settled (F-08): a loss stays in `raceover`; CSE 1.2 is right for offline play. |
 | C-14 | Barrier distance | CSE 4: the door call and the GPS happen when the car is within 500 m of `barrier_area`. Lua `notifysimtick`: the block runs when the distance is more than 500 m (the comparison operand order was read from the bytecode). | Follow the Lua until a reader checks the comparison in Ghidra. |
+
+### Rival screen contents
+
+The challenge shows the ordered boss events of the selected rank with the mode and track for
+each leg. A won leg receives its strike. The result uses the defeated rank. The six reward
+slots show bonus, visual, parts and performance categories in that order, shuffling the first
+three. The player can uncover two. The next bio uses the newly reached rank.
+See [PC screen evidence](../provenance/career-flow.md#rival-events-and-reward-cards).
+
+### Pink slips and existing presets
+
+A stable may already include every rival as an unlockable bonus preset (see career-car-lot
+section 6). Only a career-owned record counts as having won that car. When the source preset
+is present, create an independent career car and copy its customization into a free record.
+Keep the preset identity at byte 400 and the new customization index at byte 404. The source
+remains available to Quick Race. A repeated award must not create another owned copy.
+The remake keeps using the preset name hash directly when there is no template in the save.
+
+In the remake, a failed garage allocation, duplicate or full marker inventory removes
+the unavailable offer without spending a pick. Continue remains available when the
+remaining cards are exhausted. The original failure behavior is unconfirmed.
+
+### Final pursuit car award
+
+When the special setup applies and career flag 20 is clear, resolve the named BMW preset through the installed
+ride table, including its car type and performance package. Place that car at the rolling start. In career mode
+award the preset through the same owned-slot path as a rival reward. Select the resulting handle, store the
+preset equipment and set flag 20. A bonus template has a different identity from its garage copy. No money changes
+hands. A saved career with that flag already set keeps its chosen car on another run, even if the award was sold.
+Standalone play cannot change the career. Failed loads and refused garage entries must leave the flag clear.
+See [the race path notes](../provenance/race-play-path-parity.md).

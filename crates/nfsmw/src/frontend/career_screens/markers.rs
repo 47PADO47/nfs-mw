@@ -7,34 +7,31 @@
 //! added, any other marker goes into the inventory). Continue empties the queue and steps the arrival sequence (the
 //! screen's exit is a `Command::Resume`, which the sequence turns into its next step, `flow_arrival.rs`).
 //!
-//! The category table is native and was not read. The order used here, which the spec leaves open:
-//! 1. parts (back-room part unlocks, 1 to 16),
-//! 2. out of jail and impound (Get Out of Jail Free `0x11`, Extra Impound Strike `0x14`, Impound Release `0x15`),
-//! 3. the pink slip (`0x12`, which needs a preset car),
-//! 4. the cash bonus (`0x13`, which needs a value of 0 or more).
-//!
 //! A reward with no category (any other kind, no route) is not offered. The shuffle swaps each of the first three cards
 //! with a random one of the first three (F-24) and draws from the quick play generator.
 //!
-//! Object names of the package are not known yet (the dump needs a build), so the FEng look binds only the Accept
-//! button: Left and Right move the highlight over the cards and Continue, Accept presses the highlighted row. The Remastered
-//! look draws the cards as a list ([`ScreenLogic::list`]), which shows the card names once they are revealed. The
-//! pure parts (categories, the cards, the two-pick deck) are below and tested in `markers_tests.rs`.
+//! The package uses one horizontal row of cards, and so does the Custom look (`marker_view.rs`). The Remastered list uses
+//! vertical navigation. All use the current device bindings and offer Continue after the last pick.
+//!
+//! The package owns the timing in every look: nothing can be picked before its opening is over, and a card that turns
+//! holds the input until it lies face up (`marker_timing.rs`).
 
-use blackbox_feng::ids::{PAD_ACCEPT, PAD_LEFT, PAD_RIGHT};
+use blackbox_feng::ids::BUTTON_PRESSED;
+use blackbox_feng::runtime::pad;
 use blackbox_text::label_hash;
-use nfsmw_career::blacklist::{KIND_CASH_BONUS, KIND_PINK_SLIP, PART_FIRST, PART_LAST, Reward};
+use nfsmw_career::blacklist::{KIND_CASH_BONUS, KIND_PINK_SLIP, PART_FIRST, PART_LAST, Reward, RewardEffect};
 
 use crate::career::{CareerHandle, grant_rewards};
-use crate::frontend::ids::screen;
-use crate::frontend::logic::{Args, Command, Cx, ListScreen, Pick, ScreenLogic};
+use crate::frontend::ids::{EXIT_COMPLETE, INIT_COMPLETE, LEAVE_SCREEN, screen};
+use crate::frontend::logic::{Args, Command, Cx, ListScreen, Pick, ScreenLogic, Way};
 use crate::frontend::quick_play::pool::Rng;
 use crate::i18n::t;
+use crate::settings::UiStyle;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle};
 use crate::ui::{Text, UiAssets};
 
 /// The kind of Get Out of Jail Free (`0x11`, `career-text.md` 7.1).
-const KIND_JAIL_FREE: u8 = 0x11;
+pub(super) const KIND_JAIL_FREE: u8 = 0x11;
 /// The kind of an extra impound strike (`0x14`).
 const KIND_EXTRA_STRIKE: u8 = 0x14;
 /// The kind of an impound release (`0x15`).
@@ -45,13 +42,13 @@ pub const PICKS: usize = 2;
 /// The number of leading cards that are shuffled (F-24: "the first three").
 pub const SHUFFLED: usize = 3;
 
-/// The label key of each part unlock, by part number minus one (`career-text.md` 7.1). The induction's label is
-/// `TURBO` here; the table lists `TURBO` and `SUPERCHARGER` for it. The last two have their own keys.
+/// The label key of each part unlock, by part number minus one (`career-text.md` 7.1).
+/// The revealed induction marker always uses the supercharger title.
 const PART_KEYS: [&str; 16] = [
     "MARKER_NAME_BRAKES",
     "MARKER_NAME_ENGINE",
     "MARKER_NAME_NOS",
-    "MARKER_NAME_TURBO",
+    "MARKER_NAME_SUPERCHARGER",
     "MARKER_NAME_CHASSI",
     "MARKER_NAME_TIRE",
     "MARKER_NAME_TRANSMISSION",
@@ -66,7 +63,7 @@ const PART_KEYS: [&str; 16] = [
     "CB_MARKERS_PAINT",
 ];
 
-/// The four card categories, in the order the cards are listed (the declaration order is the sort order).
+/// The grant routes of the rewards, independent of the four face-down icon categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     /// A back-room part unlock (parts 1 to 16).
@@ -93,11 +90,13 @@ pub fn category_of(reward: &Reward) -> Option<Category> {
     }
 }
 
-/// One card of the screen: the reward it stands for, and whether the player has revealed it.
+/// One card of the screen: the reward it stands for, whether the player has picked it, and whether it shows the reward: a
+/// picked card first turns over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
     pub reward: Reward,
     pub revealed: bool,
+    pub shown: bool,
 }
 
 /// The cards of a queue: the offered rewards in category order (the queue's order within a category), then the first
@@ -106,10 +105,15 @@ pub fn build_cards(queue: &[Reward], rng: &mut Rng) -> Vec<Card> {
     let mut offered: Vec<(Category, Reward)> =
         queue.iter().filter_map(|reward| Some((category_of(reward)?, reward.clone()))).collect();
     // The sort is stable, so the queue's order is kept within each category.
-    offered.sort_by_key(|(category, _)| *category);
+    offered.sort_by_key(|(_, reward)| match reward.part {
+        Some(1..=7) => 3,
+        Some(8..=12) => 2,
+        Some(_) => 1,
+        None => 0,
+    });
     let mut rewards: Vec<Reward> = offered.into_iter().map(|(_, reward)| reward).collect();
     shuffle_head(&mut rewards, rng);
-    rewards.into_iter().map(|reward| Card { reward, revealed: false }).collect()
+    rewards.into_iter().map(|reward| Card { reward, revealed: false, shown: false }).collect()
 }
 
 /// Swaps each of the first [`SHUFFLED`] items with a random one of them (F-24). Items past the head do not move.
@@ -149,6 +153,12 @@ impl Deck {
         !self.can_pick()
     }
 
+    /// An unavailable reward cannot count as a pick or leave a short deck stuck.
+    fn discard_revealed(&mut self, index: usize) {
+        self.cards.remove(index);
+        self.picks -= 1;
+    }
+
     /// Reveals the card at `index` and returns its reward, which the caller applies. `None` when the player has no pick
     /// left, the index is outside the cards, or the card is already revealed. Only the picks count: a card that is not
     /// picked is lost when the screen leaves.
@@ -163,6 +173,13 @@ impl Deck {
         card.revealed = true;
         self.picks += 1;
         Some(card.reward.clone())
+    }
+
+    /// The picked cards lie face up from now on.
+    fn show_picked(&mut self) {
+        for card in &mut self.cards {
+            card.shown = card.revealed;
+        }
     }
 }
 
@@ -191,28 +208,45 @@ fn card_name(reward: &Reward) -> String {
 const CONTINUE_LABEL: u32 = 0x8098_A54C;
 const TITLE_LABEL: u32 = 0x9A77_C9A7;
 
+/// What the turning card sends when it shows its new face, a little before the turn ends.
+const NEW_FACE: u32 = 0xBB3E_313D;
+
 /// Makes the screen for `name` (lower case) when it is the safe house markers screen.
-pub fn make(name: &str, _args: Args) -> Option<Box<dyn ScreenLogic>> {
+pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     if name != screen::SAFEHOUSE_MARKERS.to_ascii_lowercase() {
         return None;
     }
-    Some(Box::new(MarkersLogic::new(Rng::for_run(crate::parity::seed::Stream::Markers))))
+    let mut logic = MarkersLogic::new(Rng::for_run(crate::parity::seed::Stream::Markers));
+    logic.rival = args.rival;
+    Some(Box::new(logic))
 }
 
 /// The markers screen: the cards of the queue, the highlight, and the picks.
 pub struct MarkersLogic {
+    rival: u8,
+    /// Newly available cars, parts, performance and visual upgrades, in package order.
+    unlocks: [bool; 4],
     rng: Rng,
     deck: Deck,
-    /// The highlighted row: a card, or the Continue row after the last card.
+    stage: Stage,
     cursor: usize,
-    /// Whether the Remastered look draws the cards as a list (`Cx::screen_list_look`, `ListScreen::Markers`).
     vertical: bool,
+    cards: bool,
 }
 
 impl MarkersLogic {
     /// A screen whose shuffle draws from `rng`. The cards are made when the screen starts.
     pub fn new(rng: Rng) -> Self {
-        Self { rng, deck: Deck::default(), cursor: 0, vertical: false }
+        Self {
+            rival: 0,
+            unlocks: [false; 4],
+            rng,
+            deck: Deck::default(),
+            stage: Stage::START,
+            cursor: 0,
+            vertical: false,
+            cards: false,
+        }
     }
 
     /// Reveals the card at `index` if the player may pick it, and applies its reward at once.
@@ -221,22 +255,92 @@ impl MarkersLogic {
         let Some(effects) = CareerHandle::shared().with(|career| grant_rewards(career, &[reward], false)) else {
             return log::warn!("markers: no career is played, so the revealed reward is not granted");
         };
-        log::info!("markers: card {index} revealed: {effects:?}");
+        // An unavailable car must not spend a pick or appear in the summary. Removing
+        // the dead offer also lets a short deck finish when no other choice remains.
+        if matches!(
+            effects.as_slice(),
+            [RewardEffect::CarUnavailable { .. }
+                | RewardEffect::CarAlreadyOwned { .. }
+                | RewardEffect::InventoryFull(_)]
+        ) {
+            self.deck.discard_revealed(index);
+            self.cursor = index.min(self.deck.cards.len().saturating_sub(1));
+            log::warn!("markers: unavailable card {index}: {effects:?}");
+        } else {
+            log::info!("markers: card {index} revealed: {effects:?}");
+        }
     }
 
-    /// Presses a row: a card reveals it, the Continue row leaves once the picks are made.
-    fn press(&mut self, cx: &mut Cx, row: usize) {
-        if row < self.deck.cards().len() {
-            return self.reveal(row);
+    /// The package took an Accept: it turns the selected card, whose reward is applied at once. After the last pick it
+    /// leaves.
+    fn accept(&mut self, cx: &mut Cx) {
+        if self.stage != Stage::Choosing {
+            return;
         }
-        if self.deck.can_continue() {
-            leave(cx);
+        if self.deck.can_pick() {
+            self.reveal(self.cursor);
+            self.stage = Stage::TURN;
+            return;
+        }
+        // The other looks have no out animation to wait for.
+        if self.vertical {
+            return leave(cx);
+        }
+        self.stage = Stage::LEAVE;
+        // Its out animations end in `EXIT_COMPLETE`.
+        cx.rt.post_to_package(cx.package, LEAVE_SCREEN);
+    }
+
+    /// The opening is over, or a card has turned: the player chooses.
+    fn choose(&mut self, cx: &mut Cx) {
+        self.stage = Stage::Choosing;
+        self.deck.show_picked();
+        if self.rotate_pad() && self.deck.can_continue() {
+            self.cursor = self.deck.cards().len();
+        }
+        self.show_cards(cx);
+    }
+
+    /// What ends the part of the screen that is playing, when the package does not send a message for it.
+    fn advance(&mut self, cx: &mut Cx, dt: f32) {
+        let late = self.stage.wait(dt);
+        match &mut self.stage {
+            Stage::Opening { dealt, .. } => *dealt = *dealt || view::cards_come(cx),
+            Stage::Turning { .. } if cx.rt.input_enabled(cx.package) => return self.choose(cx),
+            _ => {}
+        }
+        if !late {
+            return;
+        }
+        log::warn!("markers: the package did not end {:?}", self.stage);
+        cx.rt.set_input_enabled(cx.package, true);
+        match self.stage {
+            Stage::Leaving { .. } => leave(cx),
+            _ => self.choose(cx),
         }
     }
 
+    /// Whether the player may turn the card at `row`.
+    fn pickable(&self, row: usize) -> bool {
+        self.deck.can_pick() && self.deck.cards().get(row).is_some_and(|card| !card.revealed)
+    }
+
+    fn take_look(&mut self, cx: &Cx) {
+        self.vertical = cx.screen_list_look(ListScreen::Markers);
+        self.cards = self.vertical && cx.settings.ui_style == UiStyle::Custom;
+    }
+
+    /// The next card, past the last one the first again. The Continue row of the list keeps the highlight.
     fn move_cursor(&mut self, down: bool) {
-        let last = self.deck.cards().len();
-        self.cursor = if down { (self.cursor + 1).min(last) } else { self.cursor.saturating_sub(1) };
+        let count = self.deck.cards().len();
+        if self.cursor >= count {
+            return;
+        }
+        let step = match down {
+            true => 1,
+            false => count - 1,
+        };
+        self.cursor = (self.cursor + step) % count;
     }
 }
 
@@ -246,60 +350,118 @@ fn leave(cx: &mut Cx) {
     cx.send(Command::Resume);
 }
 
+#[path = "marker_timing.rs"]
+mod timing;
+#[path = "marker_unlocks.rs"]
+mod unlocks;
+#[path = "marker_view.rs"]
+mod view;
+use timing::Stage;
+
 impl ScreenLogic for MarkersLogic {
+    fn footer(&self) -> crate::frontend::logic::Footer {
+        crate::frontend::logic::Footer::RewardCards {
+            shown: self.stage.dealt(),
+            vertical: self.rotate_pad(),
+            complete: self.deck.can_continue(),
+        }
+    }
+
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = cx.screen_list_look(ListScreen::Markers);
+        self.take_look(cx);
+        cx.rt.set_manual_navigation(cx.package, true);
         let queue = CareerHandle::shared().with(|career| career.popups.entries().to_vec()).unwrap_or_default();
         self.deck = Deck::new(build_cards(&queue, &mut self.rng));
         log::info!("markers: {} card(s) offered from {} queued reward(s)", self.deck.cards().len(), queue.len());
         // Nothing to choose: the queue is emptied and the sequence goes on at once (as the region screen does).
         if self.deck.cards().is_empty() {
-            leave(cx);
+            return leave(cx);
         }
+        if self.rival == 0 {
+            self.rival = CareerHandle::shared().with_loaded(|c| c.stage().saturating_add(1)).unwrap_or_default();
+        }
+        super::blacklist::media::bind(cx, self.rival);
+        cx.rt.clear_focus(cx.package);
+        self.show_cards(cx);
+        self.announce_unlocks(cx);
     }
 
-    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
-        self.vertical = cx.screen_list_look(ListScreen::Markers);
+    fn tick(&mut self, cx: &mut Cx, dt: f32) {
+        self.take_look(cx);
+        self.advance(cx, dt);
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
-        match message {
-            PAD_LEFT => self.move_cursor(false),
-            PAD_RIGHT => self.move_cursor(true),
-            PAD_ACCEPT => {
-                let row = self.cursor;
-                self.press(cx, row);
+        match (message, self.stage) {
+            (INIT_COMPLETE, Stage::Opening { .. }) => self.choose(cx),
+            (BUTTON_PRESSED, _) => self.accept(cx),
+            (NEW_FACE, Stage::Turning { .. }) => {
+                self.deck.show_picked();
+                self.show_cards(cx);
             }
+            (EXIT_COMPLETE, Stage::Leaving { .. }) => leave(cx),
             _ => {}
         }
     }
 
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if self.stage != Stage::Choosing {
+            return;
+        }
+        let direction = bits & (pad::LEFT | pad::RIGHT);
+        if matches!(direction, pad::LEFT | pad::RIGHT) {
+            self.move_cursor(bits & pad::RIGHT != 0);
+            self.show_cards(cx);
+        }
+    }
+
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        if row > self.deck.cards().len() {
+        let len = self.deck.cards().len();
+        if self.stage != Stage::Choosing || row > len || (row == len && !self.deck.can_continue()) {
+            return;
+        }
+        // The list's Continue row keeps the highlight once it is offered.
+        if self.rotate_pad() && row < len && self.deck.can_continue() {
             return;
         }
         self.cursor = row;
-        if matches!(pick, Pick::Press(..)) {
-            let before = (self.deck.picks, cx.commands.len());
-            self.press(cx, row);
-            if before != (self.deck.picks, cx.commands.len()) {
-                crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
-            }
+        self.show_cards(cx);
+        if matches!(pick, Pick::Press(..)) && (row == len || self.pickable(row)) {
+            crate::audio::menu::request(BUTTON_PRESSED);
+            cx.rt.send_to_focus(cx.package, BUTTON_PRESSED);
         }
+    }
+
+    fn click(&mut self, cx: &mut Cx, point: glam::Vec2) -> bool {
+        if self.stage != Stage::Choosing {
+            return true;
+        }
+        if self.vertical || self.deck.can_continue() {
+            return false;
+        }
+        let targets = self.slots(cx);
+        let Some(hit) = cx.rt.object_at(&targets, point) else { return false };
+        if let Some(row) = targets.iter().position(|&slot| slot == hit) {
+            self.pick_row(cx, row, Pick::Press(Way::Stay, 0.0));
+        }
+        true
     }
 
     fn vertical(&self) -> bool {
         self.vertical
     }
 
-    /// Up and Down move the highlight as Left and Right do (the Remastered look's list).
+    /// Up and Down move the highlight as Left and Right do in the Remastered look's list.
     fn rotate_pad(&self) -> bool {
-        self.vertical
+        self.vertical && !self.cards
     }
 
     fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
         if !self.vertical {
             return None;
+        }
+        if self.cards {
+            return Some(self.card_page());
         }
         let mut entries: Vec<MenuEntry> = self
             .deck
@@ -307,11 +469,11 @@ impl ScreenLogic for MarkersLogic {
             .iter()
             .enumerate()
             .map(|(index, card)| {
-                let label = match card.revealed {
+                let label = match card.shown {
                     true => card_name(&card.reward),
                     false => t!("career-marker-card", n = index + 1),
                 };
-                MenuEntry::plain(label, !card.revealed && self.deck.can_pick())
+                MenuEntry::plain(label, self.stage.open() && self.pickable(index))
             })
             .collect();
         entries.push(MenuEntry::plain(Text::Game(CONTINUE_LABEL).show(), self.deck.can_continue()));

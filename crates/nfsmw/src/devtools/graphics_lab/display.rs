@@ -1,52 +1,65 @@
 //! Output state and calibration are separate from artistic colour treatment.
+use super::kit::{self, Fmt};
 use crate::settings::{Settings, appearance::display::DisplayMode};
+
 pub(super) fn show(ui: &mut egui::Ui, status: blackbox_gfx::DisplayStatus, settings: &mut Settings) {
-    ui.horizontal(|ui| {
-        ui.heading("Display output");
-        if ui.small_button("Reset display").on_hover_text("Restore Auto HDR and default display calibration").clicked()
-        {
-            settings.appearance.display = Default::default();
-        }
-    });
+    kit::heading(ui, "HDR");
+    let d = crate::settings::Appearance::default().display;
     let tuning = &mut settings.appearance.display;
-    super::view::choice(ui, "HDR output", &mut tuning.mode, &DisplayMode::ALL);
-    ui.label(match status.active {
-        true => "Active: HDR / PsychoV",
-        false => "Active: SDR",
-    });
-    ui.small(status.note);
-    ui.collapsing("HDR calibration (nits)", |ui| {
-        ui.add_enabled_ui(status.supported, |ui| {
-            let mut automatic = tuning.peak_nits == 0.0;
-            if ui.checkbox(&mut automatic, "Use display peak estimate").changed() {
-                tuning.peak_nits = match automatic {
-                    true => 0.0,
-                    false => status.peak_nits,
-                };
-            }
-            // Keep the zero sentinel away from Slider's unconditional range clamping,
-            // which also runs while a widget is disabled.
-            let mut peak = match automatic {
-                true => status.peak_nits,
-                false => tuning.peak_nits,
+    kit::pick(ui, "HDR", &mut tuning.mode, &DisplayMode::ALL, d.mode, status.note);
+    kit::stat(
+        ui,
+        "Running",
+        match status.active {
+            true => "HDR",
+            false => "SDR",
+        },
+    );
+    kit::needs(ui, status.supported, "This display has no HDR.", |ui| {
+        let mut automatic = tuning.peak_nits == 0.0;
+        if kit::toggle(
+            ui,
+            "Auto peak brightness",
+            &mut automatic,
+            true,
+            "Uses the peak brightness the display reports.",
+        ) {
+            tuning.peak_nits = match automatic {
+                true => 0.0,
+                false => status.peak_nits,
             };
-            ui.add_enabled_ui(!automatic, |ui| {
-                if ui.add(egui::Slider::new(&mut peak, 80.0..=10000.0).logarithmic(true).text("Peak nits")).changed()
-                    && !automatic
-                {
-                    tuning.peak_nits = peak;
-                }
-            });
-            ui.add(egui::Slider::new(&mut tuning.scene_white_nits, 16.0..=500.0).text("Scene white nits"));
-            ui.add(egui::Slider::new(&mut tuning.ui_white_nits, 16.0..=500.0).text("UI white nits"));
+        }
+        // Zero stands for automatic: the slider must not see it, or it would clamp it to its own least value.
+        let mut peak = match automatic {
+            true => status.peak_nits,
+            false => tuning.peak_nits,
+        };
+        kit::needs(ui, !automatic, "Turn off Auto peak brightness.", |ui| {
+            let fmt = Fmt::unit(" nits").log();
+            if kit::slider(
+                ui,
+                "Peak brightness",
+                &mut peak,
+                80.0..=10000.0,
+                None,
+                fmt,
+                "The brightest the display goes.",
+            ) {
+                tuning.peak_nits = peak;
+            }
         });
-        ui.small(format!(
-            "Effective HDR calibration: peak {:.0}, scene white {:.0}, UI white {:.0} nits.",
-            status.peak_nits, status.scene_white_nits, status.ui_white_nits
-        ));
-        ui.small("HDR uses PsychoV after scene effects; the SDR tone mapper is retained for SDR output. PNG captures are SDR previews.");
+        let nits = Fmt::unit(" nits");
+        kit::slider(ui, "HDR paper white", &mut tuning.scene_white_nits, 16.0..=500.0, d.scene_white_nits, nits, "");
+        kit::slider(ui, "UI brightness", &mut tuning.ui_white_nits, 16.0..=500.0, d.ui_white_nits, nits, "");
     });
-    ui.separator();
+    if kit::action(
+        ui,
+        "HDR defaults",
+        "Reset",
+        "Automatic HDR and the default brightness. Reset page leaves these alone.",
+    ) {
+        settings.appearance.display = d;
+    }
 }
 
 #[cfg(test)]

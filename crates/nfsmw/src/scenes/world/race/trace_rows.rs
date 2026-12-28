@@ -12,9 +12,10 @@ use crate::scenes::world::ai::RaceDriving;
 use crate::scenes::world::{WorldScene, space};
 
 /// The quick-race difficulty `session` runs with, as `load.rs` takes it for the catch-up and `setup.rs` for the skills:
-/// the option, else the race's `DifficultyLevel`. `None` in a career race, which uses neither.
+/// the option, else the race's `DifficultyLevel`. `None` in a career race and a street race of
+/// Palmont, which use neither.
 pub(super) fn quick_difficulty(session: &RaceSession) -> Option<Difficulty> {
-    if session.options.career {
+    if session.options.career || session.options.drivers.is_some() {
         return None;
     }
     let level = session.options.difficulty.unwrap_or(session.origin.race.params.difficulty);

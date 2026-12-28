@@ -44,6 +44,10 @@ Planned module: a `pursuit_speech` layer of milestone 7 that emits speech reques
   pilot's voice never returns to a car, the random "any cop" voice is 3 to 8. Tests: `speech::tests::voices` in `blackbox-pursuit`.
   The weather report has no caller in `/speed.exe` (only the interface tables refer to it); the mod's line is now said by the
   pilot and only while a helicopter flies (`audio/chase/line_tests.rs`).
+- **Radio state and static (2026-12-25):** the CC0 decomp's `GameSpeech.cpp` (`RadioChirp`, `UpdateChirps`), `STICH_PlayBack.cpp`,
+  `MiscSpeech.cpp` (`GetSPAMLocation`), `Observer.cpp` and `PursuitFlow.cpp`, for behaviour only. Install: `InGameB.bun` holds 22 static
+  stitches (ids 0 to 21, the range the decomp picks from) and `MAPOUTPUT.mxb` gives the level (master channel of the speech object, slot 13:
+  base -200, the speech slider's control). Not run in the PC game.
 - **Checked against the game by:** pending (the spec lists a play-through checklist: opening line, stop branch, assault restart, lost-contact sequence, arrest
   bullhorn, 911 call).
 - **Known differences from the original:** none yet.

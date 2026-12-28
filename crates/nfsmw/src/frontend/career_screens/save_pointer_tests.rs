@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 #[test]
 #[ignore = "requires installed menu packages; set NFSMW_GAME_DIR"]
-fn native_alias_click_selects_the_clicked_row_of_the_current_page() {
+fn native_alias_click_selects_the_clicked_row_of_the_scrolled_list() {
     use crate::frontend::logic::Env;
     use crate::settings::{Partial, Settings, test_caps};
     use crate::ui::{Catalog, SCREEN_FILES, UiAssets};
@@ -45,10 +45,19 @@ fn native_alias_click_selects_the_clicked_row_of_the_current_page() {
         args: Args::default(),
         mode: ListMode::Load,
         aliases: (0..12).map(|i| format!("A{i}")).collect(),
-        selected: 8,
+        first: 0,
+        selected: 0,
+        highlighted: None,
+        vertical: false,
     };
     list.show(&mut cx);
     cx.rt.update(0.0);
+    let thumb = cx.named("scrollbar_Handle").unwrap();
+    let top = cx.rt.position(thumb).unwrap().y;
+    list.scroll(&mut cx, -4);
+    assert_eq!((list.first, list.selected), (4, 4));
+    assert!(cx.rt.position(thumb).unwrap().y > top);
+    assert!(cx.commands.is_empty());
     let target = cx.named("option_name_2").unwrap();
     assert!(!cx.rt.buttons(package).contains(&target), "profile text does not depend on button focus");
     assert!(
@@ -57,15 +66,15 @@ fn native_alias_click_selects_the_clicked_row_of_the_current_page() {
     );
     let at = cx.rt.object_quad(target).unwrap().transform_point3(glam::Vec3::new(100.0, 0.0, 0.0)).truncate();
     list.hover(&mut cx, at);
-    assert_eq!(list.selected, 9, "pointer hover maps the second page's second slot to A9");
+    assert_eq!(list.selected, 5, "slot two follows the displayed name");
     cx.rt.update(1.0 / 60.0);
     assert_eq!(cx.rt.script_of(target), Some(SCRIPT_HIGHLIGHT));
     let cursor = cx.guid(0x000F_61C2).expect("authored profile selector");
     assert_eq!(cx.rt.script_of(cursor), Some(0x001B_20C3), "second-slot highlight moves the authored brackets");
     assert!(list.click(&mut cx, at));
-    assert_eq!(cx.commands.as_slice(), &[Command::CareerLoad("A9".into())]);
+    assert_eq!(cx.commands.as_slice(), &[Command::CareerLoad("A5".into())]);
     let tree = cx.rt.tree(package);
-    for (slot, expected) in ["A8", "A9", "A10", "A11"].into_iter().enumerate() {
+    for (slot, expected) in ["A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11"].into_iter().enumerate() {
         let name = blackbox_feng::fe_hash_upper(&format!("option_name_{}", slot + 1));
         assert_eq!(tree.nodes.iter().find(|n| n.name_hash == name).unwrap().text.as_deref(), Some(expected));
     }
@@ -73,10 +82,15 @@ fn native_alias_click_selects_the_clicked_row_of_the_current_page() {
     list.pad_pressed(&mut cx, pad::ACCEPT);
     assert_eq!(
         cx.commands.as_slice(),
-        &[Command::CareerLoad("A9".into())],
+        &[Command::CareerLoad("A5".into())],
         "keyboard/controller acceptance remains active"
     );
     cx.commands.clear();
+    list.scroll(&mut cx, 20);
+    assert_eq!((list.first, list.selected), (0, 0));
+    list.aliases.truncate(3);
+    list.show(&mut cx);
+    assert!(!cx.rt.tree(package).nodes.iter().find(|n| n.index == thumb.index).unwrap().visible);
     let empty = cx.named("option_name_8").unwrap();
     let at = cx.rt.object_quad(empty).unwrap().transform_point3(glam::Vec3::new(100.0, 0.0, 0.0)).truncate();
     assert!(list.click(&mut cx, at));

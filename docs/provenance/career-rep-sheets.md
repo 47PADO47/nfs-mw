@@ -109,7 +109,40 @@ opens `Loading_Tips.fng` before returning to free roam. The paired remake captur
 ## Dead ends
 
 - The pending-jump consumer (`+0x11C` / `+0x111`): not looked for again.
-- The value of the race sheet's "Cop Probability" row: `run_script_inline` is disabled (`GHIDRA_MCP_ALLOW_SCRIPTS`), so the
-  users of the label constants `0xDF690965` / `0xCE2B53D4` were not scanned for. The labels are the package's own strings.
 - The in-game twins differ from the safe house packages in many object names (a diff of the name sets this pass), so they are
   not bound; the pause menu uses the safe house packages.
+
+## Race sheet identities and results
+
+PC 1.3, read-only inspection. Setup (00547E30) visits the bin's WorldRaces via 00601060,
+005DA7A0 and 005FB710. AddRace (0051F120) excludes types 9 and 10. None of the installed
+131 world races has either type. All have a positive route length, a localized name and an
+event picture. Of these, 33 require the suffix that was lost when reducing a collection
+name to three numbers. A reverse race can be filed under a different bin from its name.
+
+RefreshHeader (00547730) calls 0056E560 on the complete identifier from 005FBA70.
+The label resolver normalizes case. The map pack has separate reverse keys.
+005FC030 reads the CopsInRace flag and selects between two language keys. Distance, cash and
+laps come from 005FB850, 005FB920 and 005FBA00. The overview's bounty and cash labels recur here.
+
+005DCA40 finds the event score. The panel reads time at +8 for types 0 through 4, then
+the speeds at +14 and +12 scaled by 00527D40. Both speed fields are formatted even when zero. 00602320 updates top speed, average speed and
+the mode-specific record. Types 1 and 3 use 005FFFD0, the best lap. The PC sheet comparison
+uses one completed career. For the reversed sprint at slot ten of the last bin, the time and
+average from its profile agree with both rotating phases in the recording.
+
+The PC race sheet recording shows the bounty and cash panel at the upper right.
+The installed package groups it under 0xfb80cdac. An off-screen check identified
+the prompt replacement pass as the last code hiding that group.
+
+The three installed safe house sheets answer 0xc519bfc4 with a push of
+their named HELP package. Each answers both that message and 0x911ab364
+with a scripted exit followed by pop. The sheet tip label is 0x61df9966.
+The PC capture confirms Y Tips alongside B Back and A Accept. The in-game
+milestones sheet has no such response.
+
+The installed Bounty sheet keeps the PC Back group (0xc0a32823) outside
+the controller strip. During a replay of the menu input with the installed
+packages, its Back label (0x10b999) and the help panel's Back label both
+appeared at y = 215 during the opening fade. The underlying group had faded
+away by the time the panel finished opening.

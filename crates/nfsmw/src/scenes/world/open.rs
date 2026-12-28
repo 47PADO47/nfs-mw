@@ -1,5 +1,6 @@
 //! Opening the world scene: the start of a track, its streaming, cars and traffic from the install.
 
+use super::prepared::PreparedCars;
 use super::*;
 use crate::modding::content::worlds::World;
 
@@ -8,13 +9,18 @@ use crate::modding::content::worlds::World;
 /// on the thread that owns the scene (the scene holds `Rc`s, so it cannot move between threads).
 ///
 /// [`build`]: WorldLoad::build
-pub struct WorldLoad(Box<dyn FnOnce() -> WorldScene + Send>);
+pub struct WorldLoad {
+    build: Box<dyn FnOnce(garage::Model, PreparedCars) -> WorldScene + Send>,
+    /// The cars of the install, and those of them that are read already ([`WorldLoad::with_cars`]).
+    pub(super) garage: garage::Model,
+    pub(super) cars: PreparedCars,
+}
 
 impl WorldLoad {
     /// Puts the world together: starts its streaming threads and makes the scene.
     pub fn build(self) -> WorldScene {
         let _trace = blackbox_trace::scope("World: build on the frame thread");
-        (self.0)()
+        (self.build)(self.garage, self.cars)
     }
 }
 
@@ -57,7 +63,7 @@ impl WorldScene {
             let audio = s.spawn(|| audio_environment(dir, world_id.is_some()));
             let physics = s.spawn(|| PhysicsData::load(dir));
             let globals = s.spawn(|| load_global_textures(dir));
-            let car = s.spawn(move || drive.map(|d| load_pending_car(dir, d)).transpose());
+            let car = s.spawn(move || drive.map(|d| start::PendingCar::load(dir, d)).transpose());
             let gameplay = s.spawn(|| world_id.is_none().then(|| nfsmw_data::gameplay::cached(dir)));
             let atmosphere = s.spawn(|| atmosphere(dir));
             (
@@ -75,8 +81,11 @@ impl WorldScene {
         let group_table = std::mem::take(&mut index.scenery_groups);
         let mut physics = physics?;
         physics.set_sequences(index.sequences.clone());
+        physics.set_joined_props(index.joined_props.clone());
         let globals = globals?;
         let pending_car = car?;
+        // The files read above know the track's own tunnels and garages; the index also has those of a joined city.
+        let audio_environment = audio_environment.map(|map| map.with_zones(index.track_zones.clone()));
         if let Some(environment) = &audio_environment {
             log::info!(
                 "audio environment: map {}, zones {}",
@@ -85,7 +94,7 @@ impl WorldScene {
             );
         }
         let colour_treatment = nfsmw_data::visual_treatment::midday(physics.database());
-        let time_of_day = nfsmw_data::time_of_day::load(physics.database());
+        let time_of_day = nfsmw_data::time_of_day::load(physics.database()).and_then(|p| p.into_banks());
         // The weather maps and the mesh animations are placed in the city; a second world has none.
         let track = match world_id {
             Some(_) => None,
@@ -98,7 +107,8 @@ impl WorldScene {
             .as_deref()
             .map(crate::weather::rain::Rain::read)
             .and_then(|read| read.map_err(|error| log::warn!("authored rain map unavailable: {error:#}")).ok())
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .with_zones(index.track_zones.clone());
         let wind = track
             .as_deref()
             .map(crate::weather::wind::Wind::read)
@@ -118,13 +128,15 @@ impl WorldScene {
         // The traffic world holds `Rc`s, so it is made in `build`; the road network and the helicopter sheet are read here.
         let road_network = index.road_network.clone();
         let props = PropCatalog::new(index.prop_bounds.clone(), physics.database())
-            .with_hierarchies(index.model_hierarchies.clone());
+            .with_hierarchies(index.model_hierarchies.clone())
+            .with_joined(&index.joined_props);
         // The loader threads place each section's scenery as far as it needs no renderer. A catalog of their own,
         // built from the same tables, keeps them off the one the frame thread uses.
         prepare_on_loaders(
             &started.streamer,
             PropCatalog::new(index.prop_bounds.clone(), physics.database())
-                .with_hierarchies(index.model_hierarchies.clone()),
+                .with_hierarchies(index.model_hierarchies.clone())
+                .with_joined(&index.joined_props),
             override_groups.clone(),
         );
         log::info!("{} props have collision bounds", props.len());
@@ -151,12 +163,18 @@ impl WorldScene {
         let (map_blips, race_starts, entry_zones, gameplay) = match gameplay {
             // A second world has no races, shops or interiors of the city.
             None => (Vec::new(), Vec::new(), entry_zones::EntryZones::default(), None),
-            Some(Ok(data)) => (
-                super::hud::interior_blips(&data),
-                super::hud::race_start_blips(&data),
-                entry_zones::EntryZones::from_data(&data),
-                Some(data),
-            ),
+            Some(Ok(data)) => {
+                let data = match crate::carbon_city::joined() {
+                    true => crate::palmont::with_races(data),
+                    false => data,
+                };
+                (
+                    super::hud::interior_blips(&data),
+                    super::hud::race_start_blips(&data),
+                    entry_zones::EntryZones::from_data(&data),
+                    Some(data),
+                )
+            }
             Some(Err(e)) => {
                 log::warn!("race and interior blips, entry zones and races are off: {e:#}");
                 (Vec::new(), Vec::new(), entry_zones::EntryZones::default(), None)
@@ -167,7 +185,7 @@ impl WorldScene {
         let world_grid = standalone.map(|_| world_collision_grid(&map_packs));
         let second_world = standalone.is_some();
         let dir = dir.clone();
-        Ok(WorldLoad(Box::new(move || {
+        let build = Box::new(move |garage, prepared_cars| {
             let mut traffic = road_network.map(ai::TrafficWorld::new);
             if let Some(world) = traffic.as_mut() {
                 world.load_data(physics.database(), index.track_zones.clone());
@@ -176,9 +194,7 @@ impl WorldScene {
                 world.request_nis_cop();
                 world.set_roadblock_physics(&props);
                 world.set_track_barriers(std::mem::take(&mut index.track_barriers));
-                if let Some(sheet) = heli_sheet {
-                    world.set_heli_sheet(sheet);
-                }
+                world.set_heli_sheet(heli_sheet, index.joined_heights.take());
             }
             // The Custom map's roads: simplified once per network, then shared with the HUD every frame.
             let map_roads = traffic.as_ref().map(|world| {
@@ -198,8 +214,7 @@ impl WorldScene {
             log::info!("camera starts at ({:.0}, {:.0}), {:.0} m above the ground", start[0], start[1], options.height);
             let mut scene = Self {
                 detail: Default::default(),
-                garage: garage_catalog,
-                garage_parts: None,
+                garage,
                 garage_open: false,
                 overlay_open: false,
                 garage_backdrop: None,
@@ -261,10 +276,10 @@ impl WorldScene {
                 street_glows: Vec::new(),
                 fixture_emission: Default::default(),
                 local_scratch: Default::default(),
+                searchlight: Default::default(),
                 sun: sun::Sun::new(),
                 day: super::day::DayClock::new(nfsmw_data::day_night::DayNightConfig::default()),
                 night_headlights_restore: None,
-                cycle_lights_night: None,
                 physics_aspect: 16.0 / 9.0,
                 drawn_aspect: 16.0 / 9.0,
                 hud_feed: Default::default(),
@@ -274,6 +289,7 @@ impl WorldScene {
                 last_car: pending_car.as_ref().map_or_else(|| DEFAULT_CAR.to_owned(), |c| c.name.clone()),
                 speech_look: Default::default(),
                 pending_car,
+                prepared_cars,
                 players: players::Players::default(),
                 car_keys: Default::default(),
                 rules: Default::default(),
@@ -334,7 +350,11 @@ impl WorldScene {
                 panorama_profile: None,
                 rain,
                 wind,
-                wet_road: Default::default(),
+                wet_road: wet_reflections::WetRoad::with_roofs(index.sheltered_roads.clone()),
+                storm: Default::default(),
+                race_sky: Default::default(),
+                city_weather: Default::default(),
+                weather_settling: 0.0,
                 explosions: Default::default(),
                 heli_wash: Default::default(),
                 finish_flares: Default::default(),
@@ -364,7 +384,7 @@ impl WorldScene {
                     }
                 }),
                 cop_health: Default::default(),
-                moment: Default::default(),
+                moment: moment::Moment::with_joined(std::mem::take(&mut index.joined_markers)),
                 moment_shots: Default::default(),
                 nis: Default::default(),
                 story_movie: Default::default(),
@@ -378,7 +398,8 @@ impl WorldScene {
                 scene.apply_world_environment(environment);
             }
             scene
-        })))
+        });
+        Ok(WorldLoad { build, garage: garage_catalog, cars: Default::default() })
     }
 }
 
@@ -391,17 +412,18 @@ fn start_streaming(
     world: Option<&str>,
 ) -> Result<(WorldIndex, super::residency::start::Started)> {
     let index = WorldIndex::open(dir, DEFAULT_TRACK)?;
-    let index = match world {
-        Some(id) => index.without_city(id),
-        None => index,
+    let (index, joined) = match world {
+        Some(id) => (index.without_city(id), None),
+        None => super::carbon::join(index),
     };
     let stream =
         dir.resolve(&index.stream_file).with_context(|| format!("{} is missing", index.stream_file))?.to_path_buf();
     // Before the loader threads start: a tile that loads without the roads would keep trees on the carriageway (`[fit] settle`).
     crate::modding::content::replace::set_roads(index.road_network.as_ref());
+    crate::modding::content::replace::set_cities(&index.sections);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
     let at = at.unwrap_or_else(|| index.centre());
-    let started = super::residency::start::begin(stream, &index.sections, &index.visible, at, threads);
+    let started = super::residency::start::begin(stream, joined, &index.sections, &index.visible, at, threads);
     Ok((index, started))
 }
 
@@ -465,20 +487,6 @@ fn audio_environment(dir: &GameDir, second_world: bool) -> Option<crate::audio::
         .and_then(|bytes| crate::audio::environment_context::EnvironmentMap::read(&bytes))
         .map_err(|e| log::warn!("audio environment unavailable: {e:#}"))
         .ok()
-}
-
-/// A car waiting for the renderer to exist.
-pub(super) struct PendingCar {
-    pub(super) name: String,
-    pub(super) model: CarModel,
-    pub(super) script: Option<DriveScript>,
-}
-
-/// The player's car for `--drive`: its model and its driving script.
-fn load_pending_car(dir: &GameDir, d: DriveOptions) -> Result<PendingCar> {
-    let (name, model) = super::car_loader::load_named_car(dir, &d.car)?;
-    let script = d.script.as_deref().map(DriveScript::parse).transpose().map_err(anyhow::Error::msg)?;
-    Ok(PendingCar { name, model, script })
 }
 
 /// The result of a scoped load. A panic on its thread is raised again here, as it would be on this thread.

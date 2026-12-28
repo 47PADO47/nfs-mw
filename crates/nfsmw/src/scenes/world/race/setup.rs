@@ -6,6 +6,9 @@ use glam::Vec3;
 use nfsmw_data::gameplay::{BoxTrigger, Character, GameplayData, Placement, Race, RaceType, world_heading};
 
 use super::names;
+use crate::palmont::drivers::Drivers;
+use crate::palmont::street::Duel;
+use crate::settings::{DayTime, WeatherMode};
 
 /// The length of the countdown board, seconds **[unconfirmed]**.
 pub const COUNTDOWN_SECS: f32 = 3.0;
@@ -25,12 +28,23 @@ pub struct RaceOptions {
     pub catch_up: Option<bool>,
     /// The heat level of the race's police, 0 (none) to 3 (maximum), when the player chose one (custom race).
     pub heat: Option<u8>,
+    /// The time of day and the weather of this race alone, when the player chose them (custom race).
+    pub time: Option<DayTime>,
+    pub weather: Option<WeatherMode>,
     /// The cash a win pays, instead of the race's own (`nfsmw.races`' `set_reward`).
     pub cash: Option<f32>,
     /// Count the result in the career.
     pub career: bool,
     /// A demo run: the player's car is put at each gate in turn (`demo.rs`).
     pub demo: bool,
+    /// Started from a menu with a load of the world, not engaged in the world: the original's startup race, which
+    /// decides the cop lockout and the 911 call of the race (`docs/specs/ai-pursuit-context.md`, "Start").
+    pub from_menu: bool,
+    /// How well the opponents drive, with the catch-up of a career race, instead of by `difficulty` (a race of Palmont
+    /// started on the street).
+    pub drivers: Option<Drivers>,
+    /// The duel of Palmont this is.
+    pub duel: Option<&'static Duel>,
 }
 
 /// The gate of a stored box trigger (physics space, y up): its first extent lies along its heading, the second across.
@@ -87,6 +101,11 @@ pub fn config_of(race: &Race) -> RaceConfig {
         overtime_penalty: p.overtime_penalty,
         max_move: Some(super::route::MAX_MOVE),
     }
+}
+
+/// The rules between networked players: the server decides who is knocked out and counts the points itself.
+pub fn net_config_of(race: &Race) -> RaceConfig {
+    RaceConfig { knockouts_per_lap: 0, overtime_penalty: 0.0, ..config_of(race) }
 }
 
 /// One opponent of the run.
@@ -147,17 +166,23 @@ pub fn opponents_of(
                 (true, true, Some(generic)) => generic,
                 _ => character,
             };
-            let car = character.preset_ride.as_deref().and_then(resolve_preset).or_else(|| character.car_type.clone());
+            let listed =
+                character.preset_ride.as_deref().and_then(resolve_preset).or_else(|| character.car_type.clone());
+            let car = options.duel.map(|duel| duel.car.clone()).or(listed);
             Some(Opponent {
                 name: character.name.clone(),
                 name_label: names::fixed_label(options.career, boss_bin, character.racer_name.as_deref()),
-                skill: base_skill(character, quick, class, options.catch_up.unwrap_or(race.params.catch_up)),
+                skill: options.drivers.map_or_else(
+                    || base_skill(character, quick, class, options.catch_up.unwrap_or(race.params.catch_up)),
+                    |drivers| drivers.skill,
+                ),
                 bias: match quick {
                     true => 0.0,
                     false => character.min_performance,
                 },
                 car,
-                start: character.force_start,
+                // Extended fields repeat a character, but its marker belongs to one physical slot.
+                start: character.force_start.filter(|_| i < pool.len()),
             })
         })
         .collect()
@@ -174,14 +199,17 @@ pub fn stock_car(pool: &[String], race_key: u32, racer: usize) -> Option<&String
 }
 
 /// The catch-up offset as the driver applies it: a positive glue is scaled by `Table[0.33, 0.66, 1.0](base_skill)`, a
-/// negative one by `Table[1.0, 1.0, 0.66](base_skill)`, and both are halved in a speed-trap race
+/// negative one by `Table[1.0, 1.0, 0.66](base_skill)`, with a flat half scale replacing the tables in a speed-trap race
 /// (`docs/specs/ai-driver-speed-skill.md` section 8.2).
 pub fn scale_glue(glue: f32, base_skill: f32, speed_trap: bool) -> f32 {
+    if speed_trap {
+        return glue * 0.5;
+    }
     let table = if glue >= 0.0 { [0.33, 0.66, 1.0] } else { [1.0, 1.0, 0.66] };
     let at = base_skill.clamp(0.0, 1.0) * 2.0;
     let low = (at.floor() as usize).min(1);
     let scale = table[low] + (table[low + 1] - table[low]) * (at - low as f32);
-    glue * scale * if speed_trap { 0.5 } else { 1.0 }
+    glue * scale
 }
 
 /// Whether the race type is one this world can run today.

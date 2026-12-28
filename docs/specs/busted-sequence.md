@@ -343,15 +343,15 @@ What the rewrite has, what is built but not wired, and what is missing. The orig
 
 ### 10.2 Wired (free roam)
 
-The bust sequence runs in the world from the bust to the payment. It is not checked in the running game (no window
+The bust sequence runs in the world from the bust to the payment. The Custom style draws the ticket
+itself (`ui/theme/custom/menu/report.rs`), with the same lines and the same two payments. It is not checked in the running game (no window
 runs were allowed in this pass); its parts have unit tests.
 
 - **The bust sequence** (`scenes/world/ai/police/busted/flow.rs`). A state machine: the arrest shot (3 s), the busted
   overlay (3 s), then the infractions ticket. `Police::start_bust` starts it when the busted meter fills, with the
   chase's infraction log as the ticket; `Police::tick_bust` runs its clock each frame; `reset` runs at each new chase.
   A bust starts once per chase. The ticket is handed over once (`take_request`). Cash ends the sequence; a marker needs
-  one in stock (the port has none, so the marker is refused). The race branch exists in the flow, but the port has no
-  race mode, so every bust takes the free-roam branch.
+  one in stock (the port has none, so the marker is refused). A bust in a race takes the race branch (section 10.4).
 - **Ticket hand-over.** The front end polls the scene each frame in free roam (`frontend/flow.rs` `poll_bust`). When the
   bust has a ticket, the stage goes to `Paused` (the world freezes, as for the pause menu) and `Infractions.fng` opens
   over it. The payment is a `Command::PayBust { marker }`; `flow.rs` `pay_bust` asks the scene (`Scene::pay_bust`), and
@@ -369,7 +369,8 @@ runs were allowed in this pass); its parts have unit tests.
   During an arrest scene the overlay is up for the whole scene (`nis/player.rs` `arrest_playing`, `scene_hud.rs`), and
   the scene's overlay events become cues the overlay sends to the package once each (`hud/busted_overlay.rs` `cue`).
   The HUD state is hidden during a scene, so the HUD plugin still runs and draws the overlay alone then
-  (`hud/plugin.rs`). The earlier placeholder text (`package: message`) is gone.
+  (`hud/plugin.rs`). The earlier placeholder text (`package: message`) is gone. The Custom look draws the same overlay with
+  its own component ([custom-hud/police-camera.md](custom-hud/police-camera.md)); the package keeps running underneath.
 - **The arrest scene chooser** (`scenes/world/ai/police/busted/arrest.rs`). Section 4.1's table: 16 scenes reachable.
   The variant comes from a roll in `0..1`, taken from the world's seeded random source and scaled to the original's
   draw below 0.99 before the 8 variants are counted. The class is the chase's heat cut to a whole number
@@ -400,8 +401,26 @@ runs were allowed in this pass); its parts have unit tests.
 - **The arrest spot** (section 4.2). Built: see "Arrest location integration" below.
 - **Career state.** Done in a career: see [busted-aftermath.md](busted-aftermath.md) (cash, strikes, impound, markers,
   the notices, the car select and the respawn). Free roam without a career has none of it and resumes driving.
-- **The race pause** (section 2 step 6c). The port has no race mode, so the race branch of the flow (it ends after the arrest shot, and
-  the end card stays) is not reached yet. The request object the original makes for a race is not decoded and not built.
+
+### 10.4 A bust in a race: the restart menu
+
+After the arrest scene (or at once when no spot is found) the original posts `EPause(0, 1, 0)`: the pause package opens as
+"called from post race" **[exe]**. It is the pause menu with the title "Restart Menu" (`0x376EB982`) and without Resume,
+Options and Tuning. Back and Start do nothing. There is no fines ticket: the bust and its
+infractions go on the car's record, unserved, and nothing is paid.
+
+| Race | Entries |
+|---|---|
+| career prologue, final pursuit | Restart, Quit to Career Main Menu |
+| other career race | Restart, Jump to Safe House, Quit to Free Roam |
+| challenge series | Restart, Quit to Main Menu |
+| quick race | Restart, Quit to Quick Race Menu |
+
+`BustFlow::take_race_bust` reports the end of the arrest once, the world asks for the menu
+(`CareerRequest::RaceBusted`), and the front end opens it (`open_restart_menu`). Each entry works as in the pause menu
+([career-parity-menus.md](career-parity-menus.md) section 5). Restart and Quit to Free Roam clear the police away.
+
+A pursuit challenge, which judges the bust as its goal, goes to its results instead, and co-op pays its ticket at once **[ours]**.
 
 ## 11. Open questions
 

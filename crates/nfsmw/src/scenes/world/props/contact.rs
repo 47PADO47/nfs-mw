@@ -2,7 +2,7 @@
 
 use blackbox_collision::{Shape, bounds_flags};
 use blackbox_vehicle::rigid_body::{
-    BodyContact, BodyHit, BodyReaction, ObbContact, RigidBody, Separation, resolve_bodies,
+    BodyContact, BodyHit, BodyReaction, Obb, ObbContact, RigidBody, Separation, box_contact, resolve_bodies,
 };
 use glam::Vec3;
 use nfsmw_data::world::PropDynamics;
@@ -11,6 +11,16 @@ use crate::scenes::world::object_geometry::{BodyGeometryFrame, ObjectGeometry, p
 
 pub(super) fn shape_count(frame: Option<BodyGeometryFrame<'_>>) -> usize {
     frame.map_or(1, |f| f.geometry.primitives.iter().filter(|p| p.collides(bounds_flags::PRIM_VS_OBJECTS)).count())
+}
+
+/// A placed model's activation box has world up, even on a tipped object. Its physical box keeps
+/// all three rotated axes once activated. See docs/specs/prop-attributes.md.
+pub(super) fn enters_trigger(car: &RigidBody, frame: Option<BodyGeometryFrame<'_>>, prop: &RigidBody) -> bool {
+    let vehicle = Obb { centre: car.position, axes: car.rotation(), half: car.dimension() };
+    let mut trigger = Obb { centre: prop.position, axes: prop.rotation(), half: prop.dimension() };
+    trigger.axes.y_axis = Vec3::Y;
+    let travel = frame.map_or(Vec3::ZERO, |g| car.position - g.previous.0);
+    box_contact(&vehicle, &trigger, travel, Vec3::ZERO).is_some()
 }
 
 /// Prepare only the primitive being visited, retaining its fixed-tick previous centre.

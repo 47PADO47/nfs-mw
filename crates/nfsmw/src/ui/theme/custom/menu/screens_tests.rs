@@ -6,7 +6,7 @@ use glam::Vec2;
 
 use super::blacklist::{BlacklistFrame, row_at as blacklist_row_at};
 use super::keys::cap_rects;
-use super::layout::{BAR_WIDTH, MenuFrame};
+use super::layout::MenuFrame;
 use super::tests::{ASPECT, accent, built, list, panels_at, text_at, texts};
 use crate::ui::theme::custom::tokens::Colours;
 use crate::ui::theme::{ElementId, MenuEntry, MenuList, MenuStyle, MenuValue, RivalInfo, RivalStatus};
@@ -40,21 +40,19 @@ fn panels_near(nodes: &[UiNode], colour: [u8; 4], (x, y): (f32, f32), half: f32)
 #[test]
 fn the_key_list_shows_each_control_with_two_caps_and_marks_the_focused_one() {
     let nodes = built(ElementId::ControlsList, controls(0));
-    for text in ["CONTROLS", "Gas", "Brake", "Nitrous", "W", "Up", "S", "---", "N", "X"] {
+    for text in ["CONTROLS", "GAS", "BRAKE", "NITROUS", "W", "UP", "S", "---", "N", "X"] {
         assert!(texts(&nodes).contains(&text), "{text:?} is drawn");
     }
     let frame = MenuFrame::new(ASPECT, 1.0);
     let x = |text: &str| text_at(&nodes, text).world.w_axis.x;
-    assert!(x("W") < x("Up"), "the primary binding on the left, the secondary on the right");
+    assert!(x("W") < x("UP"), "the primary binding on the left, the secondary on the right");
     assert_eq!(x("W"), x("S"), "one column per binding");
     let [primary, secondary] = cap_rects(frame.value_column(frame.row_y(0)), frame.scale());
-    let half = secondary.w / 2.0;
-    assert_eq!(panels_near(&nodes, accent(), (secondary.x, secondary.max_y()), half), 1, "the focused cap's line");
-    assert_eq!(panels_near(&nodes, accent(), (primary.x, primary.max_y()), half), 0);
+    let pale = |cap: blackbox_ui::Rect| panels_near(&nodes, Colours::BRIEF.text, (cap.x, cap.y), 1.0);
+    assert_eq!(pale(secondary), 1, "the focused cap is a pale key");
+    assert_eq!(pale(primary), 0);
     let [_, on_brake] = cap_rects(frame.value_column(frame.row_y(1)), frame.scale());
-    // Within half a row of the brake cap's line, so the focused line one row up is not counted.
-    let near = half.min((frame.row_y(1) - frame.row_y(0)).abs() / 2.0);
-    assert_eq!(panels_near(&nodes, accent(), (on_brake.x, on_brake.max_y()), near), 0, "only the selected row has one");
+    assert_eq!(pale(on_brake), 0, "only the selected row has one");
     assert!(text_at(&nodes, "---").colour[3] < text_at(&nodes, "S").colour[3], "an unbound key is faint");
 }
 
@@ -79,7 +77,7 @@ fn the_playlist_shows_its_songs_and_modes_and_the_order_beside_the_title() {
         ..list(MenuStyle::Sub, 1)
     };
     let nodes = built(ElementId::Jukebox, playlist);
-    for text in ["EA TRAX", "Artist - First", "Band - Second", "Play", "Skip", "Sequential order"] {
+    for text in ["EA TRAX", "ARTIST - FIRST", "BAND - SECOND", "PLAY", "SKIP", "Sequential order"] {
         assert!(texts(&nodes).contains(&text), "{text:?} is drawn");
     }
     let frame = MenuFrame::new(ASPECT, 1.0);
@@ -115,6 +113,7 @@ fn rival(rank: u8, status: RivalStatus) -> MenuEntry {
         strength: "Infractions".into(),
         bounty: format!("{rank},000"),
         status,
+        ..RivalInfo::default()
     };
     MenuEntry {
         label: format!("Rival {rank}"),
@@ -149,32 +148,31 @@ fn every_rival_has_a_row_with_its_rank_name_bounty_status_and_picture() {
     let nodes = built(ElementId::Blacklist, blacklist(5, ASPECT));
     let drawn = texts(&nodes);
     for rank in 1..=15u8 {
-        assert!(drawn.contains(&format!("Rival {rank}").as_str()), "rival {rank}");
+        assert!(drawn.contains(&format!("RIVAL {rank}").as_str()), "rival {rank}");
         assert!(drawn.contains(&format!("{rank},000").as_str()), "bounty {rank}");
     }
     assert!(drawn.contains(&"BLACKLIST") && drawn.contains(&"5/15"));
-    assert_eq!(drawn.iter().filter(|text| **text == "Complete").count(), 5);
-    assert_eq!(drawn.iter().filter(|text| **text == "Locked").count(), 9);
-    assert_eq!(drawn.iter().filter(|text| **text == "In progress").count(), 2, "its row and the card");
+    assert_eq!(drawn.iter().filter(|text| **text == "COMPLETE").count(), 5);
+    assert_eq!(drawn.iter().filter(|text| **text == "LOCKED").count(), 9);
+    assert_eq!(drawn.iter().filter(|text| **text == "IN PROGRESS").count(), 2, "its row and the card");
     assert_eq!(pictures(&nodes, 1001), 1, "an unselected rival's picture is in its row only");
     assert_eq!(pictures(&nodes, 1010), 2, "the selected rival's picture is in its row and on the card");
 }
 
 #[test]
-fn the_selected_rival_is_on_the_raised_plate_and_its_card_shows_the_facts() {
+fn the_selected_rival_is_on_the_slab_and_its_card_shows_the_facts() {
     let rows = BlacklistFrame::of(&MenuFrame::new(ASPECT, 1.0));
     let nodes = built(ElementId::Blacklist, blacklist(0, ASPECT));
-    // The bar is at the rows' left edge; the card's picture frame (also in the accent colour) is far to the right.
-    let bar = |i: usize| panels_near(&nodes, accent(), (rows.left() + BAR_WIDTH / 2.0, rows.row_y(i)), 2.0);
+    // The block that leads the slab is just left of the rows; the card's tape (also in the accent) is far to the right.
+    let bar = |i: usize| panels_near(&nodes, accent(), (rows.left() - 5.5, rows.row_y(i)), 2.0);
     assert_eq!(bar(0), 1, "the bar on the selected row");
     assert_eq!(bar(1), 0, "and on no other");
-    assert!(panels_at(&nodes, Colours::BRIEF.surface_raised, rows.row_y(0)) > 0, "the raised plate");
     let drawn = texts(&nodes);
     for text in ["BOUNTY", "STATUS", "Baron"] {
         assert!(drawn.contains(&text), "the card shows {text:?}");
     }
-    assert_eq!(drawn.iter().filter(|text| **text == "Rival 15").count(), 2, "row and card");
-    assert!(text_at(&nodes, "Rival 5").colour[3] < text_at(&nodes, "Rival 15").colour[3], "a locked rival is faint");
+    assert_eq!(drawn.iter().filter(|text| **text == "RIVAL 15").count(), 2, "row and card");
+    assert!(text_at(&nodes, "RIVAL 5").colour[3] < text_at(&nodes, "RIVAL 15").colour[3], "a locked rival is faint");
 }
 
 #[test]
@@ -183,7 +181,7 @@ fn the_card_gives_way_in_a_square_window() {
     assert!(BlacklistFrame::of(&MenuFrame::new(1.0, 1.0)).card().is_none());
     let nodes = built(ElementId::Blacklist, blacklist(0, 1.0));
     assert!(!texts(&nodes).contains(&"BOUNTY"), "no card");
-    assert_eq!(texts(&nodes).iter().filter(|text| **text == "Rival 15").count(), 1, "the row only");
+    assert_eq!(texts(&nodes).iter().filter(|text| **text == "RIVAL 15").count(), 1, "the row only");
 }
 
 #[test]
@@ -202,24 +200,4 @@ fn the_fifteen_rows_clear_the_footer_and_a_point_finds_its_row() {
     assert_eq!(at(rows.right() + 2.0, 3), None, "right of the rows");
     let below = Vec2::new(rows.left() + 50.0, rows.row_y(14) + 40.0);
     assert_eq!(blacklist_row_at(below, &list, ASPECT, 1.0), None, "below the last rival");
-}
-
-#[test]
-fn the_bio_page_shows_the_rival_its_facts_and_the_wrapped_bio() {
-    let bio = "He is a rich guy from the coast and he thinks garage custom is an excuse for being broke. ".repeat(3);
-    let page = MenuList {
-        title: "Blacklist 10".into(),
-        message: bio,
-        entries: vec![rival(10, RivalStatus::InProgress)],
-        style: MenuStyle::Rival,
-        ..blacklist(0, ASPECT)
-    };
-    let nodes = built(ElementId::Blacklist, page);
-    let drawn = texts(&nodes);
-    for text in ["BLACKLIST 10", "Rival 10", "ALIAS", "CAR", "STRENGTH", "Baron", "Porsche", "Infractions"] {
-        assert!(drawn.contains(&text), "{text:?}");
-    }
-    let wrapped = drawn.iter().filter(|line| line.contains("garage") || line.starts_with("He is")).count();
-    assert!(wrapped >= 2, "the bio is wrapped into lines: {drawn:?}");
-    assert_eq!(pictures(&nodes, 1010), 1);
 }

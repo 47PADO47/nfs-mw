@@ -129,12 +129,71 @@ pub trait RenderBackend {
         false
     }
 
+    /// Give a texture made with [`create_texture`](Self::create_texture) in [`PixelFormat::Rgba8`](crate::PixelFormat::Rgba8)
+    /// with one level another picture of the same `size`: `rgba` (`width * height * 4` bytes, rows top to bottom). Everything
+    /// that draws the texture shows the new picture from the next frame on, also where the renderer keeps copies of it
+    /// (reflections), which [`update_texture`](Self::update_texture) leaves behind. Returns whether the picture was taken;
+    /// `false` (the default) changes nothing, and the caller makes a new texture.
+    fn replace_texture(&mut self, _handle: TextureHandle, _size: [u32; 2], _rgba: &[u8]) -> bool {
+        false
+    }
+
+    /// Whether block-compressed textures can be given more or fewer levels while they are drawn
+    /// ([`begin_texture_resize`](Self::begin_texture_resize)).
+    fn resizes_textures(&self) -> bool {
+        false
+    }
+
+    /// Begin to give a texture other levels: returns a texture of `size` that ends in the same smallest level and holds the levels both
+    /// have. The two sizes must be levels of one picture. The caller writes the levels that are new
+    /// ([`write_texture_rows`](Self::write_texture_rows)) and then ends with [`finish_texture_resize`](Self::finish_texture_resize),
+    /// or gives up by destroying the returned texture. `None` when the backend or the texture cannot do it.
+    fn begin_texture_resize(&mut self, _handle: TextureHandle, _size: [u32; 2]) -> Option<TextureHandle> {
+        None
+    }
+
+    /// Write whole rows of level `level` of a texture that is being resized, from texel row `first_row` (a multiple of the block
+    /// height) down, as many as `bytes` holds. Returns whether they were written.
+    fn write_texture_rows(&mut self, _handle: TextureHandle, _level: u32, _first_row: u32, _bytes: &[u8]) -> bool {
+        false
+    }
+
+    /// Everything that draws `handle` draws the levels of `resized` from the next frame on; `resized` is no handle any more. Not for the
+    /// textures of a sky material. Returns whether it was done: `false` when `handle` is gone.
+    fn finish_texture_resize(&mut self, _handle: TextureHandle, _resized: TextureHandle) -> bool {
+        false
+    }
+
     /// Set the authored diffuse UV translation, in texture repeats.
     fn set_texture_uv_offset(&mut self, _texture: TextureHandle, _offset: [f32; 2]) {}
 
-    /// Break up the visible repetition of a tiled texture when texture variation is on: `cell` is the size, in texture
-    /// repeats, over which the variation changes. 0 leaves the texture as authored.
-    fn set_texture_variation(&mut self, _texture: TextureHandle, _cell: f32) {}
+    /// Break up the visible repetition of a tiled texture when texture variation is on. Set it before the texture's
+    /// normal-mapped materials are created: they take it over from their diffuse texture.
+    fn set_texture_variation(&mut self, _texture: TextureHandle, _variation: crate::TextureVariation) {}
+
+    /// Give the variation maps, the decal pictures and the placed decals of the world (`TextureVariation::map`,
+    /// `TextureVariation::decals`). They stay until replaced.
+    fn set_surface_layers(&mut self, _layers: &crate::SurfaceLayers) {}
+
+    /// Mark a scenery texture whose bright lens inserts return headlight beams toward their source.
+    fn set_texture_retroreflective(&mut self, _texture: TextureHandle) {}
+
+    /// The tiling detail field the road surface detail draws on asphalt (`RenderExperiments::road_detail`). Until one
+    /// is given the backend has a flat one, which adds nothing.
+    fn set_surface_detail(&mut self, _detail: &crate::SurfaceDetail) {}
+
+    /// As above, with an optional square straight RGBA8 leaf atlas of the same size as the field.
+    fn set_surface_detail_with_leaves(&mut self, detail: &crate::SurfaceDetail, _atlas: Option<&[u8]>) {
+        self.set_surface_detail(detail);
+    }
+
+    /// How the roads of each place take the road options ([`crate::RoadTraits::look`]). Until they are given every look is
+    /// the options' own.
+    fn set_road_looks(&mut self, _looks: &[crate::RoadLook; crate::MAX_ROAD_LOOKS]) {}
+
+    /// The pieces of road under a roof near the camera, which stay dry with `RenderExperiments::enhanced_wet_surfaces`. At
+    /// most [`crate::MAX_SHELTERED_ROADS`] count; none by default.
+    fn set_sheltered_roads(&mut self, _roads: &[crate::ShelteredRoad]) {}
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
@@ -182,6 +241,9 @@ pub trait RenderBackend {
     /// radial blur (strength and centre). A backend without the blur ignores it; `Capabilities::radial_blur`
     /// says whether it draws it.
     fn set_focus_filter(&mut self, _filter: crate::FocusFilter) {}
+    /// The velocity motion blur of the next frame, or `None` while the scene draws without one. `Some` with no exposure
+    /// keeps the vectors running, so the blur can start on any frame. A backend without motion vectors ignores it.
+    fn set_motion_blur(&mut self, _blur: Option<crate::MotionBlur>) {}
     /// Capture local surroundings for glossy surfaces, or restore the supplied static environment.
     /// Backends without local captures keep their static environment.
     fn set_reflection_scene(&mut self, _scene: Option<crate::ReflectionScene<'_>>) {}
@@ -221,6 +283,12 @@ pub trait RenderBackend {
     /// the end of a loading screen. Calling it again with nothing changed is cheap. Backends that build
     /// everything up front keep the empty default.
     fn prewarm(&mut self) {}
+
+    /// Whether every pipeline that the meshes made so far draw with is built. While it is asked and one is missing, the
+    /// threads that build them take most of the cores. A loading screen asks each frame before it shows its scene.
+    fn pipelines_ready(&mut self) -> bool {
+        true
+    }
 
     /// What the next [`render`](Self::render) does about the scene image: see [`SceneReuse`](crate::SceneReuse). The
     /// request covers one frame, and a frame that asks for nothing is [`SceneReuse::Off`](crate::SceneReuse::Off).
@@ -288,4 +356,11 @@ pub trait RenderBackend {
 
     /// Live resource counts and buffer capacities.
     fn stats(&self) -> RenderStats;
+
+    /// Tells what the GPU memory allocator holds when called; `None` where the backend cannot. The call walks every
+    /// allocation, about 2 ms in a loaded world, so it belongs on a worker thread and in occasional samples (the
+    /// health history). Call or drop it soon: it keeps the device alive.
+    fn memory_reporter(&self) -> Option<crate::GpuMemoryReporter> {
+        None
+    }
 }

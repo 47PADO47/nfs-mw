@@ -7,8 +7,6 @@ struct Params {
 };
 
 @group(0) @binding(0) var src: texture_2d<f32>;
-// A second input, for the effects that combine two images (otherwise the same view as `src`).
-@group(0) @binding(1) var src2: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<uniform> params: Params;
 

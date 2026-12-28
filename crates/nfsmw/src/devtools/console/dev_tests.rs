@@ -86,15 +86,21 @@ fn command(line: &str) -> DevCommand {
 fn the_console_lists_the_slots_of_the_vehicle_and_sets_a_choice_at_once() {
     let mut host = host(Showroom::new());
     let mut dev = DevPanels::default();
-    let slots = run(command("vehicle slots"), &mut host, &mut dev).unwrap();
+    let slots = run(command("vehicle slots"), &mut host, &mut dev, &mut Vec::new()).unwrap();
     assert!(slots.contains("spoiler (Spoiler): 0: Stock*, 1: Wing One, 2: Wing Two"), "{slots}");
-    assert_eq!(run(command("vehicle set spoiler two"), &mut host, &mut dev).unwrap(), "Spoiler: Wing Two");
-    let slots = run(command("vehicle"), &mut host, &mut dev).unwrap();
+    assert_eq!(
+        run(command("vehicle set spoiler two"), &mut host, &mut dev, &mut Vec::new()).unwrap(),
+        "Spoiler: Wing Two"
+    );
+    let slots = run(command("vehicle"), &mut host, &mut dev, &mut Vec::new()).unwrap();
     assert!(slots.contains("2: Wing Two*"), "the scene changed: {slots}");
-    assert!(run(command("vehicle set spoiler 9"), &mut host, &mut dev).is_err());
-    assert!(run(command("vehicle set hood 1"), &mut host, &mut dev).unwrap_err().contains("no slot"));
-    assert_eq!(run(command("vehicle reset"), &mut host, &mut dev).unwrap(), "Showroom car is stock again");
-    assert!(run(command("vehicle groups"), &mut host, &mut dev).unwrap().contains("parts: spoiler"));
+    assert!(run(command("vehicle set spoiler 9"), &mut host, &mut dev, &mut Vec::new()).is_err());
+    assert!(run(command("vehicle set hood 1"), &mut host, &mut dev, &mut Vec::new()).unwrap_err().contains("no slot"));
+    assert_eq!(
+        run(command("vehicle reset"), &mut host, &mut dev, &mut Vec::new()).unwrap(),
+        "Showroom car is stock again"
+    );
+    assert!(run(command("vehicle groups"), &mut host, &mut dev, &mut Vec::new()).unwrap().contains("parts: spoiler"));
 }
 
 #[test]
@@ -114,17 +120,26 @@ fn a_scene_without_a_vehicle_says_so() {
     }
     let mut host = host(Empty);
     let mut dev = DevPanels::default();
-    assert!(run(command("vehicle slots"), &mut host, &mut dev).unwrap_err().contains("no vehicle on show"));
-    assert!(run(command("vehicle set a b"), &mut host, &mut dev).unwrap_err().contains("no vehicle on show"));
-    assert_eq!(run(command("devtools garage"), &mut host, &mut dev).unwrap_err(), "this scene has no garage");
+    assert!(
+        run(command("vehicle slots"), &mut host, &mut dev, &mut Vec::new()).unwrap_err().contains("no vehicle on show")
+    );
+    assert!(
+        run(command("vehicle set a b"), &mut host, &mut dev, &mut Vec::new())
+            .unwrap_err()
+            .contains("no vehicle on show")
+    );
+    assert_eq!(
+        run(command("devtools garage"), &mut host, &mut dev, &mut Vec::new()).unwrap_err(),
+        "this scene has no garage"
+    );
 }
 
 #[test]
 fn devtools_opens_panels_through_requests_and_presses_buttons() {
     let mut host = host(Showroom::new());
     let mut dev = DevPanels::default();
-    assert_eq!(run(command("devtools vehicle"), &mut host, &mut dev).unwrap(), "Vehicle (F11)");
-    assert_eq!(run(command("devtools press down"), &mut host, &mut dev).unwrap(), "");
+    assert_eq!(run(command("devtools vehicle"), &mut host, &mut dev, &mut Vec::new()).unwrap(), "Vehicle (F11)");
+    assert_eq!(run(command("devtools press down"), &mut host, &mut dev, &mut Vec::new()).unwrap(), "");
     assert_eq!(dev.pressed, [Button::Down]);
-    assert!(run(command("vehicle panel"), &mut host, &mut dev).is_ok());
+    assert!(run(command("vehicle panel"), &mut host, &mut dev, &mut Vec::new()).is_ok());
 }

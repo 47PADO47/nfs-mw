@@ -36,6 +36,29 @@ fn render(r: &mut Renderer, kind: SurfaceKind, color: [u8; 4]) -> [u8; 3] {
 
 #[test]
 #[ignore = "needs a GPU"]
+fn night_lenses_have_brake_contrast_and_panel_light_preserves_ink() {
+    use blackbox_gfx::RenderBackend;
+    let _serial = test_support::serial();
+    let mut r = test_support::headless(SIZE).expect("GPU required");
+    rig(&mut r, 0.0);
+    let black = [0, 0, 0, 255];
+    r.set_environment(blackbox_gfx::Environment::Faces { size: 1, faces: [&black; 6] });
+    let white = [255; 4];
+    let lens = [211, 52, 28, 255];
+    assert_eq!(render(&mut r, SurfaceKind::LitPanel, white), [0; 3]);
+    r.set_night_blend(Some(1.0));
+    let ink = render(&mut r, SurfaceKind::LitPanel, black);
+    let face = render(&mut r, SurfaceKind::LitPanel, white);
+    assert_eq!(ink, [0; 3]);
+    assert!(face[0] > face[2] && face[2] > 45 && face[0] < 220, "{face:?}");
+    let running = render(&mut r, SurfaceKind::RunningRed, lens);
+    let stop = render(&mut r, SurfaceKind::EmissiveRed, lens);
+    assert!(running[0] > 60 && stop[0] > running[0] + 20, "{running:?} {stop:?}");
+    assert_eq!(render(&mut r, SurfaceKind::RunningRed, white), [0; 3]);
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn red_brake_emission_does_not_turn_neutral_details_red() {
     let _serial = test_support::serial();
     let mut r = test_support::headless(SIZE).expect("GPU required");

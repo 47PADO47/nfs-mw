@@ -13,7 +13,8 @@ The Rust rules are in `libs/blackbox-race`; the world wiring is in `crates/nfsmw
 class sources (`GRaceStatus`) could not be fetched in this pass, so every rule below is either read from the
 executable (**[exe]**), measured on the install's data (**[verified]**), taken from an existing spec of this
 repository, or a choice of this rewrite (**[unconfirmed]**). Evidence tags as in
-[docs/README.md](../README.md#evidence-tags).
+[docs/README.md](../README.md#evidence-tags). Section 8 also uses the PC collision and vehicle interface layouts
+from dbalatoni13/nfsmw (CC0, reference only), and three runs recorded on PC 1.3 with mods.
 
 ## 1. The pieces
 
@@ -69,15 +70,19 @@ A race has an ordered list of checkpoints (`Checkpoint[]`, box triggers) and a f
   time, and re-ranks everybody **[exe]**. A sprint (`NumLaps 1`) has one lap, and the finish ends the race.
 - **Finish.** After the last lap, `NotifyRaceFinished(racer)` sets the racer's progress to 100 percent, ranks the
   racers again, and, for a human racer, starts the end of the race **[exe]**.
-- **The trigger test.** The rewrite crosses a gate when the segment a racer moves along in one tick touches the
-  checkpoint's box, and the checkpoint is the next one expected **[unconfirmed]**. The stored `Dimensions` are the
-  box of the trigger constructor **[exe]**: the first extent along the heading and the second across, both **full**
-  sizes, and the third the **half** height ([race-wrongway.md](race-wrongway.md) section 2; the height evidence is in
-  [world-markers.md](world-markers.md) section 3). Races that leave out `finish` end when the last checkpoint is
-  reached.
-- **What the rewrite must accept.** A sprint's last checkpoint is often at the finish line; a gate the car skips
-  (fast cars, 60 Hz steps) is caught by testing the segment between two positions against the box, not just the
-  point **[unconfirmed]**.
+- **The trigger test.** A rigid body can reach a checkpoint or the finish with its front or
+  side. The PC box-trigger test projects the centre by one physics step of linear velocity.
+  After a range check it constructs a moving oriented box from the rigid body's orientation,
+  projected centre, half extents and displacement. It tests that box against a fixed box in
+  the trigger's frame. [PC binary] The stored dimensions are full sizes along the heading
+  and across, with the third extent the half height ([race-wrongway.md](race-wrongway.md)
+  section 2). The active gate must be the next one expected. When a race leaves out the
+  finish line the last checkpoint closes the lap.
+- **Movement and ordering.** The remake retains the segment swept by the centre as a fallback
+  for a skipped thin gate. Body overlap is an additional way to reach the same next gate
+  and cannot award a second checkpoint on that tick. A teleport over the configured
+  movement limit cannot claim either test. Placement, speed-trap scoring and wrong-way
+  zones keep their own rules. [ours]
 
 ## 4. Progress and ranking
 
@@ -98,10 +103,13 @@ Each racer's record then gets its rank (1-based) and a second number: its rank a
 (the first is rank minus the racers without one) **[exe]**; the rewrite has no racer without a car, so both are
 the same.
 
-**Progress.** The distance along the route is measured against the route length (`RaceLength` or the length the
-route builder returns, [ai-racers-route.md](ai-racers-route.md) section 2); percent is
-`100 * (lap + along_lap) / laps` for a circuit and `100 * along` for a sprint **[unconfirmed]**, with
-`StartPercent` as the HUD offset when it is set (the D-Day race).
+**Progress [exe].** Use the distance to the next gate along the road path, subtracted from the
+accumulated race metres up to that gate. The first lap starts at the grid. Later laps start
+at the finish. Divide by the total main road length, including all laps, and clamp to 0..100%.
+`StartPercent` offsets the HUD where set. See [ai-racers-route.md](ai-racers-route.md) section 2.
+In the rewrite the ordered gate check chooses the leg before scoring. Each lateral branch maps
+back to the main road between its split and rejoin. Standings, recorded stages, catch-up and career
+adjustments share that progress. Without a usable road, project onto the checkpoint chords.
 
 ## 5. Timers and the time limit
 
@@ -133,19 +141,20 @@ route builder returns, [ai-racers-route.md](ai-racers-route.md) section 2); perc
 
 ## 7. Lap knockout
 
-On every lap finish the status does this **[exe]** (`FUN_00611850`, for a race of type 3): count the racers whose
+On every lap finish, the last lap included, the status does this **[exe]** (`FUN_00611850`, for a race of type 3): count the racers whose
 completed laps are at least the lap just finished. If that count equals
 `(opponent_count + 1) - KnockoutsPerLap * lap` (the number of racers still allowed after this lap), every racer
-that has not completed the lap, and is not a human racer, is knocked out. (`opponent_count` is the length of the
+that has not completed the lap and is not already out is knocked out, the player too. (`opponent_count` is the length of the
 race's `Opponents`; the player makes the `+ 1`.) With 4 racers and `KnockoutsPerLap 1` the last of the 4 is out
 when 3 have crossed the line at the end of lap 1, the last of the remaining 3 at the end of lap 2, and so on.
 `KnockoutRacer(car)` totals the car's progress, takes it out of the ranking, and the car stops racing (its goal is
-cleared). A human racer who falls behind is not knocked out by this rule **[exe]** (the check skips human
-racers); the post-race flow decides his loss when the race ends **[unconfirmed]**.
+cleared). A player who is last at the end of a lap is out and has lost: once no human racer is left the race is over
+**[verified]** (the script of the knock-out message). On the last lap the winner's crossing knocks out the other
+remaining racer. Its car stays in the world then **[ours]**. Between networked players the server applies the rule.
 
 ## 8. Drag races
 
-11 races (`TrafficPattern "drag"`, `EventIconType drag`, a sprint-shaped route on one straight road).
+11 installed races with a point-to-point route. The strip may bend and its lane count may change.
 
 - **Staging and start.** The countdown is the same board as other races, and the cars are held until GO. The player
   car has a drag steering helper: its steering is taken by the autopilot controller along the drag lane (target =
@@ -161,27 +170,55 @@ racers); the post-race flow decides his loss when the race ends **[unconfirmed]*
   yet except as section 10 says.
 - **Vehicle behaviours.** The behaviour chosen for a car depends on its driver class and its drag flag: a human
   driver with the drag flag gets `InputPlayerDrag` (otherwise `InputPlayer`), the damage behaviour is `DamageDragster`
-  and the engine `EngineDragster` for the drag flag **[exe]** (`0x0067f0d0`). What the dragster behaviours change in
-  the physics is not read; a drag car in the rewrite uses the stock engine, damage and transmission.
-- **Traffic.** `TrafficPattern "drag"` selects a pattern with no cross traffic. The rewrite turns normal traffic
-  off for the drag race and restores it after **[unconfirmed]**.
-- **Result.** First across the line wins, as a sprint. The elapsed time and the speed at the line are shown.
+  and the engine `EngineDragster` for the drag flag **[exe]** (`0x0067f0d0`). The lead
+  player shifts manually while driving a drag event. The saved gearbox and automatic cinematic driver are
+  unaffected. AI drivers keep the ordinary automatic
+  shift points, with the open rev range of [drag-chassis.md](drag-chassis.md). Use the installed shift window and next gear
+  ratio for the player, as in [vehicle inputs](vehicle-input-induction-brakes.md). A successful upshift
+  in that window counts once. Gear changes clear the prior bonus. During an active gear change, pause
+  the three-second boost and suppress its torque and traction effects. The counter, HUD message and
+  shift boost use the same decision. Staging retains the limiter and cannot earn a shift. After release,
+  the engine can turn to the top of its curve. Heat rises from the last over-rev state and cools below
+  the red line. Speedbreaker suspends heat. At full heat a blown engine ends the run once.
+- **Crashes** **[exe]**. After a contact with a vehicle, object or wall, compare the affected car's own
+  three-dimensional linear speed immediately before and after that response. Ignore ground contacts,
+  immobile participants, animated cars and cars already destroyed. A car is totalled if its incoming speed
+  exceeds 44.703 m/s and its speed drops by more than 17.8812 m/s. Both comparisons are strict. Evaluate
+  each contact separately, including either car in a pair. Closing speed, impulse and speed loss across
+  the entire tick are different measurements.
+- **Elimination.** During a drag race the wrecked racer leaves the running order without a finish time.
+  Only the local player's destruction posts the positional `totalled` sound at the car **[exe]**.
+  The standings show `Totaled` for that racer. In two recorded PC losses the surviving rival's time was
+  elapsed race time times 100 divided by percent complete **[verified]**. The rewrite uses the race's
+  last available progress for this estimate **[ours]**. Camera timing and damage presentation are separate.
+- **Traffic.** Ambient spawning is off. See [scripted traffic](drag-traffic.md) for the physical cars placed
+  by the player's entry into each event sphere.
+- **Steering path.** Follow the route through the current gates. Choose the closest selectable strip of
+  the road profile in the direction of travel. A fresh lateral input asks for the adjacent selectable lane
+  in that direction without crossing a barrier. Keep the chosen lateral offset when the road changes,
+  fitting it to the next profile. Steering looks 8 to 40 m ahead over 0 to 100 m/s. Maintain the drag
+  steering controller between physics ticks. The player retains the pedals and gear requests. Release
+  steering at low speed, under Speedbreaker or while facing the wrong way. On an event with no usable road
+  the previous straight strip remains a fallback. The route projection, input hysteresis and handling of
+  forks are approximations. See [provenance](../provenance/race-mode.md).
 
 ## 9. Speed traps
 
 A speed-trap race (31 races) has a `SpeedTrapList` of 4 to 10 triggers **[verified]**, ranks by points
-(`RankPlayersByPoints`), and has a time limit with overtime penalty `OvertimePenaltyPerSec 10`.
+(`RankPlayersByPoints`), and has an overtime penalty (`OvertimePenaltyPerSec 10`).
 
 - A speed trap is a **sphere** (class `radiustrigger`: `Position`, `Radius` 20 to 30 m) with a `ThreshholdSpeed` in km/h
   (88 in `1.5.3`), not a box **[verified]**.
 - A speed trap fires when the racer enters its sphere. `NotifySpeedTrapTriggered(racer, trap, speed_kmh)` converts
   the speed to m/s with the factor 0.27778, stores it in the racer's slot for that trap (the trap's index in the
   `SpeedTrapList`), and, for the human racer, flashes `+%0.0f` with the unit on the HUD **[exe]**.
-- A trap pays only when the speed beats both its `ThreshholdSpeed` and the racer's previous best at that trap
+- A trap pays only when the speed reaches its `ThreshholdSpeed` and beats the racer's previous best at that trap
   ([career-scripts-events.md](career-scripts-events.md) section 1.3).
-- A racer's points are the sum of its trap speeds; the largest sum ranks first. Points are in the unit the HUD
-  prints (km/h or mph) **[unconfirmed]**.
-- Going over the time limit costs `OvertimePenaltyPerSec` points per second **[unconfirmed]**.
+- A racer's points are the sum of its trap speeds in km/h, less what overtime took; the largest score ranks first
+  **[verified]**. The HUD and the post-race pages show this one score, in km/h or converted to mph.
+- **Overtime [verified].** From the first racer's finish on, every racer still in the race loses `OvertimePenaltyPerSec`
+  points (km/h) at each whole second of the race clock. A score never goes below zero. A racer that has finished
+  loses nothing more. A LAN race has no overtime **[ours]**.
 - The career's per-bin speed traps (the 39 milestone traps) are a different thing: they are free-roam
   challenges ([career-milestones.md](career-milestones.md)).
 
@@ -196,6 +233,8 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
   `LAP 2/4` (`%d/%d`) for every other race type, a circuit and a knockout **[exe]** (`docs/provenance/race-leaderboard.md`
   section 5). The lap group of the package is the tollbooth milestone group: not bound, hidden (the tollbooth's own branch of
   the original, which hides the place group, is not done).
+- **Places on the grid [verified].** The progress along the road is measured during the countdown too, clamped to 0..100, so the
+  car that stands further ahead is listed first; cars that tie (all behind the start) keep the player first.
 - **The leaderboard** (`LeaderBoardGroup`, `hud/leaders.rs`, `hud/leaderboard.rs`; `HudState::leaders`) **[exe]**: four rows at
   the top right under the clock, in `HUD_SingleRace.fng` only (a drag race has none, nor has a race of one racer). The rows are
   the four best placed racers, first place first; the place number is in each row. Their value text swaps every 90 HUD updates
@@ -204,8 +243,8 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
   changing.** The status is, in order: `BUSTED` for a busted racer, `K.O.` for one that is out; in a speed-trap race the points in
   `KM/H` or `MPH`; `-----` for the player; else the gap to the player, `-609 FT` when the racer is that far behind and `+609 FT`
   when ahead, from the racers' percent: `|difference| * 0.01 * race length`, in feet (times 3.28084) with the imperial setting
-  or in metres with the metric one (`M`), with the locale's digit grouping (`-1,312 FT`). The race length is the straight lines
-  between the start, the gates and the finish, times the laps. The player's backing plays `HIGHLIGHT` (orange) and the others rest
+  or in metres with the metric one (`M`), with the locale's digit grouping (`-1,312 FT`). The race length comes from the same road
+  path as progress, with the checkpoint chords as fallback. The player's backing plays `HIGHLIGHT` (orange) and the others rest
   in `INIT`. Rows past the racers are hidden. The player's name is the loaded alias, else `player`. Not read: what the
   original's second integer of a row holds (the rewrite shows the place), and the row of a player who is not in the top four (the
   rewrite highlights none and measures the gaps from the player anyway) **[unconfirmed]**. Tests: `hud/leaders_tests.rs`,
@@ -215,13 +254,23 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
 - A drag race shows `HUD_Drag.fng` (`HudState::drag`). It reuses the names of the race HUD for its speed digits and
   unit, gear (`3rdPersonGear`), needle (`3rdPersonNeedle`, which is `Drag_RPM_Needle`), shift light, redline mask, turbo
   dial, nitrous group and speed breaker, and the same place, clock and countdown objects **[install]**, so the same
-  bindings drive them. The needle rests at its authored 42 degrees and runs over the 10000 rpm lines with the main
-  needle's 228 degree sweep **[unconfirmed]** (below).
+  bindings drive them. See the drag-specific scales and scripts below.
 - The generic message group (`Hud_GenericMessage`: group `0xE0BA07EC`, player `0x32A7A521`, two strings named `0xDA768EA6`)
-  carries every line the HUD says outside the countdown: the checkpoint, lap, bonus and speed-trap lines, the race-over
-  message ("You won", "You finished 3rd", "Race lost", "Challenge complete") and the challenge line. It plays the group's
-  3200 ms script `0xA19BB14C`; the game's choice among the group's seven scripts (1200 to 3600 ms) is not read
-  **[unconfirmed]**. The egui card keeps only the points of a speed-trap race.
+  carries every line the HUD says outside the countdown: the lines below, the split time ([split-time.md](split-time.md)),
+  the speed-trap line, the race-over message ("You won", "You finished 3rd", "Race lost", "Challenge complete") and the
+  challenge line. Only a solo speed-trap race needs the separate score card.
+- **What a race says on the way** **[exe]**. Reaching a checkpoint has no line and no sound of its own in any race type:
+  the original only notes the time (for the split time) and moves the goal on.
+
+  | Race | When | Line | Script, icon |
+  |---|---|---|---|
+  | circuit, knockout | a lap but the last is done, and no line is up | `LAP TIME`, the lap's time | `0x8AB83EDB`, the clock |
+  | tollbooth | a tollbooth with a time bonus | `TIME BONUS!`, `+` and the bonus | `0x8AB83EDB`, the clock |
+  | tollbooth | 2 s after that, for 2 s | `NEXT TOLLBOOTH`, the time left, running | the same line goes on |
+  | tollbooth | 10 s left, over any other line | `HURRY!`, the time left, running | `0x821E6378`, from 5 s `0x4F79CBA2`; both repeat every 1.2 s, no icon |
+  | speed trap | a trap passed | the speed | `0x8AB83EDB`, the flasher |
+
+  The times are written as the split time's are. In the rewrite: `scenes/world/race/lines.rs`.
 - The finish line shows red flares from the start of the race: the finish trigger's `ParticleEffect` (`fxgame_flare_red`)
   at a point each side of the line, `FlareSpacing` metres from its centre ([race-finish-effects.md](race-finish-effects.md)
   section 1; `scenes/world/finish_flares.rs`). They stay while the post-race screens are up.
@@ -232,10 +281,17 @@ The race HUD is the package's own (`hud/race.rs`, `HudState::race`) **[exe]** na
   message tables, objects of no package. The tollbooth icon (`Tollbooth_Icon.tga`) sits in the lap group and shows with
   it; the speed-trap points have no object.
 - The drag tachometer's face is `DRAG_RPM_<scale>_LINES` and its redline mask angle comes from the executable's drag
-  table **[exe]** (`FUN_0057c000`; `hud/state/mod.rs` `redline_rotation_drag`). The needle's sweep is the one value still
-  not read: the gauge class registers its update as a callback that the decompiler does not resolve, and `228.0`,
-  `66.0` do not occur as constants in the HUD code range **[unconfirmed]**. `Perfect Shift!` plays for an upshift made at
-  0.95 of the red line or more **[unconfirmed]**: the shift rating is not read. The second `TAC_NUMBERS` string
+  table **[exe]**. Load the single-player HUDTEXDRAG pack and the four numbered RPM faces in DYNTEX.
+  Normalize the RPM to the chosen face and clamp to 0..1. Needle rotation is 87.5 degrees times that
+  fraction minus 43 degrees. The turbo needle turns from -200 to -270 degrees over -20 to 20 psi.
+  Nitrous mask rotation goes from -48 degrees to zero and the engine heat mask from -26.5 degrees to
+  zero. Activate the heat icon above 10 percent and pulse the bar and icon above half heat. Display
+  the gear in white with reduced opacity during a shift. Use the same shift decision for the light, result and bonus. In the gear below top,
+  show blue from 1.5 optimal ranges below the shift point up to the bonus window, green in the
+  window, and red from the red line (the heat symbol replaces the red light above half heat).
+  First gear requires grip. On an upshift play Early, Good, Perfect or Overrev on the shift group
+  and update both the shadow and foreground strings. Suppress the advice during staging and shifts. A HUD preview with no live gearbox still estimates it at 95 percent of red line.
+  The second `TAC_NUMBERS` string
   (`0xA48393EA`) is the gear digit's unlit ghost: the race HUD has the same pair, the gear (`0xB84589BE`, alpha 230) and a
   `8` at the same place (`0x07091622`, alpha 80), so it stays as authored.
 
@@ -254,13 +310,20 @@ section 1.1) **[verified]** in the Lua graphs and **[exe]** for the screens (`do
 
 1. `raceover`: the race-over message shows for `RaceOverMessageDuration`, 3 s: the HUD's generic message group says
    "You won", "You finished 3rd", "Race lost" or "Challenge complete" (Interact skips the wait).
+   After a local drag wreck the player timer stops and the camera follows the car with the HUD hidden. The
+   Totaled message starts when the driving camera returns. Both drag losses use the short generic message
+   script without an icon, distinct from a green checkpoint line. The standings appeared 3.25 real seconds after
+   the destruction sound in two PC runs. The wreck has a distinct message from a blown engine, which has
+   no impact shot. Both disable propulsion and apply the service brake and handbrake. The car still has
+   momentum during the shot. Race teardown releases these controls. See [the camera rules](game-moment-camera.md).
 2. `postrace` after a win: the win photo, `InGamePhotoMaster.fng` (`frontend/photo.rs`): a tilted polaroid whose window
    is transparent, over the frozen world seen from the race's finish camera (a replay camera in the player's car space,
    [race-finish-effects.md](race-finish-effects.md) sections 2 and 3), with the finish line's flares behind the car.
-   One group says WINNER, the cash and the time (`SPRINT_GROUP`: time `m:ss:cc` at the finishing speed for a sprint;
-   other modes retain their existing speed policy; `RIVAL_GROUP`, used
-   for drag races: seconds at the speed at the line; `TOLL_BOOTH_GROUP`: speed, time left, cash and the bonus time)
-   **[unconfirmed]** which race kinds take which group. Its buttons are Continue (Enter), Race Stats (key 2) and
+   The selected picture fixes the title and result layout. Normal drag and sprint photos share the sprint text
+   group. The rival group belongs to the career boss picture across disciplines. Race times show hundredths,
+   omitting minutes below one minute. Timed results show finishing speed. A speed-trap race shows its total
+   in the chosen units. Tollbooth photos show the run, speed and time remaining. Hide cash for a zero award
+   and for Quick Race. **[decomp]** Its buttons are Continue (Enter), Race Stats (key 2) and
    Restart (key 1).
 3. Race Stats, or a race that was not won, shows `PostRace_Results.fng` (`frontend/post_race/`): the **standings** page first
    (place, name, finishing time), and the second button (key 2) walks on to the statistics, the stages and back; the full
@@ -324,18 +387,22 @@ and jump types do not occur in this install.
 
 ## 14. Pursuit challenges
 
-**Police in races [ours].** Only a pursuit race (`PursuitRace`, 37 races) and a pursuit challenge have police. In every other race
-the cops are barred (`CopManager::bar`, set each frame by `race_bars_cops`): none spawns or stays, a chase that is on is ended
-when the race starts, and neither the lockout timer nor a 911 call lifts the bar. The data's `CopsInRace` is True for 108
-races **[verified]**; the rewrite does not follow it, because a quick or career race with a patrol in it is not wanted. The bar
-ends with the race. While a race runs the minimap shows its own route only: no garages, car lots, safe houses, free-roam speed
-traps or other races' start icons, and no entry discs are drawn on the road.
+**Police in races.** A pursuit race (`PursuitRace`, 37 races) and a pursuit challenge have their own police. An ordinary race
+has the ambient police of its data: `CopsInRace` is True for 108 races **[verified]**, and with it the race starts clear of cops,
+locks them out for a while and then lets patrols in, with the chase rules of a race
+([ai-pursuit-context.md](ai-pursuit-context.md), "Statistics in a race", "Start" and "End of a race"). A Heat Level chosen in
+the custom race page replaces that: None bars the cops, a level starts a chase at the green light **[ours]**. In a race without
+police the cops are barred (`CopManager::bar`, set each frame by `race_bars_cops`): none spawns or stays, a chase that is on is
+ended when the race starts, and neither the lockout timer nor a 911 call lifts the bar. The bar ends with the race. While a race
+runs the minimap shows its own route only: no garages, car lots, safe houses, free-roam speed traps or other races' start icons,
+and no entry discs are drawn on the road.
 
 A `challenge` race has no checkpoints, no finish and no opponents (`rewrite/scenes/world/race/challenge.rs`). It runs
 as [career-scripts-events.md](career-scripts-events.md) section 6.1 says **[verified]**:
 
 - The car goes to the race's start at `InitialPlayerSpeed` (a rolling start) and a chase begins at `ForceHeatLevel`
-  once the car stands; the cops are the heat's wave, not the race's `CopSpawnPoints` **[unconfirmed]**.
+  once the car stands. [Opening units](ai-pursuit-scripted-spawning.md#challenge-opening) use the race's
+  `CopSpawnPoints` and `CopSpawnType`. The heat row supplies reinforcements.
 - The race's statistic (`MilestoneName`) is compared with `ThreshholdValue` every frame: the value must reach it,
   except the evasion time, which must be at or under it when the chase ends in an escape. Reaching it shows
   "Challenge complete" once.
@@ -359,3 +426,28 @@ as [career-scripts-events.md](career-scripts-events.md) section 6.1 says **[veri
 3. The exact progress formula (`+0x18` is written by the AI routing code, not read here).
 4. Whether the player's loss on a knockout is decided at the end of the race.
 5. The trigger test's axes ([formats/gameplay-races.md](../formats/gameplay-races.md) open question 1).
+
+### Speed camera feedback
+
+The player's scoring pass shows the rounded speed in the chosen unit with a plus sign.
+Use the joint 2.4 second message animation and the speed camera icon animation, then
+restore the takedown texture on the next takedown. Use the same remaining course
+cameras for the minimap and the world (see world-activity-icons.md).
+
+Race clocks show seconds and two hundredths below one minute, then minutes with
+zero-padded seconds and hundredths. The pursuit stopwatch has its own format.
+
+Use the standings' speed sum after any overtime loss. Convert m/s to km/h for
+the HUD, then to miles per hour for an imperial display. The rotating leaderboard
+shows totals for each racer. Reserve the separate score card for solo events
+that have no leaderboard.
+
+### Human drag steering at the wheels
+
+The driving line chooses a lane. The lane controller already returns wheel demand
+as a share of the available lock. When it owns steering, apply the non-player
+steering path for that physics step. The normal pad range and rate would scale a
+second time, especially at high speed. Keep the driver's gearbox, pedals, tyres,
+contact response and launch. Steering returns to the selected device when the
+assist is released. An input over the lane threshold changes the target once
+until the input is released. The reversal and road edge rules above still apply.

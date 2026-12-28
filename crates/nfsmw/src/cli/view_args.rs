@@ -47,8 +47,8 @@ pub struct ViewArgs {
     /// Borderless uses the desktop size; screenshots keep their fixed size.
     #[arg(long, value_name = "WIDTHxHEIGHT|native")]
     pub resolution: Option<Resolution>,
-    /// The scene's debug readout, bottom left: off, minimal (one line next to the original HUD) or full
-    /// [env NFSMW_SHOW_READOUT; config `show_readout`; default minimal].
+    /// The scene's debug readout, top left: off, minimal (one line next to the original HUD) or full
+    /// [env NFSMW_SHOW_READOUT; config `show_readout`; default off in a new profile, else minimal].
     #[arg(long, value_name = "off|minimal|full")]
     pub show_readout: Option<ShowReadout>,
     /// Render one frame to this PNG file and exit instead of opening an interactive window.
@@ -136,7 +136,7 @@ pub struct ViewArgs {
     /// the preset [env NFSMW_GRAPHICS_PRESET; config `graphics_preset`].
     #[arg(long, value_name = "custom|low|medium|high|ultra")]
     pub graphics_preset: Option<crate::settings::GraphicsPreset>,
-    /// Car materials: enhanced (legacy alias: glossy), original, original-unshadowed or simple
+    /// Car shading: enhanced (legacy alias: glossy), original, original-unshadowed or simple
     /// [env NFSMW_CAR_SHADING; config `car_shading`; default glossy].
     #[arg(long, value_name = "enhanced|simple|glossy|original|original-unshadowed")]
     pub car_shading: Option<crate::settings::CarShading>,
@@ -186,15 +186,15 @@ pub struct ViewArgs {
     /// config `render_scale`; default 100]. Below 100 the scene is scaled up with --upscaler; the HUD stays sharp.
     #[arg(long, value_name = "50-200")]
     pub render_scale: Option<crate::settings::RenderScale>,
-    /// How the scene is scaled up: fsr1 (FidelityFX Super Resolution 1), bilinear, or off (the render scale is
+    /// How the scene is scaled up: auto (dlss, else fsr3, else off; what a new profile has), fsr1 (FidelityFX Super Resolution 1), bilinear, or off (the render scale is
     /// ignored); fsr3 is temporal and runs on both renderers, fsr4 and dlss only on the bevy renderer; a renderer
     /// without the one asked for runs the next best [env NFSMW_UPSCALER; config `upscaler`; default fsr1].
-    #[arg(long, value_name = "off|bilinear|fsr1|fsr3|fsr4|dlss")]
+    #[arg(long, value_name = "auto|off|bilinear|fsr1|fsr3|fsr4|dlss")]
     pub upscaler: Option<crate::settings::UpscaleMode>,
     /// FSR 1 sharpening, 0 (off) to 100 [env NFSMW_UPSCALE_SHARPNESS; config `upscale_sharpness`; default 80].
     #[arg(long, value_name = "0-100")]
     pub upscale_sharpness: Option<crate::settings::Percent>,
-    /// How far a temporal upscaler (fsr3, fsr4, dlss) renders below the output: auto, native, quality (67 %),
+    /// How far a temporal upscaler (fsr3, fsr4, dlss) renders below the output: auto (by the output size), native, quality (67 %),
     /// balanced, performance or ultra_performance [env NFSMW_UPSCALE_QUALITY; config `upscale_quality`;
     /// default quality].
     #[arg(long, value_name = "auto|native|quality|balanced|performance|ultra_performance")]
@@ -262,10 +262,10 @@ pub struct ViewArgs {
     /// Disable skid marks.
     #[arg(long)]
     pub no_skid_marks: bool,
-    /// Enable optional impact/scrape sparks [env NFSMW_COLLISION_SPARKS; default off].
+    /// Enable optional impact/scrape sparks [env NFSMW_COLLISION_SPARKS; default on].
     #[arg(long, conflicts_with = "no_collision_sparks")]
     pub collision_sparks: bool,
-    /// Select original PC particles or the experimental restored streaks.
+    /// Select original PC, restored experimental or enhanced collision particles.
     #[arg(long)]
     pub spark_style: Option<crate::settings::SparkStyle>,
     /// Disable impact/scrape sparks.
@@ -310,9 +310,6 @@ pub struct ViewArgs {
     /// Tone-mapping curve: off or aces [env NFSMW_POST_TONEMAP; config `post_tonemap`; default off].
     #[arg(long, value_name = "off|aces")]
     pub post_tonemap: Option<crate::settings::PostTonemap>,
-    /// Bloom around bright areas: off, low, medium or high [env NFSMW_POST_BLOOM; config `post_bloom`; default off].
-    #[arg(long, value_name = "off|low|medium|high")]
-    pub post_bloom: Option<crate::settings::PostBloom>,
     /// Anti-aliasing of the 3D scene: off, fxaa, spatial smaa or Bevy-only taa
     /// [env NFSMW_POST_AA; config `post_aa`; default off].
     #[arg(long, value_name = "off|fxaa|smaa|taa")]

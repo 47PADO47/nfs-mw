@@ -165,7 +165,8 @@ fn a_set_that_cannot_start_leaves_the_songs_playing_and_is_not_retried() {
     assert!(conductor.status(&MusicState::chased(2, 0.5), true).contains("no music file"));
 
     // The next pursuit tries again.
-    run(&mut conductor, &mut stage, &MusicState::default(), true, 0.2);
+    assert!(run(&mut conductor, &mut stage, &MusicState::default(), true, 0.2));
+    assert!(run(&mut conductor, &mut stage, &MusicState::default(), true, 2.0));
     stage.fail = None;
     let radio = run(&mut conductor, &mut stage, &MusicState::chased(2, 0.5), true, 0.5);
     assert!(!radio);
@@ -182,6 +183,7 @@ fn a_track_that_ends_by_itself_is_dropped_and_not_restarted() {
     assert_eq!(conductor.live_set(), None);
     assert_eq!(stage.started, 1);
     assert_eq!(stage.log().last().unwrap(), "drop 1");
+    assert!(run(&mut conductor, &mut stage, &MusicState::default(), true, 0.1));
 }
 
 #[test]

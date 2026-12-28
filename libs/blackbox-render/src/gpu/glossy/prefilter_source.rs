@@ -2,7 +2,7 @@
 use wgpu::util::DeviceExt;
 
 pub(super) const SHADER: &str = include_str!("../../shaders/environment_source.wgsl");
-const SIZE: u32 = 256;
+pub(super) const SIZE: u32 = 256;
 const LEVELS: u32 = 9;
 
 pub(super) struct Source {
@@ -33,14 +33,17 @@ impl Source {
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
         let pipeline = |entry| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: None,
-                module: &module,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache,
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: None,
+                    module: &module,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            )
         };
         Self { encoded, linear, seed: pipeline("seed"), reduce: pipeline("reduce"), groups: Vec::new(), texture }
     }
@@ -99,7 +102,12 @@ impl Source {
                 _ => &self.reduce,
             });
             pass.set_bind_group(0, group, &[]);
-            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 12);
+            // Seed writes two sets of faces from one read. Later reductions are independent.
+            let layers = match level {
+                0 => 6,
+                _ => 12,
+            };
+            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), layers);
         }
     }
 }

@@ -74,8 +74,8 @@ What races still lack. The rules and the wiring are done ([race-mode.md](specs/r
   (`scenes/world/race/shortcuts.rs`, [route spec](specs/ai-racers-route.md) section 2); the catch-up follows the tables of
   [ai-racers-catchup.md](specs/ai-racers-catchup.md) (`scenes/world/race/catch_up.rs`). Neither is compared with the
   original in a running game. The stock cars of the street rivals are a stable pick, not the game's; racers far from the player are emulated.
-- **Drag:** the steering assist and lanes exist; the dragster engine, damage and input behaviours of the original
-  (`EngineDragster`, `DamageDragster`, `InputPlayerDrag`) are not modelled. The drag HUD (`HUD_Drag.fng`) is shown, as the
+- **Drag:** steering assist, lane changes and [crash elimination](specs/race-mode.md#8-drag-races) exist.
+  The dragster engine and input behaviours are incomplete. The drag HUD (`HUD_Drag.fng`) is shown, as the
   HUD item above says.
 - **Wrong-way trigger** (`ResetsPlayer`): a human racer entering it restarts the race ([specs/race-wrongway.md](specs/race-wrongway.md)). `SharedCheckpoints`, cash grabs and the busted-in-a-race flow are not used.
 - **Roadblock icon:** on the world map's new Pursuit tab only; the in-game HUD package has no roadblock icon object.

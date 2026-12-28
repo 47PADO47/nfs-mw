@@ -24,10 +24,12 @@ mod net_parse;
 mod parse;
 mod settings_cmd;
 mod settings_keys;
+mod shortcuts;
 #[cfg(test)]
 mod smoke_color_tests;
 #[cfg(test)]
 mod smoke_quality_sync_tests;
+mod suggest;
 #[cfg(test)]
 mod tire_sync_tests;
 #[cfg(test)]
@@ -56,6 +58,8 @@ pub struct Console {
     pending: Vec<(String, bool)>,
     /// The scene's own commands, for `help` and Tab.
     scene_commands: &'static [(&'static str, &'static str)],
+    /// The cars of the install, for Tab; read the first time the console opens.
+    cars: Vec<String>,
     /// The mouse was captured when the console opened; give it back on close.
     restore_capture: bool,
 }

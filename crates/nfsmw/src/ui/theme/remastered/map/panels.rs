@@ -7,7 +7,7 @@ use super::super::menu::Parts;
 use super::super::skin::keys;
 use super::ease_out;
 use crate::frontend::world_map::WorldMapFrame;
-use crate::frontend::world_map::control::{blip_rgba, icon_name, style_name};
+use crate::frontend::world_map::control::{blip_rgba, icon_name};
 use crate::i18n::t;
 use crate::ui::theme::remastered::group::Group;
 use crate::ui::theme::remastered::menu::layout as menu;
@@ -71,7 +71,7 @@ pub fn compass(parts: &mut Parts, frame: &WorldMapFrame, half_width: f32) {
         .with_scale(1.3)
         .with_justification(justify::H_CENTRE | justify::V_CENTRE);
     parts.push(n, Rect::new(x, COMPASS_Y - COMPASS_RADIUS - 8.0, 20.0, 10.0));
-    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), frame.session.camera.zoom());
+    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), frame.session.camera.shown_zoom());
     let zoom = Text::new(keys::FONT_MENU, zoom)
         .with_colour_key(keys::MENU_TAGLINE)
         .with_scale(1.2)
@@ -110,7 +110,14 @@ pub fn legend(parts: &mut Parts, frame: &WorldMapFrame, half_width: f32) {
             true => keys::MENU_TITLE,
             false => keys::MENU_TEXT,
         };
-        inner.text(keys::FONT_MENU, &style_name(style).to_uppercase(), colour, ROW_SCALE, (name_x, y), false);
+        inner.text(
+            keys::FONT_MENU,
+            &frame.session.icon_label(style).to_uppercase(),
+            colour,
+            ROW_SCALE,
+            (name_x, y),
+            false,
+        );
         let count = frame.blips.iter().filter(|blip| blip.style == *style).count();
         inner.text(keys::FONT_MENU, &count.to_string(), keys::MENU_TAGLINE, ROW_SCALE, (count_x, y), true);
     }

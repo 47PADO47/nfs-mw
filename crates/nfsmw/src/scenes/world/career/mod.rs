@@ -17,6 +17,7 @@ mod ladder;
 mod live_heat;
 mod locks;
 mod milestone_board;
+mod palmont;
 mod phone;
 #[cfg(test)]
 mod progression_installed_tests;
@@ -33,6 +34,7 @@ pub(super) mod story_command;
 use std::collections::VecDeque;
 
 pub(super) use events::RaceEntry;
+pub(crate) use phone::BinSnapshot;
 
 use super::WorldScene;
 use crate::career::{CareerHandle, CareerRequest, ProfileDir};
@@ -53,6 +55,8 @@ pub(super) struct WorldCareer {
     pub regions: regions::RegionState,
     pub phone: phone::PhoneState,
     pub hud: hud::CareerHud,
+    /// Palmont's own story (`palmont.rs`).
+    pub palmont: palmont::Watch,
     /// The respawn markers visited, and a respawn waiting for the game to run again after a bust.
     pub respawn: respawn::Respawns,
     /// The paint cooling table of the install, read when the garage first fits a part (`None` inside: not readable).
@@ -72,6 +76,8 @@ pub(super) struct WorldCareer {
     /// The places the scripted chase of 16.2.1 asked cops at (physics space: position and facing), until the police step places
     /// them (`ai::scripted_cops`).
     pub scripted_cops: Vec<(glam::Vec3, glam::Vec3)>,
+    /// The spawn points of the patrols a race script asked for: they join no chase until they notice the player.
+    pub scripted_patrols: Vec<(glam::Vec3, glam::Vec3)>,
     /// The milestones the last chase banked, until the front end takes them for the rewards screen.
     pub rewards: Option<crate::viewer::RewardsReport>,
     /// The speed trap the car has just crossed, until the front end takes it for the photo.
@@ -111,5 +117,6 @@ impl WorldScene {
         self.career_regions();
         self.career_hud();
         self.career_phone(dt);
+        self.palmont_street(dt);
     }
 }

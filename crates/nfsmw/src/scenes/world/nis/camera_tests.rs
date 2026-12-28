@@ -15,6 +15,9 @@ fn line_track() -> Track {
         cubic_look: false,
         space_eye: Space::Scene,
         space_look: Space::Scene,
+        keeps_orientation: false,
+        constrain_world: false,
+        car_lag: false,
         overlay: 0,
         time: 0.0,
         tangent_length: [1.0, 1.0],
@@ -22,6 +25,7 @@ fn line_track() -> Track {
         look: [[0.0, 3.0, 0.0]; 2],
         dutch: [0.0; 2],
         lens: [24.0; 2],
+        effects: Default::default(),
         near_clip: [0.5; 2],
         aperture: [37; 2],
         letterbox: [0; 2],
@@ -37,6 +41,19 @@ fn the_track_sample_runs_over_the_track_length_and_stops_at_its_end() {
     assert!((middle.eye[0] - 5.0).abs() < 1e-5, "half way along the track");
     let past = track_sample(&track, 99.0).expect("the end is still a sample");
     assert!((past.eye[0] - 10.0).abs() < 1e-5, "time past the end holds the last sample");
+}
+
+#[test]
+fn the_dutch_curve_turns_the_view_and_keeps_the_look_direction() {
+    let mut track = line_track();
+    for sign in [-1.0, 1.0] {
+        track.keys[0].dutch = [sign / 8.0; 2];
+        let sample = track_sample(&track, 0.0).unwrap();
+        let lens = crate::scenes::world::scene_space::lens_of(&anchor(Vec3::ZERO), &sample, 16.0 / 9.0).unwrap();
+        assert!(lens.forward.abs_diff_eq(Vec3::Y, 1e-5));
+        let vertical = lens.view.transform_vector3(Vec3::Z);
+        assert!(vertical.abs_diff_eq(Vec3::new(sign, 1.0, 0.0).normalize(), 1e-4), "{vertical:?}");
+    }
 }
 
 #[test]

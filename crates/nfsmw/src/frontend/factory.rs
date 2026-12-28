@@ -1,8 +1,10 @@
 //! Which logic runs which package (the original `ScreenFactoryData`, docs/specs/frontend-menus.md section 1).
 
 use super::career_screens::car_select::CareerCarSelectLogic as CareerCarSelect;
-use super::career_screens::rap_sheet;
+use super::career_screens::rep_sheets::engage;
+use super::career_screens::{end_game_page, rap_sheet};
 use super::confirm::{Alert, AlertLogic};
+use super::controller_unplugged;
 use super::controls_screen::ControlsLogic;
 use super::credits::CreditsLogic;
 use super::custom_race::car_select::CarSelect as CustomCarSelect;
@@ -25,7 +27,7 @@ use crate::ui::theme::ElementId;
 
 /// The logic for the package called `name` (its file name, any case). A package without logic of its own runs
 /// as it is.
-pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
+pub fn make(name: &str, args: Args, mod_rows: bool, style: crate::settings::UiStyle) -> Box<dyn ScreenLogic> {
     let name = name.to_ascii_lowercase();
     let is = |file: &str| name == file.to_ascii_lowercase();
     if is(screen::SPLASH) || is("WS_MW_LS_Splash.fng") {
@@ -33,6 +35,9 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     }
     if is(screen::LOADING_TIPS) {
         return Box::new(LoadingTips::new());
+    }
+    if is(screen::LOADING) {
+        return Box::new(LoadingTips::plain());
     }
     if is(screen::MAIN_MENU) {
         return Box::new(IconMenu::new(Kind::Main, args));
@@ -65,14 +70,18 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
         return Box::new(IconMenu::new(Kind::CustomRace, args));
     }
     if is(screen::MAIN_MENU_SUB) {
-        return Box::new(IconMenu::new(Kind::Categories { pause: false, mods: mod_rows }, args));
+        let kind = Kind::Categories { pause: false, mods: mod_rows };
+        return Box::new(IconMenu::with_icons(kind, args, super::icon_items::icons_for(kind, style)));
     }
     if is(screen::MC_PROFILE_MANAGER) {
         return Box::new(IconMenu::new(Kind::AliasManager, args));
     }
     if is(screen::PAUSE_MENU) {
-        let kind = if args.options { Kind::Categories { pause: true, mods: mod_rows } } else { Kind::Pause };
-        return Box::new(IconMenu::new(kind, args));
+        if args.options {
+            let kind = Kind::Categories { pause: true, mods: mod_rows };
+            return Box::new(IconMenu::with_icons(kind, args, super::icon_items::icons_for(kind, style)));
+        }
+        return Box::new(IconMenu::new(Kind::Pause, args));
     }
     if is(screen::OPTIONS) || is(screen::PAUSE_OPTIONS) {
         return Box::new(WidgetMenu::new(args));
@@ -92,6 +101,9 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     }
     if is(screen::CHALLENGE_SERIES) {
         return Box::new(super::challenge_series::ChallengeSeries::new());
+    }
+    if is(controller_unplugged::PACKAGE) {
+        return Box::new(controller_unplugged::Unplugged::new(0));
     }
     if is(screen::QUICK_RACE_BRIEF) {
         return Box::new(QuickPlay::new());
@@ -115,16 +127,37 @@ pub fn make(name: &str, args: Args, mod_rows: bool) -> Box<dyn ScreenLogic> {
     if is(screen::MILESTONE_REWARDS) {
         return Box::new(super::rewards::RewardsLogic::new(crate::viewer::RewardsReport::sample()));
     }
+    if is(screen::INFRACTIONS) {
+        return Box::new(super::infractions::InfractionsLogic::new(super::infractions::Ticket::sample()));
+    }
     if is(screen::CREDITS) {
         return Box::new(CreditsLogic::default());
     }
     Box::new(Plain)
 }
 
-/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (the splash, the track options,
-/// the loading screen). It tests the same names and `Args` as [`make`], in the same order, so a
-/// package is never drawn by two slots. The screen's logic does not matter: a career screen with no career still has
-/// its slot (`docs/specs/ui-themes-menus.md`, section 3).
+/// The packages of the garage's pages of parts, in lower case, without the ending of the backroom's.
+const GARAGE_PAGES: [&str; 14] = [
+    "pause_performance_tuning",
+    "shoppingcart",
+    "shoppingcart_qr",
+    "mycarsmanager",
+    "paint",
+    "customizemain",
+    "customizecategory",
+    "customizegenerictop",
+    "customizeparts",
+    "customizeperformance",
+    "rims",
+    "spoilers",
+    "decals",
+    "numbers",
+];
+
+/// The menu slot the package called `name` is drawn for, or `None` when no slot takes it (split screen's Press Start). It
+/// tests the same names and `Args` as [`make`], in the same order, so a package is never drawn by two slots. The
+/// screen's logic does not matter: a career screen with no career still has its slot (`docs/specs/ui-themes-menus.md`,
+/// section 3).
 pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     let name = name.to_ascii_lowercase();
     let is = |file: &str| name == file.to_ascii_lowercase();
@@ -146,10 +179,17 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     if is(screen::OPTIONS) || is(screen::PAUSE_OPTIONS) {
         return Some(ElementId::OptionTable);
     }
-    if is(screen::TRACK_SELECT) {
+    if is(screen::TRACK_SELECT) || is(screen::TRACK_OPTIONS) || is(screen::CHALLENGE_SERIES) {
         return Some(ElementId::TrackSelect);
     }
-    if is(screen::DIALOG) {
+    // The race a marker on the road offers.
+    if is(engage::PACKAGE) {
+        return Some(ElementId::TrackSelect);
+    }
+    if is(screen::QUICK_RACE_BRIEF) {
+        return Some(ElementId::CarLot);
+    }
+    if is(screen::DIALOG) || is(screen::IN_GAME_DIALOG) || is(controller_unplugged::PACKAGE) {
         return Some(ElementId::Dialog);
     }
     if is(screen::CONTROLS) || is(screen::PAUSE_CONTROLS) {
@@ -160,6 +200,20 @@ pub fn slot_for(name: &str, args: &Args) -> Option<ElementId> {
     }
     if is(screen::CREDITS) {
         return Some(ElementId::Credits);
+    }
+    let results =
+        [screen::POST_RACE_RESULTS, screen::POST_RACE_PURSUIT, screen::MILESTONE_REWARDS, screen::INFRACTIONS];
+    if results.into_iter().any(is) {
+        return Some(ElementId::RaceResults);
+    }
+    if is(screen::PHOTO) {
+        return Some(ElementId::Photo);
+    }
+    if [screen::LOADING, screen::LOADING_TIPS, screen::SPLASH, screen::SPLASH_WIDE].into_iter().any(is) {
+        return Some(ElementId::Loading);
+    }
+    if GARAGE_PAGES.contains(&name.trim_end_matches(".fng").trim_end_matches("_backroom")) {
+        return Some(ElementId::Garage);
     }
     None
 }
@@ -225,16 +279,42 @@ pub fn pose_for(name: &str, args: &Args) -> Option<&'static str> {
         (screen::TRACK_SELECT, "quickrace_track_select"),
         (screen::TRACK_OPTIONS, "quickrace_track_options"),
         (screen::MC_PROFILE_MANAGER, "mc_profilemanager"),
-        (screen::SAFE_HOUSE_RIVAL_CHALLENGE, "career_safehouserivalchallenge"),
     ];
     if is(screen::CAR_SELECT) && args.in_lot() {
         return Some("carlot_car_select");
     }
-    if args.pause && is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) {
-        return None;
+    if is(screen::CAR_SELECT) && args.custom {
+        return Some("quickrace_car_select");
+    }
+    if is(screen::SHOWCASE) {
+        return Some(if args.safehouse { "carlot_showcase" } else { "quickrace_showcase" });
+    }
+    // The Blacklist's pages in the safe house. Opened from the pause menu they keep the world behind them.
+    let safe_house = [
+        (screen::SAFE_HOUSE_RIVAL_CHALLENGE, "career_safehouserivalchallenge"),
+        (screen::SAFE_HOUSE_REPUTATION_OVERVIEW, "career_safehousereputationoverview"),
+        (screen::SAFE_HOUSE_RACE_SHEET, "career_safehouseracesheet"),
+        (screen::SAFE_HOUSE_MILESTONES, "career_safehousemilestones"),
+        (screen::SAFE_HOUSE_BOUNTY, "career_safehousebounty"),
+    ];
+    if let Some((_, pose)) = safe_house.iter().find(|(file, _)| is(file)) {
+        return (!args.pause).then_some(*pose);
     }
     poses.iter().find(|(file, _)| is(file)).map(|(_, pose)| *pose)
 }
+
+/// The packages of the pages behind the Blacklist that are about one rival.
+const REPUTATION_PAGES: [&str; 9] = [
+    screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+    screen::IN_GAME_REPUTATION_OVERVIEW,
+    screen::SAFE_HOUSE_RACE_SHEET,
+    screen::IN_GAME_RACE_SHEET,
+    screen::SAFE_HOUSE_MILESTONES,
+    screen::IN_GAME_MILESTONES,
+    screen::SAFE_HOUSE_BOUNTY,
+    screen::IN_GAME_BOUNTY,
+    screen::IN_GAME_RIVAL_CHALLENGE,
+];
 
 /// The slot of a career screen, by its lower-case file name.
 fn career_slot(name: &str) -> Option<ElementId> {
@@ -242,13 +322,20 @@ fn career_slot(name: &str) -> Option<ElementId> {
     if is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) || is(screen::SAFE_HOUSE_RIVAL_BIO) {
         return Some(ElementId::Blacklist);
     }
+    // The pages about one rival are lists beside a card, as the lists of races are.
+    if REPUTATION_PAGES.into_iter().any(is) {
+        return Some(ElementId::TrackSelect);
+    }
+    if is(screen::SAFEHOUSE_MARKERS) {
+        return Some(ElementId::RaceResults);
+    }
     if is(screen::CAR_SELECT) {
         return Some(ElementId::CarLot);
     }
-    if rap_sheet::is_rap_sheet_screen(name) {
+    if rap_sheet::is_rap_sheet_screen(name) || end_game_page::is_rap_sheet_page(name) {
         return Some(ElementId::RapSheet);
     }
-    if is(screen::SAFEHOUSE_REGION_UNLOCK) {
+    if is(screen::SAFEHOUSE_REGION_UNLOCK) || is(screen::GAME_WON) {
         return Some(ElementId::RegionUnlock);
     }
     if is(screen::MC_MAIN) || is(screen::MC_LIST) {

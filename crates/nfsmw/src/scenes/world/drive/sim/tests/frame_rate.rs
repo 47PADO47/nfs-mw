@@ -35,7 +35,7 @@ fn run_at(frame_times: impl IntoIterator<Item = f32>, rate: u32, scale: f32) -> 
         for period in clock.advance_real(dt) {
             let starts = cars.each_mut().map(|car| {
                 let start = car.begin_step_with_delta(period * scale, &DriveInput::default(), false, None);
-                car.begin_body(&start, None);
+                car.begin_body(&start);
                 start
             });
             // Body-pair impulses must precede this tick's engine and suspension response.

@@ -31,7 +31,7 @@ fn the_block_has_the_documented_size_and_round_trips_every_byte() {
 
 #[test]
 fn fields_are_read_from_the_packed_offsets() {
-    // File offsets minus 0x34: handle 0x4034, stage 0x4038, cash 0x4039, unknown 0x403D, flags 0x403F,
+    // File offsets minus 0x34: handle 0x4034, stage 0x4038, cash 0x4039, adaptive bonus 0x403D, flags 0x403F,
     // SMS 0x4043, counter 0x429B, serial 0x429D.
     let mut block = vec![0u8; SETTINGS_BLOCK_LEN];
     block[0x4000..0x4004].copy_from_slice(&0x1234_5678u32.to_le_bytes());
@@ -46,7 +46,7 @@ fn fields_are_read_from_the_packed_offsets() {
     assert_eq!(s.car_handle, 0x1234_5678);
     assert_eq!(s.stage, 15);
     assert_eq!(s.cash, 44_937_000);
-    assert_eq!(s.unknown_0x10, 30_372);
+    assert_eq!(s.adaptive_bonus, 30_372);
     assert_eq!(s.flags, Flags(0x001D_F7F3));
     assert_eq!(s.sms.slots[15], SmsSlot { id: 15, state: 2, sequence: 1 });
     assert_eq!(s.sms.counter, 74);
@@ -131,4 +131,19 @@ fn the_gameplay_digest_is_checked_and_refreshed() {
     assert!(s.gameplay_digest_ok());
     s.gameplay_blob[0x100] ^= 1;
     assert!(!s.gameplay_digest_ok());
+}
+
+#[test]
+fn signed_adaptive_difficulty_truncates_clamps_and_survives_reload() {
+    let mut profile = CareerSettings::new_career();
+    for (value, word) in [(0.82, 26868), (-0.2, -6553), (-1.3, -32767), (1.3, 32767)] {
+        profile.set_adaptive_difficulty(value);
+        let back = CareerSettings::from_block_bytes(&profile.to_block_bytes()).unwrap();
+        assert_eq!(back.adaptive_bonus, word);
+        assert!((back.adaptive_difficulty() - value.clamp(-1.0, 1.0)).abs() < 0.00004);
+    }
+    profile.adaptive_bonus = i16::MIN;
+    assert_eq!(profile.adaptive_difficulty(), -1.0);
+    profile.set_adaptive_difficulty(f32::NAN);
+    assert_eq!(profile.adaptive_bonus, i16::MIN);
 }

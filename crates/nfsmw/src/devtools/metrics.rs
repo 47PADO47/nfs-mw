@@ -116,9 +116,9 @@ impl Metrics {
         self.rates.presented()
     }
 
-    pub fn rate_line(&self) -> String {
-        let output = self.presented_fps().map(|fps| format!("{fps:.0}")).unwrap_or_else(|| "…".into());
-        format!("Base {:.0} FPS · Presented {output} FPS", self.fps())
+    /// The frame rate and time in a few characters: what a panel's head has room for.
+    pub fn short_line(&self) -> String {
+        format!("{:.0} FPS  {:.1} ms", self.fps(), self.average_ms())
     }
 
     fn sample_work(&mut self, now: Instant, performance: blackbox_gfx::FramePerformance, cpu_update: f32, sleep: f32) {

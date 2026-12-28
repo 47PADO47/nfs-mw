@@ -7,7 +7,8 @@
 //!
 //! Rules, all in the horizontal plane:
 //! - Reach: the prop stands within [`MatchParams::max_distance`] of the stop point or of the junction corner (the
-//!   point [`STOP_LINE_DISTANCE`] metres past the stop point along the heading; exact for a straight approach).
+//!   point [`STOP_LINE_DISTANCE`] metres past the stop point along the heading; exact for a straight approach). On a wide
+//!   junction it may also hang over the far side: as far along the heading as the junction's other stop points go.
 //! - Facing: the prop faces back along the approach, toward the incoming traffic, within
 //!   [`MatchParams::facing_tolerance`] degrees.
 //! - Side: the prop stands right of the lane (right of the heading, as seen by the driver), or it is a far-side
@@ -15,6 +16,8 @@
 //! - Sharing: a prop serves one approach. Only a mast arm may serve several approaches, and only approaches of
 //!   one junction whose headings lie within [`MatchParams::group_tolerance`] degrees of each other.
 //! - Choice: the valid pairs are taken best score first (the reach), ties by approach index then prop index.
+
+use std::collections::HashMap;
 
 use glam::Vec3;
 
@@ -33,6 +36,10 @@ pub struct PropPose {
     /// A mast arm spans the road. It may serve several approaches of one direction group.
     pub mast_arm: bool,
 }
+
+/// How far a prop may stand past the last stop point of its junction and beside the approach to count as its far side, metres.
+const FAR_SIDE_SPARE: f32 = 6.0;
+const FAR_SIDE_WIDTH: f32 = 16.0;
 
 /// Limits for [`match_props`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -55,23 +62,7 @@ impl Default for MatchParams {
 /// `None` when no prop qualifies.
 pub fn match_props(approaches: &[Approach], candidates: &[PropPose], params: &MatchParams) -> Vec<Option<usize>> {
     let mut result = vec![None; approaches.len()];
-    let facing_cos = params.facing_tolerance.to_radians().cos();
-    let mut pairs = Vec::new();
-    for (approach, road) in approaches.iter().enumerate() {
-        let site = match Site::new(road) {
-            Some(site) => site,
-            None => continue,
-        };
-        for (prop, pose) in candidates.iter().enumerate() {
-            let reach = match site.reach(pose, facing_cos, params.max_distance) {
-                Some(reach) => reach,
-                None => continue,
-            };
-            pairs.push(Pair { reach, approach, prop });
-        }
-    }
-    pairs.sort_by(|a, b| a.reach.total_cmp(&b.reach).then(a.approach.cmp(&b.approach)).then(a.prop.cmp(&b.prop)));
-    for pair in &pairs {
+    for pair in &pairs(approaches, candidates, params) {
         if result[pair.approach].is_some() {
             continue;
         }
@@ -81,6 +72,40 @@ pub fn match_props(approaches: &[Approach], candidates: &[PropPose], params: &Ma
         result[pair.approach] = Some(pair.prop);
     }
     result
+}
+
+/// For each candidate, the approach it is closest to serving, whether or not another prop already serves that one. Several
+/// heads around a junction show the same light.
+pub fn nearest_approaches(
+    approaches: &[Approach],
+    candidates: &[PropPose],
+    params: &MatchParams,
+) -> Vec<Option<usize>> {
+    let mut result = vec![None; candidates.len()];
+    for pair in pairs(approaches, candidates, params) {
+        result[pair.prop].get_or_insert(pair.approach);
+    }
+    result
+}
+
+/// Every pair that qualifies, best first.
+fn pairs(approaches: &[Approach], candidates: &[PropPose], params: &MatchParams) -> Vec<Pair> {
+    let facing_cos = params.facing_tolerance.to_radians().cos();
+    let mut stops: HashMap<usize, Vec<Vec3>> = HashMap::new();
+    for road in approaches {
+        stops.entry(road.junction).or_default().push(planar(road.stop_position));
+    }
+    let mut pairs = Vec::new();
+    for (approach, road) in approaches.iter().enumerate() {
+        let Some(site) = Site::new(road, &stops[&road.junction]) else { continue };
+        let found = candidates.iter().enumerate().filter_map(|(prop, pose)| {
+            let reach = site.reach(pose, facing_cos, params.max_distance)?;
+            Some(Pair { reach, approach, prop })
+        });
+        pairs.extend(found);
+    }
+    pairs.sort_by(|a, b| a.reach.total_cmp(&b.reach).then(a.approach.cmp(&b.approach)).then(a.prop.cmp(&b.prop)));
+    pairs
 }
 
 /// A valid (approach, prop) pair and how far the prop is from the approach's stop point.
@@ -116,13 +141,16 @@ struct Site {
     corner: Vec3,
     heading: Vec3,
     right: Vec3,
+    /// Metres along the heading from the stop point to the junction's last one.
+    across: f32,
 }
 
 impl Site {
-    fn new(approach: &Approach) -> Option<Self> {
+    fn new(approach: &Approach, stops: &[Vec3]) -> Option<Self> {
         let heading = planar(approach.heading).try_normalize()?;
         let stop = planar(approach.stop_position);
-        Some(Self { stop, corner: stop + heading * STOP_LINE_DISTANCE, heading, right: right_of(heading) })
+        let across = stops.iter().map(|other| (*other - stop).dot(heading)).fold(0.0, f32::max);
+        Some(Self { stop, corner: stop + heading * STOP_LINE_DISTANCE, heading, right: right_of(heading), across })
     }
 
     /// The distance from the stop point or the junction corner to `pose`, when `pose` qualifies for this
@@ -130,17 +158,18 @@ impl Site {
     fn reach(&self, pose: &PropPose, facing_cos: f32, max_distance: f32) -> Option<f32> {
         let position = planar(pose.position);
         let reach = position.distance(self.stop).min(position.distance(self.corner));
-        if reach > max_distance {
+        let offset = position - self.stop;
+        let (along, beside) = (offset.dot(self.heading), offset.dot(self.right));
+        let far_side =
+            (STOP_LINE_DISTANCE..self.across + FAR_SIDE_SPARE).contains(&along) && beside.abs() < FAR_SIDE_WIDTH;
+        if reach > max_distance && !far_side {
             return None;
         }
         let facing = planar(pose.forward).try_normalize()?;
         if facing.dot(-self.heading) < facing_cos {
             return None;
         }
-        let offset = position - self.stop;
-        let right_of_lane = offset.dot(self.right) > 0.0;
-        let across_junction = offset.dot(self.heading) >= STOP_LINE_DISTANCE;
-        if !right_of_lane && !across_junction {
+        if beside <= 0.0 && along < STOP_LINE_DISTANCE {
             return None;
         }
         Some(reach)

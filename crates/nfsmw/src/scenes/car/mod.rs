@@ -17,10 +17,11 @@ mod vehicle;
 mod wheels;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::Result;
-use blackbox_gfx::{FrameParams, Instance, InstanceKey, MeshHandle, RenderBackend, Shading};
-use blackbox_scene::{Aabb, upload_solid};
+use blackbox_gfx::{DrawRange, FrameParams, Instance, InstanceKey, MeshHandle, RenderBackend, Shading};
+use blackbox_scene::{Aabb, solid_mesh, upload_solid_mesh};
 use game_install::GameDir;
 use glam::{Mat4, Vec3};
 use nfsmw_data::car::{CarModel, LoadOptions};
@@ -38,6 +39,14 @@ const LIGHT_DIR: Vec3 = Vec3::new(-0.4, -0.3, -1.0);
 /// The floor's part number in the instance keys (cars have fewer parts than this).
 pub(crate) const FLOOR_PART: u32 = u32::MAX - 1;
 
+/// The next number of a car put on a floor. Two uploads never share one, whichever scene made them: the same part number
+/// of another assembly can be another part, so a shared key would hand it that part's last place and motion.
+static NEXT_CAR: AtomicU32 = AtomicU32::new(0);
+
+fn next_car() -> u32 {
+    NEXT_CAR.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Where cars come from, so the console can switch to another one.
 struct Source {
     dir: GameDir,
@@ -52,16 +61,17 @@ pub struct CarScene {
     source: Option<Source>,
     instances: Vec<Instance>,
     /// Everything uploaded for the current car, to free when another replaces it.
-    meshes: Vec<MeshHandle>,
+    meshes: HashMap<MeshUse, Uploaded>,
+    floor: Option<MeshHandle>,
     materials: Option<CarMaterials>,
     /// The car shading the current car was uploaded with, and the one asked for since.
     shading: CarShading,
     wanted_shading: CarShading,
     /// Authored presets sampled at this viewer's fixed sun and clear-cloud preview context.
-    preview_lighting: Option<nfsmw_data::time_of_day::Presets>,
+    preview_lighting: Option<nfsmw_data::time_of_day::LightingBanks>,
     /// The installed shop backroom mirrors the front end's light angles (`car-lighting.md`).
     frontend_backroom: bool,
-    /// Which car is on the floor: another car gets new instance keys.
+    /// Which upload is on the floor, for its instance keys (`next_car`).
     car: u32,
     /// The camera jumped (a new scene, another car, the camera toggle).
     cut: CameraCut,
@@ -87,6 +97,15 @@ pub struct CarScene {
     dressing: Option<vehicle::Dressing>,
 }
 
+/// A solid of the car, as drawn on the left front wheel's brake or anywhere else.
+type MeshUse = (u32, bool);
+
+/// The mesh of a solid and the draw ranges it was made with.
+struct Uploaded {
+    mesh: MeshHandle,
+    draws: Vec<DrawRange>,
+}
+
 /// A car's turn about the vertical axis and how far it is lowered from resting on the floor.
 #[derive(Clone, Copy, Default)]
 struct CarStand {
@@ -103,13 +122,14 @@ impl CarScene {
             free: None,
             source: None,
             instances: Vec::new(),
-            meshes: Vec::new(),
+            meshes: HashMap::new(),
+            floor: None,
             materials: None,
             shading: CarShading::default(),
             wanted_shading: CarShading::default(),
             preview_lighting: None,
             frontend_backroom: false,
-            car: 0,
+            car: next_car(),
             cut: CameraCut::default(),
             view_offset: 0.0,
             solid_shading: Shading::Lit,
@@ -160,19 +180,22 @@ impl CarScene {
     pub fn with_source(mut self, dir: GameDir, options: LoadOptions) -> Self {
         // The session's parsed attributes (read once, see `nfsmw_data::shared`), not a read of the file per backdrop.
         self.preview_lighting =
-            nfsmw_data::shared::attributes(&dir).ok().and_then(|db| nfsmw_data::time_of_day::load(&db));
+            nfsmw_data::shared::attributes(&dir).ok().and_then(|db| nfsmw_data::time_of_day::load(&db)?.into_banks());
         self.source = Some(Source { dir, options });
         self
     }
 
-    fn update_original_lighting(&self, renderer: &mut dyn RenderBackend) {
+    fn update_original_lighting(&mut self, renderer: &mut dyn RenderBackend) {
         if !self.shading.is_original() {
             return;
         }
         let scale = self
             .preview_lighting
-            .as_ref()
-            .and_then(|presets| nfsmw_data::time_of_day::car_specular_scale(presets, 0.0, (-LIGHT_DIR).normalize().z))
+            .as_mut()
+            .and_then(|banks| {
+                banks.select(renderer.graphics().post.colour_treatment);
+                nfsmw_data::time_of_day::car_specular_scale(banks.active(), 0.0, (-LIGHT_DIR).normalize().z)
+            })
             .unwrap_or(1.0);
         let rig = match self.frontend_backroom {
             true => original_lighting::backroom(scale),
@@ -194,7 +217,7 @@ impl CarScene {
 
     /// Free what the current car uploaded.
     pub(crate) fn release(&mut self, renderer: &mut dyn RenderBackend) {
-        for mesh in self.meshes.drain(..) {
+        for mesh in self.meshes.drain().map(|(_, uploaded)| uploaded.mesh).chain(self.floor.take()) {
             renderer.destroy_mesh(mesh);
         }
         if let Some(materials) = self.materials.take() {
@@ -212,10 +235,38 @@ impl CarScene {
         self.cut.arm();
     }
 
+    /// The same car, dressed differently, takes the place of the one on show, which had `cut` pending: the light rig is
+    /// put back and the picture goes on, so what is built up over frames (the resolved image, shadows, exposure) stays.
+    pub(crate) fn continue_show(&mut self, renderer: &mut dyn RenderBackend, cut: CameraCut) {
+        materials::set_lighting(renderer, self.shading, -LIGHT_DIR);
+        self.cut = cut;
+    }
+
+    /// The cut the next frame would be.
+    pub(crate) fn pending_cut(&self) -> CameraCut {
+        self.cut
+    }
+
+    /// The folder of the car on the floor.
+    pub(crate) fn car_name(&self) -> &str {
+        &self.model.name
+    }
+
     /// Upload the car and its floor and list the instances.
     fn upload(&mut self, renderer: &mut dyn RenderBackend) {
         self.shading = self.wanted_shading;
         let materials = CarMaterials::upload(renderer, &self.model, self.shading, -LIGHT_DIR);
+        self.upload_solids(renderer, materials, None);
+    }
+
+    /// Upload the solids of the car drawn with `materials` and list the instances. The meshes of `shown`, the model and the
+    /// meshes the car had before, are kept where the solid and what it is drawn with are the same; the others are freed.
+    fn upload_solids(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        materials: CarMaterials,
+        shown: Option<(CarModel, HashMap<MeshUse, Uploaded>)>,
+    ) {
         let mut swaps = match materials.enhanced_lamps() {
             true => self.model.swaps.clone().with_lamp_state(true, false, &self.model.textures),
             false => self.model.swaps.clone(),
@@ -228,28 +279,43 @@ impl CarScene {
                 }
             }
         }
-        let mut cache: HashMap<(u32, bool), Option<MeshHandle>> = HashMap::new();
+        let (shown, mut kept) = shown.unzip();
+        let mut cache: HashMap<MeshUse, Option<Uploaded>> = HashMap::new();
         let world = self.to_world();
+        self.instances.clear();
         for (part, p) in self.model.placements.iter().enumerate() {
             if nfsmw_data::car::damage::is_corner_overlay(p.slot) {
                 continue;
             }
-            let mesh = *cache.entry((p.solid, p.left_brake)).or_insert_with(|| {
-                let lookup = materials.for_solid(&swaps, p.left_brake, &self.model.solids[&p.solid].name, p.slot);
-                upload_solid(renderer, &self.model.solids[&p.solid], &lookup, self.solid_shading)
+            let key = (p.solid, p.left_brake);
+            let uploaded = cache.entry(key).or_insert_with(|| {
+                let solid = &self.model.solids[&p.solid];
+                let lookup = materials.for_solid(&swaps, p.left_brake, &solid.name, p.slot);
+                let draws = solid_mesh(solid, &lookup, self.solid_shading);
+                let same = shown.as_ref().is_some_and(|shown| shown.solids.get(&p.solid) == Some(solid));
+                let kept = kept.as_mut().filter(|_| same).and_then(|kept| match kept.get(&key) {
+                    Some(uploaded) if uploaded.draws == draws => kept.remove(&key),
+                    _ => None,
+                });
+                kept.or_else(|| {
+                    let mesh = upload_solid_mesh(renderer, solid, draws.clone())?;
+                    Some(Uploaded { mesh, draws })
+                })
             });
-            if let Some(mesh) = mesh {
+            if let Some(Uploaded { mesh, .. }) = uploaded {
                 self.instances.push(Instance::keyed(
-                    mesh,
+                    *mesh,
                     world * p.transform,
                     InstanceKey::new(self.car, part as u32),
                 ));
             }
         }
-        self.meshes.extend(cache.into_values().flatten());
+        for (_, Uploaded { mesh, .. }) in kept.into_iter().flatten() {
+            renderer.destroy_mesh(mesh);
+        }
+        self.meshes = cache.into_iter().filter_map(|(key, uploaded)| Some((key, uploaded?))).collect();
         if self.model.car_type.is_some() && self.placeholder_floor {
-            let floor = floor::upload(renderer);
-            self.meshes.push(floor);
+            let floor = *self.floor.get_or_insert_with(|| floor::upload(renderer));
             self.instances.push(Instance::keyed(floor, Mat4::IDENTITY, InstanceKey::new(self.car, FLOOR_PART)));
         }
         self.materials = Some(materials);
@@ -259,19 +325,24 @@ impl CarScene {
         self.car_instances = self.instances.len();
     }
 
-    /// Swap in the same car dressed in other parts: the camera stays where it is (the car's size has not changed).
+    /// Swap in the same car dressed in other parts: the camera stays where it is (the car's size has not changed), and what
+    /// both dresses have in common stays in the renderer.
     pub(crate) fn redress_model(&mut self, renderer: &mut dyn RenderBackend, model: CarModel) {
-        self.release(renderer);
-        self.car += 1;
-        self.model = model;
-        self.upload(renderer);
+        self.car = next_car();
+        self.release_rider(renderer);
+        let shown = std::mem::replace(&mut self.model, model);
+        let Some(materials) = self.materials.take() else { return self.upload(renderer) };
+        self.shading = self.wanted_shading;
+        let materials = materials.redress(renderer, &shown, &self.model, self.shading, -LIGHT_DIR);
+        let meshes = std::mem::take(&mut self.meshes);
+        self.upload_solids(renderer, materials, Some((shown, meshes)));
     }
 
     /// Swap in another car, keeping the viewing angle.
     pub(crate) fn replace_model(&mut self, renderer: &mut dyn RenderBackend, model: CarModel) {
         self.release(renderer);
         let yaw = self.camera.yaw;
-        self.car += 1;
+        self.car = next_car();
         self.cut.arm();
         self.model = model;
         self.camera = orbit_for(&self.model, yaw);

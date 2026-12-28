@@ -42,6 +42,8 @@ impl Fixture {
                 background_actor: false,
                 ambient_floor: 0.0,
                 coat_mask: false,
+                overlay: None,
+                directional_flakes: false,
                 wettable: false,
                 model,
                 surface: None,

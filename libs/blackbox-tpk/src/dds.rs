@@ -2,7 +2,7 @@
 //! (`docs/modding/api-replace.md`, "Textures").
 //!
 //! Block-compressed pictures the engine draws as they are (BC1, BC2 and BC3, which are `DXT1`, `DXT3` and `DXT5` here) pass through
-//! byte for byte, mips included. Everything else is decoded to RGBA8 and stored as A8R8G8B8: uncompressed BGRA or RGBA, and the
+//! byte for byte, mips included. Everything else is stored as A8R8G8B8: uncompressed BGRA or RGBA with its mips, and the first level of the
 //! block formats the engine has no slot for (BC4, BC5, BC7). A cube map, a volume, an array and a 24-bit or 16-bit file are refused.
 
 use crate::{AlphaUsage, PixelFormat, Texture, TextureSource, mip_level_size};
@@ -107,33 +107,21 @@ pub fn read_dds(name: &str, bytes: &[u8]) -> Result<Texture, DdsError> {
     let has_alpha = word(header, 80) & 0x3 != 0 || dx10.is_some();
     match pixels(header, dx10)? {
         Pixels::Block(format) => {
-            let mut mips = 0;
-            let mut size = 0;
-            while mips < wanted_mips {
-                let next = mip_level_size(format, width, height, mips);
-                if size + next > data.len() {
-                    break;
-                }
-                size += next;
-                mips += 1;
-            }
-            if mips == 0 {
-                return Err(DdsError::Short { have: data.len(), need: mip_level_size(format, width, height, 0) });
-            }
-            let mut source = TextureSource::new(name, width, height, format, mips, data[..size].to_vec());
+            let (mips, levels) = stored_levels(format, width, height, wanted_mips, data)?;
+            let mut source = TextureSource::new(name, width, height, format, mips, levels.to_vec());
             if format != PixelFormat::Dxt1 {
                 source.alpha_usage = AlphaUsage::Modulated;
             }
             Ok(source.into_texture())
         }
         Pixels::Bgra | Pixels::Rgba => {
-            let need = (width * height * 4) as usize;
-            let Some(first) = data.get(..need) else { return Err(DdsError::Short { have: data.len(), need }) };
-            let mut out = first.to_vec();
+            let format = PixelFormat::Argb8888;
+            let (mips, levels) = stored_levels(format, width, height, wanted_mips, data)?;
+            let mut out = levels.to_vec();
             if matches!(pixels(header, dx10)?, Pixels::Rgba) {
                 out.as_chunks_mut::<4>().0.iter_mut().for_each(|px| px.swap(0, 2));
             }
-            let mut source = TextureSource::new(name, width, height, PixelFormat::Argb8888, 1, out);
+            let mut source = TextureSource::new(name, width, height, format, mips, out);
             if has_alpha {
                 source.alpha_usage = AlphaUsage::Modulated;
             }
@@ -148,6 +136,30 @@ pub fn read_dds(name: &str, bytes: &[u8]) -> Result<Texture, DdsError> {
             Ok(source.into_texture())
         }
     }
+}
+
+/// How many of the `wanted` mip levels `data` holds in full, and their bytes.
+fn stored_levels(
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    wanted: u32,
+    data: &[u8],
+) -> Result<(u32, &[u8]), DdsError> {
+    let mut mips = 0;
+    let mut size = 0;
+    while mips < wanted {
+        let next = mip_level_size(format, width, height, mips);
+        if size + next > data.len() {
+            break;
+        }
+        size += next;
+        mips += 1;
+    }
+    if mips == 0 {
+        return Err(DdsError::Short { have: data.len(), need: mip_level_size(format, width, height, 0) });
+    }
+    Ok((mips, &data[..size]))
 }
 
 /// The RGBA8 of the first level of a BC4, BC5 or BC7 picture.

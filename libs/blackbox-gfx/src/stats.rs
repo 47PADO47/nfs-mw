@@ -32,6 +32,40 @@ pub struct RenderStats {
     pub streak_capacity: usize,
 }
 
+/// What the backend's GPU memory allocator holds, for leak checks and the health history
+/// (`RenderBackend::memory_reporter`). Memory a driver or SDK allocates on its own is not in it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GpuMemoryReport {
+    /// Bytes in live allocations.
+    pub allocated_bytes: u64,
+    /// Bytes of the memory blocks the allocator holds, used or not.
+    pub reserved_bytes: u64,
+    pub blocks: usize,
+    pub allocations: usize,
+    /// The allocation labels holding the most memory, biggest first: label, bytes, count.
+    pub largest: Vec<(String, u64, usize)>,
+}
+
+/// Makes a [`GpuMemoryReport`] when called, on any thread.
+pub type GpuMemoryReporter = Box<dyn FnOnce() -> Option<GpuMemoryReport> + Send>;
+
+impl GpuMemoryReport {
+    /// Total the allocations `(label, bytes)` by label and keep the `keep` biggest.
+    pub fn group<'a>(allocations: impl IntoIterator<Item = (&'a str, u64)>, keep: usize) -> Vec<(String, u64, usize)> {
+        let mut groups = std::collections::HashMap::<&str, (u64, usize)>::new();
+        for (label, bytes) in allocations {
+            let group = groups.entry(label).or_default();
+            group.0 += bytes;
+            group.1 += 1;
+        }
+        let mut largest: Vec<_> =
+            groups.into_iter().map(|(label, (bytes, count))| (label.to_owned(), bytes, count)).collect();
+        largest.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        largest.truncate(keep);
+        largest
+    }
+}
+
 /// Main-thread wall timings and asynchronous GPU timestamps for the last rendered frame.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FramePerformance {
@@ -81,5 +115,12 @@ mod tests {
             RenderStats::default(),
             RenderStats { meshes: 0, textures: 0, effect_capacities: [0; 2], streak_capacity: 0 }
         );
+    }
+
+    #[test]
+    fn allocations_are_grouped_by_label_biggest_first() {
+        let allocations = [("vertices", 10), ("texture", 100), ("vertices", 30), ("staging", 5)];
+        let largest = GpuMemoryReport::group(allocations, 2);
+        assert_eq!(largest, [("texture".to_owned(), 100, 1), ("vertices".to_owned(), 40, 2)]);
     }
 }

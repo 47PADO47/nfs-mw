@@ -4,6 +4,8 @@
 
 use glam::Vec3;
 
+use crate::sight::SightClock;
+
 /// Within this distance (m) the helicopter sees the player whatever its direction.
 pub const VISUAL_SPHERE: f32 = 75.0;
 /// Within this distance (m) of where the player was last seen, the helicopter keeps chasing for a while.
@@ -32,12 +34,23 @@ pub struct Look {
 /// The sight state carried between thinks: the hidden latch and the place the player was last seen.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Sight {
+    clock: SightClock,
     visible: bool,
     latched: bool,
     last_seen: Option<Vec3>,
 }
 
 impl Sight {
+    pub fn clock(&self) -> SightClock {
+        self.clock
+    }
+
+    pub(super) fn advance(&mut self, dt: f32, look: &Look, clear: impl FnOnce() -> bool) {
+        if self.clock.advance(dt) && self.can_see(look, clear) {
+            self.clock.saw_target();
+        }
+    }
+
     /// Result of the last completed sight test, including the pursuit grace.
     pub fn visible(&self) -> bool {
         self.visible

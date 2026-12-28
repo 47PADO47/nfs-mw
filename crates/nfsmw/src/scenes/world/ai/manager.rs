@@ -83,6 +83,11 @@ impl TypeTimers {
         !self.timers.is_empty()
     }
 
+    #[cfg(test)]
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
     pub fn advance(&mut self, dt: f32, density: f32) {
         for t in &mut self.timers {
             *t += dt * spawn_rate(density);

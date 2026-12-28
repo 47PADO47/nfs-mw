@@ -13,6 +13,7 @@ use super::pursuit::CopSpot;
 use super::traffic::Cruise;
 use crate::scenes::world::drive::CarPose;
 use crate::scenes::world::drive::WorldGround;
+use crate::scenes::world::effects::smoke_body::SmokeBody;
 use crate::scenes::world::road::Spawn;
 use crate::scenes::world::space;
 use blackbox_collision::CollisionWorld;
@@ -23,6 +24,9 @@ use blackbox_roads::{LaneType, NavKind, RoadNav, SegmentFilter};
 const NIS_COP_MODEL: &str = "copmidsize";
 /// How far ahead of a spawned police car, in metres, the point it faces lies.
 const FACING_REACH: f32 = 10.0;
+
+/// How far from the player's car, in metres, other cars still part the tyre smoke.
+const SMOKE_REACH: f32 = 40.0;
 
 impl TrafficWorld {
     pub(in crate::scenes::world) fn scene_model_name(&self, index: usize) -> Option<&str> {
@@ -40,6 +44,29 @@ impl TrafficWorld {
     pub(in crate::scenes::world) fn collide_nis_cars(&mut self, a: usize, b: usize) {
         if let Ok([a, b]) = self.cars.get_disjoint_mut([a, b]) {
             a.scene_sim().collide_with_each(b.scene_sim(), |_, _, _| {});
+        }
+    }
+
+    /// The boxes of the cars close to `at`, which keep the tyre smoke out of them.
+    pub(in crate::scenes::world) fn smoke_bodies(&self, at: Vec3) -> impl Iterator<Item = SmokeBody> + '_ {
+        self.cars.iter().filter_map(move |car| {
+            let pose = car.render_pose(self.alpha);
+            let near = pose.position.distance_squared(at) < SMOKE_REACH * SMOKE_REACH;
+            near.then(|| car.smoke_body(&pose)).flatten()
+        })
+    }
+
+    /// Only actual racers contribute to the grid. Their own tyre simulation supplies the slip.
+    pub(in crate::scenes::world) fn grid_smoke(
+        &self,
+        collision: &blackbox_collision::CollisionWorld,
+        effects: &mut super::super::effects::TireEffects,
+        dt: f32,
+    ) {
+        if effects.can_emit_smoke() {
+            for car in &self.cars {
+                car.staged_smoke(collision, effects, dt);
+            }
         }
     }
 
@@ -200,5 +227,34 @@ impl TrafficWorld {
             .map(|(index, car)| (index, car.pose(self.alpha).position.distance_squared(point)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index)
+    }
+}
+
+impl TrafficWorld {
+    pub(in crate::scenes::world) fn scene_engine(
+        &mut self,
+        index: usize,
+        velocity: Vec3,
+        nitrous: bool,
+        curve: Option<nfsmw_data::sound::NisRev>,
+        neutral: Option<(f32, f32)>,
+    ) {
+        if let Some(car) = self.cars.get_mut(index) {
+            car.scene_engine(velocity, nitrous, curve, neutral);
+        }
+    }
+
+    pub(in crate::scenes::world) fn scene_voices(&mut self, dt: f32, listener: CarPose, velocity: Vec3) {
+        use crate::audio::traffic::{TrafficFrame, TrafficSound};
+        let racers =
+            self.cars.iter().filter(|car| car.scene_flames().is_some()).filter_map(AiCar::racer_emitter).collect();
+        self.sounds.push(TrafficSound::Frame(TrafficFrame {
+            dt,
+            listener_position: listener.position,
+            listener_forward: listener.rotation * Vec3::X,
+            listener_velocity: velocity,
+            emitters: Vec::new(),
+            racers,
+        }));
     }
 }

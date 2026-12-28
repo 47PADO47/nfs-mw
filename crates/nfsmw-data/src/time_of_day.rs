@@ -41,10 +41,53 @@ impl Preset {
     }
 }
 
-/// The 8 presets, in `PRESET_KEYS` order.
+/// The eight installed presets in `PRESET_KEYS` order, or one group of four after splitting.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Presets {
     pub presets: Vec<Preset>,
+}
+
+/// The two sets of four presets selected by Visual Treatment. A static view can cache
+/// the result of its blend for both sets. See `docs/specs/world-atmosphere.md`.
+#[derive(Debug, Clone, Copy)]
+pub struct LightingBanks<T = Presets> {
+    treated: T,
+    untreated: T,
+    use_treatment: bool,
+}
+
+impl Presets {
+    /// Split the installed collections once, keeping the clear/cloudy and high/low order
+    /// that all the blend functions below use within each set.
+    pub fn into_banks(mut self) -> Option<LightingBanks> {
+        if self.presets.len() != PRESET_KEYS.len() {
+            return None;
+        }
+        let untreated = Self { presets: self.presets.split_off(4) };
+        Some(LightingBanks { treated: self, untreated, use_treatment: true })
+    }
+}
+
+impl<T> LightingBanks<T> {
+    pub fn map<U>(self, f: impl Fn(&T) -> U) -> LightingBanks<U> {
+        LightingBanks { treated: f(&self.treated), untreated: f(&self.untreated), use_treatment: self.use_treatment }
+    }
+
+    /// The original switch is binary. Partial treatment retains the treated presets.
+    /// Returns whether a cached picture of the previous lighting has gone stale.
+    pub fn select(&mut self, strength: f32) -> bool {
+        let on = strength > 0.0;
+        let changed = self.use_treatment != on;
+        self.use_treatment = on;
+        changed
+    }
+
+    pub fn active(&self) -> &T {
+        match self.use_treatment {
+            true => &self.treated,
+            false => &self.untreated,
+        }
+    }
 }
 
 /// Loads the 8 presets. Returns `None` if the class or any of the 8 collections is missing.

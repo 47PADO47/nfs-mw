@@ -4,6 +4,10 @@ use blackbox_feng::{ObjectRef, PackageId, Runtime};
 
 use super::pursuit::PursuitHud;
 use super::radar::{APPEAR, HIDE, INIT, LEAVE, script};
+use crate::audio::menu::request_trigger;
+
+/// The cue of the meter and the cooldown bar changing places (`docs/specs/frontend-audio.md`).
+const FLIP_CUE: i32 = 12;
 
 const OUT: u32 = 0x9297_5065;
 const ENTER: u32 = 0x13F5_1124;
@@ -76,10 +80,12 @@ impl Binding {
                 (Some(false), Some(true)) => {
                     script(rt, self.meter, OUT);
                     script(rt, self.cooldown, ENTER);
+                    request_trigger(FLIP_CUE);
                 }
                 (Some(true), Some(false)) => {
                     script(rt, self.cooldown, OUT);
                     script(rt, self.meter, ENTER);
+                    request_trigger(FLIP_CUE);
                 }
                 _ => {}
             }

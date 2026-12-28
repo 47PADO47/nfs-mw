@@ -4,7 +4,7 @@
 use glam::Vec3;
 
 use super::traffic_lanes::{forward_traffic_lanes, pick_lane};
-use super::{LaneType, NavKind, RandomSource, RoadNav};
+use super::{LaneType, NavKind, OffsetMode, RandomSource, RoadNav};
 use crate::{PathType, RoadNetwork, SegmentFilter, SegmentIndex, closest_segment, flags, travel_profile};
 
 /// The default half width of a car.
@@ -22,6 +22,7 @@ impl RoadNav {
             t: 0.0,
             lane: 0,
             lane_offset: None,
+            offset_mode: OffsetMode::Preserve,
             dead_end: false,
             half_width: DEFAULT_HALF_WIDTH,
             position: Vec3::ZERO,
@@ -33,7 +34,55 @@ impl RoadNav {
             path: Vec::new(),
             path_type: PathType::None,
             goal: None,
+            planned: None,
         }
+    }
+
+    /// Look ahead from the nearest road without excluding a restricted origin or weighting by
+    /// heading. Carry the starting offset up to the first join, then fit each new far endpoint
+    /// to a selectable racing lane. See ai-pursuit-roadblocks.md section 2.1.
+    pub fn from_road_position(net: &RoadNetwork, index: &SegmentIndex, position: Vec3, heading: Vec3) -> Option<Self> {
+        Self::direction_at(net, index, position, heading, 0.0, true)
+    }
+
+    /// Walk back from a race marker. The heading matters at crossings, and there is no
+    /// clearance inset on the line. See ai-racers-route.md section 3.
+    pub fn from_grid_position(net: &RoadNetwork, index: &SegmentIndex, position: Vec3, heading: Vec3) -> Option<Self> {
+        Self::direction_at(net, index, position, heading, 1.0, false)
+    }
+
+    fn direction_at(
+        net: &RoadNetwork,
+        index: &SegmentIndex,
+        position: Vec3,
+        heading: Vec3,
+        direction_weight: f32,
+        trail: bool,
+    ) -> Option<Self> {
+        let found = crate::locate::locate_with(
+            net,
+            index,
+            position,
+            heading,
+            direction_weight,
+            |_| true,
+            crate::locate::car_projection,
+        )?;
+        let mut nav = Self::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
+        nav.init_at_segment(net, found.segment, found.t, position, heading, false);
+        // The zero-offset line can already bend away from the centre to clear a road edge.
+        nav.lane_offset = Some(0.0);
+        nav.offset_mode = OffsetMode::Join;
+        if trail {
+            nav.enable_trail(net);
+        } else {
+            nav.rebuild(net);
+        }
+        // Keep the slope of the sampled unit tangent in the lateral projection.
+        let right = Vec3::new(nav.forward.z, 0.0, -nav.forward.x);
+        nav.set_lateral_offset(net, (position - nav.position).dot(right));
+        nav.reset_trail(net);
+        Some(nav)
     }
 
     /// A traffic navigator: traffic lanes only, on segments traffic may use.
@@ -48,8 +97,10 @@ impl RoadNav {
         self.node_ind = node_ind;
         self.lane = lane;
         self.lane_offset = None;
+        self.offset_mode = OffsetMode::Preserve;
         self.t = t.clamp(0.0, 1.0);
         self.dead_end = false;
+        self.planned = None;
         self.rebuild(net);
     }
 
@@ -140,22 +191,41 @@ impl RoadNav {
         self.place(net, segment, node_ind, lane, t);
     }
 
+    /// One lane per possible draw. Excess ordinals repeat the outer lane on asymmetric roads.
+    pub fn spawn_lanes(net: &RoadNetwork, segment: u16, node_ind: crate::NodeInd) -> Vec<usize> {
+        let seg = net.segment(segment);
+        if seg.is_decision() || seg.has(flags::NO_TRAFFIC) || (seg.is_one_way() && node_ind == 0) {
+            return Vec::new();
+        }
+        let end = travel_profile(net, segment, node_ind, true);
+        let count = end.traffic_count(true);
+        let mut lanes = forward_traffic_lanes(&end);
+        let fallback = lanes.last().copied().unwrap_or(usize::from(end.middle));
+        lanes.resize(count, fallback);
+        lanes
+    }
+
     /// Whether a traffic car may be spawned where the cursor is: the segment is a plain road where traffic
     /// is allowed, not a one-way entered against its direction, and has a traffic lane in the direction of
     /// travel. When it can, the cursor becomes a traffic cursor in a random one of those lanes.
     pub fn can_traffic_spawn(&mut self, net: &RoadNetwork, rng: &mut impl RandomSource) -> bool {
-        let seg = net.segment(self.segment);
-        if seg.is_decision() || seg.has(flags::NO_TRAFFIC) || (seg.is_one_way() && self.node_ind == 0) {
-            return false;
-        }
-        let lanes = forward_traffic_lanes(&travel_profile(net, self.segment, self.node_ind, false));
+        let lanes = Self::spawn_lanes(net, self.segment, self.node_ind);
         if lanes.is_empty() {
             return false;
         }
         let lane = lanes[rng.index(lanes.len())];
         *self = Self { kind: NavKind::Traffic, lane_type: LaneType::Traffic, ..self.clone() };
         self.filter = SegmentFilter { traffic: true, ..SegmentFilter::default() };
-        self.place(net, self.segment, self.node_ind, lane, self.t);
+        // An immediate change uses the arrival lane's physical offset at both
+        // ends. The same index may describe a different zone at the start.
+        self.lane = lane;
+        self.dead_end = false;
+        let offset = travel_profile(net, self.segment, self.node_ind, true).signed_offset(lane);
+        self.line = crate::lane::lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
+        self.lane_offset = None;
+        self.offset_mode = OffsetMode::Preserve;
+        self.bound_starts = None;
+        self.evaluate();
         true
     }
 
@@ -171,9 +241,20 @@ impl RoadNav {
         self.evaluate();
     }
 
-    /// A traffic join carries the old lane and corridor ends instead of snapping its start sideways.
+    /// Carry the old lane and corridor ends instead of snapping the new start sideways.
     pub(super) fn continue_from_end(&mut self, net: &RoadNetwork, start: Vec3, bound_starts: Option<[Vec3; 2]>) {
-        self.line = crate::lane::lane_line_from_start(net, self.segment, self.node_ind, self.lane, 0.0, start);
+        self.line = match self.kind {
+            NavKind::Traffic => {
+                crate::lane::lane_line_from_start(net, self.segment, self.node_ind, self.lane, 0.0, start)
+            }
+            _ => crate::lane::lane_line_from_endpoints(
+                net,
+                self.segment,
+                self.node_ind,
+                start,
+                self.drive_line(net).end(),
+            ),
+        };
         self.bound_starts = bound_starts;
         self.evaluate();
     }

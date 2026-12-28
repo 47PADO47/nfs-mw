@@ -8,7 +8,7 @@ use game_install::GameDir;
 use nfsmw_data::game::SPEC;
 use toml::{Table, Value};
 
-use crate::settings::{Partial, Settings, WindowMode, write_file};
+use crate::settings::{Partial, Settings, WindowMode, look, write_file};
 
 pub fn run(explicit: Option<&Path>) -> Result<()> {
     let Some(config) = Settings::config_path() else {
@@ -19,7 +19,7 @@ pub fn run(explicit: Option<&Path>) -> Result<()> {
 
     let default = game_install::discover(&SPEC, explicit).ok().map(|found| found.path);
     let game_dir = ask_game_dir(default.as_deref())?;
-    let mode = ask_window_mode()?;
+    let mode = ask_window_mode(look::saved(&config).window_mode)?;
 
     save_game_dir(&config, &game_dir)?;
     write_file(&config, &Partial { window_mode: Some(mode), ..Partial::default() })?;
@@ -53,12 +53,18 @@ fn ask_game_dir(default: Option<&Path>) -> Result<PathBuf> {
     }
 }
 
-/// Asks for windowed, borderless or fullscreen; fullscreen is the game's exclusive mode.
-fn ask_window_mode() -> Result<WindowMode> {
+/// Asks for windowed, borderless or fullscreen; fullscreen is the game's exclusive mode. `now` is the one it has.
+fn ask_window_mode(now: WindowMode) -> Result<WindowMode> {
+    let number = match now {
+        WindowMode::Windowed => 1,
+        WindowMode::Borderless => 2,
+        WindowMode::Exclusive => 3,
+    };
     loop {
-        let answer = prompt("Window mode? 1) windowed  2) borderless  3) fullscreen [1]: ")?;
+        let answer = prompt(&format!("Window mode? 1) windowed  2) borderless  3) fullscreen [{number}]: "))?;
         match answer.as_str() {
-            "" | "1" => return Ok(WindowMode::Windowed),
+            "" => return Ok(now),
+            "1" => return Ok(WindowMode::Windowed),
             "2" => return Ok(WindowMode::Borderless),
             "3" => return Ok(WindowMode::Exclusive),
             _ => println!("  enter 1, 2 or 3"),
@@ -79,7 +85,7 @@ fn save_game_dir(config: &Path, game_dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let text = toml::to_string(&table).context("serializing the config file")?;
-    std::fs::write(config, text).with_context(|| format!("writing {}", config.display()))
+    save_store::replace_file(config, text.as_bytes()).with_context(|| format!("writing {}", config.display()))
 }
 
 /// Reads one line from the terminal, without the line break and without quotes (dragged-in paths have them).

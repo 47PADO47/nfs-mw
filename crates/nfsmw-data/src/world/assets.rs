@@ -163,7 +163,10 @@ impl SharedAssets {
         }
         CarModel {
             driving_lods: Default::default(),
+            indicators: None,
             flare_profiles: Default::default(),
+            finishes: Default::default(),
+            vinyl: None,
             window_tint_material: None,
             paintable: false,
             name: asset.solid.name.clone(),

@@ -310,3 +310,61 @@ fn the_paused_finish_camera_advances_and_invalidates_the_frozen_frame() {
     scene.update(&mut renderer, &ActionState::default(), 1.0 / 60.0);
     assert_eq!(ticks.load(Ordering::Relaxed), 2, "loading must not consume finish presentation");
 }
+
+/// A wet night in a chase, as the world leaves it in the renderer: the last frame's values, for good.
+struct Downpour;
+impl Scene for Downpour {
+    fn title(&self) -> String {
+        String::new()
+    }
+    fn init(&mut self, _: &mut dyn RenderBackend) -> Result<()> {
+        Ok(())
+    }
+    fn update(&mut self, _: &mut dyn RenderBackend, _: &ActionState, _: f32) {}
+    fn frame(&mut self, _: f32) -> (FrameParams, &[Instance]) {
+        unreachable!()
+    }
+    fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, _: f32) {
+        renderer.set_surface_water(SOAKED);
+        renderer.set_night_blend(Some(1.0));
+        renderer.set_sky_state(blackbox_gfx::SkyState { night_amount: 1.0, fog: 0.5, ..Default::default() });
+        renderer.set_colour_look(blackbox_gfx::ColourLook { weight: 1.0, brightness: 1.4, ..Default::default() });
+    }
+}
+
+const SOAKED: blackbox_gfx::SurfaceWater = blackbox_gfx::SurfaceWater {
+    dampness: 1.0,
+    pooling: 1.0,
+    time: 40.0,
+    rain: 1.0,
+    car_rain: 1.0,
+    car_wet: 1.0,
+    car_flow: 3.0,
+    drying: 0.0,
+};
+
+#[test]
+fn every_menu_has_its_own_surroundings_and_the_world_has_its_back_in_its_first_frame() {
+    let flag = PauseFlag::default();
+    let mut world = Pausable::new(Box::new(Downpour), flag.clone());
+    let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+    let mut surroundings = |scene: &mut dyn Scene| {
+        scene.prepare_frame(&mut renderer, 1.5);
+        renderer.surroundings.clone()
+    };
+    let outside = surroundings(&mut world);
+    assert_eq!((outside.water, outside.night), (SOAKED, Some(1.0)));
+    let menus: [Box<dyn Scene>; 2] =
+        [Box::new(MenuScene::default()), Box::new(Pausable::new(Box::new(MenuScene::default()), flag.clone()))];
+    for mut menu in menus {
+        assert_eq!(surroundings(menu.as_mut()), indoors(), "the night, the rain and the fog stay outside");
+        assert_eq!(menu.frame(1.5).0.scattering, None, "the air of a room is clear");
+        assert_eq!(surroundings(&mut world), outside, "back at once outside");
+    }
+    flag.set(true);
+    assert_eq!(surroundings(&mut world), outside, "a paused world keeps its night and its rain");
+}
+
+fn indoors() -> crate::app::test_backend::Surroundings {
+    crate::app::test_backend::Surroundings { night: Some(0.0), ..Default::default() }
+}

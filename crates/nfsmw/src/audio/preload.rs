@@ -5,10 +5,24 @@ use nfsmw_data::sound::{CarSound, ENGINE_DIR, NOS_DIR, SHIFTING_DIR, SKIDS_DIR, 
 
 use super::Audio;
 use super::decode_worker::Preload;
-use super::refs::COLLISION_BANK;
+use super::refs::{COLLISION_BANK, ROAD_NOISE_BANK, WIND_BANK};
 
 /// The bank of the transmission whine, played by every car.
 const TRANSMISSION_BANK: &str = "ENGINE/CAR_TRANNY.abk";
+
+/// The game-wide banks a drive plays from, in the order they are usually first heard.
+const DRIVING_BANKS: [&str; 10] = [
+    TRANSMISSION_BANK,
+    WIND_BANK,
+    ROAD_NOISE_BANK,
+    super::common_effects::BANK,
+    super::traffic::ENGINE_BANK,
+    super::traffic::HORN_BANK,
+    super::traffic::WHOOSH_BANK,
+    super::siren::BANK,
+    super::radio_static::BANK,
+    COLLISION_BANK,
+];
 
 /// `name` in `dir` as a path under `SOUND/`, `None` for an empty name.
 fn under(dir: &str, name: &str) -> Option<String> {
@@ -46,7 +60,7 @@ impl Audio {
         self.preload_sound_set(&set);
     }
 
-    /// Starts decoding the banks of a car's sound set, then the game-wide banks its effects use.
+    /// Starts decoding the banks of a car's sound set, then the game-wide banks of a drive.
     pub(super) fn preload_sound_set(&mut self, set: &CarSound) {
         if !self.available() {
             return;
@@ -54,8 +68,20 @@ impl Audio {
         for bank in car_banks(set) {
             self.decoder.preload(&self.dir, &bank, Preload::All);
         }
-        self.decoder.preload(&self.dir, TRANSMISSION_BANK, Preload::Tables);
-        self.decoder.preload(&self.dir, COLLISION_BANK, Preload::Tables);
+        for bank in DRIVING_BANKS {
+            self.decoder.preload(&self.dir, bank, Preload::Tables);
+        }
+    }
+
+    /// Starts decoding the engine bank another racer's car plays from, before it comes near enough to be heard.
+    pub(super) fn preload_racer_engine(&mut self, car: &str) {
+        if !self.available() {
+            return;
+        }
+        let Ok(set) = self.sound_set(car, SoundUpgrades::default()) else { return };
+        if let Some(bank) = under(ENGINE_DIR, &set.engine.bank_main) {
+            self.decoder.preload(&self.dir, &bank, Preload::All);
+        }
     }
 }
 

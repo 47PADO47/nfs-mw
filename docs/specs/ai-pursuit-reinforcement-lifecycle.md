@@ -2,8 +2,10 @@
 
 Sources: private runtime observations from an owned PC installation, and the
 read-only CC0 [dbalatoni13/nfsmw](https://github.com/dbalatoni13/nfsmw)
-reconstruction, `AICopManager::SpawnPursuitIVehicle`, `AIVehicle` road reset and
-`WRoadNav::Reverse`. No source expression is copied.
+reconstruction, `AICopManager` (task, requests and placement), `AIPursuit`
+(timers, attachment and backup), `AIVehicle` road reset and `WRoadNav::Reverse`.
+The [scheduler](police-ai-parity-core.md#cadence) was checked in the PC binary.
+No source expression is copied.
 
 ## Contract
 
@@ -33,8 +35,36 @@ contingent count before adding the selected car. A successful join uses the
 early-row delay before three total joins, except in cooldown. Later joins use the
 normal row delay. While the remembered deficit exceeds two, alternate later
 joins shorten that delay to 0.2 seconds. Failed placement does not advance this
-alternation. The toggle is retained while the deficit is small. The manager's
-existing fixed-step cadence still decides when the next eligible attempt runs.
+alternation. The toggle is retained while the deficit is small.
+
+## Dispatch clocks
+
+**[decomp, PC binary]** A fixed manager task runs every second simulation tick.
+Once per run it can place a reinforcement or retry a latched roadblock. The
+reinforcement check precedes the lottery. A latch carried from an earlier run
+blocks the reinforcement request, including the helicopter pick. An unplaced
+reinforcement keeps its pending flag between runs. Support uses the fixed
+manager delta (twice the current step).
+
+**[decomp, PC binary]** A separate variable pursuit task debits the spawn and
+roadblock delays and the backup clock. It runs once in four ticks, using the
+accumulated game time. A reinforcement requires a strictly negative delay.
+The first debit of a newly called backup occurs on the calling decision.
+The pursuit's four-tick interval can straddle a speed change. Slow motion
+reduces elapsed game time per tick without reducing the number of manager
+opportunities. The simulation owns both phases, independent of render frames.
+Preserve the manager phase between chases. Start each chase with a fresh
+pursuit clock. The rewrite schedules simultaneous decisions before dispatch
+and retains its existing per-tick contacts and roadblock sensing.
+
+**[runtime, modded PC]** In one final pursuit, 1,281 of 1,285 intervals after
+failed ordinary placements at steady normal speed were about 33.3 ms of game
+time. Repeated roadblock attempts were about 33.3 ms apart at normal speed
+and about 8.3 ms apart at quarter speed. Both calls for backup first reported 89.9333 seconds left
+on the 90-second row. The [source record](../provenance/ai-pursuit-reinforcement-lifecycle.md)
+gives the capture limits.
+
+## Placement adapter
 
 **[ours]** The remake retains its scene ground-placement validation and shared
 model construction. Accepted road cursors are handed through that adapter.

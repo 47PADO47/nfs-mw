@@ -4,8 +4,7 @@ use blackbox_collision::CollisionWorld;
 use glam::Vec2;
 use nfsmw_data::car::physics::SurfaceTable;
 
-use super::car::{AiCar, Ctx};
-use super::stop::Lights;
+use super::car::{AiCar, Ctx, stand_in::Footing};
 use super::{Focus, TrafficWorld, activation, parallel, police::Police};
 #[cfg(test)]
 use crate::scenes::world::drive::STEP;
@@ -62,20 +61,21 @@ impl TrafficWorld {
         if !dt.is_finite() || dt <= 0.0 {
             return;
         }
-        self.begin_step_with_delta(dt, focus, collision, props, surfaces);
+        self.begin_step_with_delta(dt, focus, collision, props, surfaces, None);
         self.finish_bodies(collision, props, surfaces);
         self.resolve_articulations();
         self.complete_step(collision, props, surfaces);
     }
 
     /// Think once and integrate all bodies before the world resolves shared pairs.
-    pub fn begin_step_with_delta(
+    pub(in crate::scenes::world) fn begin_step_with_delta(
         &mut self,
         dt: f32,
         focus: Focus,
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
+        terrain: Option<super::super::residency::RaceTerrain<'_>>,
     ) {
         if !dt.is_finite() || dt <= 0.0 {
             return;
@@ -92,6 +92,11 @@ impl TrafficWorld {
         let mut radii = std::mem::take(&mut self.radii);
         radii.clear();
         radii.extend(self.cars.iter().map(AiCar::avoid_radius));
+        let vehicle_count = bodies.len();
+        let uses_traffic = |car: &AiCar| matches!(car.role, super::car::Role::Traffic) || car.is_searching();
+        if self.cars.iter().any(uses_traffic) {
+            props.append_traffic_obstacles(&mut bodies, &mut radii);
+        }
         self.watch_ground(focus.body.map(|b| b.position), collision);
         let target = self.pursuit_target(focus.body);
         // Normal driving establishes the vehicle's road history before any chase.
@@ -108,13 +113,15 @@ impl TrafficWorld {
             self.police.is_jerk(),
             self.step_delta,
         );
-        let lights = self.lights_on.then_some(Lights { controller: &self.signals, time: self.signal_time });
+        self.junctions.observe(props, self.cars.iter().map(AiCar::signalled_side));
+        let lights = self.junctions.lights(vehicle_count);
         let mut aims = std::mem::take(&mut self.aims);
         aims.clear();
         if let Some(player) = target.as_ref() {
             self.cop_aims(player, collision, &mut aims);
         }
         let chasers = self.secondary_assignments(target);
+        let rival = self.rival.target();
         let mut slotted = std::mem::take(&mut self.slotted);
         self.formation_slotted(&mut slotted);
         for ((aim, slot), chaser) in aims.iter_mut().zip(slotted.iter_mut()).zip(&chasers) {
@@ -133,7 +140,7 @@ impl TrafficWorld {
         let eyes: Vec<glam::Vec3> = self.guest_eyes().collect();
         for (me, car) in self.cars.iter_mut().enumerate() {
             car.set_step_delta(dt);
-            let secondary = chasers.get(me).copied().flatten();
+            let secondary = if car.rival_unit { rival } else { chasers.get(me).copied().flatten() };
             let shared_target_road = !racing && secondary.is_none();
             let view = self.damage_view.or_else(|| focus.body.map(|b| b.position));
             car.damage_distance = super::population::view_distance(view, &eyes, car.physics_position());
@@ -150,13 +157,14 @@ impl TrafficWorld {
             car.set_player_speed(focus.body.map_or(0.0, |b| b.velocity.length()));
             let head_on_support = car.head_on_support();
             if let super::car::Role::Cop(cop) = &mut car.role {
+                let level = if car.rival_unit { self.rival.level() } else { self.police.level().unwrap_or(1) };
                 cop.environment(super::cop::Environment {
-                    reaction: self.police.level_tuning(self.police.level().unwrap_or(1)).map(|row| row.speed_reaction),
-                    level: self.police.level().unwrap_or(1),
-                    nitrous: self.police.target_nitrous(),
-                    nitrous_input: self.police.target_nitrous_input(),
-                    nitrous_boost: self.police.target_nitrous_boost(),
-                    jerk: self.police.is_jerk(),
+                    reaction: self.police.level_tuning(level).map(|row| row.speed_reaction),
+                    level,
+                    nitrous: !car.rival_unit && self.police.target_nitrous(),
+                    nitrous_input: !car.rival_unit && self.police.target_nitrous_input(),
+                    nitrous_boost: if car.rival_unit { 0.0 } else { self.police.target_nitrous_boost() },
+                    jerk: !car.rival_unit && self.police.is_jerk(),
                     racing,
                     head_on_support,
                     shared_target_road,
@@ -168,10 +176,13 @@ impl TrafficWorld {
                 net: &self.network,
                 index: &self.index,
                 rng: &mut self.rng.nav,
-                bodies: &bodies,
+                bodies: match uses_traffic(car) {
+                    true => &bodies,
+                    false => &bodies[..vehicle_count],
+                },
                 radii: &radii,
                 me,
-                player: match car.is_cop() && !car.is_searching() {
+                player: match (car.is_cop() || car.rival_unit) && !car.is_searching() {
                     true => secondary.or(target),
                     false => focus.body,
                 },
@@ -182,15 +193,16 @@ impl TrafficWorld {
             let ready = collision.resident_near(car.physics_position().to_array(), 30.0) != Some(false);
             car.set_sight_active(ready);
             // A racer off the loaded world does not wait for it: its stand-in drives on (`car/stand_in.rs`).
-            if car.update_stand_in(ready, &WorldGround { collision, surfaces }) {
-                car.stand_in_step(&mut ctx, collision);
-                starts.push(None);
-                continue;
-            }
-            self.population_stats.waiting_collision += usize::from(!ready);
-            starts.push(match ready {
-                true => car.begin_step(&mut ctx, props, collision),
-                false => None,
+            starts.push(match car.update_stand_in(ready, &WorldGround { collision, surfaces }, terrain) {
+                Footing::Loaded => car.begin_step(&mut ctx, props, collision),
+                Footing::StandIn => {
+                    car.stand_in_step(&mut ctx, collision);
+                    None
+                }
+                Footing::Waiting => {
+                    self.population_stats.waiting_collision += 1;
+                    None
+                }
             });
         }
         self.bodies = bodies;
@@ -222,13 +234,20 @@ impl TrafficWorld {
         parallel::integrate(&mut self.cars, &self.starts, collision, surfaces, threads);
         for (car, start) in self.cars.iter_mut().zip(&self.starts) {
             if let Some(start) = start {
-                car.finish_step(start, collision, props, surfaces);
+                car.finish_step(
+                    start,
+                    (&self.network, &self.index, &self.active_barriers),
+                    collision,
+                    props,
+                    surfaces,
+                    self.world_moment,
+                );
             }
             car_after_step(car, &mut self.police);
         }
-        self.step_cop_flames(self.step_delta);
+        self.step_car_flames(self.step_delta);
         self.watch_cops_against_walls();
-        self.signal_time += self.step_delta;
+        self.junctions.time += self.step_delta;
         self.breaker_zones.step(self.step_delta);
     }
 
@@ -247,16 +266,10 @@ impl TrafficWorld {
         self.cops.set_eye(glam::Vec3::from(crate::scenes::world::space::to_physics(camera.position)));
         for car in &mut self.cars {
             car.sync_contacts();
-            if car.is_damaged_cop()
-                && !car.is_patrol()
-                && let Some(pursuit) = &mut self.pursuit
-            {
-                pursuit.damaged.insert(car.audio_emitter().id);
-            }
         }
         let finishing = self.warmup_left > 0.0 && self.warmup_left <= self.step_delta;
         self.warmup_left = (self.warmup_left - self.step_delta).max(0.0);
-        self.update_pursuit(self.step_delta, focus, collision, surfaces);
+        self.tick_pursuit(self.step_delta, focus, collision, surfaces);
         self.apply_breakers_to_helicopter();
         self.log_timer += self.step_delta;
         if self.log_timer >= 5.0 && log::log_enabled!(log::Level::Debug) {
@@ -283,7 +296,8 @@ impl TrafficWorld {
 
 /// What follows a car's step in car order, stepped or not: a new wreck is counted and the light bars advance.
 fn car_after_step(car: &mut AiCar, police: &mut Police) {
-    if car.take_wreck() {
+    // A patrol that never joined the pursuit has no pursuit to pay its wreck to.
+    if car.take_wreck() && !car.rival_unit && (!car.is_patrol() || car.is_roadblock()) {
         police.record_wreck(&car.name);
     }
     car.step_lights();

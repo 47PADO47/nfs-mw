@@ -117,7 +117,7 @@ after the used part is zero (the used part ends at 0xC64 to 0xD54 in the three s
 | 0x2C | 4 | unused, 0 |
 | 0x30 | 4 | number of bits in the bitfield, 0x200 |
 | 0x34 | 4 | byte size of the bin counter block, 164 (corrected, see 3.1a) |
-| 0x38 | 4 | count of bounty-jump keys (4 bytes each), 0 in all three saves (corrected, see 3.1a) |
+| 0x38 | 4 | count of waiting text messages (4 bytes each), 0 in all three saves (corrected, see 3.1a) |
 | 0x3C..0x7F | | unused |
 
 After the 0x80-byte header, in this order (every part after the objects starts on a 16-byte boundary):
@@ -133,7 +133,8 @@ After the 0x80-byte header, in this order (every part after the objects starts o
 6. **Bin counter block**, 164 bytes: a u32 count (20) then 20 records of `{u16 bin id, u16 4, u32 value}` (3.1a). The bin id
    is read from field `0x6CE23062` of each bin view. Its values are 1 to 21 in the saves, so the "zone" label in
    `gameplay-races.md` is not confirmed **[exe + verified]**.
-7. **Bounty-jump keys**, count from header +0x38 (3.1a).
+7. **Waiting text messages**, one u32 id each, count from header +0x38: the phone's pending list
+   ([career-phone.md](../specs/career-phone.md) section 6) **[exe]**. An earlier version called them bounty-jump keys.
 8. **Career-start pair**: one u32 at the next aligned address, another u32 16 bytes later. They are the spawn-point
    collection hashes `DoSafeHouseIntro` sets (see [career-flow.md](../specs/career-flow.md) section 6) **[exe]**.
    Values seen: a plausible hash in two saves, small numbers in the third **[unconfirmed]**.
@@ -156,7 +157,7 @@ Header counts (all verified; the three saves give N = 2, 2, 17):
 | - | 0x2C | 0 | never written by the save routine |
 | B | 0x30 | 512 | flag bit count (64 bytes) |
 | C | 0x34 | 164 | byte size of the bin counter block |
-| K | 0x38 | 0 | bounty-jump key count |
+| K | 0x38 | 0 | waiting message count |
 
 Parts after the header, in file order. Each start follows from the previous part and the counts:
 
@@ -169,8 +170,8 @@ Parts after the header, in file order. Each start follows from the previous part
 | speed trap entries | align16(milestones + 0x14 M) | T x 0x14 | 0x860 | 0x940 |
 | flag bitfield | align16(speed traps + 0x14 T) | B / 8 | 0xB70 | 0xC50 |
 | bin counter block | bitfield + B / 8 | C | 0xBB0 | 0xC90 |
-| bounty-jump keys | align16(bin counter block + C) | 4 K | 0xC60 | 0xD40 |
-| two references | align16(bounty keys + 4 K) and that + 0x10 | 4 bytes each | 0xC60 | 0xD40 |
+| waiting messages | align16(bin counter block + C) | 4 K | 0xC60 | 0xD40 |
+| two references | align16(waiting messages + 4 K) and that + 0x10 | 4 bytes each | 0xC60 | 0xD40 |
 
 Used part ends at the first reference + 4 (`NAME`, `stock`, where the second reference is 0) or at the second reference + 4
 (`mwo`). The rest of the 0x4000 bytes is zero.
@@ -192,10 +193,9 @@ Record layouts:
 - **Bitfield**: 64 bytes copied as a block from the manager.
 
 Corrections to 3.1 items 6 and 7 and the header table: the 164-byte block at 0x34 is the bin counter block, not a
-zone block, and the 4 bytes at 0x38 count bounty-jump keys. Spec `career-milestones.md` section 2.1 places the bounty-jump
-list at manager +0xB4 and +0xB8. The save routine reads a list head at +0x2A8 and a count at +0x2AC. This conflict is
-not resolved; all saves have K = 0, so the file layout is not affected. The key copy loop steps two entries at a time, so
-a non-zero K needs a check before use.
+zone block, and the 4 bytes at 0x38 count the waiting text messages: the save routine reads the phone's pending list
+(manager +0x2A8, count at +0x2AC). The writer steps two entries at a time while the loader takes the ids back to back, so
+the original loses every second id of a longer list ([career-phone.md](../specs/career-phone.md) section 6).
 
 Object keys: the spec and the previous text say the two fresh-save objects are `race_bin_15` and `speedtraps`. The keys in
 the saves (0x0F481601 and 0x49511906) do not match the engine-wide name hash of those names (`libs/blackbox-hash`).
@@ -213,7 +213,7 @@ The fields are written in a different order from their memory order. `Set` is th
 | 0x4034 | 4 | 0x00 | **current car handle** | handle of an FECarRecord in the stable (section 4). On a new career it is the hash of the preset name `M3GTRCAREERSTART`; `0x38A3C42C` |
 | 0x4038 | 1 | 0x08 | **stage** | the Blacklist rank being challenged: 16 before the Blacklist (prologue), 15 down to 1. Values seen: 15, 1, 15 |
 | 0x4039 | 4 | 0x0C | **cash** | matches the editor's money offset **[community + verified]** |
-| 0x403D | 2 | 0x10 | unknown | 0 in two saves, 30,372 in `mwo` **[unconfirmed]** |
+| 0x403D | 2 | 0x10 | adaptive difficulty | signed word divided by 32767, clamped to [-1, 1] **[exe + verified]**, see [career AI](../provenance/career-racer-matching.md) |
 | 0x403F | 4 | 0x04 | **flags** | section 3.3 |
 | 0x4043 | 600 | 0x12 | SMS table | 150 x 4 bytes |
 | 0x429B | 2 | 0x26A | SMS counter | the next delivery sequence number |

@@ -20,6 +20,8 @@ const DIR_ENV: &str = "NFSMW_CAREER_DIR";
 const DIR_NAME: &str = "career";
 /// The folder of a profile's mod data, next to its profile file (`docs/specs/mod-save-data.md`, section 2).
 pub(super) const MOD_DATA_DIR: &str = "mods";
+/// The folder of a profile's older copies, next to its profile file ([`super::backups`]).
+pub(super) const BACKUP_DIR: &str = "backups";
 
 /// The profile folder of this build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,29 +89,25 @@ impl ProfileDir {
         let bytes = fs::read(&file).with_context(|| format!("cannot read profile {}", file.display()))?;
         match check_load(&bytes, stored_stable_hash(&bytes)) {
             Ok(_) => Ok(bytes),
-            Err(report) => bail!("profile {alias} refused: {report}"),
+            Err(report) => match self.newest_backup(alias) {
+                Some(backup) => bail!("profile {alias} refused: {report}; an older copy is in {}", backup.display()),
+                None => bail!("profile {alias} refused: {report}"),
+            },
         }
     }
 
-    /// Writes the profile of `alias`, creating its folder. The bytes go to `<file>.tmp` first and are then renamed
-    /// over the profile, so a failed write leaves the old file in place. The bytes are not checked here.
+    /// Writes the profile of `alias`, creating its folder. The file is replaced as a whole
+    /// ([`save_store::replace_file`]), so a failed write leaves the old one in place. The bytes are not checked here.
     pub fn write(&self, alias: &str, bytes: &[u8]) -> Result<()> {
-        super::paired_save::recover(self, alias)?;
-        self.write_native(alias, bytes)
+        self.write_career(alias, bytes, None)
     }
 
-    pub(super) fn write_native(&self, alias: &str, bytes: &[u8]) -> Result<()> {
+    /// Writes the profile alone: for a change to the stored one that does not save the career being played.
+    pub(super) fn replace_profile(&self, alias: &str, bytes: &[u8]) -> Result<()> {
         let file = self.file_of(alias)?;
         let dir = file.parent().context("the profile has no folder")?;
         fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        let tmp = PathBuf::from(format!("{}.tmp", file.display()));
-        fs::write(&tmp, bytes).with_context(|| format!("cannot write {}", tmp.display()))?;
-        let renamed = fs::rename(&tmp, &file);
-        if renamed.is_err() {
-            // Best effort: the temporary file is not the profile, and the rename error is the one to report.
-            let _ = fs::remove_file(&tmp);
-        }
-        renamed.with_context(|| format!("cannot replace {}", file.display()))
+        save_store::replace_file(&file, bytes).with_context(|| format!("cannot replace {}", file.display()))
     }
 
     /// The folder that holds the mod data of `alias`: `<root>/<alias>/mods` (`docs/specs/mod-save-data.md`, section 2).
@@ -120,8 +118,8 @@ impl ProfileDir {
         Ok(dir.join(MOD_DATA_DIR))
     }
 
-    /// Deletes the profile of `alias`, its mod data and its folder. The folder goes only when nothing else is left in
-    /// it. A missing profile is an error.
+    /// Deletes the profile of `alias`, its mod data, its settings, its backups and its folder. The folder goes only
+    /// when nothing else is left in it. A missing profile is an error.
     pub fn remove(&self, alias: &str) -> Result<()> {
         let file = self.file_of(alias)?;
         fs::remove_file(&file).with_context(|| format!("cannot delete {}", file.display()))?;
@@ -129,6 +127,14 @@ impl ProfileDir {
         let mods = dir.join(MOD_DATA_DIR);
         if mods.exists() {
             fs::remove_dir_all(&mods).with_context(|| format!("cannot delete {}", mods.display()))?;
+        }
+        let options = self.options_path(alias)?;
+        if options.exists() {
+            fs::remove_file(&options).with_context(|| format!("cannot delete {}", options.display()))?;
+        }
+        let backups = self.backup_dir(alias);
+        if backups.exists() {
+            fs::remove_dir_all(&backups).with_context(|| format!("cannot delete {}", backups.display()))?;
         }
         // Fails, and is ignored, when the folder still holds other files.
         let _ = fs::remove_dir(dir);

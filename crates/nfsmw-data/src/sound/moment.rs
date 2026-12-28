@@ -12,6 +12,8 @@ pub struct MomentSound {
     pub priority: i8,
     /// `CanInterupt`: whether a marker-queued request may replace the playing moment.
     pub can_interrupt: bool,
+    /// One of the pursuit breakers' own recordings, which the music steps back for.
+    pub pursuit_breaker: bool,
 }
 
 impl MomentSound {
@@ -52,6 +54,7 @@ impl MomentSound {
             positioned: c.get("IsPositioned").and_then(Value::as_bool).unwrap_or(false),
             priority: c.get("strmpriority").and_then(Value::as_i32).map_or(0, |p| p.clamp(-128, 127) as i8),
             can_interrupt: c.get("CanInterupt").and_then(Value::as_bool).unwrap_or(false),
+            pursuit_breaker: c.data().parent == Some(blackbox_attrib::vlt_hash("pursuit_breaker_moments")),
         })
     }
 }

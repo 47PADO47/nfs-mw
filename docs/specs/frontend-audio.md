@@ -115,11 +115,11 @@ arrives. Conditions read from the PC handlers include:
 | Milestones and bounty | In-game screens suppress accept. The bounty filter has a trigger 7 branch for locked entries. The PC bounty constructor only adds available places and initializes them unlocked. |
 | SMS reader | Suppress the replay cue for a message without a voice. |
 | Save and alias | Suppress horizontal feedback when no button is visible. |
-| Icon scroller and widgets | Horizontal feedback requires a move by the icon strip or the selected widget. A widget menu without a selection preserves the cue. |
+| Icon scroller and widgets | Horizontal feedback requires a move by the icon strip or the selected widget. Up and down on an icon strip that has no such move are silent: the generic table has no trigger for the raw pad messages **[verified]**. A widget menu without a selection preserves the cue. |
 | Array scroller | A direction reads and clears the movement latch. SMS excludes horizontal directions. Challenge Series and My Cars consume the latch but preserve the original candidate except for Back, which returns 5. |
 | Splash | Suppress cues before the screen is ready. |
 | Dialog | A horizontal cue requires a focused button whose name differs from the cached button. Back requires a dismissible dialog. |
-| Car Select | Suppress vertical cues in career, customization and car lot modes. |
+| Car Select | Suppress vertical cues in career, customization (including Add Car) and car lot modes. The separate My Cars grid keeps vertical navigation cues. |
 | Paint | Suppress paint-type cues 41 and 42 for rim paint or a selected remap part with fewer than two colors. |
 | Performance | Replace accept with 49 for Engine, 53 for Transmission, 50 for Suspension or Brakes, 52 for Nitrous, 54 for Tires and 51 for Induction. |
 
@@ -142,10 +142,11 @@ and -5.33 dB to a shared -10 dB channel. It connects the channel to the
 sound-effects setting and the FMV state.
 The common player consumes an audio slider preview value on its next cue
 and multiplies the gain in Q15. It also checks audio availability, the
-FEHUD output block and a retail debug-only flag. The remake uses the
-authored base, its SFX and master buses, and a one-shot preview multiplier.
-The stock master-volume curve and controller outputs outside this path
-need further work.
+FEHUD output block and a retail debug-only flag. The remake adds the
+effects control from [the option transfer](stream-levels.md) to the base and
+preset before converting to Q15 and applying the one-shot preview multiplier.
+At defaults the two slots give 6359 and 5596. Device availability checks
+outside this path still need comparison.
 
 ### Photo and movie sound states
 
@@ -166,8 +167,13 @@ while photo Pause leaves it available. The cinematic fade uses an authored
 The remake routes world effects through a dedicated track and mutes it
 and the engine track while the photo pause or movie is active. Menu cues
 remain available during the photo. The movie soundtrack plays independently
-of the world mute. The original's pre-shutter fade and individual stream
-pause/resume timing still need separate implementation.
+of the world mute. From photo entry until the shutter, drive the installed
+cinematic fade input. Streams use the map's own levels. Use the same event
+output once on the continuous world and engine tracks and their effect sends,
+since individual vehicle voices can stop updating during the presentation.
+At the shutter, hold music, speech, radio and NIS until both photo and manual
+pause clear. Keep the HUD and camera cue audible. The film sound track has
+independent ownership. Per-movie pause reasons still need verification.
 
 **[ours]** "Movie active" means a scene is playing a movie whose sound it hands over (a boot movie, a world story
 movie). A scene with no movie, such as the main menu's backdrop or the garage, never counts as one: before this was
@@ -179,6 +185,31 @@ unavailable loads have no successful instance. An authored zero recording emits 
 Its `success: false` records the existing no-voice return, not a decoder or backend failure.
 `fe_cue` records name the UI request: the screen, message, source, candidate, the gate that suppressed it or the voice it
 started, and the effects bus level (`docs/testing.md`). They do not isolate mixed PCM or establish perceptual parity.
+
+### Cues the HUD plays
+
+The HUD plays the same triggers through the same banks and levels as the menus. These have no host input behind them:
+
+| Cue | Trigger | When |
+|---|---:|---|
+| Message card | 14 | The `SixDaysLater.fng` script `5079C8F8` posts `5C928AC2` when the card opens. **[exe] [install]** |
+| Pursuit meter flip | 12 | The busted meter gives way to the cooldown bar, and the cooldown bar gives way to the meter. Not when the board first appears or leaves. **[exe]** |
+| Incoming messages | 19 | The phone indicator pulses once when a batch of queued texts reaches the inbox. See [career phone](career-phone.md#36-side-effects-of-opening-exe). **[exe]** |
+| Place entered | 19 | The engage prompt appears because the car drove into a race start, safe house, car lot or shop. Once per entry, not while the car stays there. **[exe]** |
+
+The generic trigger table maps `5C928AC2` to 14. A package the HUD runs posts its sounds to the same table as a
+menu package; deliver them, do not discard them.
+
+**[exe]** The radar detector's click is misc sound 0, a class of its own: `FX_Radar` in `IG_GLOBAL/FX_Misc_MB.abk`,
+five class words (0, volume, 0, 0, 0). One instance exists. A click destroys the last one and starts another, so the
+module is held until the next click and is not released after its first tick. Its volume is output 3 of the FEHUD
+mixer object. **[install]** The base is -6 dB and the preset is -8.44 dB. Pass the
+detector's normalized range to master controller input 10 as a truncated 15-bit
+fraction. Control 15 applies a lift of up to 4.22 dB through the installed map.
+The longer intervals at the outer edge have a louder individual click.
+When it clicks is in [hud-pursuit-state](hud-pursuit-state.md#radar-target-and-sweep).
+
+**[exe]** Trigger 19 also pulses input 4 of the FEHUD mixer object. **[install]** It drives an envelope with no downstream level or output in the PC map. The remake omits this unused input.
 
 ## Scope and limits
 
@@ -204,3 +235,28 @@ The installed playback regression checks the graph's sample references as well
 as rendered output. It requires audio for nonzero references, silence for these
 reserved entries, and natural completion for every supported cue at 30, 60 and
 144 FPS. It aggregates results so one silent event cannot hide later defects.
+
+## Boot, profile and gameplay pause
+
+**[PC live]** The title sequence requests front-end trigger 127 once before the title waits
+for input and once with Accept on the way to the profile step. Entering the profile manager
+also requests 127. Returning through the Options category strip requests one Back with the
+outgoing transition, then the main-menu entrance cue. The Options page inside it
+sends 5 and 155 on Back, then 125. The page supplies its own Back sound during
+the exit script. Suppress the host Back fallback on this scripted page, keeping
+the immediate feedback on custom list layouts.
+
+**[PC live]** In both an early career sprint and a six-opponent custom sprint, opening Pause
+after the start requests 10. The mixed output falls to digital silence between menu cues
+while simulation time stands still. Left and Right still sound (2). Closing with Back
+requests 5 and 11. Reopening Pause after the countdown gives the same behaviour.
+
+**[ours]** The pause screen holds the game tracks, the active speech line and any scripted
+scene voice. Freeze the driving audio updates while held so the absence of a car update
+does not discard the emitters. Resume those voices on exit. Keep front-end navigation on
+the effects track and apply new volume settings during pause. World maps, galleries and
+photo screens follow their own existing presentation rules.
+
+Only an open pause menu, including its child pages, holds those tracks. The same
+simulation pause is also used for SMS, the safe house and the results screens.
+It must not freeze a phone call, a photo sound or the music in those screens.

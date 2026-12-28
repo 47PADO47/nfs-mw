@@ -86,3 +86,41 @@ mod night_tests {
         assert_eq!((small.car_night_reflections, small.moonlight), (0.25, 0.0));
     }
 }
+
+mod road_surface_tests {
+    use super::super::RenderExperiments;
+    #[test]
+    fn road_surface_options_are_off_by_default_and_bounded() {
+        let defaults = RenderExperiments::default();
+        assert!(!defaults.road_detail && !defaults.road_paint && !defaults.road_variation, "road options are opt-in");
+        let wild =
+            RenderExperiments { road_variation_strength: 5.0, road_variation_scale: 0.0, ..defaults }.sanitized();
+        assert_eq!((wild.road_variation_strength, wild.road_variation_scale), (2.0, 10.0));
+        let large = RenderExperiments {
+            road_detail_strength: 9.0,
+            road_detail_scale: 100.0,
+            road_detail_distance: 1e6,
+            road_paint_retroreflection: 9.0,
+            ..defaults
+        }
+        .sanitized();
+        assert_eq!(
+            (large.road_detail_strength, large.road_detail_scale, large.road_detail_distance),
+            (3.0, 4.0, 120.0)
+        );
+        assert_eq!(large.road_paint_retroreflection, 3.0);
+        let invalid = RenderExperiments {
+            road_detail_strength: f32::NAN,
+            road_detail_scale: 0.0,
+            road_detail_distance: f32::NEG_INFINITY,
+            road_paint_retroreflection: -1.0,
+            ..defaults
+        }
+        .sanitized();
+        assert_eq!(
+            (invalid.road_detail_strength, invalid.road_detail_scale, invalid.road_detail_distance),
+            (1.5, 0.25, 30.0)
+        );
+        assert_eq!(invalid.road_paint_retroreflection, 0.0);
+    }
+}

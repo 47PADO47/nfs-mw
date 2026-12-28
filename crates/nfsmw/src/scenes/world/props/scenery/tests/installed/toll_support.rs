@@ -93,7 +93,7 @@ fn installed_collapsed_toll_booths_leave_nothing_hanging_after_offscreen_release
             body.rigid.linear_velocity = body.rigid.orientation * Vec3::Z * 25.0 + Vec3::Y * 2.0;
             body.rigid.wake();
             body.lifetime.activate(&spec);
-            world.contact_event(id, true, 30.0);
+            world.contact_event(id, true, 30.0, 30.0, Some(true));
             let ground = FlatGround::new(centre.y - 0.02);
             // Nobody looks: every offscreen allowance runs out.
             let away = Mat4::from_translation(Vec3::splat(100000.0));
@@ -116,8 +116,13 @@ fn installed_collapsed_toll_booths_leave_nothing_hanging_after_offscreen_release
                 let hanging = !model.hidden && body.rigid.position.distance(start) < 0.01;
                 assert!(
                     !hanging,
-                    "section {} booth {}: prop {prop} was put back at {start:?} over the collapsed booth",
-                    section.name, booth.unique_id
+                    "section {} booth {}: prop {prop} was put back at {start:?} over the collapsed booth (fell {}, moved {}, attached {}, state {:?})",
+                    section.name,
+                    booth.unique_id,
+                    fell.contains(&prop),
+                    body.moved,
+                    body.attached,
+                    body.rigid.state
                 );
             }
         }

@@ -13,6 +13,7 @@ use super::huds::SplitHuds;
 use super::pursuit;
 use crate::app::{FrameSet, Host};
 use crate::gui::{Gui, UiOutput};
+use crate::hud::player_rows::Splits;
 use crate::hud::state::HudState;
 use crate::hud::withdrawn::Drawn;
 use crate::settings::{Settings, SpeedUnits};
@@ -41,7 +42,7 @@ fn states(host: &Host, settings: &Settings) -> Option<[HudState; 2]> {
     let state = |player: usize| {
         let mut state = host.scene.split_hud_state(player).unwrap_or(HudState { visible: false, ..Default::default() });
         // The unit is the player's setting, not the scene's.
-        state.use_mph = settings.speed_units == SpeedUnits::Imperial;
+        state.apply_units(settings.speed_units == SpeedUnits::Imperial);
         state
     };
     Some([state(0), state(1)])
@@ -61,13 +62,17 @@ fn present(
     mut out: ResMut<UiOutput>,
     gui: Res<Gui>,
     mut drawn: Local<Drawn>,
+    mut splits: Local<[Splits; 2]>,
 ) {
     let _trace = blackbox_trace::scope("Split HUD: bind / animate / present");
-    let Some(states) = states(&host, &settings).filter(|_| settings.hud) else {
+    let Some(mut states) = states(&host, &settings).filter(|_| settings.hud) else {
         drawn.hidden(&mut out, window.scale_factor());
         return;
     };
     drawn.shown();
+    for (state, splits) in states.iter_mut().zip(splits.iter_mut()) {
+        splits.apply(state, settings.player_rows, time.delta_secs());
+    }
     let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
     let Some(trees) = huds.frame(&states, time.delta_secs(), &assets.0, screen, settings.hud_layout) else { return };
     // The presenter puts each call under the earlier ones, so the first player's (with the minimap that crosses the rule)

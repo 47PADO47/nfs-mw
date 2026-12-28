@@ -6,6 +6,7 @@ mod instance;
 #[cfg(test)]
 mod tests;
 
+use super::impact_effects::{SequenceView, spark_texture};
 use blackbox_gfx::{BlendMode, RenderBackend, TextureHandle};
 use blackbox_particles::{Emitter, EmitterSpec, Frame};
 use blackbox_render::TexturedEffect;
@@ -58,6 +59,7 @@ pub struct ObjectFx {
     textures: BTreeMap<u32, (TextureHandle, BlendMode)>,
     missing_textures: BTreeSet<u32>,
     live: Vec<Instance>,
+    pub(super) spark_tuning: Option<crate::settings::SparkTuning>,
     started: u64,
     rejected: u64,
 }
@@ -128,7 +130,18 @@ impl ObjectFx {
             .iter()
             .enumerate()
             .map(|(index, (texture, spec))| {
-                let mut emitter = Emitter::new(spec.clone(), self.started * 64 + index as u64);
+                let mut spec = spec.clone();
+                if let Some(tuning) = self.spark_tuning
+                    && spark_texture(*texture)
+                {
+                    spec.rate *= crate::settings::SparkTuning::scale(tuning.impact);
+                    // The glass curve crosses zero before its second glint.
+                    // Keep the particle alive through the dark interval.
+                    if source.effect.effect == blackbox_attrib::vlt_hash("glasstrail1") {
+                        spec.kill_alpha = None;
+                    }
+                }
+                let mut emitter = Emitter::new(spec, self.started * 64 + index as u64);
                 emitter.set_limit(PER_EMITTER);
                 if source.effect.instance == 0 {
                     emitter.force_one_shot();
@@ -140,8 +153,12 @@ impl ObjectFx {
     }
 
     pub fn step(&mut self, props: &super::props::PropWorld, dt: f32) {
+        self.step_with(dt, |source| props.effect_frame(source.id, source.effect.position));
+    }
+
+    pub fn step_with(&mut self, dt: f32, mut frame: impl FnMut(&Source) -> Option<Frame>) {
         for live in &mut self.live {
-            live.step(props, dt);
+            live.step(dt, &mut frame);
         }
         self.live.retain(|live| live.emitters.iter().any(|(_, e)| !e.is_empty() || !e.finished_spawning()));
     }
@@ -156,10 +173,28 @@ impl ObjectFx {
         }
     }
 
-    pub fn textured(&self, camera: Vec3, forward: Vec3, out: &mut Vec<TexturedEffect>) {
+    pub fn draw(&self, view: SequenceView, layer: &mut blackbox_gfx::EffectLayer) {
+        let mut remaining = 512;
+        if view.tuning.is_some() {
+            for live in &self.live {
+                let glass = live.source.effect.effect == blackbox_attrib::vlt_hash("glasstrail1");
+                for (texture, emitter) in &live.emitters {
+                    if spark_texture(*texture) {
+                        view.sparks(emitter, glass, layer, &mut remaining);
+                    }
+                }
+            }
+        }
+        self.textured(view.camera, view.forward, &mut layer.textured, view.tuning.is_some());
+    }
+
+    fn textured(&self, camera: Vec3, forward: Vec3, out: &mut Vec<TexturedEffect>, enhanced: bool) {
         let right = forward.cross(Vec3::Z).normalize_or(Vec3::X);
         let up = right.cross(forward).normalize_or(Vec3::Z);
         for (&texture, &(handle, blend)) in &self.textures {
+            if enhanced && spark_texture(texture) {
+                continue;
+            }
             let mut vertices = Vec::new();
             let gain = match blend {
                 BlendMode::Additive => super::exhaust::ADDITIVE_GAIN,

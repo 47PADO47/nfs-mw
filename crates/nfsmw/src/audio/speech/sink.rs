@@ -19,6 +19,9 @@ pub trait Sink {
     /// Fade out the line in progress.
     fn stop(&mut self);
 
+    /// Hold a line at its current position during gameplay pause.
+    fn set_paused(&mut self, _paused: bool) {}
+
     /// Linear volume of the speech track.
     fn set_volume(&mut self, amplitude: f32);
 }
@@ -27,11 +30,12 @@ pub trait Sink {
 pub struct KiraSink {
     track: Option<TrackHandle>,
     handle: Option<StaticSoundHandle>,
+    paused: bool,
 }
 
 impl KiraSink {
     pub fn new(track: Option<TrackHandle>) -> Self {
-        Self { track, handle: None }
+        Self { track, handle: None, paused: false }
     }
 }
 
@@ -42,13 +46,25 @@ impl Sink for KiraSink {
 
     fn play(&mut self, data: &Pcm) -> Result<(), String> {
         let track = self.track.as_mut().ok_or("there is no sound device")?;
-        self.handle = Some(track.play(pcm::sound(data)).map_err(|e| e.to_string())?);
+        self.handle = Some(track.play(pcm::stream(data)).map_err(|e| e.to_string())?);
         Ok(())
     }
 
     fn stop(&mut self) {
         let Some(mut handle) = self.handle.take() else { return };
-        handle.stop(Tween::default());
+        // A fade on a held track would start when the next session resumes it.
+        let mut fade = Tween::default();
+        if self.paused {
+            fade.duration = std::time::Duration::ZERO;
+        }
+        handle.stop(fade);
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+        if let Some(track) = self.track.as_mut() {
+            crate::audio::pause::hold(track, paused);
+        }
     }
 
     fn set_volume(&mut self, amplitude: f32) {

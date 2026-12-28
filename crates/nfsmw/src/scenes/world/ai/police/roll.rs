@@ -23,10 +23,11 @@ impl Police {
     }
 
     /// The support check: while the player is seen, every elapsed check interval, after the minimum delay, the roll of
-    /// this check, then the request it made. The pursuit clock stands still while cooling down.
+    /// this check, then the request it made. The pursuit clock stands still while cooling down, and for the whole of a
+    /// race that is not a pursuit event.
     pub(super) fn tick_support(&mut self, dt: f32, seen: bool, level: u32, random: [f32; 2]) {
         let before = self.pursuit_time;
-        if self.cooldown.status() != blackbox_pursuit::CooldownStatus::CoolDown {
+        if self.cooldown.status() != blackbox_pursuit::CooldownStatus::CoolDown && self.stats_accumulate() {
             self.pursuit_time += dt;
         }
         self.tick_rep(before, dt, seen, level);
@@ -96,6 +97,24 @@ mod tests {
         assert!(police.support_timer < 0.0, "an elapsed check is kept while the player is out of sight");
         police.tick_support(0.1, true, 5, [0.99; 2]);
         assert_eq!(police.support_timer, SUPPORT_CHECK, "and made on the first sighting");
+    }
+
+    #[test]
+    fn a_race_that_is_not_a_pursuit_event_freezes_the_clock_and_counts_no_wrecked_cop() {
+        use super::super::PursuitContext;
+        let race = PursuitContext { racing: true, race_heat_active: true, ..Default::default() };
+        for (context, runs) in [(race, false), (PursuitContext { pursuit_event: true, ..race }, true)] {
+            let mut police = Police::default();
+            police.set_pursuit_context(context);
+            police.begin(5);
+            for _ in 0..40 {
+                police.update(0.5, true, &view(10.0), sensed(true));
+            }
+            police.record_wreck("copmidsize");
+            assert_eq!(police.pursuit_time > 0.0, runs, "{context:?}");
+            assert_eq!(police.cops_destroyed(), u32::from(runs), "{context:?}");
+            assert_eq!(police.last_takedown().is_some(), runs, "{context:?}");
+        }
     }
 
     #[test]

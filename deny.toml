@@ -29,6 +29,9 @@ confidence-threshold = 0.9
 # the SIL OFL 1.1 and the Ubuntu Font Licence as long as their notices ship with the binary; see NOTICE.
 exceptions = [
     { allow = ["OFL-1.1", "Ubuntu-font-1.0"], crate = "epaint_default_fonts" },
+    # Mozilla's list of root certificates (data, for the launcher's HTTPS). Sharing it needs only the agreement's text,
+    # which the release puts in NOTICE.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
 ]
 
 # The VP6 decoder of NihAV that ruffle-rs split out (https://github.com/ruffle-rs/nihav-vp6): its author

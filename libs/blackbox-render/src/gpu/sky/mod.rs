@@ -33,6 +33,8 @@ struct Params {
     tint_b: [f32; 4],
     /// The moon's picture: enabled, half its width as an angle, its brightness.
     moon_pic: [f32; 4],
+    /// The level direction towards lightning, the fog on the ground, and the level of the lightning.
+    lightning: [f32; 4],
 }
 
 impl Params {
@@ -109,7 +111,8 @@ impl Sky {
         });
         let sampler = sampler.clone();
         let enhanced = format!(
-            "{}\n{}",
+            "{}\n{}\n{}",
+            blackbox_gpu_passes::WEATHER_FOG_WGSL,
             include_str!("../../shaders/sky_enhanced.wgsl").replace("@group(2)", &format!("@group({cloud_group})")),
             include_str!("../../shaders/sky_clouds.wgsl")
         );
@@ -216,6 +219,10 @@ impl Sky {
                 moon_pic: match (pano, self.panorama.as_ref().is_some_and(|views| views.has_moon)) {
                     (Some(p), true) => [1.0, p.moon_size, p.moon_brightness, 0.0],
                     _ => Params::OFF,
+                },
+                lightning: {
+                    let [x, y, _, level] = self.state.lightning;
+                    [x, y, self.state.fog, level]
                 },
             };
             queue.write_buffer(&material.uniform, 0, bytemuck::bytes_of(&params));
@@ -360,6 +367,7 @@ impl Renderer {
                 tint_a: Params::OFF,
                 tint_b: Params::OFF,
                 moon_pic: Params::OFF,
+                lightning: Params::OFF,
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -391,6 +399,7 @@ impl Renderer {
         if self.sky.as_ref().is_none_or(|sky| sky.state == state) {
             return;
         }
+        self.touch_scene();
         // The next view rewrites the uniforms: a capture queued for the frame keeps the ones it was recorded with.
         self.flush_captures();
         let Some(sky) = &mut self.sky else { return };

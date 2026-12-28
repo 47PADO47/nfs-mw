@@ -194,6 +194,13 @@ impl Runtime {
         self.edit(o, |s| s.texture.replace(texture) != Some(texture));
     }
 
+    /// The script an object runs, and how far it is in seconds.
+    pub fn script_clock(&self, o: ObjectRef) -> Option<(u32, f32)> {
+        let state = self.object(o)?;
+        let script = state.scripts.get(state.current?)?;
+        Some((script.id, state.time as f32 / self.ticks_per_second))
+    }
+
     /// Switches an object to its script with this id, from time 0.
     pub fn run_script(&mut self, o: ObjectRef, script: u32) {
         self.set_script(o.package, o.index, script);

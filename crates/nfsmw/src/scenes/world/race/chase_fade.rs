@@ -2,8 +2,9 @@
 //! the next scene, and comes back when the next race or movie takes the screen (`docs/specs/story-flow.md` section 2.4,
 //! the `fade` timer).
 
-/// Seconds the screen takes to go black when the chase's `fade` timer fires.
-pub const FADE_SECS: f32 = 3.0;
+/// Seconds the screen takes to go black when the chase's `fade` timer fires: the 3000 ticks of `FadeScreenNoLoadingBar.fng`'s
+/// script. The race ends half a second later, in black.
+pub const FADE_SECS: f32 = 3000.0 / crate::ui::TICKS_PER_SECOND;
 
 /// How black the screen is, from 0 (clear) to 1 (black), and how fast it is going there.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

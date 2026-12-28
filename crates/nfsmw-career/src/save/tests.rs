@@ -119,12 +119,12 @@ fn unknown_bytes_inside_the_blocks_survive_an_edit() {
     stable.cars[3].tail = [0xAA, 0xBB];
     save.set_stable(&stable);
     let mut settings = save.settings().unwrap();
-    settings.unknown_0x10 = 30_372;
+    settings.adaptive_bonus = 30_372;
     save.set_settings(&settings).unwrap();
     let out = ProfileSave::parse(&save.to_bytes()).unwrap();
     assert_eq!(out.stable().unwrap().careers[1].unknown_08, [9, 8, 7, 6]);
     assert_eq!(out.stable().unwrap().cars[3].tail, [0xAA, 0xBB]);
-    assert_eq!(out.settings().unwrap().unknown_0x10, 30_372);
+    assert_eq!(out.settings().unwrap().adaptive_bonus, 30_372);
     assert_eq!(out.default_stable_hash(), built.default_stable_hash());
     assert_eq!(&out.profile_buffer()[..0x10], &[0; 16]);
 }

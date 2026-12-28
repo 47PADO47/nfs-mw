@@ -17,9 +17,13 @@ mod messages;
 #[cfg(test)]
 mod movie_gate_tests;
 mod photo;
+mod radar;
 #[cfg(test)]
 mod tests;
-pub use photo::{request_photo_finish, request_photo_transition};
+pub use photo::{photo_finish_answered, request_photo_finish, request_photo_transition};
+pub use radar::request_radar_click;
+#[cfg(test)]
+pub(crate) use radar::take as take_radar_click;
 
 use blackbox_feng::PackageId;
 use blackbox_feng::runtime::Outgoing;
@@ -49,14 +53,13 @@ pub(crate) fn preview_common_level(level: f32) {
     COMMON_PREVIEW.set(Some(level));
 }
 
-fn class_gain(id: i32, group: Group) -> i32 {
+fn class_gain(id: i32, group: Group, effects_db: i32) -> i32 {
     if group != Group::Sfx {
         return 32767;
     }
     // The FEHUD channel adds its preset and quantized master control to the -10 dB base.
     let preset = if id < 23 { -422 } else { -533 };
-    let full_level = blackbox_mixmap::db_from_q15(blackbox_mixmap::UNITY);
-    let gain = blackbox_mixmap::q15_from_db(-1000 + preset + full_level);
+    let gain = blackbox_mixmap::q15_from_db(-1000 + preset + effects_db);
     if id >= 23 {
         return gain;
     }
@@ -81,6 +84,11 @@ pub fn request(message: u32) {
     if let Some(id) = trigger(message) {
         request_trigger(id);
     }
+}
+
+/// The engage HUD uses the same common cue for a zone entrance and an incoming message batch.
+pub(crate) fn request_engage() {
+    request_trigger(19);
 }
 
 /// Requests a trigger directly, for a sound the original's screen code plays by id (the original's routine: ids below 23 are
@@ -206,6 +214,10 @@ struct Running {
 #[derive(Default)]
 pub(super) struct MenuPlayer {
     active: Vec<Running>,
+    /// The radar detector's held click (`menu/radar.rs`).
+    radar: Option<radar::Click>,
+    detector_mix: Option<blackbox_mixmap::Mixer>,
+    radar_unavailable: bool,
     unavailable: HashSet<i32>,
     seed: u32,
 }
@@ -233,7 +245,7 @@ impl MenuPlayer {
         if rap_sheet {
             self.active.retain(|running| !running.rap_sheet);
         }
-        let gain = class_gain(id, group);
+        let gain = class_gain(id, group, audio.options().effects_db());
         let words = [index, gain, 4096, 0];
         let group_name = match group {
             Group::Sfx => "Sfx",
@@ -241,6 +253,7 @@ impl MenuPlayer {
             Group::Hud => "Hud",
             Group::Music => "Music",
             Group::Engine => "Engine",
+            Group::Radio => "Radio",
         };
         if self.unavailable.contains(&id) {
             audio.trace.record(super::trace::Record {
@@ -343,7 +356,11 @@ impl MenuPlayer {
         for id in take_hud() {
             self.start_in(audio, id, Group::Hud);
         }
+        if let Some(range) = radar::take() {
+            self.start_radar(audio, range);
+        }
         self.update(audio, dt);
+        self.update_radar(audio, dt);
     }
 }
 

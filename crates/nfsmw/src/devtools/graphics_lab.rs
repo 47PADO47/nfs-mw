@@ -1,35 +1,39 @@
 //! F8 graphics lab: canonical previews, explicit persistence and reversible comparisons.
 mod bevy;
-mod controls;
+mod choices;
 mod detail;
+mod diagnostics;
 mod display;
 mod effects;
 mod environment;
+mod everyday;
 mod lighting;
+mod look;
 mod materials;
 mod presets;
 mod profiles;
-mod pursuit;
 mod quality;
+mod quick_weather;
 mod reflections;
 mod roads;
 mod saved;
 mod startup_weather;
-mod traffic;
 mod video;
 mod view;
 #[cfg(test)]
 mod workflow_tests;
 
+use super::kit;
 use crate::{
     app::{FrameSet, Host},
     input::{MouseCapture, UiFocus},
-    settings::{PostAa, PostBloom, PostTonemap, Settings, VisualTreatment},
+    settings::{PostAa, PostTonemap, Settings},
 };
 use bevy_app::{App, PreUpdate, Update};
 use bevy_ecs::prelude::*;
 use bevy_input::{ButtonInput, InputSystems, keyboard::KeyCode};
 use blackbox_gfx::{AoQuality, ExperimentStats, LightingDebug, ReflectionQuality, RenderExperiments};
+pub(super) use quick_weather::quick_weather;
 
 #[derive(Resource)]
 pub struct GraphicsLab {
@@ -39,6 +43,8 @@ pub struct GraphicsLab {
     options: RenderExperiments,
     startup_options: Option<RenderExperiments>,
     tab: profiles::Tab,
+    /// The pages with every single value are listed too.
+    pub(super) developer: bool,
     save_requested: bool,
     disk: saved::Presets,
     profile_path: Option<std::path::PathBuf>,
@@ -61,8 +67,6 @@ pub struct GraphicsLab {
     environment_change: Option<crate::viewer::Environment>,
     /// Local lamp options as they were before the full day/night cycle switched them on, restored when it ends.
     cycle_lamp_restore: Option<environment::LampOptions>,
-    traffic_status: Option<String>,
-    pursuit_request: Option<u8>,
     /// `NFSMW_LAB_WEATHER`, applied once when the world is up.
     startup_weather: Option<String>,
 }
@@ -91,17 +95,8 @@ impl Default for GraphicsLab {
                 || std::env::var("NFSMW_LAB_FROZEN_SUN").is_ok()
                 || std::env::var("NFSMW_LAB_DEBUG").is_ok())
             .then_some(options),
-            tab: match std::env::var("NFSMW_LAB_TAB").as_deref() {
-                Ok("video") => profiles::Tab::Video,
-                Ok("lighting") => profiles::Tab::Lighting,
-                Ok("materials") => profiles::Tab::Materials,
-                Ok("detail") => profiles::Tab::Detail,
-                Ok("traffic") => profiles::Tab::Traffic,
-                Ok("effects") => profiles::Tab::Effects,
-                Ok("environment") => profiles::Tab::Environment,
-                Ok("diagnostics") => profiles::Tab::Diagnostics,
-                _ => profiles::Tab::Look,
-            },
+            tab: std::env::var("NFSMW_LAB_TAB").ok().as_deref().and_then(profiles::Tab::parse).unwrap_or_default(),
+            developer: false,
             tail_preview: None,
             save_requested: false,
             disk: Default::default(),
@@ -125,8 +120,6 @@ impl Default for GraphicsLab {
             environment: None,
             environment_change: None,
             cycle_lamp_restore: None,
-            traffic_status: None,
-            pursuit_request: None,
             startup_weather: std::env::var("NFSMW_LAB_WEATHER").ok(),
         }
     }
@@ -217,6 +210,30 @@ fn sync(mut lab: ResMut<GraphicsLab>, mut capture: ResMut<MouseCapture>, mut foc
 }
 
 impl GraphicsLab {
+    /// One that keeps its settings in this file, for the tests of the other panels.
+    #[cfg(test)]
+    pub(super) fn saving_to(path: std::path::PathBuf) -> Self {
+        Self { profile_path: Some(path), ..Default::default() }
+    }
+
+    /// One that was told the time and the weather of a world, for the same tests.
+    #[cfg(test)]
+    pub(super) fn seeing(environment: crate::viewer::Environment) -> Self {
+        Self { environment: Some(environment), ..Default::default() }
+    }
+
+    #[cfg(test)]
+    pub(super) fn now(&self) -> Option<crate::viewer::Environment> {
+        self.environment
+    }
+
+    /// Show the page called `name`; `None` when there is none.
+    pub(super) fn go_to(&mut self, name: &str) -> Option<()> {
+        self.tab = profiles::Tab::parse(name)?;
+        self.developer |= self.tab.for_developers();
+        Some(())
+    }
+
     pub(crate) fn open_from_menu(&mut self, capture: &mut MouseCapture, focus: &mut UiFocus) {
         self.open = true;
         self.sync_focus(capture, focus);
@@ -249,7 +266,6 @@ impl GraphicsLab {
 
 fn apply(mut lab: ResMut<GraphicsLab>, settings: Res<Settings>, mut host: NonSendMut<Host>) {
     let _trace = blackbox_trace::scope("Diagnostics: apply graphics lab");
-    pursuit::apply(&mut lab, &mut host);
     if !lab.open || !settings.tail_trail_style.enabled || !settings.tail_trail_style.enhanced {
         lab.tail_preview = None;
     }
@@ -273,8 +289,7 @@ pub fn show_world(
     scene: &mut dyn crate::viewer::Scene,
 ) {
     startup_weather::apply(&mut lab.startup_weather, settings, scene);
-    lab.environment = scene.environment();
-    lab.traffic_status = (lab.open && lab.tab == profiles::Tab::Traffic).then(|| scene.traffic_status()).flatten();
+    read_environment(lab, scene);
     show(ctx, lab, settings, metrics);
     if let Some(value) = lab.environment_change.take() {
         scene.set_environment(value);
@@ -286,6 +301,30 @@ pub fn show_world(
 pub(super) fn out_of_range_lighting(settings: &Settings) -> Option<RenderExperiments> {
     let clean = settings.appearance.lighting.sanitized();
     (clean != settings.appearance.lighting).then_some(clean)
+}
+
+/// The page of the time and the weather, as the World panel shows it. What it changed of the world, if anything.
+pub(super) fn weather_page(
+    ui: &mut egui::Ui,
+    lab: &mut GraphicsLab,
+    settings: &mut Settings,
+) -> Option<crate::viewer::Environment> {
+    lab.options = settings.appearance.lighting;
+    environment::now(ui, lab, settings);
+    settings.appearance.lighting = lab.options.sanitized();
+    lab.environment_change.take()
+}
+
+/// Write `changes` of another panel to the settings file now. The graphics never count them as unsaved.
+pub(super) fn save_elsewhere(lab: &mut GraphicsLab, changes: &crate::settings::Partial) -> anyhow::Result<()> {
+    saved::saved_elsewhere(lab, changes);
+    let Some(path) = lab.profile_path.as_deref() else { anyhow::bail!("there is no settings folder") };
+    crate::settings::write_file(path, changes)
+}
+
+/// What the scene says of its time and weather, for the pages that show them.
+pub(super) fn read_environment(lab: &mut GraphicsLab, scene: &dyn crate::viewer::Scene) {
+    lab.environment = scene.environment();
 }
 
 pub fn show(ctx: &egui::Context, lab: &mut GraphicsLab, settings: &mut Settings, metrics: &super::metrics::Metrics) {

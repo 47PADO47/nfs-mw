@@ -1,4 +1,5 @@
 use super::*;
+use crate::hud::RadarTarget;
 use crate::scenes::world::ai::PlayerView;
 
 pub(super) fn patrol(world: &mut TrafficWorld, renderer: &mut NullBackend, at: Vec3) {
@@ -36,7 +37,6 @@ pub(super) fn see(world: &mut TrafficWorld, seen: bool) {
             forward: Vec3::X,
             speed: 10.0,
             nitrous: 0.0,
-            throttle: 0.0,
         },
         &|_, _| true,
     );
@@ -175,21 +175,25 @@ fn radar_warns_about_a_patrol_before_the_chase_and_returns_during_search() {
     patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
     let forward = space::to_render(Vec3::Z.to_array());
     assert!(!world.cars[0].emergency_lights(), "patrol light bars stay off");
-    let radar = world.radar(Vec3::ZERO, forward).unwrap();
+    let radar = world.radar(Vec3::ZERO, forward, []).unwrap();
     assert!(radar.distance > 19.0 && radar.distance < 22.0);
     assert!(radar.angle.abs() < 0.2);
+    assert_eq!(radar.target, RadarTarget::Cop);
+    let with_camera = |metres| world.radar(Vec3::ZERO, forward, [forward * metres]).unwrap().target;
+    assert_eq!(with_camera(10.0), RadarTarget::Camera, "the nearest one wins");
+    assert_eq!(with_camera(150.0), RadarTarget::Cop);
     world.player_position = Some(Vec3::ZERO);
     start_with_patrols(&mut world, 1, vec![wave()], player());
-    assert!(world.radar(Vec3::ZERO, forward).is_none());
+    assert!(world.radar(Vec3::ZERO, forward, [forward * 10.0]).is_none(), "a chase silences the cameras too");
     see(&mut world, true);
     see(&mut world, false);
-    assert!(world.radar(Vec3::ZERO, forward).is_none(), "a missed sight test is still within the chase grace");
+    assert!(world.radar(Vec3::ZERO, forward, []).is_none(), "a missed sight test is still within the chase grace");
     for _ in 0..32 {
         see(&mut world, false);
     }
-    assert!(world.radar(Vec3::ZERO, forward).is_some());
+    assert!(world.radar(Vec3::ZERO, forward, []).is_some());
     let above = space::to_render([0.0, 20.0, 0.0]);
-    assert!(world.radar(above, forward).is_some(), "an elevated cop remains a target inside the native 3D cone");
+    assert!(world.radar(above, forward, []).is_some(), "an elevated cop remains a target inside the native 3D cone");
 }
 
 #[test]
@@ -224,7 +228,7 @@ fn a_wrecked_patrol_cannot_report_sight_or_appear_on_radar() {
     assert!(world.cars[0].is_wrecked());
     world.update_sight(0.25, &|_, _| None);
     assert!(!world.sighting(1).seen);
-    assert!(world.radar(Vec3::ZERO, Vec3::X).is_none());
+    assert!(world.radar(Vec3::ZERO, Vec3::X, []).is_none());
 }
 
 #[test]
@@ -271,8 +275,7 @@ fn air_support_waits_for_a_model_instead_of_tracking_from_an_invisible_unit() {
     assert!(!world.pursuit_feed().unwrap().heli_present);
 }
 
-#[test]
-fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
+fn standing_block() -> TrafficWorld {
     let mut world = TrafficWorld::new(straight_road(1000.0));
     world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
     start_with_patrols(&mut world, 1, vec![wave()], player());
@@ -284,11 +287,76 @@ fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     };
     let placed = world.place_roadblock(view, &floor(), &SurfaceTable::default()).unwrap();
     assert!(placed >= 2);
+    world
+}
+
+#[test]
+fn roadblock_cars_keep_the_layout_offsets_instead_of_snapping_into_lanes() {
+    let world = standing_block();
     let positions: Vec<_> = world.cars.iter().map(AiCar::physics_position).collect();
     assert!((positions[0].x - positions[1].x).abs() > 3.0, "lateral separation is preserved: {positions:?}");
     assert!(world.cars.iter().all(|car| car.is_live_police() && car.emergency_lights()));
+}
+
+#[test]
+fn an_unattached_patrol_does_not_pay_a_running_pursuit() {
+    let mut world = TrafficWorld::new(cop_road());
+    world.start_pursuit(1, vec![wave()], player());
+    patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
+    assert!(world.cars[0].is_patrol());
+    assert!(world.cars[0].destroy_by_breaker());
+    world.step(focus(), &floor(), &mut Default::default(), &SurfaceTable::default());
+    assert_eq!(world.cops_destroyed(), 0);
+}
+
+#[test]
+fn only_the_first_mark_can_count_a_patrol_in_the_chase() {
+    for (initial, count) in [(3.5, 1), (5.5, 0)] {
+        let mut world = TrafficWorld::new(cop_road());
+        patrol(&mut world, &mut renderer(), Vec3::new(2.0, 0.0, 20.0));
+        world.note_cop_contact(0, initial, true);
+        world.player_position = Some(Vec3::ZERO);
+        start_with_patrols(&mut world, 1, vec![wave()], player());
+        assert!(world.cars[0].is_cop());
+        assert_eq!(world.cops_damaged(), 0);
+        // Both follow-up contacts are within the first tap's cause window. Neither extends it.
+        for dt in [0.91, 0.77] {
+            world.cars[0].wreck_step(dt, false);
+            world.note_cop_contact(0, 5.5, true);
+            assert_eq!(world.cops_damaged(), 0);
+        }
+        world.cars[0].wreck_step(0.75, false);
+        world.note_cop_contact(0, 5.5, true);
+        assert_eq!(world.cops_damaged(), count);
+        world.note_cop_contact(0, 65.0, true);
+        assert_eq!(world.cops_damaged(), count);
+    }
+}
+
+#[test]
+fn a_roadblock_hit_can_end_follow_without_taking_health() {
+    let mut world = standing_block();
+    assert!(world.roadblocks.forces_follow());
+    world.note_cop_contact(0, 4.0, false);
+    assert!(world.roadblocks.forces_follow());
+    world.note_cop_contact(0, 5.5, true);
+    assert_eq!(world.cars[0].cop_damage(), 0.0);
+    assert_eq!(world.cops_damaged(), 1);
+    assert!(!world.roadblocks.forces_follow());
+}
+
+#[test]
+fn a_race_with_statistics_off_consumes_the_mark_without_awarding_it_later() {
+    use crate::scenes::world::ai::PursuitContext;
+    let mut world = standing_block();
+    world.police.set_pursuit_context(PursuitContext { racing: true, ..Default::default() });
+    world.note_cop_contact(0, 5.5, true);
+    world.police.set_pursuit_context(PursuitContext::default());
+    world.cars[0].wreck_step(2.1, false);
+    world.note_cop_contact(0, 20.0, true);
+    assert_eq!(world.cops_damaged(), 0);
+    assert!(world.roadblocks.forces_follow());
 }

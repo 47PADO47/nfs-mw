@@ -11,14 +11,15 @@ fn table(text: &str) -> Table {
 }
 
 #[test]
-fn the_table_is_read() {
+fn the_tables_are_read() {
     let layer = read(
         &table(
-            "[custom_hud]\npreset = 'advanced'\nscale = 1.25\nopacity = 1\ntext_size = 1.1\nmap_mode = 'expanded'\n\
-             map_opacity = 0.5\nmap_zoom = 1.5\nadvanced_telemetry = false\nworld_markers = false\nrace_info = false\n\
-             pursuit_info = false\nfree_roam_extras = true\nnotifications = 'off'\nhigh_contrast = true\n\
+            "[custom_hud]\nscale = 1.25\nopacity = 1\ntext_size = 1.1\nmap_mode = 'expanded'\n\
+             map_opacity = 0.5\nmap_zoom = 1.5\nadvanced_telemetry = false\nrace_info = false\n\
+             pursuit_info = false\nfree_roam_extras = true\nhigh_contrast = true\n\
              palette = 'deuteranopia'\nmotion_reduction = true\ncamera_shake = 0.5\nfov_intensity = 0\n\
-             haptics = false\nhud_volume = 0.6\n",
+             haptics = false\nhud_volume = 0.6\n\
+             [hud_extras]\npreset = 'advanced'\nworld_markers = false\nnotifications = 'important'\nsounds = true\n",
         ),
         "test",
     );
@@ -37,7 +38,8 @@ fn the_table_is_read() {
             race_info: Some(false),
             pursuit_info: Some(false),
             free_roam_extras: Some(true),
-            notifications: Some(NotificationLevel::Off),
+            notifications: Some(NotificationLevel::Important),
+            sounds: Some(true),
             high_contrast: Some(true),
             palette: Some(HudPalette::Deuteranopia),
             motion_reduction: Some(true),
@@ -94,7 +96,7 @@ fn the_options_round_trip_through_the_config_merge() {
     let changes = Partial {
         hud: Some(false),
         hud_options: HudLayer {
-            preset: Some(HudPreset::Minimal),
+            preset: Some(HudPreset::Original),
             scale: Some(1.25),
             opacity: Some(0.6),
             map_mode: Some(MapMode::Expanded),
@@ -131,4 +133,36 @@ fn every_resolved_option_round_trips() {
     let changes = Partial { hud_options: HudLayer::from(all), ..Partial::default() };
     let text = merge("", &changes).unwrap();
     assert_eq!(Settings::from(file::parse(&text, "test")).hud_options, all);
+}
+
+/// What the settings menu of the build before wrote on every save, whatever the player had changed.
+const SAVED_BEFORE: &str = "[custom_hud]\npreset = 'minimal'\nadvanced_telemetry = false\nfree_roam_extras = false\n\
+    world_markers = true\nnotifications = 'important'\nmap_mode = 'compact'\nmap_opacity = 0.75\nmap_zoom = 0.75\n\
+    palette = 'deuteranopia'\nhaptics = true\nhud_volume = 1.0\nrace_info = true\npursuit_info = true\n";
+
+#[test]
+fn a_file_of_the_build_before_keeps_the_choices_but_not_its_extras() {
+    let s = Settings::from(file::parse(SAVED_BEFORE, "test")).hud_options;
+    assert_eq!((s.preset, s.notifications), (HudPreset::Original, NotificationLevel::Off));
+    assert!(!s.world_markers && !s.sounds && !s.advanced_telemetry && !s.free_roam_extras);
+    assert_eq!((s.map_opacity, s.map_zoom), (0.75, 0.75), "the player's map");
+    assert_eq!((s.palette, s.haptics), (HudPalette::Deuteranopia, true), "the player's colours and rumble");
+}
+
+#[test]
+fn an_extra_turned_on_now_stays_on_and_the_old_values_stay_in_the_file() {
+    let on = HudLayer { notifications: Some(NotificationLevel::All), ..HudLayer::default() };
+    let text = merge(SAVED_BEFORE, &Partial { hud_options: on, ..Partial::default() }).unwrap();
+    assert_eq!(Settings::from(file::parse(&text, "test")).hud_options.notifications, NotificationLevel::All);
+    let table = table(&text);
+    assert_eq!(table["custom_hud"]["notifications"].as_str(), Some("important"), "for the build before");
+    assert_eq!(table["hud_extras"]["notifications"].as_str(), Some("all"));
+}
+
+#[test]
+fn the_advanced_preset_of_the_build_before_was_a_choice() {
+    let old = |preset: &str| read(&table(&format!("[custom_hud]\npreset = '{preset}'\n")), "test").preset;
+    assert_eq!([old("advanced"), old("balanced"), old("minimal")], [Some(HudPreset::Advanced), None, None]);
+    let both = "[custom_hud]\npreset = 'advanced'\n[hud_extras]\npreset = 'original'\n";
+    assert_eq!(read(&table(both), "test").preset, Some(HudPreset::Original), "the newer table says it now");
 }

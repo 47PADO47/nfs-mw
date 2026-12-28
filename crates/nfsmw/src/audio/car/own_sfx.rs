@@ -16,6 +16,7 @@ use kira::{PlaybackRate, StartTime, Tween};
 use nfsmw_data::car::mods::CarEffects;
 
 use super::own_engine::parse_wav;
+use crate::audio::stream_levels::MONO_CENTRE;
 use crate::audio::volume::decibels;
 use crate::audio::{Audio, Group, pcm};
 
@@ -160,7 +161,7 @@ impl OwnSfx {
         let tween = Tween { duration: SMOOTH, ..Tween::default() };
         let mix = logic::whine_mix(self.whine.len(), self.spool);
         for (handle, layer) in self.whine.iter_mut().zip(mix) {
-            handle.set_volume(decibels(layer.gain * WHINE_LEVEL), tween);
+            handle.set_volume(decibels(layer.gain * WHINE_LEVEL * MONO_CENTRE), tween);
             handle.set_playback_rate(PlaybackRate(f64::from(layer.rate)), tween);
         }
     }
@@ -213,7 +214,7 @@ impl OwnSfx {
         }
         let data = self.shots[list][variant]
             .clone()
-            .volume(decibels(volume * SHOT_LEVEL))
+            .volume(decibels(volume * SHOT_LEVEL * MONO_CENTRE))
             .start_time(StartTime::Delayed(Duration::from_secs_f32(delay)));
         if let Err(e) = audio.play(Group::World, data) {
             log::debug!("a car effect: {e}");

@@ -86,11 +86,20 @@ pub(super) fn hide(tree: &mut UiTree, splash: bool, brief: bool, settings: bool,
 
 /// The driving reputation footer shares its bar with the selected category title.
 pub(super) fn hide_in_game_reputation(tree: &mut UiTree, name: &str) {
-    if ![ids::screen::IN_GAME_REPUTATION_OVERVIEW, ids::screen::IN_GAME_MILESTONES]
-        .iter()
-        .any(|package| name.eq_ignore_ascii_case(package))
+    if ![
+        ids::screen::IN_GAME_REPUTATION_OVERVIEW,
+        ids::screen::IN_GAME_RACE_SHEET,
+        ids::screen::IN_GAME_MILESTONES,
+        ids::screen::IN_GAME_BOUNTY,
+        ids::screen::IN_GAME_RIVAL_CHALLENGE,
+    ]
+    .iter()
+    .any(|package| name.eq_ignore_ascii_case(package))
     {
         return;
+    }
+    if name.eq_ignore_ascii_case(ids::screen::IN_GAME_RIVAL_CHALLENGE) {
+        hide_roots(tree, &[0x355c_fa7a, 0x3751_0a16, 0x5232_50e9, 0x02dd_f58c, 0xed89_4bf0]);
     }
     hide_roots(tree, &[0x1c7f_cf8b]);
     for node in &mut tree.nodes {
@@ -149,4 +158,12 @@ pub(super) fn hide_roots(tree: &mut UiTree, hashes: &[u32]) {
         n.visible &= !hide;
     }
     tree.draw_order.retain(|i| !hidden[*i]);
+}
+
+/// The race sheet puts the live bounty and cash ticker inside the profile group.
+pub(super) fn hide_sheet_roots(tree: &mut UiTree, name: &str) {
+    hide_roots(tree, &[0xc0a6_849b, 0x12fd_7d4a]);
+    if !name.eq_ignore_ascii_case(ids::screen::SAFE_HOUSE_RACE_SHEET) {
+        hide_roots(tree, &[0xfb80_cdac]);
+    }
 }

@@ -8,12 +8,13 @@ use nfsmw_data::car::{CarModel, LoadOptions};
 
 use super::super::{camera_rig::CameraRig, look::CarLook, room::RoomData, stage::Stage};
 use super::{Look, MenuScene, Room};
+use crate::garage::Selection;
 use crate::input::ActionState;
 use crate::settings::CarShading;
 use crate::viewer::Scene;
 
 #[path = "garage_inspection.rs"]
-mod inspection;
+pub(super) mod inspection;
 use inspection::Inspection;
 #[path = "garage_preview_cache.rs"]
 mod previews;
@@ -50,6 +51,8 @@ pub(crate) struct GarageBackdrop {
     inspection: Inspection,
     camera: &'static str,
     previews: previews::Previews,
+    /// The selection whose assembly [`show_assembly`](Self::show_assembly) showed last, while that car is shown.
+    assembly: Option<Selection>,
 }
 
 impl GarageBackdrop {
@@ -68,6 +71,7 @@ impl GarageBackdrop {
             inspection: Inspection::default(),
             camera: "",
             previews: previews::Previews::default(),
+            assembly: None,
         }
     }
 
@@ -93,7 +97,6 @@ impl GarageBackdrop {
         // Read before releasing the visible room, so a bad replacement leaves the current preview intact.
         let data = RoomData::read(dir, target)?;
         let room = Room::upload(renderer, &data);
-        renderer.set_surface_water(Default::default());
         if let Some(previous) = self.scene.room.replace(room) {
             previous.destroy(renderer);
         }
@@ -124,12 +127,17 @@ impl GarageBackdrop {
         model: CarModel,
         options: LoadOptions,
     ) -> Result<()> {
+        self.assembly = None;
         if self.loaded_stage.is_none() {
             self.set_stage(renderer, GarageStage::Cars)?;
         }
         if let Some(car) = &mut self.scene.car {
-            car.replace_model(renderer, model);
-            self.scene.reflection = None;
+            // The same car in other parts or paint stays in the picture; another car is a camera cut. The room's
+            // reflection holds only the room, so neither captures it again.
+            match car.car_name() == model.name {
+                true => car.redress_model(renderer, model),
+                false => car.replace_model(renderer, model),
+            }
             self.scene.still = None;
             return Ok(());
         }
@@ -141,6 +149,25 @@ impl GarageBackdrop {
             .expect("car uploaded")
             .set_frontend_backroom(self.loaded_stage == Some(Stage::Backroom));
         Ok(())
+    }
+
+    /// Show `model`, the assembly of `selection` (its car, parts and colour), like [`show_model`](Self::show_model).
+    pub(crate) fn show_assembly(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        selection: &Selection,
+        model: CarModel,
+        options: LoadOptions,
+    ) -> Result<()> {
+        self.show_model(renderer, model, options)?;
+        self.assembly = Some(selection.clone());
+        Ok(())
+    }
+
+    /// Whether the car shown is the assembly of `selection`'s car, parts and colour, shown by
+    /// [`show_assembly`](Self::show_assembly): a step that changes nothing else of the car need not rebuild it.
+    pub(crate) fn shows_assembly(&self, selection: &Selection) -> bool {
+        self.scene.car.is_some() && self.assembly.as_ref().is_some_and(|shown| previews::matches(shown, selection))
     }
 
     pub(crate) fn show_camera(&mut self, screen: &'static str) {
@@ -173,7 +200,7 @@ impl Scene for GarageBackdrop {
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.scene.advance(renderer);
         self.scene.update_reflections(renderer);
-        self.scene.update_car(renderer, input, dt);
+        self.scene.update_car(renderer, dt);
         self.scene.update_fx(renderer, dt);
         self.inspection.set_enabled(self.scene.rig.user_rotate());
         self.inspection.set_shape(self.scene.rig.screen_angle());
@@ -215,6 +242,7 @@ impl Scene for GarageBackdrop {
     }
 
     fn close(&mut self, renderer: &mut dyn RenderBackend) {
+        self.assembly = None;
         self.clear_previews(renderer);
         self.scene.close(renderer);
         self.loaded_stage = None;
@@ -230,6 +258,10 @@ impl Scene for GarageBackdrop {
 
     fn radio_on_menus(&self) -> bool {
         true
+    }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.scene.menu_room()
     }
 }
 

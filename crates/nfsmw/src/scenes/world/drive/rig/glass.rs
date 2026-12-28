@@ -68,14 +68,8 @@ impl CarRig {
             let mut affected = affected_solids(&self.model, &changed_textures(&before, &after));
             affected.extend(&cracked);
             set_lighting(renderer, appearance.shading, to_sun);
-            let (parts, meshes) = upload_solids(
-                renderer,
-                &self.model,
-                &swaps,
-                &appearance.materials,
-                Some((&affected, &cracked)),
-                self.background_actor,
-            );
+            let (parts, meshes) =
+                upload_solids(renderer, &self.model, &swaps, &appearance.materials, Some((&affected, &cracked)));
             variants.insert(
                 mask,
                 GlassVariant { parts: parts.into_iter().map(|p| ((p.key, p.lod, p.damaged), p)).collect(), meshes },

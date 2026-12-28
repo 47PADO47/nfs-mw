@@ -1,5 +1,6 @@
 //! Finding packs, reading their header and dispatching on the pack form.
 
+mod coarse;
 mod compressed;
 mod plain;
 mod ranged;
@@ -9,9 +10,10 @@ use blackbox_chunk::{Chunk, ids};
 use crate::layout::PackLayout;
 use crate::{Error, Result, TexturePack, layout};
 
+pub use coarse::{LeftOut, TextureShape, read_texture_packs_coarse};
 #[cfg(test)]
 pub(crate) use compressed::read_compressed_texture;
-pub use ranged::read_texture_packs_ranged;
+pub use ranged::{read_texture_packs_ranged, visit_textures_ranged};
 
 fn cstr(b: &[u8]) -> String {
     let len = b.iter().position(|&c| c == 0).unwrap_or(b.len());

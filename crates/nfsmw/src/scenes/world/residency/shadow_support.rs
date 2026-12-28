@@ -1,6 +1,7 @@
 //! Bounded scenery requests for shadows that reach beyond the colour PVS.
 use super::{MAX_IN_FLIGHT, Residency, TileState};
 use blackbox_gfx::RenderBackend;
+use blackbox_streaming::Numbering;
 
 /// How far the focus may drift before the shadow support is worked out again, metres.
 const REFRESH_DISTANCE: f32 = 10.0;
@@ -57,6 +58,12 @@ impl Residency {
         (self.shadow_eligible, self.shadow_wanted.len())
     }
 
+    /// Whether the scenery of tile `i` may shade the world. A backdrop stands in for distant ground and hangs over the
+    /// real roads and buildings there, so it counts only where it is drawn; any other tile holds real scenery.
+    pub(super) fn can_shade(&self, i: usize) -> bool {
+        !Numbering::is_backdrop(self.sections[i].number) || self.is_drawn(i)
+    }
+
     pub(super) fn update_shadow_support(&mut self, renderer: &dyn RenderBackend, focus: [f32; 2]) {
         let old_counts = self.shadow_support_counts();
         let settings = renderer.render_experiments().sanitized();
@@ -82,7 +89,7 @@ impl Residency {
             return;
         }
         for (i, section) in self.sections.iter().enumerate() {
-            if !section.is_spatial() || self.wanted_set.contains(&i) {
+            if !section.is_spatial() || self.wanted_set.contains(&i) || Numbering::is_backdrop(section.number) {
                 continue;
             }
             let retained = previous.contains(&i) || matches!(self.tiles.get(&i), Some(TileState::Resident { .. }));
@@ -127,7 +134,8 @@ impl Residency {
         let shadow_in_flight = self
             .tiles
             .iter()
-            .filter(|(i, tile)| !self.wanted_set.contains(i) && matches!(tile, TileState::Requested))
+            .filter(|(i, tile)| matches!(tile, TileState::Requested) && !self.wanted_set.contains(i))
+            .filter(|(i, _)| !self.ahead.wanted.contains(i))
             .count();
         let free = MAX_IN_FLIGHT.saturating_sub(in_flight).min(MAX_SHADOW_IN_FLIGHT.saturating_sub(shadow_in_flight));
         let missing: Vec<_> =

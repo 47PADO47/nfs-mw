@@ -298,3 +298,20 @@ The design is `docs/specs/custom-hud/menus.md` section 3 (the `WorldMapChrome` r
   and route end's icon textures, the slot claimed, a closed map drawing nothing, the legend key, the focused card.
   `ui/theme/tests.rs`: Custom is `Chrome::Drawn`. `frontend/world_map/overlay.rs`: the frame carries the roads, the route
   and the calibration until the map closes. Remastered's map tests are unchanged.
+
+## 13. The Custom pages of parts, races, messages and the rap sheet
+
+These screens publish a `MenuList` whose entries are `MenuValue::Part`; the selected one has a `PartCard` with what the
+page says besides its rows (`ui/theme/part_card.rs`). They share the rows, the filters over them and the marks at their
+ends (`custom/menu/shop.rs`).
+
+- **`Shop`.** The pages of the garage and the inbox: the card is a plate low at the right.
+- **`Palette`.** The paint pages: swatches in place of rows (`swatches.rs`).
+- **`Tracks`** (`tracks.rs`). The track select and the challenge series: a tall sheet at the right with the race's map
+  and its facts.
+- **`Letter`** (`letter.rs`). An open message: a sheet that scrolls when the text is longer than it.
+- **`RapSheet`** (`record.rs`). The same tall sheet with a line or two, a row of facts and a table. The table's rows and
+  text close up until all of them are on the sheet; a cell gives way to the one written from the other side.
+- **Filters.** Left and right step through them, and a click opens one. Filters that do not fit over the rows leave only
+  the open one between its two chevrons; a press on it goes on to the next.
+- A narrow window (4:3) has no room for a sheet: the rows are then all there is.

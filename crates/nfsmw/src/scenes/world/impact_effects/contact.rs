@@ -16,7 +16,10 @@ pub enum Kind {
 pub struct RawContact {
     pub kind: Kind,
     pub surface: u32,
+    /// Material of a loose body (the callback surface belongs to its partner).
+    pub own_surface: u32,
     pub point: Vec3,
+    pub solver_point: Vec3,
     pub normal: Vec3,
     /// Native second-owner detachment uses the original pair normal before its base callback flips it.
     pub detached_normal: Vec3,
@@ -55,7 +58,9 @@ impl RawContact {
         Self {
             kind,
             surface,
+            own_surface: 0,
             point,
+            solver_point: point,
             normal,
             detached_normal: normal,
             closing,

@@ -44,6 +44,21 @@ fn f8_traffic_presets_round_trip_without_changing_audio_or_renderer() {
     assert!(restore(&mut settings, "[traffic_tuning]\nspawn_max='bad'").is_err());
     assert_eq!(settings, before, "bad traffic payloads must not partially apply");
 }
+#[test]
+fn a_preset_keeps_the_indicators_and_an_older_one_leaves_them_alone() {
+    let mut settings = Settings::from(Partial::default());
+    settings.turn_signals = true;
+    let saved = payload(&settings).unwrap();
+    let older: String =
+        saved.lines().filter(|line| !line.starts_with("turn_signals")).map(|line| format!("{line}\n")).collect();
+    assert_ne!(older.lines().count(), saved.lines().count(), "the preset stores the switch");
+    restore(&mut settings, &older).unwrap();
+    assert!(settings.turn_signals, "a preset without the key does not switch them off");
+    settings.turn_signals = false;
+    restore(&mut settings, &saved).unwrap();
+    assert!(settings.turn_signals);
+}
+
 use crate::settings::PostAa;
 use crate::settings::{Partial, Percent, RenderScale, RendererKind, UpscaleMode};
 use blackbox_gfx::ExperimentStats;
@@ -154,12 +169,12 @@ fn real_f8_save_and_load_buttons_work_with_blackbox_and_do_not_replace_other_con
     settings.render_scale = RenderScale::new(67).unwrap();
     settings.upscaler = UpscaleMode::Fsr1;
     let wanted = settings.graphics_layer();
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Save for startup");
-    assert!(lab.message.as_ref().unwrap().starts_with("Saved for next launch"));
+    super::super::tests::click(&ctx, &mut lab, &mut settings, "Save");
+    assert!(lab.message.as_ref().unwrap().starts_with("Saved for the next start"));
     settings.select_visual_style(crate::settings::VisualStyle::OriginalPc);
     settings.render_scale = RenderScale::default();
     settings.upscaler = UpscaleMode::Off;
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Revert saved");
+    super::super::tests::click(&ctx, &mut lab, &mut settings, "Revert");
     assert_eq!(settings.graphics_layer(), wanted);
     let table: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
     assert_eq!(table["game_dir"].as_str(), Some("keep-me"));
@@ -189,13 +204,11 @@ fn named_snapshot_loads_immediately_and_save_as_also_persists_startup() {
         ..Default::default()
     };
     let ctx = egui::Context::default();
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Load preset…");
     super::super::tests::click(&ctx, &mut lab, &mut settings, "Default test");
     assert_eq!(snapshot(&settings), wanted);
     assert!(!path.exists(), "selecting a preset previews without changing startup");
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Save as…");
     lab.disk.name = "New comparison".into();
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Save preset + startup");
+    super::super::tests::click(&ctx, &mut lab, &mut settings, "Save preset");
     assert_eq!(lab.disk.startup, Some(wanted));
     assert!(path.exists());
     assert_eq!(crate::preset_store::load(&named, "Keep").unwrap(), "post_aa='off'");
@@ -247,7 +260,7 @@ fn older_lighting_profiles_preserve_newer_fields_missing_from_the_document() {
     )
     .unwrap();
     assert_eq!(settings.appearance.lighting.shadow_filter, 1.75);
-    assert_eq!(settings.appearance.lighting.shadow_detail_resolution, 8192);
+    assert_eq!(settings.appearance.lighting.shadow_detail_resolution, 4096);
     assert!(settings.appearance.lighting.wide_shadow_detail);
     assert!(settings.appearance.lighting.dense_shadow_filter);
     assert_eq!(settings.appearance.display.scene_white_nits, 260.0);
@@ -271,7 +284,7 @@ fn revert_older_startup_file_discards_unsaved_new_fields_but_keeps_runtime_diagn
     settings.appearance.lighting.freeze_sun = true;
     settings.appearance.lighting.lighting_debug = blackbox_gfx::LightingDebug::Cascades;
     settings.ao_method = crate::settings::AoMethod::XeGtao;
-    super::super::tests::click(&ctx, &mut lab, &mut settings, "Revert saved");
+    super::super::tests::click(&ctx, &mut lab, &mut settings, "Revert");
     assert_eq!(snapshot(&settings), original);
     assert!(settings.appearance.lighting.freeze_sun);
     assert_eq!(settings.appearance.lighting.lighting_debug, blackbox_gfx::LightingDebug::Cascades);

@@ -7,6 +7,7 @@ fn car(text: &str) -> Result<CarManifest, ContentError> {
 const FULL: &str = r#"
 [customization]
 default_paint = 1
+stock_paint_surface = true
 paints = [
   { name = "Red", color = [173, 43, 44] },
   { name = "Silver", color = [200, 204, 197], finish = "metallic" },
@@ -33,10 +34,10 @@ fn a_car_has_no_customization_unless_it_gives_the_table() {
 #[test]
 fn the_full_table_is_read_in_order() {
     let table = car(FULL).unwrap().customization.unwrap();
-    assert_eq!(table.default_paint, 1);
+    assert_eq!((table.default_paint, table.stock_paint_surface), (1, true));
     assert_eq!(table.paints[0], Paint { name: "Red".into(), color: [173, 43, 44], finish: Finish::Gloss });
     assert_eq!(table.paints[1].finish, Finish::Metallic);
-    assert_eq!(table.tints[0].opacity, 0.4);
+    assert_eq!(table.tints[0].glass, Glass::Film { color: [20, 30, 40], opacity: 0.4 });
     assert_eq!(table.rims[0].model, "FASTCOUPE_RIM1");
     assert_eq!(table.vinyls[0].channels, 2);
     assert_eq!(table.vinyl_colors.len(), 1);
@@ -55,13 +56,20 @@ fn only_the_paints_are_needed() {
     let table = car(&with_table("paints = [{ name = \"Red\", color = [1, 2, 3] }]\n")).unwrap().customization.unwrap();
     assert_eq!(table.default_paint, 0);
     assert!(table.rims.is_empty() && table.vinyls.is_empty() && table.vinyl_colors.is_empty());
-    assert!(table.liveries.is_empty());
+    assert!(table.liveries.is_empty() && !table.stock_paint_surface);
 }
 
 #[test]
 fn a_table_without_a_paint_is_refused() {
     assert!(car(&with_table("rims = [{ name = \"A\", model = \"X_RIM\" }]\n")).is_err());
     assert!(car(&with_table("paints = []\n")).is_err());
+}
+
+#[test]
+fn a_tint_may_name_a_glass_material_of_the_game() {
+    let table = "paints = [{ name = \"Red\", color = [1, 2, 3] }]\ntints = [{ name = \"Dark\", material = \"WINDSHIELD_TINT_L2_BLACK\" }]\n";
+    let table = car(&with_table(table)).unwrap().customization.unwrap();
+    assert_eq!(table.tints[0].glass, Glass::Material("WINDSHIELD_TINT_L2_BLACK".into()));
 }
 
 #[test]
@@ -75,6 +83,10 @@ fn wrong_values_are_refused() {
         "paints = [{ name = \"Red\", color = [1, 2, 3] }, { name = \"Red\", color = [4, 5, 6] }]\n".to_owned(),
         format!("default_paint = 1\n{paint}"),
         format!("{paint}tints = [{{ name = \"T\", color = [0, 0, 0], opacity = 1.5 }}]\n"),
+        format!("{paint}tints = [{{ name = \"T\", color = [0, 0, 0] }}]\n"),
+        format!("{paint}tints = [{{ name = \"T\" }}]\n"),
+        format!("{paint}tints = [{{ name = \"T\", material = \"has space\" }}]\n"),
+        format!("{paint}tints = [{{ name = \"T\", color = [0, 0, 0], opacity = 0.5, material = \"A\" }}]\n"),
         format!("{paint}rims = [{{ name = \"R\", model = \"has space\" }}]\n"),
         format!("{paint}rims = [{{ name = \"R\", model = \"../X\" }}]\n"),
         format!("{paint}vinyls = [{{ name = \"V\", bitmap = \"A\", mask = \"B\", channels = 4 }}]\n"),

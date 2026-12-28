@@ -83,8 +83,9 @@ fn dispatch_calls_the_time_expired_once_when_the_pursuit_is_gone() {
     chase.snap.pursuit.cooling_down = false;
     chase.snap.pursuit.evaded = true;
     chase.run(5.0);
+    assert_eq!(chase.radio.count(Line::DispTimeExpired), 0);
     chase.snap.pursuit.exists = false;
-    chase.run(40.0);
+    chase.run(160.0);
     assert_eq!(chase.radio.count(Line::DispTimeExpired), 1, "{:?}", chase.radio.lines());
 }
 

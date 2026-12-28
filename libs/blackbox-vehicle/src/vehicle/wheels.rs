@@ -58,9 +58,29 @@ pub(super) struct WheelOutput {
 }
 
 impl Vehicle {
+    /// Wheel spin (m/s) the tyre of wheel `i` took before slipping in the last step: it grows with the speed, and is far
+    /// larger in reverse gear.
+    pub fn tolerated_slip(&self, i: usize) -> f32 {
+        self.tires[i].max_slip
+    }
+
     /// Probes the ground under each wheel, updates springs and tires, and returns the summed force and
     /// torque about the centre of gravity (not yet applied to the body).
     pub(super) fn wheel_forces(&mut self, dt: f32, ground: &dyn Ground, angular_velocity: Vec3) -> WheelOutput {
+        self.wheel_response(dt, ground, angular_velocity, false)
+    }
+
+    /// The scene was moving this car until the release. Initialize suspension
+    /// compression and contact speeds without applying a second impulse or
+    /// advancing the race drivetrain. See nis-events-3.md §3.
+    pub fn prepare_scene_wheels(&mut self, dt: f32, ground: &dyn Ground) {
+        if dt > 0.0 && dt.is_finite() {
+            self.begin_tires(self.body.linear_velocity.length());
+            self.wheel_response(dt, ground, self.body.angular_velocity, true);
+        }
+    }
+
+    fn wheel_response(&mut self, dt: f32, ground: &dyn Ground, angular_velocity: Vec3, placing: bool) -> WheelOutput {
         self.drop_retired_tyre_model();
         self.drop_retired_suspension_model();
         let rot = self.body.rotation();
@@ -161,37 +181,47 @@ impl Vehicle {
                     crate::tires::TireIntegration::Regularized => point_vel.dot(f),
                 };
                 let lat_speed = point_vel.dot(lat_dir);
-                let input = LoadedInput {
-                    lat_vel: lat_speed,
-                    fwd_vel: fwd_speed,
-                    body_speed,
-                    load,
-                    dt,
-                    quarter_mass: 0.25 * mass,
-                    surface: c.surface,
-                };
-                let simple = self.simple_tires_on();
-                let fy = match self.tyre_model_loaded(i, &input) {
-                    Some(fy) => fy,
-                    None => match self.rolling_chassis {
-                        Some(config) => self.tires[i].update_rolling(&self.params[i], &input, config.tires),
-                        None if simple => {
-                            let drag = self.tires[i].drag_reduction;
-                            self.tires[i].update_simple(&self.params[i], &input, drag)
-                        }
-                        None => match self.coasting_tires {
-                            Some(response) => self.tires[i].update_coasting(&self.params[i], &input, response),
-                            None => self.tires[i].update_loaded(&self.params[i], &input),
+                if placing {
+                    let tire = &mut self.tires[i];
+                    tire.load = load;
+                    tire.road_speed = fwd_speed;
+                    tire.lateral_speed = lat_speed;
+                    tire.av = fwd_speed / self.params[i].radius;
+                    tire.slip = tire.av * self.params[i].radius - fwd_speed;
+                    tire.slip_angle = lat_speed.atan2(fwd_speed.abs()) / std::f32::consts::TAU;
+                } else {
+                    let input = LoadedInput {
+                        lat_vel: lat_speed,
+                        fwd_vel: fwd_speed,
+                        body_speed,
+                        load,
+                        dt,
+                        quarter_mass: 0.25 * mass,
+                        surface: c.surface,
+                    };
+                    let simple = self.simple_tires_on();
+                    let fy = match self.tyre_model_loaded(i, &input) {
+                        Some(fy) => fy,
+                        None => match self.rolling_chassis {
+                            Some(config) => self.tires[i].update_rolling(&self.params[i], &input, config.tires),
+                            None if simple => {
+                                let drag = self.tires[i].drag_reduction;
+                                self.tires[i].update_simple(&self.params[i], &input, drag)
+                            }
+                            None => match self.coasting_tires {
+                                Some(response) => self.tires[i].update_coasting(&self.params[i], &input, response),
+                                None => self.tires[i].update_loaded(&self.params[i], &input),
+                            },
                         },
-                    },
-                };
-                let fy_limit = (lat_speed / dt).abs() * 0.25 * mass;
-                let lateral = lat_dir * fy.clamp(-fy_limit, fy_limit);
-                let drive_dir = lat_dir.cross(n);
-                let drive_dir = if drive_dir.length_squared() > 1e-8 { drive_dir.normalize() } else { rot.z_axis };
-                force = lateral + drive_dir * self.tires[i].longitudinal_force + up * f_spring;
-                if self.suspension_hook.is_set() {
-                    self.hook_memory.tyre_lateral_force[i] = fy.clamp(-fy_limit, fy_limit);
+                    };
+                    let fy_limit = (lat_speed / dt).abs() * 0.25 * mass;
+                    let lateral = lat_dir * fy.clamp(-fy_limit, fy_limit);
+                    let drive_dir = lat_dir.cross(n);
+                    let drive_dir = if drive_dir.length_squared() > 1e-8 { drive_dir.normalize() } else { rot.z_axis };
+                    force = lateral + drive_dir * self.tires[i].longitudinal_force + up * f_spring;
+                    if self.suspension_hook.is_set() {
+                        self.hook_memory.tyre_lateral_force[i] = fy.clamp(-fy_limit, fy_limit);
+                    }
                 }
             } else {
                 self.update_unloaded_tyre(i, dt);
@@ -247,5 +277,29 @@ mod tests {
         let regularized = query_tolerance(velocity, 0.007, 0.27, 1.5, false);
         assert_eq!(reference.to_bits(), 0x3e922248);
         assert_ne!(reference.to_bits(), regularized.to_bits());
+    }
+}
+
+#[cfg(test)]
+mod scene_tests {
+    use crate::{FIXED_STEP, FlatGround, Vehicle, VehicleSpec};
+    use glam::Vec3;
+
+    #[test]
+    fn released_scene_car_keeps_body_motion_when_priming_its_loaded_wheels() {
+        let ground = FlatGround::new(0.0);
+        let mut car = Vehicle::new(VehicleSpec::example());
+        assert!(car.place_on_ground(&ground, 0.0, 0.0, 5.0, 0.0));
+        car.body.position.y -= 0.05;
+        let velocity = Vec3::new(3.0, 0.0, 20.0);
+        car.body.linear_velocity = velocity;
+        car.body.apply_force(Vec3::X * 250.0);
+        car.body.apply_torque(Vec3::Y * 300.0);
+        car.prepare_scene_wheels(FIXED_STEP, &ground);
+        assert_eq!(car.wheels_on_ground(), 4);
+        assert!(car.tires.iter().all(|t| t.road_speed > 19.0 && t.load > 0.0));
+        assert_eq!(car.body.linear_velocity, velocity);
+        assert_eq!(car.body.pending_force(), Vec3::X * 250.0);
+        assert_eq!(car.body.pending_torque(), Vec3::Y * 300.0);
     }
 }

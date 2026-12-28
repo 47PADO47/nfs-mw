@@ -73,7 +73,9 @@ impl Audio {
             self.speedbreaker.mixer = Some(mixer);
         }
         self.speedbreaker.timeline.push(dt, &[i32::from(active) * 32767]);
+        let options = self.options();
         let mixer = self.speedbreaker.mixer.as_mut().unwrap();
+        options.publish(mixer);
         for _ in 0..480 {
             let Some((_, words)) = self.speedbreaker.timeline.next() else { break };
             moment::feed_position(mixer, self.speedbreaker.view);

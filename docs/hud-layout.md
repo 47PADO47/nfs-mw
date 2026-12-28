@@ -1,13 +1,13 @@
 # HUD layout
 
-Options > Gameplay > **HUD Layout** changes placement immediately and saves it
+In Original, Options > Gameplay > **HUD placement** changes placement immediately and saves it
 when leaving the options screen. It affects the in-game HUD, including the map,
 arrow, tachometer, speed digits, nitrous and turbo, and the radio card (artist, title, time), which sits at the
 left edge of the HUD: it moves out and scales like the map. Menus keep their own layout.
 
 | Choice | Behavior |
 |---|---|
-| PC (default) | Uses the stock PC widescreen positions at 16:9, with undistorted gauges. |
+| Wide (PC default) | Uses the stock PC widescreen positions at 16:9, with undistorted gauges. |
 | Centered | Keeps the earlier rewrite's centered 4:3 placement. |
 | Xbox 360 | Uses the wide positions at 92% scale, matching the Xbox scaling addon. |
 

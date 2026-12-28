@@ -70,3 +70,13 @@
   original-cycle reversal and equivalent states at 30/60/144/360 Hz, explicit
   phase selection, and paused forwarding. Rendered reference matching remains
   a separate validation requirement.
+
+## Visual Treatment and the lighting presets
+
+Checked the same PC executable's graphics setting read/write, capability clamp,
+lighting constructor, all three view update sites and both lighting blends.
+The selector reads only the stored Visual Treatment switch. The constructor
+and per-view callers supply cloud amount, with the same selection in each.
+Checked the two sets of four against the installed time-of-day collections.
+The fractional strength rule is a remake extension. No executable code or
+extracted settings data are included.

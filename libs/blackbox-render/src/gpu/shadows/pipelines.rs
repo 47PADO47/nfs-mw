@@ -47,42 +47,45 @@ impl Shadows {
             immediate_size: 0,
         });
         let make = |entry: &str| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: size_of::<Vertex>() as u64,
-                            step_mode: wgpu::VertexStepMode::Vertex,
-                            attributes: &VERTEX_ATTRIBUTES,
-                        }),
-                        Some(instance_view::instance_layout(store)),
-                    ],
+            blackbox_gpu_passes::compile::render(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[
+                            Some(wgpu::VertexBufferLayout {
+                                array_stride: size_of::<Vertex>() as u64,
+                                step_mode: wgpu::VertexStepMode::Vertex,
+                                attributes: &VERTEX_ATTRIBUTES,
+                            }),
+                            Some(instance_view::instance_layout(store)),
+                        ],
+                    },
+                    // Back faces stay: meshes and draws carry no two-sided flag to tell single-sided
+                    // casters apart, and thin shells (foliage, signs, walls) need both sides.
+                    primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth32Float,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                        stencil: Default::default(),
+                        bias: wgpu::DepthBiasState { constant: bias[0] as i32, slope_scale: bias[1], clamp: 0.0 },
+                    }),
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        targets: &[],
+                    }),
+                    multiview_mask: None,
+                    cache,
                 },
-                // Back faces stay: meshes and draws carry no two-sided flag to tell single-sided
-                // casters apart, and thin shells (foliage, signs, walls) need both sides.
-                primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                    stencil: Default::default(),
-                    bias: wgpu::DepthBiasState { constant: bias[0] as i32, slope_scale: bias[1], clamp: 0.0 },
-                }),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets: &[],
-                }),
-                multiview_mask: None,
-                cache,
-            })
+            )
         };
         let buffers: Vec<_> = (0..layers)
             .map(|_| {
@@ -116,9 +119,13 @@ impl Shadows {
             prelit_cutout: make("fs_prelit_cutout"),
             buffers,
             groups,
+            cutout_instances: (0..super::slice::CULLED)
+                .map(|_| crate::gpu::instances::InstanceBuffer::new(device))
+                .collect(),
             instances: (0..layers).map(|_| crate::gpu::instances::InstanceBuffer::new(device)).collect(),
             bounds: Vec::new(),
             selected: Vec::new(),
+            cutouts: Vec::new(),
             scratch: Default::default(),
             caster_slots: Vec::new(),
             store,

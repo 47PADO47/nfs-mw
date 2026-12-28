@@ -5,18 +5,24 @@
 //!   or smaller than the original is stretched over the same surface; nothing is rescaled by the game unless the mod caps it
 //!   (`max_size`) or the player's texture detail drops top mips, which applies to a mod's texture as to the game's.
 //! - **Format.** BC1, BC2 and BC3 pass through with their mips; PNG, uncompressed DDS and the block formats the engine has no
-//!   slot for are decoded to RGBA8 and stored as BC1 (no alpha), BC3 (alpha) or A8R8G8B8 (`format`); a PNG gets a full mip chain.
+//!   slot for are decoded to RGBA8 and stored as BC1 (no alpha), BC3 (alpha) or A8R8G8B8 (`format`); a PNG gets a full mip chain and is
+//!   kept on disk as it was stored (`prepared.rs`).
 //! - **State.** The replacement keeps the name hash and, by default, the draw state of what it replaces (alpha mode, blend, sidedness,
 //!   tiling), because the game's materials were authored for it ([`StateRule`]).
 //! - **When.** A file is read and decoded **the first time a section holding the texture is loaded**, on a loader thread, and kept
-//!   (one copy for every section). A file that cannot be read or decoded is logged once and the game's texture stays.
+//!   (one copy for every section), without its finest levels when it is big: those are read again where they are needed
+//!   (`docs/texture-streaming.md`). A file that cannot be read or decoded is logged once and the game's texture stays.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
 use blackbox_modding::content::{TextureConvert, TextureState};
 use blackbox_tpk::{AlphaUsage, Level, PixelFormat, Texture, TextureSource, full_mip_count, halve, read_dds};
 use game_install::GameDir;
+use nfsmw_data::world::Picture;
+
+use super::prepared;
+use crate::scenes::world::texture_stream;
 
 /// The most a picture may have on a side, the pack format's own limit.
 const MAX_SIDE: u32 = blackbox_tpk::MAX_DIMENSION;
@@ -24,7 +30,7 @@ const MAX_SIDE: u32 = blackbox_tpk::MAX_DIMENSION;
 /// Where a slot's picture comes from.
 enum Source {
     /// Already a texture: a texture of the set's pack, or a file that was loaded when the set was.
-    Ready(Arc<Texture>),
+    Ready(Picture),
     /// A file of the install's layers, read when first needed.
     File(String),
 }
@@ -38,13 +44,13 @@ pub struct TextureSlot {
     convert: TextureConvert,
     max_size: Option<u32>,
     dir: Option<GameDir>,
-    loaded: OnceLock<Option<Arc<Texture>>>,
+    loaded: OnceLock<Option<Picture>>,
 }
 
 impl TextureSlot {
     /// A slot whose picture is already a texture.
-    pub fn ready(owner: &str, name: &str, texture: Texture, state: TextureState) -> Self {
-        Self::new(owner, name, Source::Ready(Arc::new(texture)), state, TextureConvert::Auto, None, None)
+    pub fn ready(owner: &str, name: &str, picture: impl Into<Picture>, state: TextureState) -> Self {
+        Self::new(owner, name, Source::Ready(picture.into()), state, TextureConvert::Auto, None, None)
     }
 
     /// A slot whose picture is the file `path`, read through `dir` the first time a section needs the texture.
@@ -82,14 +88,13 @@ impl TextureSlot {
     }
 
     /// The picture, loaded once. `None` (logged once) when the file cannot be read or decoded.
-    fn picture(&self) -> Option<&Arc<Texture>> {
+    fn picture(&self) -> Option<&Picture> {
         let loaded = self.loaded.get_or_init(|| match &self.source {
-            Source::Ready(texture) => Some(texture.clone()),
+            Source::Ready(picture) => Some(picture.clone()),
             Source::File(path) => {
-                let loaded =
-                    self.dir.as_ref().map(|dir| read_picture(dir, path, &self.name, self.convert, self.max_size));
+                let loaded = self.dir.as_ref().map(|dir| read_kept(dir, path, &self.name, self.convert, self.max_size));
                 match loaded {
-                    Some(Ok(texture)) => Some(Arc::new(texture)),
+                    Some(Ok(picture)) => Some(picture),
                     Some(Err(error)) => {
                         log::warn!(
                             "mod {}: the texture {} of {path} is not used, the game's stays: {error:#}",
@@ -105,40 +110,50 @@ impl TextureSlot {
         loaded.as_ref()
     }
 
-    /// Make the picture now if it is not made (on the calling thread), so a later [`made`](Self::made) finds it.
-    pub fn make(&self) {
-        let _ = self.picture();
-    }
-
-    /// The picture as it is, without waiting: `None` while nothing has made it yet, `Some(None)` when it could not be made.
-    pub fn made(&self) -> Option<Option<Arc<Texture>>> {
-        self.loaded.get().cloned()
+    /// The picture, made now (on the calling thread) if it is not made. `None` when it cannot be had.
+    pub fn make(&self) -> Option<Picture> {
+        self.picture().cloned()
     }
 
     /// The texture that takes the place of `original`: the slot's picture with `original`'s name hash and, under
     /// [`TextureState::Keep`], its draw state. `None` when the picture cannot be had.
-    pub fn replacement(&self, original: &Texture) -> Option<Texture> {
+    pub fn replacement(&self, original: &Texture) -> Option<Picture> {
         let picture = self.picture()?;
-        let mut texture = Texture::clone(picture);
-        texture.name.clone_from(&original.name);
-        texture.name_hash = original.name_hash;
-        if self.state == TextureState::Keep {
-            texture.alpha_usage = original.alpha_usage;
-            texture.alpha_sorting = original.alpha_sorting;
-            texture.alpha_blend = original.alpha_blend;
-            texture.flags = original.flags;
-            texture.tilable_uv = original.tilable_uv;
-        }
-        Some(texture)
+        Some(picture.renamed(|texture| {
+            texture.name.clone_from(&original.name);
+            texture.name_hash = original.name_hash;
+            if self.state == TextureState::Keep {
+                texture.alpha_usage = original.alpha_usage;
+                texture.alpha_sorting = original.alpha_sorting;
+                texture.alpha_blend = original.alpha_blend;
+                texture.flags = original.flags;
+                texture.tilable_uv = original.tilable_uv;
+            }
+        }))
     }
 
     /// The picture as a new texture called `name` (an added texture): its own state, name and hash.
-    pub fn added(&self, name: &str) -> Option<Texture> {
-        let mut texture = Texture::clone(self.picture()?);
-        texture.name = name.to_owned();
-        texture.name_hash = blackbox_hash::bstring_hash(name);
-        Some(texture)
+    pub fn added(&self, name: &str) -> Option<Picture> {
+        let picture = self.picture()?;
+        Some(picture.renamed(|texture| {
+            texture.name = name.to_owned();
+            texture.name_hash = blackbox_hash::bstring_hash(name);
+        }))
     }
+}
+
+/// The texture a file holds, as it is kept in memory: without its finest levels when it is big and textures are streamed.
+fn read_kept(dir: &GameDir, path: &str, name: &str, convert: TextureConvert, max_size: Option<u32>) -> Result<Picture> {
+    if !texture_stream::enabled() {
+        return read_picture(dir, path, name, convert, max_size).map(Picture::from);
+    }
+    let bytes = dir.read(path).with_context(|| format!("reading {path}"))?;
+    let texture = picture(&extension(path), name, &bytes, convert, max_size)?;
+    Ok(Picture::coarse(texture, dir.resolve(path), &bytes))
+}
+
+fn extension(path: &str) -> String {
+    path.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
 /// Read and make the texture a file holds. `name` is what the pack texture of a `.bin` is looked up by.
@@ -150,8 +165,7 @@ pub fn read_picture(
     max_size: Option<u32>,
 ) -> Result<Texture> {
     let bytes = dir.read(path).with_context(|| format!("reading {path}"))?;
-    let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    picture(&extension, name, &bytes, convert, max_size)
+    picture(&extension(path), name, &bytes, convert, max_size)
 }
 
 /// The texture a picture file of kind `extension` (`png`, `dds`, `bin`) holds.
@@ -163,7 +177,7 @@ pub fn picture(
     max_size: Option<u32>,
 ) -> Result<Texture> {
     let mut texture = match extension {
-        "png" => from_png(name, bytes, convert, max_size)?,
+        "png" => prepared::or_prepare(name, bytes, convert, max_size, || from_png(name, bytes, convert, max_size))?,
         "dds" => read_dds(name, bytes).map_err(|error| anyhow::anyhow!("{error}"))?,
         "bin" => from_pack(name, bytes)?,
         other => bail!("a .{other} file is not a picture the game reads"),

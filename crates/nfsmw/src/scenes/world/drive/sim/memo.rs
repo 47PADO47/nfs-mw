@@ -1,6 +1,6 @@
 //! What the last physics step did to the car, for the police radio (`SoundAI::OnCollision` reads the same facts from the
 //! original's collision callback): the pedals, and the one thing the car reacted against in the static world or among the
-//! props. Kept so the traffic world, which steps after the car, can tell the radio without owning the car's contacts.
+//! props. The drag race also reads whether an individual contact took enough speed off this car to wreck it.
 
 use glam::Vec3;
 
@@ -24,6 +24,8 @@ pub struct StepMemo {
     pub speed_before: f32,
     pub speed_after: f32,
     pub hit: Option<SurfaceHit>,
+    /// A single contact met the drag wreck rule this step, independent of the radio's hit.
+    pub(super) drag_crash: bool,
     /// The props the car touched this step (ids in the prop world).
     pub props: Vec<u32>,
 }
@@ -36,6 +38,7 @@ impl StepMemo {
         self.handbrake = input.handbrake;
         self.speed_before = before.length();
         self.speed_after = after.length();
+        self.drag_crash |= impact.drag_crash;
         self.props.clear();
         self.props.extend(impact.visuals.iter().filter_map(|v| v.prop));
         self.props.extend(impact.knocked.iter().map(|&(id, _)| id));
@@ -53,6 +56,11 @@ impl StepMemo {
 }
 
 impl CarSim {
+    /// The drag race reads this once the step's pair and world contacts have both run.
+    pub(in crate::scenes::world) fn drag_crash(&self) -> bool {
+        self.memo.drag_crash && self.events.as_ref().is_none_or(|events| !events.is_destroyed())
+    }
+
     /// What the last step did to the car: the pedals, the speed, the one surface it reacted against and the props it
     /// touched. The police radio reads it after the step.
     pub fn step_memo(&self) -> &StepMemo {

@@ -104,6 +104,19 @@ impl TrafficPolicy {
     pub fn range_only(self) -> Self {
         Self { density_percent: 100, common_fill: false, common_rate_percent: 100, ..self }
     }
+    /// The policy of a race: the reference ranges whatever the open world's preset, with the player's own density
+    /// and population tuning (`docs/specs/traffic-presets.md`, "Races").
+    pub fn in_race(self) -> Self {
+        let reference = Self::default();
+        Self {
+            spawn_min: reference.spawn_min,
+            spawn_max: reference.spawn_max,
+            retire_distance: reference.retire_distance,
+            offscreen_seconds: reference.offscreen_seconds,
+            keep_on_minimap: reference.keep_on_minimap,
+            ..self
+        }
+    }
     pub fn sanitized(self) -> Self {
         let spawn_min = self.spawn_min.clamp(150, 1200);
         let spawn_max = self.spawn_max.clamp(spawn_min + 50, 1400);

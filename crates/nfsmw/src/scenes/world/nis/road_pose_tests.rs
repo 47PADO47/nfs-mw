@@ -123,3 +123,13 @@ fn buried_channel_uses_a_nearby_confirmed_street_deck() {
     assert_eq!(mapped_ground(at, street + Vec3::Z * 10.0, probe), None);
     assert_eq!(mapped_ground(at, street, |_, _| None), None);
 }
+
+#[test]
+fn a_buried_duel_channel_can_recover_only_on_the_nearby_grid_deck() {
+    let at = Vec3::new(1.0, 3.0, -57.0);
+    let grid = Vec3::new(2.0, 3.0, 101.0);
+    let deck = |top: f32, bottom: f32| (bottom..=top).contains(&100.5).then_some(100.5);
+    assert_eq!(grid_ground(at, grid, deck), Some(100.5));
+    assert_eq!(grid_ground(at, grid + Vec3::Y * 30.0, deck), None);
+    assert_eq!(grid_ground(at, grid, |_, _| None), None);
+}

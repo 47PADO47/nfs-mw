@@ -15,7 +15,7 @@ use super::Renderer;
 
 impl RenderBackend for Renderer {
     fn set_night_blend(&mut self, blend: Option<f32>) {
-        self.night_blend = blend.filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
+        self.take_night_blend(blend);
     }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
@@ -57,10 +57,9 @@ impl RenderBackend for Renderer {
         Renderer::destroy_sky_material(self, handle);
     }
     fn set_sun_glare(&mut self, glare: Option<blackbox_gfx::SunGlare>) {
-        self.sun_glare_state = glare;
+        self.take_sun_glare(glare);
     }
     fn set_sky_state(&mut self, state: blackbox_gfx::SkyState) {
-        self.touch_scene();
         Renderer::set_sky_state(self, state);
     }
     fn set_sky_panorama(&mut self, panorama: Option<blackbox_gfx::SkyPanorama>) {
@@ -102,6 +101,7 @@ impl RenderBackend for Renderer {
     }
     fn experiment_stats(&self) -> blackbox_gfx::ExperimentStats {
         let mut stats = self.experiment_stats;
+        stats.ray_reconstruction = self.reconstruction_supported();
         if let Some(sample) = self.timing.as_ref().and_then(|t| t.latest) {
             stats.gpu_frame_ms = Some(sample[0]);
             stats.gpu_shadow_ms = Some(sample[1]);
@@ -128,6 +128,11 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         self.post.set_focus_filter(&self.device, filter);
     }
+    fn set_motion_blur(&mut self, blur: Option<blackbox_gfx::MotionBlur>) {
+        if self.post.set_motion_blur(&self.device, blur.and_then(blackbox_gfx::MotionBlur::sanitized)) {
+            self.refresh_targets();
+        }
+    }
     fn set_colour_treatment(&mut self, profile: Option<&blackbox_gfx::ColourTreatment>, gain: Option<&RgbaImage>) {
         self.touch_scene();
         self.set_scene_treatment(profile, gain);
@@ -145,8 +150,7 @@ impl RenderBackend for Renderer {
         }
     }
     fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
-        self.touch_scene();
-        self.surface_water = water.sanitized();
+        self.take_surface_water(water.sanitized());
     }
     fn ray_reflections_enabled(&self) -> bool {
         self.ray_reflections.is_some()
@@ -227,6 +231,17 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         let resolved = resolve(requested, &self.caps);
         let effective = resolved.effective;
+        let mut live_edit = self.graphics;
+        live_edit.post.physical_bloom = effective.post.physical_bloom;
+        live_edit.post.film = effective.post.film;
+        live_edit.post.sun_glare = effective.post.sun_glare;
+        live_edit.post.picture = effective.post.picture;
+        if effective == live_edit && effective != self.graphics {
+            // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
+            self.set_post_effects(effective.post);
+            self.graphics = effective;
+            return resolved;
+        }
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         // Changing the temporal upscaler can destroy its native resources. Other graphics changes
         // leave the tagged inputs intact; refresh_targets separately handles a changed scene plan.
@@ -270,6 +285,10 @@ impl RenderBackend for Renderer {
         Renderer::prewarm(self);
     }
 
+    fn pipelines_ready(&mut self) -> bool {
+        Renderer::pipelines_ready(self)
+    }
+
     fn graphics(&self) -> &GraphicsSettings {
         &self.graphics
     }
@@ -298,14 +317,65 @@ impl RenderBackend for Renderer {
         Renderer::update_texture(self, handle, region, rgba)
     }
 
+    fn replace_texture(&mut self, handle: TextureHandle, size: [u32; 2], rgba: &[u8]) -> bool {
+        self.touch_scene();
+        Renderer::replace_texture(self, handle, size, rgba)
+    }
+
+    fn resizes_textures(&self) -> bool {
+        self.caps.compressed_bc
+    }
+
+    fn begin_texture_resize(&mut self, handle: TextureHandle, size: [u32; 2]) -> Option<TextureHandle> {
+        Renderer::begin_texture_resize(self, handle, size)
+    }
+
+    fn write_texture_rows(&mut self, handle: TextureHandle, level: u32, first_row: u32, bytes: &[u8]) -> bool {
+        Renderer::write_texture_rows(self, handle, level, first_row, bytes)
+    }
+
+    fn finish_texture_resize(&mut self, handle: TextureHandle, resized: TextureHandle) -> bool {
+        self.touch_scene();
+        Renderer::finish_texture_resize(self, handle, resized)
+    }
+
     fn set_texture_uv_offset(&mut self, texture: TextureHandle, offset: [f32; 2]) {
         self.touch_scene();
         Renderer::set_texture_uv_offset(self, texture, offset);
     }
 
-    fn set_texture_variation(&mut self, texture: TextureHandle, cell: f32) {
+    fn set_texture_variation(&mut self, texture: TextureHandle, variation: blackbox_gfx::TextureVariation) {
         self.touch_scene();
-        Renderer::set_texture_variation(self, texture, cell);
+        Renderer::set_texture_variation(self, texture, variation);
+    }
+
+    fn set_surface_layers(&mut self, layers: &blackbox_gfx::SurfaceLayers) {
+        self.touch_scene();
+        self.upload_surface_layers(layers);
+    }
+
+    fn set_texture_retroreflective(&mut self, handle: TextureHandle) {
+        self.touch_scene();
+        self.mark_retroreflective(handle);
+    }
+
+    fn set_surface_detail(&mut self, detail: &blackbox_gfx::SurfaceDetail) {
+        Renderer::set_surface_detail(self, detail);
+    }
+
+    fn set_surface_detail_with_leaves(&mut self, detail: &blackbox_gfx::SurfaceDetail, atlas: Option<&[u8]>) {
+        Renderer::set_surface_detail_with_leaves(self, detail, atlas);
+    }
+
+    fn set_road_looks(&mut self, looks: &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS]) {
+        if self.road_looks != *looks {
+            self.touch_scene();
+            self.road_looks = *looks;
+        }
+    }
+
+    fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {
+        self.sheltered_roads = roads.to_vec();
     }
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
@@ -414,22 +484,15 @@ impl RenderBackend for Renderer {
     }
 
     fn frame_performance(&self) -> blackbox_gfx::FramePerformance {
-        let mut performance = self.performance;
-        performance.activity = self.activity.sample();
-        if let Some(timing) = &self.timing {
-            performance.gpu_render_ms = timing.latest.map(|sample| sample[0]);
-            performance.gpu_sample = timing.completed;
-        }
-        performance
+        self.measured()
     }
 
     fn stats(&self) -> RenderStats {
-        let (meshes, textures) = self.resource_counts();
-        RenderStats {
-            meshes,
-            textures,
-            effect_capacities: self.effect_capacities(),
-            streak_capacity: self.streak_capacity(),
-        }
+        self.resource_stats()
+    }
+
+    fn memory_reporter(&self) -> Option<blackbox_gfx::GpuMemoryReporter> {
+        let device = self.device.clone();
+        Some(Box::new(move || super::memory_report::of(&device)))
     }
 }

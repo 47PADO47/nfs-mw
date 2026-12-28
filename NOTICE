@@ -37,6 +37,22 @@ Controller prompt artwork: Kenney Input Prompts 1.5A — CC0 1.0 Universal.
   Xbox Series icons are packed into assets/input-prompts/kenney-xbox.png and
   embedded in the executable. See that folder's README.md for source and layout.
 
+Fonts of the Custom look: Saira and Saira Stencil One, Copyright The Saira Project Authors — SIL Open Font License 1.1.
+  https://github.com/Omnibus-Type/Saira
+  https://github.com/Omnibus-Type/SairaStencilOne
+  Unmodified files in assets/fonts, embedded in the executable. See that folder's README.md and licence texts.
+
+Asphalt detail field: Poly Haven "Asphalt 03" by Charlotte Baglioni and Dario Barresi — CC0 1.0 Universal.
+  https://polyhaven.com/a/asphalt_03
+  https://creativecommons.org/publicdomain/zero/1.0/
+  High-passed and baked into assets/road/asphalt-detail.png by tools/bake_asphalt_detail.py and embedded in the
+  executable. See that folder's README.md for the inputs and the bake.
+Road surface detail design references (docs/specs/road-surface-detail.md); independent implementations, no code copied:
+  Morten S. Mikkelsen, Practical Real-Time Hex-Tiling, JCGT 11(3), 2022. https://jcgt.org/published/0011/03/05/
+  Eric Heitz and Fabrice Neyret, High-Performance By-Example Noise using a Histogram-Preserving Blending Operator,
+  HPG 2018 (variance-preserving blending). https://hal.inria.fr/hal-01824773
+  EN 1436 road marking performance (coefficient of retroreflected luminance) for the paint's retroreflection scale.
+
 Chameleon engine file formats (string tables, bundle headers, textures): facts about the
 layouts learned from three community tools, read as references only and not copied.
   https://github.com/YzENT/Chameleon-String-Editor (MIT)
@@ -100,6 +116,11 @@ GPUOpen-LibrariesAndSDKs/FidelityFX-SDK — https://github.com/GPUOpen-Libraries
   for the bindings. The MIT notice is kept at the top of every file in libs/fsr3-wgpu/src/shaders/. The
   upstream files are not vendored; the list is in libs/fsr3-wgpu/README.md.
 
+gfx-rs/wgpu — https://github.com/gfx-rs/wgpu — MIT OR Apache-2.0
+  Copyright (c) 2025 The gfx-rs developers
+  vendor/wgpu-hal is the published crate wgpu-hal 30.0.1 with pull request 11000 applied; vendor/README.md lists the
+  changes and both licences are in that folder.
+
 nfrechette/acl (Animation Compression Library) — https://github.com/nfrechette/acl — MIT
   Copyright (c) 2017 Nicholas Frechette & Animation Compression Library contributors
   Read at commit 3ee568542eca4428e1041908b4a644b98e7885bd (develop, 2025-09-13; compressed-track buffer revisions 9
@@ -132,7 +153,7 @@ developer console and the performance overlay:
   Noto Emoji          — SIL Open Font License 1.1
   emoji-icon-font     — MIT
 The licence texts are in the epaint_default_fonts crate (fonts/*.txt) and are
-included in the generated third-party licence file of binary releases.
+included in the NOTICE file of binary releases.
 
 VP6 video decoder, linked as a git dependency of libs/blackbox-movie (not vendored):
   ruffle-rs/nihav-vp6 — https://github.com/ruffle-rs/nihav-vp6 — MIT
@@ -343,7 +364,10 @@ See docs/provenance/psychov.md for defaults, conversion and numerical fixtures.
   https://github.com/clshortfuse/renodx
 NVIDIA Streamline 2.14.16 integration guidance (MIT-licensed SDK headers and documentation):
 https://github.com/NVIDIA-RTX/Streamline
+NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.
+This software contains source code provided by NVIDIA Corporation.
 The optional native renderer bridge uses SDK headers supplied separately at build time.
+Their copyright and permission notice is in docs/streamline-header-notice.md and appended to the Windows notices.
 The Reflex, PCL, Frame Generation and separate UI recomposition integration follows
 the SDK's corresponding programming guides. Vulkan presentation flow was also
 checked against NVIDIA's Apache-2.0 vk_streamline sample:
@@ -446,6 +470,11 @@ madelrandel-blip/NFSMW-Recompiled (Xbox 360 port identification):
 https://github.com/madelrandel-blip/NFSMW-Recompiled
 No code copied. PC bezel contour and bilinear-footprint coverage independently implemented.
 
+Jonathan Dupuy and Anis Benyoub, Sampling Visible GGX Normals with Spherical Caps (2023)
+  https://arxiv.org/abs/2306.05044
+  Mathematical reference for the independently implemented BRDF table in gpu/glossy/dfg.rs.
+  No source or precomputed data copied.
+
 Reflection integration filtering references
 -------------------------------------------
 Google Filament (Apache-2.0), pre-filtered importance sampling theory:
@@ -515,6 +544,18 @@ https://seblagarde.wordpress.com/2013/01/03/water-drop-2b-dynamic-rain-and-its-e
 Independent implementation; no article code or assets incorporated.
 Sun shaft volume design reference: Bart Wronski, Volumetric Fog (SIGGRAPH 2014). Original implementation.
 
+Motion blur design reference: McGuire et al., A Reconstruction Filter for Plausible Motion Blur (2012), and
+Guertin et al., A Fast and Stable Feature-Aware Motion Blur Filter (2014). Independent implementation.
+
 Vehicle rain motion design reference: Tatarchuk and Isidoro, Artist-Directable Real-Time Rain Rendering.
 https://advances.realtimerendering.com/s2006/Tatarchuk-Rain.pdf
 Independent implementation.
+
+City lighting design reference: ARCHIE, Sun Set (https://nfsmods.xyz/mod/6659).
+Independent fixture and sign treatment using the player's installed scenery.
+No mod code, configuration or assets are included.
+
+Xbox 360 2D texture layout references (BSD-3-Clause):
+Xenia, https://github.com/xenia-project/xenia
+ReXGlue SDK, https://github.com/rexglue/rexglue-sdk
+Independent implementation. No game code or assets are included.

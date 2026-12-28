@@ -175,6 +175,7 @@ cargo test -p nfsmw                                          # flow, settings, r
 cargo run --release -p nfsmw --features renderer-bevy -- view-world --renderer bevy   # world only, quick check
 nfsmw list-screens                                           # screens in the install
 nfsmw view-screen NAME --screenshot out.png                  # one screen
+nfsmw view-screen SafehouseMarkers.fng --safehouse           # a safe-house screen, with a career made for the preview
 nfsmw play --skip-boot                                       # the flow from the main menu
 ```
 

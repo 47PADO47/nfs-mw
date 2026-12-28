@@ -17,6 +17,7 @@ use super::shading::{glossy_material, original_material};
 use crate::settings::CarShading;
 
 const WINDSHIELD: u32 = blackbox_hash::bstring_hash("WINDSHIELD");
+const PLATE: u32 = blackbox_hash::bstring_hash("LICENSEPLATE");
 
 /// The hemispheric ambient floor of a converted bike's materials (Custom and original shading)
 /// (docs/formats/ride6-materials.md, "Panels that face away from the lights"): the rig's fill colours, spread over the sphere.
@@ -27,27 +28,41 @@ fn lamp_surface_allowed(name: &str) -> bool {
     !name.contains("HEADLIGHT_GLASS") && !name.contains("BRAKELIGHT_GLASS")
 }
 
+mod kept;
+use kept::{Kept, Skin};
+
 #[cfg(test)]
 #[path = "materials/traffic_tests.rs"]
 mod traffic_tests;
 
 pub struct CarMaterials {
     uploaded: HashMap<u32, (TextureHandle, BlendMode)>,
+    /// The vinyl over the paint, which all paint surfaces of `uploaded` share.
+    skin: Option<Skin>,
     /// Which faces each texture's surfaces draw, by name hash.
     sides: HashMap<u32, Sidedness>,
-    /// The glossy material of each light material the car uses, by name hash.
-    glossy: HashMap<u32, GlossyMaterialHandle>,
-    lamp_glossy: HashMap<u32, GlossyMaterialHandle>,
-    lamp_fallback: Option<GlossyMaterialHandle>,
-    brake_glossy: HashMap<u32, GlossyMaterialHandle>,
-    brake_fallback: Option<GlossyMaterialHandle>,
-    /// For light materials the car tables do not know; `None` with simple shading.
-    fallback: Option<GlossyMaterialHandle>,
+    /// The shading materials made for the car, with what each was made from. None with simple shading.
+    glossy: HashMap<Slot, (GlossyMaterial, GlossyMaterialHandle)>,
     /// The light material that stands in for `CARSKIN`.
     paint: Option<u32>,
-    vinyl_material: Option<GlossyMaterialHandle>,
     vinyl_skins: HashSet<u32>,
     window_tint: Option<u32>,
+}
+
+/// What a shading material of the car is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Slot {
+    /// The light material of this name hash.
+    Authored(u32),
+    /// Light materials the car tables do not know.
+    Fallback,
+    /// The paint under a vinyl whose coverage the skin carries.
+    Vinyl,
+    /// The same light materials on a lit lamp and on a lit brake lamp.
+    Lamp(Option<u32>),
+    Brake(Option<u32>),
+    Running,
+    Plate,
 }
 
 impl CarMaterials {
@@ -64,41 +79,61 @@ impl CarMaterials {
         to_sun: Vec3,
         background_actor: bool,
     ) -> Self {
+        Self::upload_over(renderer, model, shading, to_sun, background_actor, Kept::default())
+    }
+
+    /// The materials of `model` in place of these, which were made for `shown`: what the two have in common keeps its
+    /// handle, the rest of these is freed.
+    pub(super) fn redress(
+        self,
+        renderer: &mut dyn RenderBackend,
+        shown: &CarModel,
+        model: &CarModel,
+        shading: CarShading,
+        to_sun: Vec3,
+    ) -> Self {
+        Self::upload_over(renderer, model, shading, to_sun, false, Kept::new(self, shown))
+    }
+
+    fn upload_over(
+        renderer: &mut dyn RenderBackend,
+        model: &CarModel,
+        shading: CarShading,
+        to_sun: Vec3,
+        background_actor: bool,
+        mut kept: Kept,
+    ) -> Self {
+        let lab = crate::modding::finish_lab();
+        let body = model.finishes.body.filter(|_| lab).map(super::paint_surface::finish_surface);
+        let overlay = model.finishes.vinyl.filter(|_| lab).map(super::paint_surface::finish_surface);
         let satin = matches!(shading, CarShading::Glossy | CarShading::GlossyLamps)
             && model.paintable
-            && model.paint.as_ref().is_some_and(|p| p.name.starts_with("MATTE"));
+            && (overlay.is_some()
+                || (body.is_none() && model.paint.as_ref().is_some_and(|p| p.name.starts_with("MATTE"))));
+        let skin = kept.skin(renderer, model, satin);
         let mut vinyl_skins = HashSet::new();
-        let uploaded = model
-            .textures
-            .iter()
-            .filter(|(_, t)| !t.name.starts_with("__GARAGE_"))
-            .filter_map(|(&hash, t)| {
-                let packed = satin.then(|| model.coated_vinyl_skin(t)).flatten();
-                let handle = upload_texture(renderer, packed.as_ref().unwrap_or(t))?;
-                if packed.is_some() {
-                    vinyl_skins.insert(hash);
-                }
-                Some((hash, (handle, blend_mode(Some(t)))))
-            })
-            .collect();
+        let mut uploaded = HashMap::new();
+        for (&hash, t) in &model.textures {
+            let skin = skin.as_ref().filter(|_| model.wears_vinyl(t));
+            if skin.is_some() && satin {
+                vinyl_skins.insert(hash);
+            }
+            let handle =
+                skin.map(|skin| skin.handle).or_else(|| kept.texture(hash, t)).or_else(|| upload_texture(renderer, t));
+            if let Some(handle) = handle {
+                uploaded.insert(hash, (handle, blend_mode(Some(t))));
+            }
+        }
         let sides = model.textures.iter().map(|(&hash, t)| (hash, Sidedness::of(Some(t)))).collect();
         let paint = model.paint.as_ref().and_then(|p| p.light_material);
+        // Fixed liveries supply their own pigment texture but still have coated body paint.
+        let coated_livery =
+            model.paint.as_ref().is_some_and(|p| p.name.starts_with("TRAFFIC_") || p.name.starts_with("COP_"));
         set_lighting(renderer, shading, to_sun);
+        let window_tint = model.window_tint_material.filter(|_| shading != CarShading::Simple);
         if shading == CarShading::Simple {
-            return Self {
-                uploaded,
-                sides,
-                glossy: HashMap::new(),
-                lamp_glossy: HashMap::new(),
-                lamp_fallback: None,
-                brake_glossy: HashMap::new(),
-                brake_fallback: None,
-                fallback: None,
-                paint,
-                window_tint: None,
-                vinyl_skins,
-                vinyl_material: None,
-            };
+            kept.release(renderer);
+            return Self { uploaded, skin, sides, glossy: HashMap::new(), paint, window_tint, vinyl_skins };
         }
         let rig = match shading.is_original() {
             true => super::original_lighting::gameplay(to_sun, 1.0),
@@ -110,7 +145,6 @@ impl CarMaterials {
             CarShading::OriginalUnshadowed => GlossyModel::VertexLit,
             _ => GlossyModel::Custom,
         };
-        let window_tint = model.window_tint_material;
         let is_bike = nfsmw_data::car::mods::bike::is_bike(&model.name);
         let used: HashSet<u32> = model
             .solids
@@ -119,92 +153,99 @@ impl CarMaterials {
             .chain(paint)
             .chain(window_tint)
             .collect();
-        let mut vinyl_material = None;
-        let glossy = used
-            .iter()
-            .copied()
-            .filter_map(|hash| {
-                let material = model.light_materials.get(&hash)?;
-                let mut material = match shading.is_original() {
-                    true => original_material(material, model_kind),
-                    false => glossy_material(material),
+        let mut glossy = HashMap::new();
+        let mut make = |slot: Slot, material: GlossyMaterial| {
+            glossy.insert(slot, (material, kept.glossy(renderer, slot, &material)));
+        };
+        for &hash in &used {
+            let Some(material) = model.light_materials.get(&hash) else { continue };
+            let mut material = match shading.is_original() {
+                true => original_material(material, model_kind),
+                false => glossy_material(material),
+            };
+            if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps)
+                && Some(hash) == paint
+                && (model.paintable || coated_livery)
+            {
+                let finish = body.filter(|_| model.paintable);
+                material.surface = finish.or_else(|| model.paint.as_ref().and_then(super::paint_surface::response));
+                material.directional_flakes = lab;
+                if finish.is_some() {
+                    // Neutral base for arbitrary swatches, including over a tinted native pearl fallback.
+                    material.diffuse_min = [1.0; 4];
+                    material.diffuse_range = [0.0; 4];
+                }
+                material.wettable = material.surface.is_some();
+            }
+            if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps) && Some(hash) != paint {
+                material.surface = if background_actor && shading == CarShading::Glossy {
+                    super::material_response::scene_response(&model.light_materials[&hash])
+                } else {
+                    super::material_response::response(&model.light_materials[&hash])
                 };
-                if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps)
-                    && Some(hash) == paint
-                    && model.paintable
-                {
-                    material.surface = model.paint.as_ref().and_then(super::paint_surface::response);
-                    material.wettable = material.surface.is_some();
-                }
-                if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps) && Some(hash) != paint {
-                    material.surface = if background_actor && shading == CarShading::Glossy {
-                        super::material_response::scene_response(&model.light_materials[&hash])
-                    } else {
-                        super::material_response::response(&model.light_materials[&hash])
-                    };
-                }
-                if background_actor
-                    && shading == CarShading::Glossy
-                    && model.light_materials[&hash].name == "DULLPLASTIC"
-                {
-                    // Cargo atlases already contain their colour; avoid the authored 1.2x diffuse boost.
-                    for (minimum, range) in material.diffuse_min[..3].iter_mut().zip(&mut material.diffuse_range[..3]) {
-                        let facing = (*minimum + *range).clamp(0.0, 1.0);
-                        *minimum = minimum.clamp(0.0, 1.0);
-                        *range = facing - *minimum;
-                    }
-                }
-                material.background_actor = background_actor && shading == CarShading::Glossy;
-                if is_bike {
-                    material.ambient_floor = BIKE_AMBIENT_FLOOR;
-                }
-                if Some(hash) == paint && !vinyl_skins.is_empty() {
-                    vinyl_material =
-                        Some(renderer.create_glossy_material(&GlossyMaterial { coat_mask: true, ..material }));
-                }
-                Some((hash, renderer.create_glossy_material(&material)))
-            })
-            .collect();
-        let fallback = Some(renderer.create_glossy_material(&GlossyMaterial {
-            model: model_kind,
-            background_actor: background_actor && shading == CarShading::Glossy,
-            ambient_floor: if is_bike { BIKE_AMBIENT_FLOOR } else { 0.0 },
-            ..Default::default()
-        }));
-        let enabled = shading == CarShading::GlossyLamps;
-        let mut lamp_glossy = HashMap::new();
-        let mut lamp_fallback = None;
-        let mut brake_glossy = HashMap::new();
-        let mut brake_fallback = None;
-        if enabled {
-            let surface = Some(GlossySurface { kind: SurfaceKind::Emissive, roughness: 0.2, coat: 0.0 });
-            let red = Some(GlossySurface { kind: SurfaceKind::EmissiveRed, roughness: 0.2, coat: 0.0 });
-            for hash in used {
-                if let Some(authored) = model.light_materials.get(&hash) {
-                    let mut desc = glossy_material(authored);
-                    desc.surface = surface;
-                    lamp_glossy.insert(hash, renderer.create_glossy_material(&desc));
-                    desc.surface = red;
-                    brake_glossy.insert(hash, renderer.create_glossy_material(&desc));
+            }
+            if background_actor && shading == CarShading::Glossy && model.light_materials[&hash].name == "DULLPLASTIC" {
+                // Cargo atlases already contain their colour; avoid the authored 1.2x diffuse boost.
+                for (minimum, range) in material.diffuse_min[..3].iter_mut().zip(&mut material.diffuse_range[..3]) {
+                    let facing = (*minimum + *range).clamp(0.0, 1.0);
+                    *minimum = minimum.clamp(0.0, 1.0);
+                    *range = facing - *minimum;
                 }
             }
-            lamp_fallback = Some(renderer.create_glossy_material(&GlossyMaterial { surface, ..Default::default() }));
-            brake_fallback =
-                Some(renderer.create_glossy_material(&GlossyMaterial { surface: red, ..Default::default() }));
+            material.background_actor = background_actor && shading == CarShading::Glossy;
+            if is_bike {
+                material.ambient_floor = BIKE_AMBIENT_FLOOR;
+            }
+            if Some(hash) == paint && !vinyl_skins.is_empty() {
+                make(Slot::Vinyl, GlossyMaterial { coat_mask: true, overlay, ..material });
+            }
+            make(Slot::Authored(hash), material);
         }
-        Self {
-            uploaded,
-            sides,
-            glossy,
-            lamp_glossy,
-            lamp_fallback,
-            brake_glossy,
-            brake_fallback,
-            fallback,
-            paint,
-            window_tint,
-            vinyl_material,
-            vinyl_skins,
+        make(
+            Slot::Fallback,
+            GlossyMaterial {
+                model: model_kind,
+                background_actor: background_actor && shading == CarShading::Glossy,
+                ambient_floor: if is_bike { BIKE_AMBIENT_FLOOR } else { 0.0 },
+                ..Default::default()
+            },
+        );
+        if shading == CarShading::GlossyLamps {
+            let lit = Some(GlossySurface { kind: SurfaceKind::Emissive, roughness: 0.2, coat: 0.0 });
+            let red = Some(GlossySurface { kind: SurfaceKind::EmissiveRed, roughness: 0.2, coat: 0.0 });
+            for hash in used {
+                let Some(authored) = model.light_materials.get(&hash) else { continue };
+                let material = glossy_material(authored);
+                make(Slot::Lamp(Some(hash)), GlossyMaterial { surface: lit, ..material });
+                make(Slot::Brake(Some(hash)), GlossyMaterial { surface: red, ..material });
+            }
+            make(Slot::Lamp(None), GlossyMaterial { surface: lit, ..Default::default() });
+            make(Slot::Brake(None), GlossyMaterial { surface: red, ..Default::default() });
+            let panel = |kind| GlossyMaterial {
+                surface: Some(GlossySurface { kind, roughness: 0.6, coat: 0.0 }),
+                specular_min: [0.025; 3],
+                envmap_min: 0.015,
+                ..Default::default()
+            };
+            make(Slot::Running, panel(SurfaceKind::RunningRed));
+            if uploaded.contains_key(&PLATE) {
+                make(Slot::Plate, panel(SurfaceKind::LitPanel));
+            }
+        }
+        kept.release(renderer);
+        Self { uploaded, skin, sides, glossy, paint, window_tint, vinyl_skins }
+    }
+
+    fn glossy(&self, slot: Slot) -> Option<GlossyMaterialHandle> {
+        self.glossy.get(&slot).map(|(_, handle)| *handle)
+    }
+
+    /// The light material drawn for `hash`: the paint's for the body groups, the tint's for the windshield.
+    fn drawn(&self, hash: u32) -> u32 {
+        match hash {
+            CARSKIN => self.paint.unwrap_or(hash),
+            WINDSHIELD => self.window_tint.unwrap_or(hash),
+            _ => hash,
         }
     }
 
@@ -215,25 +256,18 @@ impl CarMaterials {
 
     /// Free the textures and materials.
     pub fn destroy(self, renderer: &mut dyn RenderBackend) {
-        for (handle, _) in self.uploaded.into_values() {
+        let uploaded = self.uploaded.into_values().map(|(handle, _)| handle);
+        // The paint surfaces share the skin.
+        for handle in uploaded.chain(self.skin.map(|skin| skin.handle)).collect::<HashSet<_>>() {
             renderer.destroy_texture(handle);
         }
-        for handle in self
-            .glossy
-            .into_values()
-            .chain(self.fallback)
-            .chain(self.vinyl_material)
-            .chain(self.lamp_glossy.into_values())
-            .chain(self.lamp_fallback)
-            .chain(self.brake_glossy.into_values())
-            .chain(self.brake_fallback)
-        {
+        for (_, handle) in self.glossy.into_values() {
             renderer.destroy_glossy_material(handle);
         }
     }
 
     pub fn enhanced_lamps(&self) -> bool {
-        self.lamp_fallback.is_some()
+        self.glossy.contains_key(&Slot::Lamp(None))
     }
 
     pub fn enhanced_lamps_for(&self, name: &str) -> bool {
@@ -242,7 +276,7 @@ impl CarMaterials {
 
     /// The lookup for one placement (left brakes show the mirrored caliper).
     pub fn for_placement<'a>(&'a self, swaps: &'a TextureSwaps, left_brake: bool) -> Lookup<'a> {
-        Lookup { materials: self, swaps, left_brake, lamp_surface: true, window_decal: false }
+        Lookup { materials: self, swaps, left_brake, lamp_surface: true, window_decal: false, running: false }
     }
 
     /// Lamp glass sometimes reuses a lamp body texture slot; keep the cover non-emissive.
@@ -272,11 +306,15 @@ pub struct Lookup<'a> {
     left_brake: bool,
     lamp_surface: bool,
     window_decal: bool,
+    pub(crate) running: bool,
 }
 
 impl MaterialLookup for Lookup<'_> {
     fn texture_shading(&self, texture_hash: u32, light_material_hash: Option<u32>) -> Option<Shading> {
-        if let Some(coated) = self.materials.vinyl_material
+        if texture_hash == PLATE {
+            return self.materials.glossy(Slot::Plate).map(Shading::Glossy);
+        }
+        if let Some(coated) = self.materials.glossy(Slot::Vinyl)
             && light_material_hash == Some(CARSKIN)
             && self.materials.vinyl_skins.contains(&self.swaps.resolve_for(texture_hash, self.left_brake))
         {
@@ -285,19 +323,17 @@ impl MaterialLookup for Lookup<'_> {
         if !self.lamp_surface || !self.swaps.lamp_is_on(texture_hash) {
             return None;
         }
-        let (materials, fallback) = match TextureSwaps::is_brake_lamp(texture_hash) {
-            true => (&self.materials.brake_glossy, self.materials.brake_fallback?),
-            false => (&self.materials.lamp_glossy, self.materials.lamp_fallback?),
+        let slot = match TextureSwaps::is_brake_lamp(texture_hash) {
+            true if self.running => return self.materials.glossy(Slot::Running).map(Shading::Glossy),
+            true => Slot::Brake,
+            false => Slot::Lamp,
         };
+        let fallback = self.materials.glossy(slot(None))?;
         let Some(light_material_hash) = light_material_hash else {
             return Some(Shading::Glossy(fallback));
         };
-        let hash = match light_material_hash {
-            CARSKIN => self.materials.paint.unwrap_or(light_material_hash),
-            WINDSHIELD => self.materials.window_tint.unwrap_or(light_material_hash),
-            _ => light_material_hash,
-        };
-        Some(Shading::Glossy(materials.get(&hash).copied().unwrap_or(fallback)))
+        let hash = self.materials.drawn(light_material_hash);
+        Some(Shading::Glossy(self.materials.glossy(slot(Some(hash))).unwrap_or(fallback)))
     }
     fn material(&self, texture_hash: u32) -> Option<(TextureHandle, BlendMode)> {
         // A replacement the packs don't have falls back to the placeholder itself.
@@ -325,13 +361,8 @@ impl MaterialLookup for Lookup<'_> {
 
     /// Body groups name `CARSKIN`, which stands for the paint's light material.
     fn shading(&self, light_material_hash: u32) -> Option<Shading> {
-        let materials = self.materials;
-        let fallback = materials.fallback?;
-        let hash = match light_material_hash {
-            CARSKIN => materials.paint.unwrap_or(light_material_hash),
-            WINDSHIELD => materials.window_tint.unwrap_or(light_material_hash),
-            _ => light_material_hash,
-        };
-        Some(Shading::Glossy(materials.glossy.get(&hash).copied().unwrap_or(fallback)))
+        let fallback = self.materials.glossy(Slot::Fallback)?;
+        let hash = self.materials.drawn(light_material_hash);
+        Some(Shading::Glossy(self.materials.glossy(Slot::Authored(hash)).unwrap_or(fallback)))
     }
 }

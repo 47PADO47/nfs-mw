@@ -4,7 +4,7 @@ use std::sync::Arc;
 use blackbox_mixmap::{InputKey, MixMap, Mixer, ObjectRef};
 use glam::Vec3;
 
-use crate::audio::{AudioView, speedbreaker};
+use crate::audio::AudioView;
 
 /// The helicopter state of the map (state 11 of the thirteen, `docs/formats/mixmap.md`). [decomp]
 const STATE: u8 = 11;
@@ -48,7 +48,7 @@ impl RotorMixer {
     /// the distance rolloff; this only publishes where the rotor is.
     pub fn update(&mut self, dt: f32, position: Vec3, view: AudioView) -> Levels {
         self.mixer.set_camera(view.camera_state);
-        speedbreaker::publish(&mut self.mixer, &view);
+        view.publish_mix(&mut self.mixer);
         for (index, value) in view.distances(position).into_iter().enumerate() {
             self.mixer.set_input(InputKey::controller(STATE, 0, SPATIAL_CONTROLLER, index as u8), value);
         }

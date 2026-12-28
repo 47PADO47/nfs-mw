@@ -168,7 +168,8 @@ impl Police {
     /// its rep points at the chase's heat, times the multiplier, and its cost to state. The bounty fixes (on unless the
     /// F8 option turns them off) change which points it reads and how long the window runs (`bounty_fixes.rs`).
     pub fn record_wreck(&mut self, car: &str) {
-        let Some(level) = self.level() else { return };
+        // In a race that is not a pursuit event a wrecked cop is not counted and pays nothing.
+        let Some(level) = self.level().filter(|_| self.stats_accumulate()) else { return };
         let fixed = self.bounty_fixes();
         let raw = self.rep.table.destroy_points(car, bounty_fixes::points_entry(level, fixed));
         let points = bounty_fixes::points(raw, fixed);
@@ -197,7 +198,9 @@ impl Police {
 
     /// The cop cars damaged so far in the chase, counted by the world each frame.
     pub fn note_cops_damaged(&mut self, count: u32) {
-        self.rep.damaged_to(count);
+        if self.stats_accumulate() {
+            self.rep.damaged_to(count);
+        }
     }
 
     /// A roadblock was deployed in the chase: its cost to state.

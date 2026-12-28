@@ -15,7 +15,6 @@ use game_install::GameDir;
 use nfsmw_data::nis::{CameraLibrary, NisBundle};
 use serde::Serialize;
 
-use super::car_events::CarEvent;
 use super::car_world::race_start_racer;
 use super::cars::{CAR_SLOTS, Part, channel_of};
 use super::cop_cars::{SlotKind, slot_kind};
@@ -165,6 +164,8 @@ pub fn run(dir: &GameDir, scene: &str, kind: NisKind, track: u32, seating: &Seat
     let sequence = ready.sequence.clone();
     let mut player = NisPlayer::default();
     player.start_prepared(ready)?;
+    // There is no city here to wait for.
+    player.note_city(true);
     let (frames, outcome) = play_out(&mut player, seconds);
     report.frames_played = frames;
     report.outcome = outcome.map_or_else(|| "never ended".to_owned(), |outcome| format!("{outcome:?}"));
@@ -380,15 +381,18 @@ fn describe(event: &NisEvent, kind: NisKind) -> (String, bool) {
         NisEvent::Car { system, event } => {
             let channel = super::car_events::slot_of(*system)
                 .map_or_else(|| format!("{system:08X}"), super::car_events::slot_name);
-            // Nitrous and neutral revs are kept but not shown or heard (`nis-events-3.md` section 7).
-            let acted = !matches!(event, CarEvent::Nitro(_) | CarEvent::NeutralRev { .. });
-            (format!("{event:?} {channel}"), acted)
+            (format!("{event:?} {channel}"), true)
         }
-        NisEvent::Rain(_) | NisEvent::TimeOfDay(_) | NisEvent::MotionBlur(_) | NisEvent::StopEffects => {
-            (format!("{event:?}"), true)
-        }
+        NisEvent::Rain(_)
+        | NisEvent::TimeOfDay(_)
+        | NisEvent::MotionBlur(_)
+        | NisEvent::StopEffects
+        | NisEvent::DDaySpeech => (format!("{event:?}"), true),
         // The original stores these and acts on none of them: doing nothing is the original's behaviour.
         NisEvent::Inert(name) => ((*name).to_owned(), true),
+        NisEvent::Geometry { name, enabled } => (format!("ENISWolrdGeometry {name} {enabled}"), true),
+        NisEvent::Object { system, cue } => (format!("object {system:08x} {cue:?}"), true),
+        NisEvent::PhotoFinish => ("ECameraPhotoFinish".into(), true),
         NisEvent::CellCall(id) => (format!("ECellCall {id}"), true),
         NisEvent::ScreenFlash { length } => (format!("ENISScreenFlash {length}"), true),
         NisEvent::PlayEffect { name, .. } => (format!("ENISPlayEffect {name}"), true),

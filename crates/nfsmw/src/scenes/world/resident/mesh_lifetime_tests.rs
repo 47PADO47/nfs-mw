@@ -96,7 +96,7 @@ fn environment_lights_retain_markers_only_for_live_meshes_and_valid_roles() {
     resources.release(&mut renderer);
     assert!(renderer.mesh_labels.is_empty());
 }
-fn solid(name: &str, name_hash: u32) -> Solid {
+pub(in crate::scenes::world) fn solid(name: &str, name_hash: u32) -> Solid {
     Solid {
         name: name.into(),
         name_hash,

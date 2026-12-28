@@ -26,7 +26,10 @@ Misses and distant hits blend to the existing environment, using the road range/
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 
 The world supplies resident scenery around the camera, independently of its view
-frustum, with current prop poses and enabled scenery groups. Main-view vehicle
+frustum, with current prop poses and enabled scenery groups. The scenery comes from
+the main view's own sweep (`visibility.rs`, `collect_around`), so a reflection holds
+what the player would see by turning round: the same parts, race walls and levels of
+detail, and nothing the main view leaves out. Main-view vehicle
 meshes add their actual part transforms. Static BLAS are built once on first use;
 the instance TLAS grows to fit and is rebuilt when geometry or transforms change.
 Identical scenes reuse the exact existing structure. Mesh destruction invalidates
@@ -50,10 +53,11 @@ Prototype limits:
   its existing alpha blending; rough lobes retain filtered cubemaps. Reflected glass
   transmission and broad multi-ray roughness integration are not implemented.
 - Reflected textures use a 128x128 fallback and a budgeted detail cache shared by all
-  material classes. F8 Materials / RT texture detail selects Low (256x128 layers),
-  Balanced (512x192), High (1024x192), or Very High (1024x384). Including fallback
-  mips these allocate about 213 MiB, 427 MiB, 1.17 GiB, or 2.17 GiB, respectively;
-  source textures and geometry are additional. Balanced is the default.
+  material classes. F8 Materials / RT texture detail selects Low (128 textures of up
+  to 256 pixels a side), Balanced (192 of 512), High (192 of 1024), or Very High (384
+  of 1024). Balanced is the default. The detail cache is an array of the renderer's own
+  textures, so it takes no video memory; the fallback layers take 171 MiB. Only a
+  texture without mip levels gets a copy, because rays choose their level by distance.
 - Nearby, large surfaces and higher-resolution source textures receive priority.
   Stable ordering, a resident bonus and 32 m ranking intervals reduce cache churn.
   Streaming changes refresh selection immediately. Inactive layers are recycled;
@@ -104,6 +108,9 @@ probe; it adds no recursive rays. Renderer texture lifetime invalidates both cac
 Texture detail is selected independently of material family. Atlas replacement and
 layer eviction invalidate affected hit-table records; existing rays never point at
 recycled layers. Cache changes rebind both car and road passes, preserving the stable
-group-0 acceleration-structure binding. Detail LOD derives from the actual atlas size.
+group-0 acceleration-structure binding. Detail LOD derives from the size of the texture
+that is read and the finest side the quality allows. The array needs an adapter that can
+index textures differently for every ray, which all ray query hardware has; without it
+the ray features stay off.
 Tests cover source material colour, live slots, UV translation on shared vertices,
 normal sources, deterministic budget selection, cache replacement and texture detail.

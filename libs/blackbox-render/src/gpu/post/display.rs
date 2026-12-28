@@ -35,7 +35,7 @@ impl DisplayPass {
             ctx.device,
             encoder,
             &Draw {
-                entry: "fs_main",
+                entry: "fs_output",
                 src: io.input,
                 src2: io.input,
                 target: io.output,

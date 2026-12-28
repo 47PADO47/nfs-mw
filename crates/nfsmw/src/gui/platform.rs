@@ -143,7 +143,7 @@ mod tests {
     fn egui_output_keeps_clipboard_and_browser_requests_for_the_host() {
         let gui = super::super::Gui::default();
         let mut out = UiOutput::default();
-        gui.frame(egui::RawInput::default(), 1.0, &mut out, |ctx| {
+        gui.frame(egui::RawInput::default(), 1.0, 1.0, &mut out, |ctx| {
             ctx.copy_text("trace path".into());
             ctx.open_url(egui::OpenUrl::new_tab("https://ui.perfetto.dev"));
         });

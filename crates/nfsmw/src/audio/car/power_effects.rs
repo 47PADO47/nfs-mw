@@ -49,6 +49,7 @@ struct Running {
 
 impl Running {
     fn update(&mut self, audio: &mut Audio, dt: f32) -> bool {
+        self.module.place(crate::audio::multichannel::Placement::Player);
         self.module.update(&mut EffectSampler(audio, self.group), dt, &self.words) && !self.module.finished()
     }
 }

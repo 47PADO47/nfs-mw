@@ -9,6 +9,18 @@ Resolve a spawner's collision key directly in the track bounds catalog and its
 attribute key directly in the `smackable` class, including inherited fields.
 There is no 150 kg cutoff for movable scenery. Names do not determine behavior.
 
+### Placed trigger and physical contact
+
+The PC spawner registers a box with the root half dimensions and physical centre. Its trigger keeps
+the placement's right and forward axes and uses world up. The full rigid vehicle box at the end of
+its motion must intersect this trigger to activate the prop. The detailed contact solver still
+uses the original physical orientation. A barrel lying on its side can therefore be close enough
+for a collision primitive to reach the vehicle while its activation box misses.
+
+The port checks this condition on first vehicle contact with a placed model. Moving props,
+fragments and models without a trigger bypass the check. This approximates the separate trigger
+phase by using the integrated pose and the actual travel since the previous step.
+
 The linked `rigidbodyspecs` collection supplies gravity, drag, sleep threshold,
 ground and object friction, elasticity and contact inertia scales just as it does
 for cars. `smackable` provides:

@@ -22,11 +22,13 @@
 //!   Mods page's theme choice through [`UiThemes::set_mod_choice`]; the style setting does not choose it
 //!   (`docs/specs/ui-themes.md` section 12).
 
+mod car_card;
 mod compose;
 #[cfg(test)]
 mod compose_tests;
 pub mod custom;
 mod element;
+mod fade;
 mod lan;
 mod lan_hud;
 #[cfg(test)]
@@ -34,17 +36,28 @@ mod lan_tests;
 mod menu_list;
 pub mod modded;
 pub mod original;
+mod part_card;
 pub mod remastered;
+pub mod rival_intro;
+mod tabs;
+mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use compose::{hud_layer, slot_layer};
+pub use car_card::{CarCard, CarFact, CarHeat, CarRace, CarRival, HeatStep};
+#[cfg(test)]
+pub use compose::hud_layer;
+pub use compose::{hud_layer_without, slot_layer};
+pub use part_card::{PartCard, PartMark, PartRow, RivalNeed, RivalSheet, Sheen, Table, TableRow};
+pub use tabs::Tabs;
+pub use tally::{Beat, Tally};
 
 pub use element::ElementId;
+pub use fade::faded;
 pub use lan::{LanCell, LanHud, LanLine, LanLineKind, LanPage, LanSpectator};
 pub use menu_list::{
-    DEFAULT_ASPECT, EntryFlags, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell, MenuNudge, MenuStyle, MenuValue,
-    RivalInfo, RivalStatus,
+    Count, DEFAULT_ASPECT, EntryFlags, Headline, HintPlace, MenuEntry, MenuHint, MenuIcon, MenuList, MenuListCell,
+    MenuNudge, MenuStyle, MenuValue, ResultLine, ResultMark, RivalInfo, RivalStatus,
 };
 
 use bevy_ecs::prelude::*;
@@ -76,7 +89,9 @@ pub fn sync_active_theme(settings: Res<Settings>, mut themes: ResMut<UiThemes>) 
     themes.bypass_change_detection().select(settings.ui_style);
     themes.bypass_change_detection().set_ui_theme(settings.ui_theme);
     themes.bypass_change_detection().set_custom_look(CustomLook::of(&settings.hud_options));
-    themes.bypass_change_detection().set_menu_look(MenuLook::of(&settings.hud_options));
+    themes
+        .bypass_change_detection()
+        .set_menu_look(MenuLook::of(&settings.hud_options).calmed(settings.enhanced_weather.reduced_flashes));
 }
 
 /// Keeps the mod themes and the player's mod theme choice in step with the mods, every frame. The mods are a non-send
@@ -373,6 +388,12 @@ impl UiThemes {
     /// composed while this holds is still the layer while the slot's tree is the same one.
     pub fn menus_are_static(&self) -> bool {
         self.themes.active() == ThemeId::Original
+    }
+
+    /// Whether a menu page that closes goes out after its screen is gone (`frontend/screens/leaving.rs`): under Custom,
+    /// unless the player asked for less motion.
+    pub fn pages_leave(&self) -> bool {
+        self.themes.active() == ThemeId::Custom && !self.menu_look.reduce_motion()
     }
 
     /// How the active theme dresses the world map: Original leaves the FEng screen alone, Remastered and Custom draw the

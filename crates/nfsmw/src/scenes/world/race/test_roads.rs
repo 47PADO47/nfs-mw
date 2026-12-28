@@ -23,6 +23,7 @@ pub fn network() -> RoadNetwork {
     };
     let node = |x: f32, z: f32, segments: Vec<u16>| RoadNode { position: Vec3::new(x, 0.0, z), profile: 0, segments };
     let segment = |nodes: [u16; 2], length: f32| RoadSegment {
+        packed_xz: None,
         nodes,
         length,
         road: Some(0),

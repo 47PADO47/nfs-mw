@@ -46,7 +46,7 @@ mod texture;
 
 pub use legacy::{LEGACY_KIND, from_model_swap};
 pub use set::{MAX_ENTRIES, MAX_PRIORITY, ModelEntry, REPLACE_FOLDER, ReplaceSet, Target, parse};
-pub use texture::{Convert, StateRule, TextureEntry, TextureSource};
+pub use texture::{AlphaUse, Convert, StateRule, TextureEntry, TextureSource};
 
 /// The longest label of an option or a value, in bytes.
 pub(super) const MAX_LABEL_BYTES: usize = 64;

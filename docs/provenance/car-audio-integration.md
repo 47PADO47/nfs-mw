@@ -80,3 +80,14 @@ collision-controller comparisons, researched 2026-10-14. No code or assets copie
   response for an immobile endpoint; it now retains the positive notification.
   Synthetic and installed heavy-vehicle tests exercise that distinction without
   changing mass or collision response.
+
+- **Engine delivery at low render rates.** A synthetic six-second rev sweep at
+  5 FPS advanced the controller 360 times but exposed only 30 states to the
+  synthesizer. A stationary sweep had the same output levels as the moving
+  sweep with the effects bus muted. The batching policy is local to the audio
+  backend. Verify with a multi-tick frame and an independently stalled callback.
+  The installed complete mix uses a half-decibel limit relative to the 5 FPS
+  run across both device rates. The prior 5 percent limit was about 0.42 dB for
+  louder readings. A separate render without the sample module limits the
+  synthesizer to half a percent. This distinguishes lost controller updates
+  from phase differences in recordings mixed over the synthesizer.

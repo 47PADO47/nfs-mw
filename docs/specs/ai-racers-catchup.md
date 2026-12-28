@@ -66,8 +66,8 @@ in the race has raw offset in `[-0.75, 0.75]`, not `[-1, 1]`
 **[PC static, recorded runtime]**. This is not an extra top-speed multiplier.
 
 Simulated rivals apply the existing positive/negative base-skill scaling.
-Speed-trap races instead scale either sign by 0.5. Emulated rivals keep the raw
-offset. The driver clamps `base + offset` to 0..1 and derives its force cheat
+For a physical speed-trap rival, a single factor of 0.5 replaces the usual
+base-skill table for either sign. An emulated rival keeps the raw offset. The driver clamps `base + offset` to 0..1 and derives its force cheat
 separately. Do not clamp away a positive offset before deriving that cheat.
 
 ## 4. Career races
@@ -82,22 +82,23 @@ if BossRace: factor = factor + (1 - factor) / 2
 ```
 
 The adaptive bonus is the profile's stored value divided by 32767, clamped to
--1..1, read when race status is created. No retail path raising it was found, and
-the reference's setter stores only 0 or 1; treat it as zero. A neutral profile
+-1..1, read when race status is created. Decisive results and restarts update this signed value,
+as described in [career racer matching](career-racer-matching.md). A neutral profile
 plays the Medium mix, a rival (boss) race 0.75. The same bonus also adjusts the
 career base skill, `SkillLevel / 100`, through up/down tables; at zero it does not.
 
 A race may set `CatchUpOverride` to use its own text skill/spread tables and
 integral/derivative coefficients. Every installed race leaves it off, so its
-authored `CatchUpSkill`/`CatchUpSpread` texts are unused **[verified]**. A boss
-race also reports a normalized output of one to callers other than the skill.
+authored `CatchUpSkill`/`CatchUpSpread` texts are unused **[verified]**. A physically simulated boss
+reports a normalized output of one while catch-up is active. Emulated bosses use the Hard table's
+normalized output like other emulated racers.
 
 ## 5. Current limits
 
 The exact native random sequence still needs separate integration. Error
-conversion in quick races uses the normalized garage rating of the human's actual
-performance package; career keeps a rating of one until the PC rating source for
-career races is confirmed. Override tables are not implemented.
+conversion uses the normalized garage rating for the player's performance
+package in both modes. The source of that rating for forced story presets still
+needs a direct comparison. Override tables are not implemented.
 
 The driver-side positive scaling of section 8.2 of the speed spec is not PC-confirmed
 below base skill 1. The Hard capture has a positive scale of one, so it cannot show it.

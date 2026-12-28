@@ -101,7 +101,7 @@ fn run_with_deltas(parallel: Parallel, delta: impl Fn(u32) -> f32) -> Vec<(Vec<[
             world.player_position = Some(at);
             let dt = delta(t);
             props.begin_native(dt);
-            world.begin_step_with_delta(dt, player_focus(at), &collision, &mut props, &surfaces);
+            world.begin_step_with_delta(dt, player_focus(at), &collision, &mut props, &surfaces, None);
             if t == 0 {
                 let (head, tail) = world.cars.split_at_mut(3);
                 let a = head[2].sims_mut().0;

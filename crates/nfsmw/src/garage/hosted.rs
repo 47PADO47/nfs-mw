@@ -1,5 +1,5 @@
-//! What the vehicle panel (F11) hosts from the garage: the pages that need the garage's model of the driven car, drawn with the
-//! garage's own controls and applied the way the garage applies a change (`docs/devtools-vehicle.md`).
+//! What the vehicle panel (F11) hosts from the garage: the pages that need the garage's model of the driven car, applied the way
+//! the garage applies a change (`docs/devtools-vehicle.md`).
 
 use super::{Model, Selection};
 use crate::settings::Settings;
@@ -22,12 +22,17 @@ pub(crate) fn changed(model: &Model, before: &Selection) -> Option<Selection> {
 
 /// The saved setups of the car: save, load, update.
 pub(crate) fn setups(ui: &mut egui::Ui, model: &mut Model) {
-    ui.collapsing("Saved setups", |ui| super::presets::show(ui, model));
+    super::presets::show(ui, model);
 }
 
 /// The tuning profiles and their sliders.
 pub(crate) fn tuning(ui: &mut egui::Ui, model: &mut Model) {
     super::tuning::show(ui, model);
+}
+
+/// The headlamps.
+pub(crate) fn lights(ui: &mut egui::Ui, model: &mut Model) {
+    super::lighting_ui::show(ui, model);
 }
 
 /// The vinyl colours, the rim colour, the gauges and the licence plate.

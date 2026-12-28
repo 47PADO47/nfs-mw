@@ -15,7 +15,9 @@
 //! | `load.rs` | one set read from its files |
 //! | `adds.rs` | the objects a set places (`[[add]]`) as map packs when a world opens |
 //! | `active.rs` | the merged replacements, and what a section gets |
+//! | `city.rs` | the sets that hold in one city only (`city = "palmont"`) |
 //! | `textures.rs` | pictures: PNG, DDS and texture packs as textures, and the rules of a replacing texture |
+//! | `prepared.rs` | pictures compressed before, kept on disk for the next start |
 //! | `fit.rs`, `place.rs` | fitting a model into the solid it replaces: `height`, `row`, `stand`, `exact` |
 //! | `clear.rs` | keeping the copies off the walls, rails, barriers and buildings of the section (`[fit] clearance`) |
 //! | `settle.rs`, `ground.rs`, `roads.rs` | settling the copies of a stretch on the terrain under them and off the carriageways (`[fit] settle`) |
@@ -27,11 +29,12 @@ mod audit;
 #[cfg(test)]
 mod audit_real_tests;
 mod catalog;
+mod city;
 mod clear;
 #[cfg(test)]
 mod clear_real_tests;
 mod fit;
-mod ground;
+pub(crate) mod ground;
 mod load;
 #[cfg(test)]
 mod marker_tests;
@@ -39,6 +42,8 @@ mod originals;
 #[cfg(test)]
 mod originals_tests;
 mod place;
+pub(crate) mod prepared;
+mod ready;
 #[cfg(test)]
 mod real_dump_tests;
 #[cfg(test)]
@@ -46,22 +51,24 @@ mod real_tests;
 mod roads;
 mod settle;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod texture_real_tests;
-mod textures;
+pub(super) mod textures;
 
 use std::sync::{Arc, RwLock};
 
 use nfsmw_data::world::{GlobalTextures, SectionData};
 
-pub use active::Active;
+pub use active::{Active, target_hash, world_copy_base};
 pub use adds::packs as added_packs;
-pub use catalog::Catalog;
+pub use catalog::{Catalog, SetRecord};
+pub use city::{mesh_key, mesh_keys, set_cities};
 pub use load::load_set;
 pub use originals::{original, original_hashes};
 #[cfg(test)]
 pub(crate) use originals_tests::{set_replacing, set_replacing_all};
+pub use ready::ReadySet;
 pub use roads::set_roads;
 pub use textures::TextureSlot;
 
@@ -89,8 +96,9 @@ pub fn rewrite(data: &mut SectionData) {
 /// The global textures with the replacements in effect applied (the ones the sets replace) and the textures the sets add.
 pub fn apply_to_globals(globals: &mut GlobalTextures) {
     let Some(active) = active() else { return };
-    active.replace_textures(&mut globals.textures);
-    globals.textures.extend(active.textures().iter().cloned());
+    active.replace_textures(&mut globals.textures, Some(&mut globals.finer));
+    globals.textures.extend(active.textures().iter().map(|picture| (*picture.texture).clone()));
+    globals.finer.extend(active.textures().iter().filter_map(|picture| picture.finer.clone()));
 }
 
 /// Tests that change the replacements in effect hold this first: the slot is one for the whole process, and tests run side by side.

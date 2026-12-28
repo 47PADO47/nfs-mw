@@ -61,6 +61,16 @@ pub struct WheelPlane {
     pub surface: SurfaceGrip,
 }
 
+/// What prepared terrain has at a corner of the body.
+#[derive(Clone, Copy, Debug)]
+pub enum BodyPlane {
+    /// The caller prepares no terrain for the body: the corner is probed with a ray instead.
+    Unprepared,
+    /// No face at the corner, and none kept from the corner before it.
+    Missed,
+    Found(WheelPlane),
+}
+
 /// The world as the vehicle sees it. Implement this over your collision data; `blackbox-collision` has a
 /// ray cast that fits.
 pub trait Ground {
@@ -68,6 +78,12 @@ pub trait Ground {
     /// Implementations keep each wheel's face history independent; reuse reflects prior compression.
     fn wheel_plane(&self, _wheel: usize, _point: Vec3, _tolerance: f32, _reuse: bool) -> Option<WheelPlane> {
         None
+    }
+
+    /// Terrain plane at a corner of the body box, over the faces already prepared around the body. The corners of a step
+    /// are asked in order and share one face history, which starts at the face under the body's centre.
+    fn body_plane(&self, _point: Vec3, _tolerance: f32) -> BodyPlane {
+        BodyPlane::Unprepared
     }
 
     /// Grip properties associated with an opaque surface key from a prepared face.

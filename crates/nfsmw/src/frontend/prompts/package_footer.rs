@@ -13,11 +13,15 @@ use blackbox_feng::{NodeKind, ObjectRef, PackageId, Runtime, UiNode, UiTree};
 use glam::{Vec2, Vec3};
 
 use super::{HintArea, legacy};
-use crate::frontend::{ids::screen, logic::Footer};
+use crate::frontend::{captions::order_caption, ids::screen, logic::Footer};
 use crate::i18n;
 use crate::input::{Action, Bindings, InputDevice};
 use crate::ui::input_icons::ATLAS;
 use crate::ui::prompts::{self, Prompt};
+
+mod garage;
+mod rebound;
+pub(in crate::frontend) use rebound::update as update_bindings;
 
 /// The object flag of the keyboard's copy of a hint (the runtime also starts these hidden).
 pub const KEYBOARD: u32 = 1 << 3;
@@ -25,7 +29,7 @@ pub const KEYBOARD: u32 = 1 << 3;
 pub const PAD: u32 = 1 << 6;
 
 /// The `PC_key_*` pictures: a keyboard group holding one is a footer hint (other start-hidden objects are panels).
-const KEY_ART: [u32; 5] = [0x1BB3_C514, 0x68A2_9A8A, 0x68A2_9A8B, 0x68A2_9A8C, 0xD7B6_EDB7];
+pub(in crate::frontend) const KEY_ART: [u32; 5] = [0x1BB3_C514, 0x68A2_9A8A, 0x68A2_9A8B, 0x68A2_9A8C, 0xD7B6_EDB7];
 
 /// One footer button of a package: its keyboard and pad groups, and the action it presses.
 struct Button {
@@ -93,16 +97,18 @@ fn buttons(name: &str, footer: Footer) -> Option<&'static [Button]> {
         Footer::RaceResults { .. } if is(screen::POST_RACE_RESULTS) => Some(&RESULTS),
         Footer::SmsMessage { .. } => Some(&MESSAGE),
         Footer::SmsInbox { .. } => Some(&INBOX),
-        Footer::CarSelect | Footer::CarSelectLocked if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
-        // The strike-marker offer has no keyboard button in the package: that state keeps the host's hint row.
-        Footer::CareerCarSelect { marker: false, .. } if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
+        Footer::CarSelect | Footer::CarSelectLocked | Footer::FirstCar { .. } if is(screen::CAR_SELECT) => {
+            Some(&CAR_SELECT)
+        }
+        // Use the bound hint row for the optional career actions.
+        Footer::CareerCarSelect { marker: false, sell: false, .. } if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
         _ => None,
     }
 }
 
 /// Whether the screen draws its package's own footer.
-pub fn owns(name: &str, footer: Footer) -> bool {
-    buttons(name, footer).is_some()
+pub fn owns(name: &str, footer: Footer, bindings: &Bindings, device: InputDevice) -> bool {
+    buttons(name, footer).is_some() || (device == InputDevice::Keyboard && garage::owns(name, footer, bindings))
 }
 
 /// Shows the copy of the footer for `device`, hides what the screen's state rules out, and returns the buttons a click
@@ -115,34 +121,50 @@ pub fn apply(
     bindings: &Bindings,
     device: InputDevice,
 ) -> Vec<HintArea> {
-    let Some(buttons) = buttons(name, footer) else { return Vec::new() };
+    let garage = garage::buttons(name, footer);
+    let Some(buttons) = garage.or_else(|| buttons(name, footer)) else { return Vec::new() };
     let pad = device != InputDevice::Keyboard;
+    if garage.is_some() {
+        garage::hide(tree, footer);
+        return areas(tree, buttons, pad);
+    }
     let flags: Vec<u32> = tree.nodes.iter().map(&flags).collect();
-    let other: Vec<usize> = match pad {
+    let mut other: Vec<usize> = match pad {
         false => (0..tree.nodes.len()).filter(|&i| flags[i] & PAD != 0).collect(),
         true => (0..tree.nodes.len()).filter(|&i| flags[i] & KEYBOARD != 0 && holds_key_art(tree, i)).collect(),
     };
+    // Some packages flag the caption, box and key separately, leaving their group unflagged.
+    // Hide the complete inactive copy, including the siblings of its key art.
+    other.extend(buttons.iter().filter_map(|button| {
+        let group = match pad {
+            true => button.keys,
+            false => button.pad,
+        };
+        button_root(tree, group)
+    }));
     hide_subtrees(tree, &other);
     hide_by_state(tree, footer);
-    if footer == Footer::RivalBioContinue {
-        let [continue_button] = BIO_CONTINUE;
-        let other = if pad { continue_button.keys } else { continue_button.pad };
-        legacy::hide_roots(tree, &[other]);
-    }
-    if pad && footer == (Footer::RacePhoto { race: true }) {
-        // On the pad the offset Race Stats shadow and the caption have identical depth in the PC package.
-        let position = |guid| tree.draw_order.iter().position(|&i| tree.nodes[i].guid == guid);
-        if let (Some(caption), Some(shadow)) = (position(0x000F_C866), position(0x000F_C868))
-            && caption < shadow
-        {
-            tree.draw_order.swap(caption, shadow);
-        }
+    if matches!(footer, Footer::RacePhoto { race: true })
+        && let Some(backdrop) = tree.draw_order.iter().position(|&i| tree.nodes[i].name_hash == 0x286A_9CD4)
+    {
+        // The picture includes scratches inside its window. Keep them behind the entire score strip.
+        tree.draw_order[..=backdrop].rotate_right(1);
     }
     if pad {
+        match footer {
+            Footer::RacePhoto { race: true } => order_caption(tree, 0x000F_C866, 0x000F_C868),
+            Footer::RaceResults { .. } => order_caption(tree, 0x000E_6910, 0x000F_A5B3),
+            _ => {}
+        }
         for b in buttons {
             set_pad_icons(tree, b.pad, prompts::for_action(bindings, b.action, device));
         }
     }
+    areas(tree, buttons, pad)
+}
+
+/// The drawn buttons, for the clicks.
+fn areas(tree: &UiTree, buttons: &[Button], pad: bool) -> Vec<HintArea> {
     buttons
         .iter()
         .filter_map(|b| {
@@ -170,6 +192,16 @@ fn hide_by_state(tree: &mut UiTree, footer: Footer) {
         }
         // The original's message setup hides the Re-Play buttons of a message that is not a voice message.
         Footer::SmsMessage { replay: false } => legacy::hide_roots(tree, &[MESSAGE[2].keys, MESSAGE[2].pad]),
+        Footer::FirstCar { offered } => {
+            legacy::hide_roots(tree, &CAR_SELECT_UNUSED);
+            let hidden: Vec<_> = CAR_SELECT
+                .iter()
+                .filter(|b| !offered || b.action == Action::MenuBack)
+                .flat_map(|b| [b.keys, b.pad])
+                .filter_map(|group| button_root(tree, group))
+                .collect();
+            hide_subtrees(tree, &hidden);
+        }
         Footer::CarSelect => legacy::hide_roots(tree, &CAR_SELECT_UNUSED),
         // A locked car: Back only.
         Footer::CarSelectLocked => {
@@ -181,7 +213,10 @@ fn hide_by_state(tree: &mut UiTree, footer: Footer) {
             let mut hidden = CAR_SELECT_UNUSED.to_vec();
             hidden.extend([CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
             if !back {
-                hidden.extend([CAR_SELECT[0].keys, CAR_SELECT[0].pad]);
+                hidden.push(CAR_SELECT[0].keys);
+                if let Some(back) = button_root(tree, CAR_SELECT[0].pad) {
+                    hide_subtrees(tree, &[back]);
+                }
             }
             match accept.and_then(i18n::game) {
                 Some(text) => {
@@ -212,6 +247,7 @@ const PACKAGES: [&str; 5] =
 /// them from the start (read live with the keyboard on the photo, the results and the car lot), and the presented tree
 /// drops the copy of the device not in use (`apply`).
 pub fn reveal_keys(rt: &mut Runtime, package: PackageId, name: &str) {
+    garage::reveal(rt, package, name);
     if !PACKAGES.iter().any(|file| name.eq_ignore_ascii_case(file)) {
         return;
     }
@@ -231,9 +267,16 @@ fn holds_key_art(tree: &UiTree, root: usize) -> bool {
     is_key(&tree.nodes[root]) || descendants_of(tree, root).into_iter().any(|i| is_key(&tree.nodes[i]))
 }
 
-/// The nodes below the first node named `group` (not the group itself).
+/// Five groups on car select have the pad Back name. Only this one holds the button.
+fn button_root(tree: &UiTree, group: u32) -> Option<usize> {
+    tree.nodes.iter().position(|n| n.name_hash == group && (group != CAR_SELECT[0].pad || n.guid == 0x0010_580B))
+}
+
+/// Cross, Circle, Triangle, Square and Select. Showcase also has a background picture.
+const PAD_ART: [u32; 5] = [0x0295_9349, 0x54A6_8051, 0x6851_AAF5, 0x7A8B_6BD0, 0x79AD_657F];
+
 fn descendants(tree: &UiTree, group: u32) -> Vec<usize> {
-    let Some(root) = tree.nodes.iter().position(|n| n.name_hash == group) else { return Vec::new() };
+    let Some(root) = button_root(tree, group) else { return Vec::new() };
     descendants_of(tree, root)
 }
 
@@ -272,12 +315,13 @@ fn set_text(tree: &mut UiTree, names: &[u32], text: &str) {
     }
 }
 
-/// Draws the remake's glyph of the pad button on every picture of a pad group. A binding with no glyph (a key) keeps
-/// the package's picture.
+/// The bound pad glyph. Replacements with text wait until the hit areas have been read.
 fn set_pad_icons(tree: &mut UiTree, group: u32, prompt: Prompt) {
     let Prompt::Icon(glyph) = prompt else { return };
     for i in descendants(tree, group) {
-        if let NodeKind::Image { texture, uv, .. } = &mut tree.nodes[i].kind {
+        if let NodeKind::Image { texture, uv, .. } = &mut tree.nodes[i].kind
+            && PAD_ART.contains(texture)
+        {
             *texture = ATLAS;
             *uv = glyph.uv();
         }

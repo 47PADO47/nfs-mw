@@ -145,8 +145,8 @@ renderer around them (`cargo test -p blackbox-gpu-passes -- --include-ignored`).
   9 km, fog, alpha-test cut-outs, blend order, clip rectangles, and that the UI is never post-processed.
 - **API tests** check the native `Capabilities` (FXAA; bilinear and FSR 1; every tone map; bloom; no ray
   tracing; `compressed_bc` from the adapter), `resolve` and `apply_graphics` on a real renderer.
-- **Digest tests** guard the native image. Each testkit scene is rendered at 256x144 under five settings (direct
-  path, offscreen, FXAA, bloom with ACES, FSR 1 at 67 %) and its 32x18 grid of mean colours is compared to a digest
+- **Digest tests** guard the native image. Each testkit scene is rendered at 256x144 under four settings (direct
+  path, offscreen, FXAA, FSR 1 at 67 %) and its 32x18 grid of mean colours is compared to a digest
   stored as a Rust constant (`gpu/parity/digests/`), within +-2 per channel. Any change to what the native
   renderer draws moves some cell, so an intended change updates the digests in the same commit.
 
@@ -228,6 +228,7 @@ they are never saved, and without them nothing changes (`crates/nfsmw/src/parity
 
 | Option | Effect |
 |---|---|
+| `--skip-cinematics` | Skip the race intro on a scripted `view-world --drive --race` capture. A screenshot waits for its drive script with zero frame time, so an intro which needs real frame time can otherwise stall the capture. Also available in `play`. |
 | `--race <EVENT>` | Starts in this race, skipping the menus: a career event id (`16.1.1`) or a race name, as the console's `race start` takes it. The race is queued as a quick race is and starts when the car stands, through the same start path. It needs `--drive` |
 | `--race-opponents <N>`, `--race-laps <N>` | The opponents and the laps; left out, the event's own. `race start <race> opponents=N laps=N` in the console does the same |
 | `--race-difficulty <LEVEL>` | The quick-race difficulty: `easy`, `medium` or `hard` (the levels 33, 66 and 100 the quick race writes) or a `DifficultyLevel` of 0 to 100. Left out, the event's own `DifficultyLevel`: 100, hard, in 250 of the 255 races ([gameplay-races.md](formats/gameplay-races.md) section 3.3). It sets the opponents' skills and the catch-up's class; a `--race` run is a quick race |
@@ -304,9 +305,11 @@ A gate is tested once a tick, so a time is that of the tick the car crossed in.
   force (both 0). `nitrous` is true while the car's nitrous burns (always false for the player's car). `stand_in` is true while the racer moves on its off-world stand-in rather than by physics; its
   `controls` are then those of its last physics step.
 - The player's vehicle record is the car folder's own `pvehicle`: `--drive BMWM3GTR` races `bmwm3gtr`, and
-  `--drive BMWM3GTRE46` races `bmwm3gtre46`, the record the prologue's M3 GTR uses (`CAR:PRESET` adds a preset ride's
+  `--drive BMWM3GTRE46` races `bmwm3gtre46` (`CAR:PRESET` adds a preset ride's
   parts, as `BMWM3GTRE46:M3GTRCAREERSTART`). The two records differ in engine, gearing, tires, brakes, chassis and mass,
-  and only `bmwm3gtre46` has induction. The header's `world.player_car` is the folder the run drove.
+  and only `bmwm3gtre46` has induction. Queued career races also apply the forced preset's
+  vehicle link. For the starting BMW that selects `m3gtre46careerstart`, a distinct
+  engine and transmission. The header's `world.player_car` is the folder the run drove.
 
 ### Without a window and without sound
 
@@ -340,6 +343,9 @@ samples and opens no output device (`crates/nfsmw/src/audio/silent.rs`). Sounds 
 audio trace (`NFSMW_AUDIO_TRACE=<file>`, JSON lines) shows what a player would have heard. Its `output` record names the
 output: `device`, `silent` or `none`.
 
+`NFSMW_AUDIO_RECORD=<file.wav>` with it keeps the samples: the mixer then runs at the pace of the game's own clock, so with
+`NFSMW_LAB_FRAME_SECONDS` the file fits a film made of every frame, however long each took (`audio/record.rs`).
+
 Every front-end sound message a screen sends is one `fe_cue` record (`crates/nfsmw/src/audio/menu/cue_log.rs`).
 `trigger` is the cue, `success` whether a voice started, and `detail` holds:
 
@@ -350,7 +356,7 @@ Every front-end sound message a screen sends is one `fe_cue` record (`crates/nfs
 | `candidate` | the trigger the message maps to before the screen's gates |
 | `result` | `played` with `voice=started instance=N`, or `voice=dropped: ...`/`failed: ...` when no voice started; `suppressed` with `gate=...` |
 | `gate` | `frame: ...` (the same cue already came this frame), `screen gate: <logic>` (the screen's own filter), `no trigger: <logic>`, `unmapped input`, `orbit footer: direction`, `rival bio: input back` |
-| `bus`, `effective` | the effects bus: `master`, `sfx`, their product as the cue meets it, and the `movie_active` and `world_muted` presentation state |
+| `bus`, `effective` | the effects bus: `master`, `sfx`, the mapped control gain relative to full, and the `movie_active` and `world_muted` presentation state |
 
 A started voice also has its `menu_trigger` record with the same instance.
 
@@ -445,7 +451,7 @@ lines in a row can share a `sim_time`.
 | `car_lot_list` | the lot as it opens: `tab`, `first_car`, `cursor` (the row shown first) and `rows` (`car`, `price`, `locked`) in list order |
 | `pad` | a pad button a screen received: `screen`, `button` (what answered or closed it) |
 | `gps_route`, `gps_end` | a GPS route set (`target`, `car`, `segments`, `polyline`: the route's road every 25 m, render space) or ended (`why`: `finished`, `lost`, `cleared`) |
-| `gps_sample` | once a second while a route is set: `car`, `heading`, `speed`, `state`, `aim` (the arrow's look-ahead point) and `aim_dir`, `bearing_wanted`, `bearing_drawn`, `arrow_yaw`, `arrow_tip` (where the drawn model's point goes), `arrow_shown`, `road_dir` and `off_road_m` (the route's road nearest the car), `to_target_m`, `next_turn`. Angles in degrees on the render ground plane |
+| `gps_sample` | once a second while a route is set: `car`, `heading`, `speed`, `state`, `aim` (the arrow's look-ahead point) and `aim_dir`, `deviation`, `arrow_yaw`, `arrow_tip` (where the drawn model's point goes), `arrow_shown`, `road_dir` and `off_road_m` (the route's road nearest the car), `to_target_m`, `next_turn`. Angles in degrees on the render ground plane |
 | `career_start` | `--career-start first-car-lot` set the prologue's end state: `at`, `cash` |
 | `career_state` | when any of these changed since the last such line: `playing`, `alias`, `stage` (the bin), `cash`, `car_handle`, `car`, `cars_owned`, `flags` (settings flags, hex), `won_in_career` (event ids), `unlocked_in_career` (a count), `rival_beaten` |
 | `run_end` | `reason`: `first_car_bought` with `--exit-after-first-car`, `first_visit_done` with `--exit-after-first-visit` |

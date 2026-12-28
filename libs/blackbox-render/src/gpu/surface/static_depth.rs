@@ -4,9 +4,9 @@
 //! where a dynamic model covers the static scene, so pixels and taps far from one skip the extra reads.
 use blackbox_gfx::Shading;
 
-/// Models drawn after the snapshot: vehicles (lit and glossy materials) and characters. Everything else is scenery.
+/// Models drawn after the snapshot: vehicles, characters and camera markers. Everything else is scenery.
 pub(super) fn dynamic(shading: Shading) -> bool {
-    matches!(shading, Shading::Lit | Shading::Character | Shading::Glossy(_))
+    matches!(shading, Shading::Lit | Shading::WorldMarker | Shading::Character | Shading::Glossy(_))
 }
 
 /// Screen pixels per side of a tile at the finest tile level.
@@ -74,14 +74,17 @@ impl StaticDepth {
             source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/static_depth.wgsl").into()),
         });
         let pipeline = |entry| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: None,
-                module: &module,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                cache,
-            })
+            blackbox_gpu_passes::compile::compute(
+                device,
+                &wgpu::ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: None,
+                    module: &module,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache,
+                },
+            )
         };
         Self {
             snapshot: pipeline("snapshot"),

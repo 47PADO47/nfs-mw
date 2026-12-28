@@ -19,7 +19,7 @@ pub(super) enum FrameOutput<'a> {
 pub(super) enum Acquired {
     /// The window's next image, presented once the frame is submitted.
     Surface(wgpu::SurfaceTexture, wgpu::TextureView),
-    /// A view nothing presents: a headless output texture, or the Streamline swapchain's.
+    /// A view wgpu does not present: a headless output texture, the spare image, or the Streamline swapchain's.
     View(wgpu::TextureView),
 }
 
@@ -68,9 +68,14 @@ impl Renderer {
     }
 
     /// The image this frame's last passes write. `Ok(None)` skips the frame: the window is minimised, timed out, or
-    /// its surface had to be reconfigured.
+    /// its surface had to be reconfigured. While the display is off the image is a spare one (`spare_output.rs`).
     pub(super) fn acquire_output(&mut self) -> Result<Option<Acquired>, RenderError> {
         let acquire_started = std::time::Instant::now();
+        if let Some(view) = self.spare_view() {
+            self.surface_missed = false;
+            self.performance.acquire_wait_ms = acquire_started.elapsed().as_secs_f32() * 1000.0;
+            return Ok(Some(Acquired::View(view)));
+        }
         let acquire_trace = blackbox_trace::scope("Wait: acquire surface");
         let acquired = self.acquire_image(acquire_started)?;
         self.surface_missed = acquired.is_none();

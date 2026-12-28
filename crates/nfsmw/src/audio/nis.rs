@@ -8,15 +8,16 @@
 //! until the request changes.
 use super::radio::feeder::FileSource;
 use super::streams::{Event, Kind};
-use super::{Audio, Group, pcm};
+use super::{Audio, multichannel::scene, volume};
 use ea_audio::speech::{Sentences, SpeechIndex};
 use game_install::GameDir;
 use kira::Tween;
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+#[cfg(test)]
+use kira::sound::static_sound::StaticSoundHandle;
 use nfsmw_data::sound::nis_take;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
 const EVENTS: &str = "SOUND/STREAMS/NISAudio.evt";
@@ -48,7 +49,7 @@ impl Requested {
 }
 
 /// The result of reading a take: `Ok(None)` when the scene has no stream.
-type Take = Result<Option<StaticSoundData>, String>;
+type Take = Result<Option<scene::Clip>, String>;
 
 /// A take being decoded on its own thread; the thread leaves the result in it.
 type Slot = Arc<Mutex<Option<Take>>>;
@@ -107,12 +108,15 @@ fn spawn_take(dir: &GameDir, scene: &str, countdown: bool) -> Slot {
 #[derive(Default)]
 pub(super) struct NisAudio {
     requested: Requested,
-    voice: Option<StaticSoundHandle>,
+    voice: Option<scene::Handle>,
     /// The trace instance and the scene of `voice`.
     voice_instance: u64,
     voice_scene: Option<String>,
     /// The scene whose take is being decoded, and the take when the thread is done.
     pending: Option<(String, Slot)>,
+    /// When the take was asked for: the scene's clock runs from then on.
+    asked: Option<Instant>,
+    held_since: Option<Instant>,
 }
 
 impl Drop for NisAudio {
@@ -124,6 +128,12 @@ impl Drop for NisAudio {
 thread_local! {
     /// A NIS scene was skipped since the audio plugin last looked ([`note_skip`]).
     static SKIPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DDAY_SPEECH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The opening chase schedules this line separately from its cinematic stream.
+pub fn note_dday_speech() {
+    DDAY_SPEECH.set(true);
 }
 
 /// The player skipped the NIS scene: a skip clears the speech queue (`nis-player-2.md` section 13). Call it on the
@@ -143,6 +153,27 @@ pub(super) fn skip_pending() -> bool {
 }
 
 impl NisAudio {
+    pub(super) fn set_paused(&mut self, paused: bool) {
+        self.hold_decode_clock(paused, Instant::now());
+        if let Some(voice) = self.voice.as_mut() {
+            match paused {
+                true => voice.pause(Tween { duration: Duration::ZERO, ..Tween::default() }),
+                false => voice.resume(Tween::default()),
+            }
+        }
+    }
+
+    fn hold_decode_clock(&mut self, paused: bool, now: Instant) {
+        if paused {
+            self.held_since.get_or_insert(now);
+            return;
+        }
+        if let (Some(start), Some(asked)) = (self.held_since.take(), &mut self.asked) {
+            // A request made inside a hold has no running time yet.
+            *asked += now.duration_since(start.max(*asked));
+        }
+    }
+
     /// Whether the voice still plays. False when no scene is playing, when its take has ended, or while it is decoding.
     pub fn playing(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.state() != PlaybackState::Stopped)
@@ -151,7 +182,7 @@ impl NisAudio {
     /// Puts `voice` in the place of a decoded take, for tests over an install without the NIS stream.
     #[cfg(test)]
     pub(super) fn set_voice(&mut self, voice: StaticSoundHandle) {
-        self.voice = Some(voice);
+        self.voice = Some(scene::Handle::single(voice));
     }
 
     /// The scene whose take the voice plays.
@@ -163,6 +194,7 @@ impl NisAudio {
     /// whether it still played, when there was a voice.
     pub fn stop(&mut self) -> Option<(u64, bool)> {
         self.pending = None;
+        self.asked = None;
         let mut voice = self.voice.take()?;
         let playing = voice.state() != PlaybackState::Stopped;
         voice.stop(Tween { duration: Duration::ZERO, ..Tween::default() });
@@ -183,6 +215,7 @@ impl NisAudio {
     fn begin(&mut self, dir: &GameDir, scene: &str, countdown: bool) {
         let slot = claim_prefetched(scene, countdown).unwrap_or_else(|| spawn_take(dir, scene, countdown));
         self.pending = Some((scene.to_owned(), slot));
+        self.asked = Some(Instant::now());
     }
 
     /// The take being decoded, once it is done.
@@ -228,18 +261,20 @@ fn load(dir: &GameDir, scene: &str, countdown: bool) -> Take {
     let path = dir.resolve(STREAM).ok_or("NISAudio.big missing")?;
     let file = FileSource::open(path).map_err(|e| e.to_string())?;
     let decoded = tables.index.banks()[take.bank].decode(&file, take.take).map_err(|e| e.to_string())?;
-    Ok(Some(pcm::sound(&decoded)))
+    Ok(Some(scene::Clip::new(&decoded)))
 }
 
 impl Audio {
     /// Follow the NIS player's request. A changed request stops the voice, and a scene starts decoding its take, which
-    /// plays on the first update after it is ready.
+    /// plays on the first update after it is ready, from as far in as the decoding took.
     pub(super) fn update_nis(&mut self, wanted: Option<&NisAudioRequest>) {
-        self.play_ready_nis_take();
         if let Some(instance) = self.nis.take_ended() {
             self.trace_stream(Event::End, Kind::Nis, instance, "take over");
         }
         if !self.nis.requested.set(wanted) {
+            if !self.streams_paused() {
+                self.play_ready_nis_take();
+            }
             return;
         }
         self.trace.record(super::trace::Record {
@@ -272,7 +307,10 @@ impl Audio {
                 return;
             }
         };
-        match self.play(Group::Sfx, sound) {
+        // A take that was ready late starts where it would have been, in step with the picture.
+        let late = self.nis.asked.map_or(0.0, |asked| asked.elapsed().as_secs_f64());
+        let level = volume::decibels(self.stream_levels.nis(&scene));
+        match self.output().and_then(|o| o.sfx.play(sound.at(late, level)).map_err(|e| e.to_string())) {
             Ok(voice) => {
                 let instance = self.trace.instance();
                 self.trace_stream(Event::Start, Kind::Nis, instance, &scene);
@@ -282,6 +320,14 @@ impl Audio {
             }
             Err(error) => log::warn!("NIS audio cannot play {scene}: {error}"),
         }
+    }
+
+    /// Keeps the voice at the authored level of its scene.
+    pub(super) fn level_nis_voice(&mut self) {
+        let Some(scene) = self.nis.scene() else { return };
+        let level = volume::decibels(self.stream_levels.nis(scene));
+        let Some(voice) = &mut self.nis.voice else { return };
+        voice.set_volume(level, Tween::default());
     }
 
     /// Stop the NIS audio at once and forget its request, so the same scene starts again when asked for.
@@ -299,11 +345,22 @@ impl Audio {
 
     /// A skipped NIS scene clears the speech queue and stops the line that sounds (`nis-player-2.md` sections 12 and
     /// 13): its phone call or speech line does not outlive the scene. Runs before the frame's new voices are served.
-    pub(super) fn follow_nis_skip(&mut self) {
-        if !take_skip() {
-            return;
+    pub(super) fn follow_nis_speech(&mut self) {
+        let dday = DDAY_SPEECH.replace(false);
+        if take_skip() {
+            self.silence_speech("nis skipped");
+        } else if dday && self.speech.audible() {
+            match self.speech() {
+                Ok(speech) => {
+                    if let Some(event) = speech.dispatcher().find("D_Day") {
+                        speech.request(event.id, 0);
+                    } else {
+                        log::warn!("opening chase: no D_Day speech event");
+                    }
+                }
+                Err(error) => log::warn!("opening chase speech unavailable: {error}"),
+            }
         }
-        self.silence_speech("nis skipped");
     }
 
     /// Whether the NIS audio still plays.
@@ -348,6 +405,43 @@ mod tests {
                 assert!(pcm.duration_secs() > 0.0);
             }
         }
+    }
+
+    #[test]
+    #[ignore = "needs installed NIS audio index, sentence table and stream"]
+    fn installed_blacklist_and_end_scenes_select_their_own_audio() {
+        use nfsmw_data::sound::{NIS_SCENES, nis_countdown_take};
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let tables = tables(&dir).unwrap();
+        let file = FileSource::open(dir.resolve(STREAM).unwrap()).unwrap();
+        let mut unique = std::collections::BTreeSet::new();
+        for (row, &scene) in NIS_SCENES.iter().enumerate().skip(18) {
+            let full = nis_take(&tables.index, &tables.sentences, scene);
+            let countdown = nis_countdown_take(&tables.index, &tables.sentences, scene);
+            if scene == "IntroNisBL01" {
+                assert!(full.is_none() && countdown.is_none());
+                continue;
+            }
+            let full = full.unwrap_or_else(|| panic!("missing {scene}"));
+            let expected = match row {
+                19..=23 => (0, (row - 19) * 2),
+                24 => (0, 8),
+                25..=26 => (0, 12),
+                27..=35 => (0, (row - 19) * 2),
+                36..=63 => (1, (row - 36) % 14),
+                _ => (1, 14 + row - 64),
+            };
+            assert_eq!((full.bank, full.take), expected, "{scene}");
+            assert_eq!(countdown.map(|t| (t.bank, t.take)), (row < 36).then_some((0, full.take + 1)), "{scene}");
+            for take in [Some(full), countdown].into_iter().flatten() {
+                if !unique.insert((take.bank, take.take)) {
+                    continue;
+                }
+                let pcm = tables.index.banks()[take.bank].decode(&file, take.take).unwrap();
+                assert!(pcm.samples.iter().any(|sample| sample.abs_diff(0) > 100), "silent {scene}");
+            }
+        }
+        assert_eq!(unique.len(), 48);
     }
 
     #[test]

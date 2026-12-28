@@ -55,7 +55,7 @@ impl Screens {
         };
         note.candidate = candidate;
         match self.sound_trigger(package, message, candidate) {
-            Ok(id) => crate::audio::menu::request_cue(id, note),
+            Ok(id) => self.quick.cue(id, note),
             Err(gate) => {
                 note.gate = Some(gate);
                 crate::audio::menu::note_suppressed(note);
@@ -68,6 +68,11 @@ impl Screens {
             .iter()
             .find(|screen| screen.name.eq_ignore_ascii_case(crate::frontend::ids::screen::PHOTO))
             .map(|screen| screen.logic.holds_photo_audio_pause())
+    }
+
+    pub(in crate::frontend) fn offers_pause_map(&self) -> bool {
+        self.top_accepts_input()
+            && self.stack.last().is_some_and(|s| s.logic.footer() == crate::frontend::logic::Footer::PauseMap)
     }
 
     pub(super) fn top_accepts_input(&self) -> bool {

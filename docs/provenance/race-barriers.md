@@ -28,9 +28,24 @@ routines already listed in [career-regions.md](career-regions.md) (`FUN_0064b410
 | Unload | `FUN_007307e0` | `0x007307E0` | `0x34108`: zeroes `DAT_009a3a64` / `DAT_009a3a68`, calls `FUN_00723bf0` |
 | Look up an override's info | undefined | `0x007287F0` | index check against `DAT_009a3a68`; record `DAT_009a3a64 + 6 * i`; section `i16 +0`, instance `i16 +2`, info index `inst + 0x3E`, info array at section header `+0x18`, stride `0x48`; returns info `+0x44` |
 | Group list load | `FUN_00728c00` | `0x00728C00` | chunk `0x34109`: records linked into `DAT_009ab24c`; size `(2 * count + 0x17) & ~3` with count `i16 +0xE` |
-| Road flag recompute | `FUN_007889d0` | `0x007889D0` | clears `+0xB & 0xCF` on all `DAT_009b3874` segments (stride `0x16`); exemption: race status `DAT_0091e000 +0x1968` set: `FUN_005fcb20` start count, `FUN_005fb3b0(i)` start (position `+0x28`, direction `+0x34`), segment `FUN_00785a00(pos, dir, 1.0, ...)`, road id segment `+6`; else the constants `-2511.0` (`0xC51CF000`), `147.8` (`0x4313CCCD`), `1783.0` (`0x44DEE000`), direction `(-0.7, 0, 0.7)`; per enabled line (`DAT_009aa9c4` count, `DAT_009aa9c8` array, `+0x10` enabled): physics points `(-y, 0, x)`, grid walk `FUN_0077ae80(DAT_009b38a8, ...)`, per segment `FUN_0076d7a0`; skip exempt roads; set `+0xB \|= 0x10` when line `+0x12 == 0`, else `0x20` |
+| Road flag recompute | `FUN_007889d0` | `0x007889D0` | clears `+0xB & 0xCF` on all `DAT_009b3874` segments (stride `0x16`); exemption: race status `DAT_0091e000 +0x1968` set: `FUN_005fcb20` count and `FUN_005fb3b0(i)` marker of the race attribute `0xF380286B` (`BarrierExemptions`; position `+0x28`, direction `+0x34`), segment `FUN_00785a00(pos, dir, 1.0, ...)`, road id segment `+6`; else the constants `-2511.0` (`0xC51CF000`), `147.8` (`0x4313CCCD`), `1783.0` (`0x44DEE000`), direction `(-0.7, 0, 0.7)`; per enabled line (`DAT_009aa9c4` count, `DAT_009aa9c8` array, `+0x10` enabled): physics points `(-y, 0, x)`, grid walk `FUN_0077ae80(DAT_009b38a8, ...)`, per segment `FUN_0076d7a0`; skip exempt roads; set `+0xB \|= 0x10` when line `+0x12 == 0`, else `0x20` |
 | Segment against a line | `FUN_0076d7a0` | `0x0076D7A0` | curve of the segment `FUN_00765770`; piece count from `FUN_007c4b80` (float to int, its input not followed), raised to 4 when below 5; samples `t = i / n` for `i = 0..=n` via `FUN_005d0c70`, 2D point `(z, -x)`; `FUN_00722980(line a, line b, p_i, p_i-1)` tests the piece |
+| Barrier exemption marker | `FUN_005fb3b0` | `0x005FB3B0` | `FUN_00454810(0xF380286B, index)` on the race's collection, then the marker object of that key (`FUN_005e18c0`); an earlier reading took these for the race's start points |
+| Traffic exit choice | `FUN_00774c50` | `0x00774C50` | the random branch keeps an exit when it is not the current segment, traffic is allowed on it and on the plain segment behind it (segment `+0xA` bit 1 clear), that segment is not one-way against, and the exit has a traffic lane; neither barrier bit (`+0xB & 0x30`) is read |
 | Scripted group toggle | `FUN_0062ef00` | `0x0062EF00` | enables (`FUN_0064b410`) or disables (`FUN_0072c620`) a named group; constructors `FUN_0062efd0`, `FUN_0062f030`; not traced |
+
+## Who a wall stops (spec section 6)
+
+- The pack-load pass that puts `0xC0` on grouped instances and their barriers, the collider that hands the body's
+  mask to the barrier list, and the list's instance and surface tests were read in the CC0 decompilation
+  ([dbalatoni13/nfsmw](https://github.com/dbalatoni13/nfsmw), revision `80993f35224c61d2f1b135beba76c6f8234c7940`:
+  `WCollisionAssets::SetExclusionFlags`, `RigidBody` constructor and world-collision step, `WCollider`,
+  `WCollisionMgr::GetBarrierList`). The PC pack-load pass (`0x0076C6A0`) was decompiled and agrees.
+- The mask per driver class is in the PC vehicle builder (`0x00685240`): a switch on the driver class through the
+  jump table at `0x00685780` and the byte table at `0x0068578C` (`00 02 01 00 02 02 00`) gives 0 for classes 0, 3
+  and 6, `0x40` for 1, 4, 5 and any other value, `0x80` for 2. The same values are in
+  [vehicle-ground-reference.md](../specs/vehicle-ground-reference.md).
+- Not run in the original: no capture of a traffic car or a cop crossing a wall was taken.
 
 ## Data facts
 

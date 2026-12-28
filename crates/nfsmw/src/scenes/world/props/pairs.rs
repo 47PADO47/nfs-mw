@@ -38,7 +38,6 @@ impl PropWorld {
                     let Some(c) = first.contact(&second) else { continue };
                     let attached = [pa.attached, pb.attached];
                     let relative = pa.rigid.point_velocity(c.point) - pb.rigid.point_velocity(c.point);
-                    let closing = relative.length();
                     let ha = contact::parameters(&pa.rigid, c.normal, sa, pa.attached, sb.immobile || pb.attached);
                     let hb = contact::parameters(&pb.rigid, -c.normal, sb, pb.attached, sa.immobile || pa.attached);
                     let response = contact::resolve(&mut pa.rigid, &mut pb.rigid, c, ha, hb, Separation::NormalSpeed);
@@ -52,12 +51,13 @@ impl PropWorld {
                     let [ia, ib] = response.immobile;
                     pa.attached &= ia;
                     pb.attached &= ib;
-                    for (source, owner, life, rigid, surface, normal, velocity, delta, detached) in [
+                    for (source, owner, life, rigid, own, surface, normal, velocity, delta, detached) in [
                         (
                             sa.sound_profile,
                             ca.effect_owner,
                             &ca.effect_lifetime,
                             &pa.rigid,
+                            first.surface,
                             second.surface,
                             c.normal,
                             relative,
@@ -69,6 +69,7 @@ impl PropWorld {
                             cb.effect_owner,
                             &cb.effect_lifetime,
                             &pb.rigid,
+                            second.surface,
                             first.surface,
                             -c.normal,
                             -relative,
@@ -85,6 +86,7 @@ impl PropWorld {
                             delta,
                             rigid.linear_velocity,
                         );
+                        raw.own_surface = own;
                         raw.detached = detached;
                         raw.detached_normal = c.normal;
                         effects::push(&mut self.effect_contacts, source, owner, life, raw);
@@ -107,8 +109,9 @@ impl PropWorld {
                     .emit(&mut self.sound_contacts, response.notification_delta_v);
                     pa.moved |= !ia;
                     pb.moved |= !ib;
-                    self.contact_event(a, attached[0], closing);
-                    self.contact_event(b, attached[1], closing);
+                    let closing = response.reaction.closing_speed.abs();
+                    self.contact_event(a, attached[0], closing, response.notification_delta_v[0], None);
+                    self.contact_event(b, attached[1], closing, response.notification_delta_v[1], None);
                 }
             }
             self.regrid(a);

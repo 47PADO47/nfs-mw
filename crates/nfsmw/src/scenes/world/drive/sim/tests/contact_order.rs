@@ -32,6 +32,7 @@ pub(super) fn attached_pole() -> Placed {
     let dynamics = Arc::new(PropDynamics {
         sound_profile: 0,
         camera_avoidable: false,
+        ai_avoidable: false,
         mass: 200.0,
         tensor_scale: Vec3::ONE,
         body: Default::default(),
@@ -139,7 +140,7 @@ fn completed_player_observation_reports_this_ticks_property_contact_once() {
     car.vehicle.body_mut().place(Vec3::ZERO, Quat::IDENTITY);
     car.vehicle.body_mut().linear_velocity = Vec3::Z * 30.0;
     let start = car.begin_step_with_delta(FIXED_STEP, &DriveInput::default(), true, Some(&mut props));
-    car.begin_body(&start, Some(&collision));
+    car.begin_body(&start);
     traffic.collide_pairs(Some(&mut car));
     assert!(!traffic.take_strikes().property, "pair observation must not invent a property contact");
     car.finish_body(&start, &NoGround, Some((&collision, &mut props)));

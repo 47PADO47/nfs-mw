@@ -191,3 +191,72 @@ fn a_watched_or_skipped_dday_intro_starts_the_race_under_the_events_light() {
         assert!(scene.abandon_race());
     }
 }
+
+#[test]
+#[ignore = "needs installed race data and the road network; set NFSMW_GAME_DIR"]
+fn a_race_keeps_its_own_time_and_weather_through_a_restart_and_gives_the_worlds_back() {
+    use crate::settings::{DayTime, WeatherMode};
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+    let options = Options {
+        at: Some([2151.0, 1399.0]),
+        height: 40.0,
+        heading: 45.0,
+        pitch: -20.0,
+        fog_distance: 1500.0,
+        wait_for_load: true,
+        drive: Some(DriveOptions { car: "ELISE".into(), script: None }),
+    };
+    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    scene.init(&mut renderer).unwrap();
+    // The player has fog, with the clouds, the road and the rain held by hand, and no nights.
+    scene.tuning.weather.mode = WeatherMode::Fog;
+    scene.set_rain(true, 0.5);
+    let held = crate::viewer::Environment {
+        cloud_override: Some(0.25),
+        road_wetness_override: Some(0.75),
+        ..scene.environment_state()
+    };
+    scene.set_environment(held);
+    pump(&mut scene, &mut renderer, |s| s.ready());
+    let own = |scene: &WorldScene| {
+        let now = scene.environment_state();
+        (now.cloud_override, now.road_wetness_override, scene.rain.setting(), scene.weather(), now.hour)
+    };
+    let before = own(&scene);
+    let race = "10_2_1_sprint";
+
+    scene.start_race(race, RaceOptions::default()).unwrap();
+    assert_eq!(own(&scene), before, "Default leaves the time and the weather as they are");
+    assert!(scene.abandon_race());
+
+    let chosen =
+        RaceOptions { time: Some(DayTime::Night), weather: Some(WeatherMode::Storm), ..RaceOptions::default() };
+    scene.start_race(race, chosen).unwrap();
+    for restart in [false, true] {
+        if restart {
+            assert!(scene.restart_race_now());
+        }
+        let now = scene.environment_state();
+        assert!((now.hour - 22.0).abs() < 0.01, "restart {restart}: {}", now.hour);
+        assert_eq!((now.cloud_override, now.road_wetness_override), (None, None));
+        assert_eq!((now.cloud_intensity, now.rain_intensity), (1.0, 1.0), "restart {restart}: at once");
+        pump(&mut scene, &mut renderer, running);
+        for _ in 0..600 {
+            scene.update(&mut renderer, &ActionState::default(), STEP);
+        }
+        let now = scene.environment_state();
+        assert!(now.hour > 22.0 && now.hour < 22.5, "restart {restart}: the clock runs on: {}", now.hour);
+        assert_eq!((now.cloud_intensity, now.rain_intensity), (1.0, 1.0), "restart {restart}: the storm stays");
+        assert!(scene.sun.cycle().is_some_and(|cycle| cycle.night > 0.9), "restart {restart}: a real night");
+        assert_eq!(scene.tuning.weather.mode, WeatherMode::Fog, "the player's setting is not touched");
+    }
+
+    assert!(scene.abandon_race());
+    let after = own(&scene);
+    assert_eq!((after.0, after.1, after.2, after.3), (before.0, before.1, before.2, before.3));
+    assert!((after.4 - before.4).abs() < 0.01, "the clock is back: {} and {}", after.4, before.4);
+    scene.update(&mut renderer, &ActionState::default(), STEP);
+    assert!(scene.sun.cycle().is_none(), "and the nights are gone");
+    scene.close(&mut renderer);
+}

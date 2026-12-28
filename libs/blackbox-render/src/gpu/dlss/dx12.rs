@@ -12,7 +12,7 @@ unsafe extern "C" {
         format: u32,
         color_space: u32,
     ) -> i32;
-    fn bb_sl_dx12_evaluate(images: *const Image, frame: *const Frame) -> i32;
+    fn bb_sl_dx12_evaluate(images: *const Image, count: u32, frame: *const Frame) -> i32;
     fn bb_sl_dx12_present(source: *mut std::ffi::c_void, vsync: u32) -> i32;
 }
 pub(super) fn attach(device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
@@ -54,7 +54,7 @@ pub(super) fn image(view: &wgpu::TextureView, output: bool) -> Option<Image> {
     })
 }
 pub(super) fn evaluate(images: &[Image], frame: &Frame) -> i32 {
-    unsafe { bb_sl_dx12_evaluate(images.as_ptr(), frame) }
+    unsafe { bb_sl_dx12_evaluate(images.as_ptr(), images.len() as u32, frame) }
 }
 
 /// The wgpu surface is retained for monitor/HDR metadata and window lifetime only. Its swapchain

@@ -303,25 +303,31 @@ stored, the bin counters are recomputed (3.8), and the map icons are refreshed. 
 (`InGamePhotoMaster.fng`) is shown with the speed and the bounty. In a pursuit race the call also writes the speed into
 the race's own list. A trap that is already done cannot complete again. **[exe]**
 
-**Why "too slow" is the common answer (port, `scenes/world/career/speedtraps.rs`).** Played, the message came up at most cameras. The
+**Free-roam feedback (`scenes/world/career/speedtraps.rs`).** The original script can report "too slow" at most cameras. The
 numbers were checked and are right: the speed is the car's speed along its body, `telemetry.speed_mps * 3.6` km/h (the HUD's own
 conversion), judged **once, when the car enters the trap's radius** (20 m by default, 25 or 30 on three traps; at 300 km/h the car crosses
 that in 0.24 s, so the sample is within a few km/h of the speed at the camera), and compared with `ThreshholdSpeed` in km/h (130 to 320;
 in mph they would be 81 to 199, and the table's 320 would be beyond any car in miles per hour as it is nearly at the top speed of the best
 car in km/h). So the cause is the rule, not a unit: **a trap is armed only when its bin is entered** (3.7), the 39 traps are spread over
-all 15 bins, and until the player has entered a bin its cameras say "too slow" at any speed; at the start of the career one camera
+all 15 bins, and until the player has entered a bin its cameras fail the script check at any speed; at the start of the career one camera
 (bin 15, 130 km/h) can complete, and the others ask 145 to 320 km/h. The cameras that can complete are on the minimap.
 
-Every pass is therefore written to the game's log, which the console shows, in the units the player chose (`speed_units`):
-`speed camera: too slow, 143 km/h, target 180 km/h`, `speed camera: passed, 214 km/h, target 180 km/h`, and for a trap that cannot
-complete a reason: `(not armed: bin 9 is not entered yet)` or `(already done)`. [ours]
+The remake limits the HUD failure event to cameras that can still be completed,
+using the same active check as the minimap. Crossing a locked or completed camera leaves any current message
+alone. This deliberately narrows the original script's feedback in free roam. **[ours]**
+
+Only an active pass is logged. Completed and locked cameras do not start a report,
+send feedback or interrupt music. A successful pass uses the installed
+[photo camera](roaming-presentation.md).
 
 On Continue from the free-roam speed camera photo the game resumes driving and requests a profile autosave. The normal
 autosave gate applies. One PC capture wrote the completed camera, recorded speed and bin counter as the photo closed.
 **[exe + observed]** See [career runtime provenance](../provenance/career-runtime.md).
 
-The successful crossing displays the speed and bounty in the speed-camera photo. A timed warning from an
-earlier crossing ends when the success photo opens. The mod message overlay does not repeat the photo text.
+An active miss sends one speed-trap event. The standard HUD uses the localized `HUD_TOO_SLOW` text and
+the camera flasher's 2.4 s animation. Custom uses its existing speed-trap chip. These are presentation choices
+for the remake. The successful crossing displays the speed and bounty in the speed-camera photo and replaces
+a preceding miss. Neither crossing writes to the mod message overlay. **[ours]**
 
 ### 3.8 Bin counters
 
@@ -406,7 +412,7 @@ written by `0x005F7410` and read by `0x005F81D0`:
 |---|---|
 | 0x00 | MD5 of bytes 0x10 to 0x3FFF; the load fails on mismatch |
 | 0x10 | u32 `Game` (0x656D6147), 0x14 u32 version 8 (a load needs >= 8) |
-| 0x18 to 0x34 | counts: script state records, 8-slot block, statistics, milestones, speed traps, 0x200 (bit count of the 64-byte flag set), bin counters bytes, bounty-jump keys |
+| 0x18 to 0x34 | counts: script state records, 8-slot block, statistics, milestones, speed traps, 0x200 (bit count of the 64-byte flag set), bin counters bytes, waiting text messages |
 | 0x80 | the script state records, then (16-byte aligned) the 8 x 0x20-byte block, the statistics (16 bytes each), the milestone entries (20 bytes), the speed trap entries (aligned, 20 bytes), the 64-byte flag set, the bin counters, the bounty-jump keys, two 4-byte references |
 
 Bin counter record: u16 bin index, u16 length (4), u16 completed milestones and speed traps, u16 completed events. On load
@@ -440,4 +446,4 @@ pay cash.
 6. Whether `MilestoneCompleteHeatAdjust` is used anywhere.
 7. The 12 statistic types with no producer: whether they were meant for other modes.
 8. Which of the two challenge-race progress handlers is live, and the exact meaning of `MilestoneType` 3.
-9. The parts of the save block not decoded (8-slot block, bit set, bounty-jump keys).
+9. The parts of the save block not decoded (8-slot block, bit set).

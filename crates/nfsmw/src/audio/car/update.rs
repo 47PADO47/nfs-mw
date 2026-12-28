@@ -7,9 +7,8 @@ const METRES_PER_SECOND_TO_MPH: f32 = 2.236_94;
 impl Audio {
     pub(super) fn advance_car(&mut self, car: &mut CarAudio, frame: &DriveFrame<'_>) {
         let view = super::super::AudioView {
-            speedbreaker_mix: self.speedbreaker.snapshot(),
             environment: frame.telemetry.environment.unwrap_or(frame.view.environment),
-            ..*frame.view
+            ..self.mix_view(*frame.view)
         };
         car.event_delay = frame.delay;
         let sample_available = car.aems.as_ref().is_some_and(AemsLayer::engine_available);
@@ -98,6 +97,7 @@ impl Audio {
                     dry: (levels.environment.ginsu_dry.clamp(0, 32767) >> 8) as f32 / 127.0,
                 },
                 out.tick_revision,
+                frame.delay == 0.0,
             );
         }
         if out.redlining != car.redlining {
@@ -110,10 +110,22 @@ impl Audio {
             } else {
                 1.0
             };
-            layer.set_synth_frequency(car.handle.as_ref().map_or(0.0, EngineHandle::current_frequency) * below_min);
-            layer.update(&mut KiraSampler(self), frame.dt, &Feed { engine: &out, levels: &levels });
+            // The feedback belongs to the last synthesized tick. Later
+            // ticks in a batch have no corresponding audio samples yet.
+            let frequency = car.handle.as_ref().and_then(|h| h.previous_frequency(out.tick_revision));
+            layer.set_synth_frequency(frequency.unwrap_or_default() * below_min);
+            let feed = Feed { engine: &out, levels: &levels };
+            match frame.delay > 0.0 {
+                true => layer.update(
+                    &mut super::super::aems::DelayedSampler(self, super::super::Group::Engine, frame.delay),
+                    frame.dt,
+                    &feed,
+                ),
+                false => layer.update(&mut KiraSampler(self), frame.dt, &feed),
+            }
         }
         car.contacts.set_own_scrape(car.own_sfx.as_ref().is_some_and(own_sfx::OwnSfx::has_shared_scrapes));
+        car.impacts.advance_time(frame.sim_dt);
         let hits = car.contacts.observe(self, &car.sound, car.mixer.as_ref(), frame.contacts, frame.sim_dt, &view);
         for event in hits.iter().chain(frame.events) {
             // A body hit the car has its own recording for is played from it, not from the game's collision banks.

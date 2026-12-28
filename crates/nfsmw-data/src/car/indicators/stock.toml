@@ -1,0 +1,307 @@
+# The indicator lenses of the traffic of the game itself, as in INDICATORS.TOML (docs/modding/car-lamps.md#indicators).
+
+[[car]]
+names = ["TRAF4DSEDA", "TRAFTAXI"]
+
+[[car.lamp]]
+end = "front"
+at = [1.92, 0.71, 0.405]
+size = [0.18, 0.14, 0.13]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.13, 0.575, 0.547]
+size = [0.22, 0.25, 0.065]
+
+[[car]]
+names = ["TRAF4DSEDB"]
+
+[[car.lamp]]
+end = "front"
+at = [1.9, 0.723, 0.41]
+size = [0.14, 0.095, 0.13]
+
+[[car.lamp]]
+end = "rear"
+at = [-1.98, 0.748, 0.647]
+size = [0.19, 0.085, 0.085]
+
+[[car]]
+names = ["TRAFCOURT"]
+
+[[car.lamp]]
+end = "front"
+at = [1.9, 0.723, 0.41]
+size = [0.14, 0.095, 0.13]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.085, 0.748, 0.647]
+size = [0.19, 0.085, 0.085]
+
+[[car]]
+names = ["TRAF4DSEDC"]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.085, 0.64, 0.355]
+size = [0.09, 0.16, 0.19]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFAMB"]
+
+[[car.lamp]]
+end = "front"
+at = [2.475, 0.68, 0.45]
+size = [0.07, 0.26, 0.1]
+paint = "amber"
+
+[[car.lamp]]
+end = "side"
+at = [2.27, 0.89, 0.6]
+size = [0.14, 0.04, 0.08]
+paint = "amber"
+
+[[car]]
+names = ["TRAFCAMPER"]
+
+[[car.lamp]]
+end = "side"
+at = [1.58, 1.13, 0.815]
+size = [0.16, 0.04, 0.07]
+paint = "amber"
+
+[[car.lamp]]
+end = "rear"
+at = [-2.57, 0.97, 0.56]
+size = [0.06, 0.06, 0.12]
+paint = "amber"
+
+[[car]]
+names = ["TRAFCEMTR"]
+
+[[car.lamp]]
+end = "front"
+at = [3.01, 1.115, 1.103]
+size = [0.12, 0.13, 0.135]
+
+[[car.lamp]]
+end = "side"
+at = [2.775, 1.225, 0.83]
+size = [0.15, 0.25, 0.06]
+paint = "amber"
+
+[[car]]
+names = ["TRAFDMPTR"]
+
+[[car.lamp]]
+end = "front"
+at = [3.04, 1.085, 0.97]
+size = [0.1, 0.15, 0.13]
+
+[[car.lamp]]
+end = "side"
+at = [2.808, 1.225, 0.69]
+size = [0.155, 0.25, 0.06]
+paint = "amber"
+
+[[car]]
+names = ["TRAFFICCOUP"]
+
+[[car.lamp]]
+end = "front"
+at = [2.155, 0.735, 0.475]
+size = [0.13, 0.13, 0.13]
+paint = "amber"
+
+[[car.lamp]]
+end = "rear"
+at = [-2.23, 0.73, 0.705]
+size = [0.16, 0.18, 0.19]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFFIRE"]
+
+[[car.lamp]]
+end = "front"
+at = [4.6, 1.02, 0.86]
+size = [0.1, 0.16, 0.11]
+
+[[car.lamp]]
+end = "rear"
+at = [-4.56, 1.34, 0.97]
+size = [0.08, 0.18, 0.14]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFGARB"]
+
+[[car.lamp]]
+end = "front"
+at = [3.02, 1.135, 1.078]
+size = [0.1, 0.15, 0.155]
+shape = "round"
+
+[[car.lamp]]
+end = "side"
+at = [2.78, 1.25, 0.83]
+size = [0.16, 0.3, 0.05]
+paint = "amber"
+
+[[car.lamp]]
+end = "side"
+at = [-3.66, 1.125, 0.84]
+size = [0.16, 0.45, 0.06]
+paint = "amber"
+
+[[car]]
+names = ["TRAFHA"]
+
+[[car.lamp]]
+end = "front"
+at = [1.865, 0.495, 0.449]
+size = [0.13, 0.096, 0.093]
+shape = "round"
+
+[[car.lamp]]
+end = "rear"
+at = [-1.65, 0.72, 0.522]
+size = [0.1, 0.08, 0.055]
+paint = "amber"
+
+[[car]]
+names = ["TRAFPIZZA"]
+
+[[car.lamp]]
+end = "front"
+at = [1.865, 0.495, 0.41]
+size = [0.13, 0.096, 0.096]
+shape = "round"
+
+[[car.lamp]]
+end = "rear"
+at = [-1.65, 0.72, 0.48]
+size = [0.1, 0.08, 0.05]
+paint = "amber"
+
+[[car]]
+names = ["TRAFMINIVAN"]
+
+[[car.lamp]]
+end = "front"
+at = [2.0, 0.77, 0.39]
+size = [0.12, 0.1, 0.1]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.125, 0.77, 0.58]
+size = [0.21, 0.14, 0.16]
+colour = "red"
+
+[[car]]
+names = ["TRAFNEWS"]
+
+[[car.lamp]]
+end = "front"
+at = [2.505, 0.653, 0.43]
+size = [0.07, 0.215, 0.09]
+
+[[car.lamp]]
+end = "side"
+at = [2.348, 0.88, 0.589]
+size = [0.115, 0.08, 0.047]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.78, 0.815, 0.485]
+size = [0.08, 0.17, 0.15]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFVANB"]
+
+[[car.lamp]]
+end = "front"
+at = [2.5, 0.655, 0.503]
+size = [0.06, 0.23, 0.085]
+
+[[car.lamp]]
+end = "side"
+at = [2.348, 0.88, 0.672]
+size = [0.125, 0.08, 0.065]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.78, 0.81, 0.575]
+size = [0.08, 0.16, 0.15]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFPICKUPA"]
+
+[[car.lamp]]
+end = "front"
+at = [2.53, 0.515, 0.417]
+size = [0.26, 0.08, 0.075]
+
+[[car.lamp]]
+end = "rear"
+at = [-2.16, 0.84, 0.74]
+size = [0.14, 0.16, 0.12]
+colour = "red"
+paint = "red"
+
+[[car]]
+names = ["TRAFSTWAG"]
+
+[[car.lamp]]
+end = "front"
+at = [1.955, 0.728, 0.37]
+size = [0.07, 0.085, 0.21]
+paint = "amber"
+
+[[car.lamp]]
+end = "rear"
+at = [-2.68, 0.713, 0.44]
+size = [0.08, 0.145, 0.07]
+
+[[car]]
+names = ["TRAFSUVA"]
+
+[[car.lamp]]
+end = "front"
+at = [2.245, 0.81, 0.585]
+size = [0.13, 0.08, 0.17]
+paint = "amber"
+
+[[car.lamp]]
+end = "rear"
+at = [-2.135, 0.865, 0.675]
+size = [0.23, 0.13, 0.17]
+colour = "red"
+
+[[car]]
+names = ["TRAILERA"]
+
+[[car.lamp]]
+end = "rear"
+at = [-5.095, 1.075, 0.593]
+size = [0.09, 0.15, 0.165]
+colour = "red"
+
+[[car]]
+names = ["TRAILERCON", "TRAILERCRATE", "TRAILERLOG"]
+
+[[car.lamp]]
+end = "rear"
+at = [-7.55, 1.26, 0.89]
+size = [0.22, 0.14, 0.14]
+colour = "red"
+paint = "red"

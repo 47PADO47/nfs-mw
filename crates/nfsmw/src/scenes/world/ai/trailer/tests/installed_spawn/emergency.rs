@@ -46,8 +46,13 @@ fn installed_cop_emergency_flares_follow_native_phase_damage_and_draw_order() {
     {
         let lamp = lamps.iter().find(|lamp| lamp.flags & mask != 0).expect("stock cop has red and blue markers");
         let direction = lamp.direction.normalize_or(Vec3::X);
-        let view =
-            FlareView { camera: lamp.at + direction * 20.0, forward: -direction, fov_degrees: 70.0, height: 1080 };
+        let view = FlareView {
+            glare: 0.0,
+            camera: lamp.at + direction * 20.0,
+            forward: -direction,
+            fov_degrees: 70.0,
+            height: 1080,
+        };
         assert!(emergency::intensities(on_time, mask, 0)[channel] > 0.99);
         assert_eq!(emergency::intensities(off_time, mask, 0)[channel], 0.0);
         let enabled = draw(&model.rig, on_time, mask, 0, view);

@@ -73,8 +73,7 @@ impl Course {
     }
 
     /// Percent complete (0 to 100) of a racer with `progress` standing at `position`: the laps done, the checkpoints
-    /// reached and the share of the leg to the next gate. 100 once finished. **[unconfirmed]** (the original writes
-    /// this number in code that was not read).
+    /// reached and the share of the chord to the next gate. The scene uses this fallback when there is no road path.
     pub fn percent(&self, progress: &Progress, position: Vec3) -> f32 {
         if progress.finished {
             return 100.0;
@@ -100,6 +99,21 @@ impl Course {
         let lap = ((done + leg) / total).clamp(0.0, 1.0);
         (100.0 * (progress.laps as f32 + lap) / self.laps.max(1) as f32).clamp(0.0, 100.0)
     }
+
+    /// The percent complete measured along the road by `road`, or straight between the gates when it has no measure.
+    pub(crate) fn percent_on_road(
+        &self,
+        progress: &Progress,
+        position: Vec3,
+        road: impl FnOnce(&Course, &Progress) -> Option<f32>,
+    ) -> f32 {
+        if progress.finished {
+            return 100.0;
+        }
+        road(self, progress)
+            .filter(|p| p.is_finite())
+            .map_or_else(|| self.percent(progress, position), |p| p.clamp(0.0, 100.0))
+    }
 }
 
 /// How far one racer has got: the laps finished, the checkpoints reached this lap and whether it has finished.
@@ -116,11 +130,16 @@ impl Progress {
     /// Moves the racer from `from` to `to` and appends the events that raised. Checkpoints count in order only: a
     /// later gate crossed early is ignored (`docs/specs/race-mode.md` section 3).
     pub fn advance(&mut self, course: &Course, from: Vec3, to: Vec3, out: &mut Vec<Event>) {
+        self.advance_if(course, out, |gate| gate.touches(from, to));
+    }
+
+    /// The caller can supply a vehicle volume while this method retains gate order.
+    pub(crate) fn advance_if(&mut self, course: &Course, out: &mut Vec<Event>, reached: impl FnOnce(&Gate) -> bool) {
         if self.finished {
             return;
         }
         if let Some(gate) = course.checkpoints.get(self.reached) {
-            if !gate.touches(from, to) {
+            if !reached(gate) {
                 return;
             }
             self.reached += 1;
@@ -132,7 +151,7 @@ impl Progress {
             return;
         }
         let Some(finish) = &course.finish else { return };
-        if finish.touches(from, to) {
+        if reached(finish) {
             self.close_lap(course, out);
         }
     }

@@ -20,6 +20,7 @@ use super::widget_layout::{
 use crate::i18n::t;
 use crate::ui::theme::MenuEntry;
 
+mod advanced;
 mod heading;
 mod navigate;
 mod vertical;
@@ -181,7 +182,7 @@ impl WidgetMenu {
             for o in [r.data, r.left, r.right, r.base, r.fill].into_iter().flatten() {
                 cx.rt.set_hidden(o, true);
             }
-            return Self::dim(cx, r, row, true);
+            return Self::dim(cx, r, true);
         }
         let control = control_of(cx, row.setting);
         let slider = matches!(control, Control::Slider(_));
@@ -194,7 +195,7 @@ impl WidgetMenu {
         for o in [r.base, r.fill].into_iter().flatten() {
             cx.rt.set_hidden(o, !slider);
         }
-        Self::dim(cx, r, row, row.setting.enabled_in(cx.settings, &cx.caps));
+        Self::dim(cx, r, row.setting.enabled_in(cx.settings, &cx.caps));
         match control {
             Control::Toggle => {
                 let Some(data) = r.data else { return };
@@ -209,12 +210,10 @@ impl WidgetMenu {
 
     /// Dims a disabled row. The package's scripts own the alpha of the arrows and the data (they show the arrows
     /// on the highlighted row only), so this only caps it: a hidden object stays hidden, a shown one is dimmed.
-    /// A row that is enabled again gets back the full alpha it had before it was dimmed. A retail label keeps its
-    /// authored title alpha animation while it is enabled.
-    fn dim(cx: &mut Cx, r: &RowObjects, row: &Row, enabled: bool) {
-        let title_owned = !(enabled && matches!(row.title, Title::Label(_)));
-        let objects = [r.data, r.left, r.right].into_iter().flatten().chain(title_owned.then_some(r.name));
-        for o in objects {
+    /// A row that is enabled again, or that scrolls into the slot of a dimmed one, gets back the full alpha. Any other
+    /// alpha of an enabled row is the package's own animation and stays.
+    fn dim(cx: &mut Cx, r: &RowObjects, enabled: bool) {
+        for o in [r.data, r.left, r.right].into_iter().flatten().chain([r.name]) {
             let Some(current) = cx.rt.alpha(o) else { continue };
             let alpha = match (enabled, current) {
                 (true, disabled::TEXT_ALPHA) => 255,
@@ -252,10 +251,13 @@ impl WidgetMenu {
         }
     }
 
-    /// Custom settings stay readable through the title's authored highlight alpha pulse.
-    /// Keep the package's RGB, retail language-label animations and screen exit fades.
+    /// Original pages animate all their row names, including catalogue titles in reused slots.
+    /// Only pages added by the remake keep a selected catalogue title opaque until exit.
     fn keep_selected_title_readable(&self, cx: &mut Cx) {
-        if self.leaving {
+        use super::logic::Category;
+        if self.leaving
+            || matches!(self.args.category, Category::Audio | Category::Video | Category::Gameplay | Category::Player)
+        {
             return;
         }
         let Some(row) = self.rows.get(self.selected) else { return };
@@ -282,6 +284,9 @@ impl WidgetMenu {
     /// Back to the screen the options were opened from.
     fn finish(&mut self, cx: &mut Cx) {
         cx.send(Command::SaveSettings);
+        if self.args.category == super::logic::Category::VideoAdvanced {
+            return self.to_video(cx);
+        }
         let next = match (self.args.pause, self.args.category) {
             (true, _) => Command::Switch(screen::PAUSE_MENU.into(), Args { pause: true, options: true, ..self.args }),
             (false, _) => Command::Switch(screen::MAIN_MENU_SUB.into(), Args { options: true, ..self.args }),
@@ -301,6 +306,11 @@ impl ScreenLogic for WidgetMenu {
         message: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
+        // The Options exit script sends Back on a later frame. List themes
+        // close immediately and rely on the host's input feedback instead.
+        if message == PAD_BACK && !self.vertical && !self.args.pause {
+            return None;
+        }
         if super::sound_rules::horizontal(message) && self.rows.get(self.selected).is_some() && !self.changed_value {
             return None;
         }
@@ -312,19 +322,10 @@ impl ScreenLogic for WidgetMenu {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        self.rows = match self.args.category {
-            super::logic::Category::Mods => mod_options::rows(cx.mods),
-            super::logic::Category::Gameplay => {
-                options::page(super::logic::Category::Gameplay, &cx.caps, mod_options::gameplay_rows(cx.mods))
-            }
-            super::logic::Category::Video => {
-                options::page(super::logic::Category::Video, &cx.caps, mod_options::video_page_rows(cx))
-            }
-            category => options::page(category, &cx.caps, Vec::new()),
-        };
-        self.flags = self.rows.iter().map(Row::flags).collect();
+        self.load_rows(cx);
         // A page that opens on a section title starts on the first row under it.
         self.selected = self.first_selection();
+        self.back_from_advanced(cx);
         self.find_rows(cx);
         self.authored = self.objects.first().and_then(|r| cx.rt.colour_rgba(r.name)).map(|c| [c[0], c[1], c[2]]);
         // Packages supply reusable screen slots, not one object for every logical setting.
@@ -342,7 +343,7 @@ impl ScreenLogic for WidgetMenu {
             (super::logic::Category::Gameplay, true) => 0x3936_D9F8,
             (super::logic::Category::Player, true) => 0xD9DC_2F12,
             (super::logic::Category::Controls | super::logic::Category::Discord | super::logic::Category::Mods, _) => 0,
-            (super::logic::Category::Hud, _) => 0,
+            (super::logic::Category::Hud | super::logic::Category::VideoAdvanced, _) => 0,
             (super::logic::Category::CustomRace, _) => super::custom_race::state::mode().options_title(),
         };
         self.heading = vertical::heading(cx, self.args.category, title);
@@ -358,6 +359,9 @@ impl ScreenLogic for WidgetMenu {
             super::logic::Category::Discord => cx.text_group(ids::HEADER_TEXT, "Discord"),
             super::logic::Category::Mods => cx.text_group(ids::HEADER_TEXT, &t!("menus-mods")),
             super::logic::Category::Hud => cx.text_group(ids::HEADER_TEXT, &t!("menus-hud")),
+            super::logic::Category::VideoAdvanced => {
+                cx.text_group(ids::HEADER_TEXT, &t!("options-advanced-graphics"));
+            }
             _ => {}
         }
         self.refresh(cx);
@@ -376,14 +380,7 @@ impl ScreenLogic for WidgetMenu {
             PAD_LEFT => self.change(cx, false),
             PAD_RIGHT | BUTTON_PRESSED => self.change(cx, true),
             // The package runs its own leave animation for accept; back asks for the same one.
-            PAD_ACCEPT
-                if self
-                    .rows
-                    .get(self.selected)
-                    .is_some_and(|row| row.setting == options::Setting::AdvancedGraphics) =>
-            {
-                self.change(cx, true)
-            }
+            PAD_ACCEPT if self.rows.get(self.selected).is_some_and(|row| row.setting.opens()) => self.change(cx, true),
             PAD_ACCEPT if self.vertical => self.leave(cx),
             PAD_ACCEPT => self.leaving = true,
             PAD_BACK => self.leave(cx),
@@ -443,7 +440,7 @@ impl ScreenLogic for WidgetMenu {
             }
             // The package's scripts reset the title's alpha, so a disabled row is dimmed every frame.
             if !row.setting.enabled_in(cx.settings, &cx.caps) {
-                Self::dim(cx, r, row, false);
+                Self::dim(cx, r, false);
             }
         }
         self.keep_selected_title_readable(cx);

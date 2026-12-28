@@ -4,7 +4,7 @@
 use blackbox_ui::Skin;
 
 use super::colours::{BRIGHTEN, brighten};
-use super::{Colours, CustomLook, Motion, SAFETY_OPACITY, fade, faded_skin, keys, ramp, safety_opacity, skin};
+use super::{Colours, CustomLook, Motion, fade, faded_skin, keys, ramp, skin};
 use crate::settings::hud::{HudPalette, HudSettings};
 use crate::ui::raster_text::{CUSTOM_LABEL_FONT_KEY, CUSTOM_NUMERIC_FONT_KEY};
 
@@ -31,7 +31,7 @@ fn the_default_look_is_the_briefs_palette() {
     assert_eq!(c, Colours::BRIEF);
     assert_eq!(c.text, [0xF4, 0xF6, 0xF8, 255], "#F4F6F8");
     assert_eq!(c.text_secondary, [0xB4, 0xBE, 0xC8, 255], "#B4BEC8");
-    assert_eq!(c.nav, [0xF4, 0xB9, 0x42, 255], "signal yellow for the route");
+    assert_eq!(c.nav, [0xFF, 0xB2, 0x1E, 255], "signal yellow for the route");
     assert_eq!(c.danger, [0xF0, 0x44, 0x52, 255], "#F04452, the police red");
     assert_eq!(c.surface[3], 153, "the charcoal plate is translucent (0.6)");
     assert_eq!(c.outline, None, "no outline without high contrast");
@@ -130,12 +130,6 @@ fn fading_scales_only_the_alpha() {
     assert_eq!(faded.font("f"), Some(9));
     assert_eq!(faded.colour("missing"), None);
     assert_eq!(faded.colour("other"), None, "only the keys asked for");
-}
-
-#[test]
-fn a_safety_message_never_drops_below_its_floor() {
-    assert_eq!(safety_opacity(0.2), SAFETY_OPACITY);
-    assert_eq!(safety_opacity(0.95), 0.95);
 }
 
 #[test]

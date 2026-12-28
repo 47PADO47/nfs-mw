@@ -6,6 +6,24 @@ use glam::{Vec2, Vec3};
 
 use super::{CopThink, close};
 
+/// Cops think every eighth physics step.
+pub const THINK_STEPS: u32 = 8;
+pub const THINK_PERIOD: f32 = THINK_STEPS as f32 / 60.0;
+
+/// The fixed vehicle task uses the current step even across a speed change.
+pub(in crate::scenes::world::ai) fn think_delta(step: f32) -> f32 {
+    THINK_STEPS as f32 * step
+}
+
+/// The road action samples signed vehicle speed, including sideways and vertical motion.
+pub(super) fn road_speed(car: &super::CarState) -> f32 {
+    let speed = car.body.velocity.length();
+    if car.forward_speed < 0.0 {
+        return -speed;
+    }
+    speed
+}
+
 /// Forward tangent travel to the horizontal look-ahead circle's far intersection.
 pub(super) fn nav_advance(offset: Vec3, forward: Vec3, look: f32) -> f32 {
     let forward = close::xz(forward.normalize_or_zero());

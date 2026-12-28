@@ -31,16 +31,19 @@ pub(super) fn combinations() -> impl Iterator<Item = (BlendMode, Shading)> {
 /// neighbours a view may borrow (the frame's draw rules pick among them).
 pub(super) fn takes(draw: Shading, bucket: Shading) -> bool {
     draw.same_pipeline(bucket)
-        || (bucket == Shading::WorldNoFog && matches!(draw, Shading::World | Shading::WorldNormal(_)))
+        || (bucket == Shading::WorldNoFog
+            && matches!(draw, Shading::World | Shading::WorldFoliage | Shading::WorldNormal(_)))
         || (bucket == Shading::Prelit && matches!(draw, Shading::WorldNormal(_) | Shading::WorldWindow(_)))
 }
 
 /// Whether this view draws `d` in the pipeline `shading`. The bucket holds the draws that share a pipeline with
 /// it; the rules here decide which of those (and which neighbours a view borrows) this view draws.
 pub(super) fn drawn_here(d: &DrawRange, shading: Shading, projected: bool, original: bool) -> bool {
-    let own = d.shading.same_pipeline(shading) && !(projected && d.shading == Shading::World);
-    let projected_borrow =
-        projected && shading == Shading::WorldNoFog && matches!(d.shading, Shading::World | Shading::WorldNormal(_));
+    let own =
+        d.shading.same_pipeline(shading) && !(projected && matches!(d.shading, Shading::World | Shading::WorldFoliage));
+    let projected_borrow = projected
+        && shading == Shading::WorldNoFog
+        && matches!(d.shading, Shading::World | Shading::WorldFoliage | Shading::WorldNormal(_));
     let prelit_borrow = !projected
         && !original
         && shading == Shading::Prelit

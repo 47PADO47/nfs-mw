@@ -8,7 +8,10 @@ use crate::audio::{
 };
 use blackbox_mixmap::{InputKey, MixMap, Mixer, ObjectRef};
 use glam::Vec3;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// The AI-racer state of the map and its engine object, physics controller and car-position controller.
 const STATE: u8 = 3;
@@ -114,6 +117,8 @@ pub(super) fn connected(racers: &[RacerEmitter], camera: Vec3) -> Vec<usize> {
 #[derive(Default)]
 pub(super) struct RacerVoices {
     voices: BTreeMap<u32, Voice>,
+    /// The cars whose engine banks went to the decode worker.
+    prepared: BTreeSet<String>,
     /// The next voice's pitch offset seed: each new voice steps it by 500, wrapping at 3000.
     pitch_seed: i32,
 }
@@ -132,6 +137,12 @@ impl RacerVoices {
         view: AudioView,
         step: Step,
     ) {
+        for racer in racers {
+            if !self.prepared.contains(&racer.car) {
+                audio.preload_racer_engine(&racer.car);
+                self.prepared.insert(racer.car.clone());
+            }
+        }
         let heard = connected(racers, view.camera_position);
         self.voices.retain(|id, voice| heard.iter().any(|&i| racers[i].id == *id && racers[i].car == voice.car));
         for &index in &heard {
@@ -207,7 +218,7 @@ impl Voice {
         let Step { velocities, dt, delay } = step;
         let m = &mut self.mixer;
         m.set_camera(view.camera_state);
-        crate::audio::speedbreaker::publish(m, &view);
+        view.publish_mix(m);
         let source = racer.position + racer.forward.normalize_or_zero() * SOURCE_AHEAD;
         for (index, value) in self.motion.inputs_at(source, racer.velocity, view, velocities).into_iter().enumerate() {
             m.set_input(controller(CAR_POSITION, index as u8), value);
@@ -257,6 +268,7 @@ impl Voice {
             });
         }
         let Some(module) = &mut self.module else { return };
+        module.place(crate::audio::multichannel::Placement::Vehicle);
         if !module.update(&mut DelayedSampler(audio, Group::Engine, delay), dt, &words) {
             self.module = None;
         }

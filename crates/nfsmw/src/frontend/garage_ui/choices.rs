@@ -1,22 +1,19 @@
 //! Category ordering and installed selections offered by the original garage.
 
+use std::borrow::Cow;
+
 use super::{Page, Section};
 use crate::garage::{Model, menu_rows::Row};
+use nfsmw_career::economy::unlocks::{Filter as UnlockFilter, View as UnlockView};
 use nfsmw_data::car::customization::Category as Part;
 use nfsmw_data::car::physics::PerformanceCategory as Hardware;
 
 mod availability;
 pub(super) mod decal;
+pub(super) mod marks;
 mod slots;
 mod visual;
 use visual::visual;
-
-pub(super) fn can_enter_backroom(model: &Model) -> bool {
-    model.shop
-        && !model.backroom
-        && model.selected().is_some_and(|car| !car.hero)
-        && model.shop_marker_counts[1..].iter().any(|count| *count > 0)
-}
 
 pub(super) struct Item {
     pub label: String,
@@ -32,6 +29,11 @@ pub(super) struct Item {
 impl Item {
     fn page(label: &str, texture: u32, next: Page, enabled: bool) -> Self {
         Self { label: label.into(), texture, next: Some(next), option: None, row: None, enabled, blocked: None }
+    }
+
+    /// The first entry of the rim brands and vinyl groups: the stock part itself, chosen without another list.
+    fn stock(texture: u32) -> Self {
+        Self { label: "Stock".into(), texture, enabled: true, next: None, option: Some(0), row: None, blocked: None }
     }
 }
 
@@ -141,6 +143,54 @@ fn build(page: Page, model: &Model) -> Vec<Item> {
     }
 }
 
+/// The unlock view of the shop, the entity and the unlock level of `row`'s choice `option` (0 is stock), when the shop
+/// reads an unlock table.
+pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(Cow<'_, UnlockView>, u32, u8)> {
+    // All the swatches and list entries can normally share the same unlock table.
+    let mut view = Cow::Borrowed(model.unlocks.as_ref()?);
+    if let UnlockFilter::Career { backroom } = view.filter
+        && backroom != model.backroom
+    {
+        view.to_mut().filter = UnlockFilter::Career { backroom: model.backroom };
+    }
+    let car = model.selected()?;
+    let (entity, level) = match row {
+        Row::Part(part) => {
+            let catalog = car.parts.as_ref()?;
+            let choice = catalog.choices[part as usize].get(option.checked_sub(1)?)?;
+            let level = catalog.upgrade_levels.get(&choice.hash).copied().unwrap_or(0);
+            (nfsmw_data::car::shop::visual_entity(part), level)
+        }
+        Row::Gauge => {
+            let catalog = car.parts.as_ref()?;
+            let skin = catalog.gauge_skins.iter().filter(|&&skin| skin != 0).nth(option.checked_sub(1)?)?;
+            let hash = catalog.gauge_names.get(skin)?.hash;
+            (17, *catalog.upgrade_levels.get(&hash)?)
+        }
+        Row::Decal(zone, _) => (decal::unlock(zone).0, decal_level(model, zone, None, option)?),
+        Row::Number(digit) => (43, decal_level(model, 3, Some(digit), option)?),
+        Row::Performance(category) => {
+            let maximum = car.performance.categories[category as usize].max_level;
+            let level = nfsmw_data::car::shop::global_level(category, maximum, u8::try_from(option).ok()?).ok()?;
+            (nfsmw_data::car::shop::performance_entity(category), u8::try_from(level).ok()?)
+        }
+        _ => return None,
+    };
+    Some((view, entity, level))
+}
+
+fn decal_level(model: &Model, zone: usize, digit: Option<usize>, option: usize) -> Option<u8> {
+    let choice = crate::garage::menu_rows::available_decals(model, zone, digit).nth(option.checked_sub(1)?)?;
+    model.selected()?.parts.as_ref()?.upgrade_levels.get(&choice.hash).copied()
+}
+
+/// Whether the list offers `row`'s choice `option`: unique parts once the career is beaten, and in the backroom only what
+/// it unlocks (`docs/specs/garage-part-order.md`, "Unlock progress").
+fn listed(model: &Model, row: Row, option: usize) -> bool {
+    !matches!(row, Row::Part(_))
+        || unlock_of(model, row, option).is_none_or(|(view, entity, level)| view.is_listed(entity, level))
+}
+
 fn options(row: Row, model: &Model) -> Vec<Item> {
     let (labels, _) = row.options(model);
     let (enabled, mut refused) = (row.enabled(model), crate::garage::menu_slots::blocked_all(model, row));
@@ -148,6 +198,7 @@ fn options(row: Row, model: &Model) -> Vec<Item> {
         .into_iter()
         .enumerate()
         .filter(|(index, _)| !matches!(row, Row::Performance(_) | Row::Junkman(_)) || *index > 0)
+        .filter(|(index, _)| listed(model, row, *index))
         .map(|(index, label)| {
             // A choice the vehicle's own rules refuse with what the cart holds cannot be picked, and says why.
             let blocked = refused.get_mut(index).and_then(Option::take);
@@ -242,13 +293,15 @@ fn rim_brands(model: &Model, backroom: bool) -> Vec<Item> {
     let mut brands: Vec<_> = catalog.rim_metadata.values().map(|(brand, _)| *brand).collect();
     brands.sort_unstable();
     brands.dedup();
-    result.push(Item::page("Stock", 0x0f39_90b6, Page::Rims { brand: 0, radius: 0, backroom }, true));
+    result.push(Item::stock(0x0f39_90b6));
+    let fixed = !backroom && !model.selected().is_some_and(|car| nfsmw_data::car::mods::is_mod_car(&car.folder));
     for (label, brand, texture) in RIM_BRANDS {
-        if brand == 0 || !brands.contains(&brand) {
+        let available = brands.contains(&brand);
+        if brand == 0 || (!fixed && !available) {
             continue;
         }
         let radius = initial_radius(model, brand);
-        result.push(Item::page(label, texture, Page::Rims { brand, radius, backroom }, true));
+        result.push(Item::page(label, texture, Page::Rims { brand, radius, backroom }, available));
     }
     for brand in
         brands.into_iter().filter(|brand| *brand != 0 && !RIM_BRANDS.iter().any(|(_, known, _)| known == brand))
@@ -329,24 +382,23 @@ const VINYLS: [(&str, u32); 8] = [
 ];
 
 fn vinyl_groups(model: &Model, backroom: bool) -> Vec<Item> {
-    let mut result = vec![Item {
-        label: "Stock".into(),
-        texture: 0x21f3_d114,
-        enabled: true,
-        next: None,
-        option: Some(0),
-        row: None,
-        blocked: None,
-    }];
+    let mut result = vec![Item::stock(0x21f3_d114)];
     let Some(catalog) = model.selected().and_then(|car| car.parts.as_ref()) else { return result };
     let mut groups: Vec<u8> = catalog.choices[Part::Vinyl as usize]
         .iter()
-        .filter_map(|choice| catalog.part_groups.get(&choice.hash).copied())
+        .map(|choice| catalog.part_groups.get(&choice.hash).copied().unwrap_or(0))
         .collect();
     groups.sort_unstable();
     groups.dedup();
     let custom_car = model.selected().is_some_and(|car| nfsmw_data::car::mods::is_mod_car(&car.folder));
-    for group in groups {
+    let fixed = !custom_car && !backroom;
+    if fixed {
+        for (group, &(label, texture)) in VINYLS.iter().enumerate() {
+            let group = group as u8;
+            result.push(Item::page(label, texture, Page::Vinyls { group, backroom }, groups.contains(&group)));
+        }
+    }
+    for group in groups.into_iter().filter(|&g| !fixed || usize::from(g) >= VINYLS.len()) {
         let (label, texture) = vinyl_group(group, custom_car);
         result.push(Item::page(label, texture, Page::Vinyls { group, backroom }, true));
     }

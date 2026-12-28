@@ -60,21 +60,43 @@ pub struct Started {
 /// a missing file or a damaged first stream is an error now rather than silence later. The thread ends when the
 /// chain is done, on a decoding error (logged), or when the receiver is dropped.
 pub fn start(mus: &Path, mpf: Arc<Mpf>, chain: Arc<Chain>) -> Result<Started, String> {
+    start_mode(mus, mpf, chain, false)
+}
+
+pub(in crate::audio) fn start_mode(
+    mus: &Path,
+    mpf: Arc<Mpf>,
+    chain: Arc<Chain>,
+    repeat: bool,
+) -> Result<Started, String> {
     let source = FileSource::open(mus).map_err(|e| format!("{}: {e}", mus.display()))?;
     let sample_rate = ChainReader::new(&mpf, &source, &chain).map_err(|e| e.to_string())?.sample_rate();
     let (tx, blocks) = sync_channel(AHEAD);
     thread::Builder::new()
         .name("radio-decoder".into())
-        .spawn(move || feed(&mpf, &source, &chain, &tx))
+        .spawn(move || {
+            if !repeat {
+                return feed(&mpf, &source, &chain, &tx);
+            }
+            while feed_once(&mpf, &source, &chain, &tx) {}
+        })
         .map_err(|e| format!("cannot start the decoder: {e}"))?;
     Ok(Started { sample_rate, blocks })
 }
 
 /// Decode the whole chain into `tx`; returns when it is done or the receiver has gone.
 pub fn feed<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &SyncSender<Block>) {
+    feed_once(mpf, source, chain, tx);
+}
+
+fn feed_once<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &SyncSender<Block>) -> bool {
+    let mut sent = false;
     let mut reader = match ChainReader::new(mpf, source, chain) {
         Ok(reader) => reader,
-        Err(e) => return log::warn!("radio: {e}"),
+        Err(e) => {
+            log::warn!("radio: {e}");
+            return false;
+        }
     };
     let (sample_rate, channels) = (reader.sample_rate(), reader.channels());
     let mut samples = Vec::new();
@@ -82,13 +104,17 @@ pub fn feed<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &SyncS
         samples.clear();
         match reader.next_chunk(&mut samples) {
             Ok(Some(_)) => {}
-            Ok(None) => return,
-            Err(e) => return log::warn!("radio: stopped in stream {}: {e}", reader.segment().stream),
+            Ok(None) => return sent,
+            Err(e) => {
+                log::warn!("radio: stopped in stream {}: {e}", reader.segment().stream);
+                return false;
+            }
         }
         let chunk = Pcm { sample_rate, channels, samples: std::mem::take(&mut samples), loop_range: None };
         if tx.send(pcm::frames(&chunk)).is_err() {
-            return;
+            return false;
         }
+        sent = true;
         samples = chunk.samples;
     }
 }

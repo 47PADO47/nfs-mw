@@ -6,7 +6,7 @@ fn world_vertex(world: vec3<f32>, normal: vec3<f32>, color: vec3<f32>) -> WorldT
     out.ambient = color;
     out.diffuse = vec3<f32>(0.0);
     out.scatter = vec3<f32>(0.0);
-    if WORLD_KIND == 0u || WORLD_KIND >= 3u || globals.light_dir.w < 0.5 { return out; }
+    if WORLD_KIND == 0u || WORLD_KIND >= 3u || (!WORLD_MARKER && globals.light_dir.w < 0.5) { return out; }
     let n = normal;
     let lambert = clamp(dot(n, -globals.light_dir.xyz), 0.0, 1.0);
     var ambient = color * 0.35;
@@ -31,11 +31,24 @@ fn world_vertex(world: vec3<f32>, normal: vec3<f32>, color: vec3<f32>) -> WorldT
         let s = (br * phase_r + bm * phase_m) * (vec3<f32>(1.0) - extinction) / max(sum, vec3<f32>(1e-9));
         out.scatter = clamp(s * globals.surface_diffuse.w, vec3<f32>(0.0), vec3<f32>(1.0));
     }
+    extinction = mix(vec3(1.0), extinction, clear_air());
     if WORLD_KIND == 1u { ambient *= extinction; }
     if WORLD_KIND == 2u { direct *= extinction; }
     out.ambient = clamp(ambient, vec3<f32>(0.0), vec3<f32>(1.0));
     out.diffuse = clamp(direct, vec3<f32>(0.0), vec3<f32>(1.0));
     return out;
+}
+// The sunlight on the far side of a crown, as a share of that on its sunlit side.
+const LEAF_SPREAD = 0.8;
+// The share of that light that still arrives through the leaves of the same plant.
+const LEAF_THROUGH = 0.6;
+// The sunlight that a leaf passes on, given how much of the sun reaches it directly. The cards of a crown stand for loose
+// leaves but shadow each other like boards. So look again from beyond the plant: only other things block the light there.
+fn leaf_sunlight(world: vec3<f32>, visibility: f32) -> f32 {
+    if visibility > 0.99 || globals.fog_range.w > 0.5 { return visibility; }
+    let depth = select(4.0, 15.0, WORLD_KIND == 2u);
+    let sun = shadow_data.sun.xyz;
+    return max(visibility, LEAF_THROUGH * capture_sun_visibility(world + sun * depth, sun));
 }
 fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     if WORLD_KIND >= 3u {
@@ -45,32 +58,55 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
             rgb *= mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w);
             if globals.fog_range.w < 0.5 { rgb += shadow_data.local_options.w * 2.0 * texel.rgb * local_lighting(in.world, receiver_normal(in.world, in.normal)); }
         }
-        return extended_output(vec4<f32>(rgb, alpha));
+        return extended_output(vec4<f32>(weather_fogged(rgb, in.world, FOG_SHARE, shadow_data.local_options.w), alpha));
     }
     let receiver = receiver_normal(in.world, in.normal);
     if globals.fog_range.w < 0.5 && shadow_data.debug.x > 0.5 {
         return vec4<f32>(lighting_debug_colour(in.world, receiver, in.clip.xy), 1.0);
     }
     var ao = 1.0;
-    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
     var visibility = 1.0;
     if WORLD_KIND != 2u || shadow_data.projected.x < 0.5 {
         visibility = scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow);
     }
-    var light = in.world_ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + in.world_diffuse * visibility * cloud_visibility(in.world);
+    var ambient = in.world_ambient;
+    var direct = in.world_diffuse * visibility;
+    if LEAVES && shadow_data.world.w > 0.0 && globals.surface_ambient.w > 0.5 {
+        // A leaf card represents a cluster of leaves. Its authored normal can
+        // face away from both the camera and sun. Retain the painted variation
+        // while allowing skylight through gaps in that cluster.
+        // The extra skylight and transmission fall away at dusk. Local
+        // lamps below still illuminate leaves with their full intensity.
+        // Under an overcast they fall away as well, or trees glow above ground that has lost the sun.
+        let amount = saturate(shadow_data.world.w)*mix(1.0,0.25,shadow_data.local_options.w)*(1.0-shadow_data.cloud.z);
+        let sky = globals.surface_ambient.xyz * globals.fog_color.w;
+        let fill = max(0.78*sky-ambient,vec3(0.0));
+        ambient += amount*(0.62*fill+0.18*ambient);
+        ao = mix(ao,1.0,0.55*amount);
+        // The authored normals point away from the middle of the crown, so its far half would get no sun and a tree would
+        // go dark as the camera passes it. Real leaves face every way and pass sunlight on. That light still respects
+        // cloud cover and geometry shadows.
+        let facing = clamp(dot(in.normal,-globals.light_dir.xyz),0.0,1.0);
+        direct += globals.surface_diffuse.xyz*(amount*LEAF_SPREAD*(1.0-facing)*leaf_sunlight(in.world,visibility));
+    }
+    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * cloud_visibility(in.world);
     light *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     let alpha = select(texel.a * in.color.a, texel.a, WORLD_KIND == 2u);
     var local = vec3(0.0);
     if globals.fog_range.w < 0.5 { local = local_lighting(in.world, receiver); }
     // Daytime in-scattering can otherwise light far scenery as if the sun were still up.
-    var rgb = 2.0 * texel.rgb * (light + local) + in.world_scatter * mix(1.0,0.035,shadow_data.local_options.w);
+    var rgb = 2.0 * texel.rgb * (light + local) + in.world_scatter * clear_air() * mix(1.0,0.035,shadow_data.local_options.w);
     if globals.scatter_rayleigh.w < 0.5 {
         let d = length(in.world - globals.camera_pos.xyz);
         let fog = clamp((d - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
         rgb = mix(rgb, globals.fog_color.rgb * mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w), fog);
     }
-    return extended_output(vec4<f32>(distant_night(rgb, in.world), alpha));
+    return extended_output(vec4<f32>(weather_fogged(distant_night(rgb, in.world), in.world, FOG_SHARE, shadow_data.local_options.w), alpha));
 }
+
+// What stays of the authored scattering.
+fn clear_air() -> f32 { return clamp(2.0 - globals.scatter_rayleigh.w, 0.0, 1.0); }
 
 // HDR-only extension of final RGB; intermediate authored arithmetic remains intact.
 fn extended_output(c:vec4<f32>)->vec4<f32> {

@@ -5,29 +5,30 @@
 
 use std::sync::Arc;
 
+mod card;
 mod lan;
 mod players;
 
-use blackbox_feng::ids::{BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
-use blackbox_text::label_hash;
-use nfsmw_career::carlot;
+use blackbox_feng::ids::{
+    BUTTON_PRESSED, PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_LTRIGGER, PAD_RIGHT, PAD_RTRIGGER,
+    PAD_UP,
+};
 use nfsmw_career::settings::Flags;
-use nfsmw_career::stable::CarRecord;
 
 use super::car_list::{self, Entry, List, Progress};
 use super::mode::Mode;
-use super::state;
+use super::{saved_cars, state};
 use crate::career::CareerHandle;
 use crate::frontend::career_screens::car_lot::{ratings, set_bars};
 use crate::frontend::confirm::{Confirm, Look as DialogLook};
 use crate::frontend::ids::{self, screen};
-use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ScreenLogic};
-use crate::frontend::look::{CarLook, Look};
+use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ListScreen, Pick, ScreenLogic};
+use crate::frontend::look::Look;
 use crate::frontend::quick_play::fill::logo_textures;
 use crate::frontend::quick_play::pool::{self, CarPool, PROLOGUE_STAGE};
-use crate::frontend::quick_play::text::{self, Unlock};
 use crate::settings::Transmission;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
 
 /// Posted to the package when it opens in the quick race: it shows the list header, the counter and the arrows.
 const QUICK_RACE_MODE: u32 = 0xDE51_1657;
@@ -48,11 +49,8 @@ const NUMBER: u32 = 0x6F25_A248;
 const NUMBER_OF: u32 = 0xB203_7BDC;
 const LOCKED_GROUP: u32 = 0xD0F7_C7CC;
 const LOCKED_TEXT: u32 = 0x2D25_B2C4;
-/// The car name strings (the pictures name the car instead), the console Accept button, the heat meter and the lot's lines.
-const HIDDEN: [u32; 8] =
-    [0xD6D3_2016, 0x79D6_E45C, 0x64F6_D21F, 0xBDE6_E3BA, 0x1939_8802, 0x1930_B057, 0x20D1_13DC, 0x20C8_3C31];
-/// The car name strings the package fills with sample text (the footer's Showcase caption is the package's own, drawn).
-const BLANKED: [u32; 2] = [0xD6D3_2016, 0x79D6_E45C];
+/// The console Accept button, the heat meter and the lot's lines.
+const HIDDEN: [u32; 6] = [0x64F6_D21F, 0xBDE6_E3BA, 0x1939_8802, 0x1930_B057, 0x20D1_13DC, 0x20C8_3C31];
 /// The "no cars" panel of an empty list: shown and hidden by these messages, its sentence is the string `0x36C1E04D` (the My
 /// Cars list says how to fill it, the others say `0x58BBED2A`) **[decomp]**.
 const NO_CARS_ON: u32 = 0xD942_0CD5;
@@ -85,27 +83,15 @@ pub struct CarSelect {
     player: usize,
     /// Opened by the LAN lobby: the pick goes back to it (`car_select/lan.rs`).
     lan: bool,
+    /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
+    listed: bool,
 }
 
 /// The Blacklist position, the career's win and the developer's switch, which open the cars.
 pub(crate) fn progress() -> Progress {
     let (stage, flags, owned) = CareerHandle::shared()
-        .with_loaded(|career| {
-            let names = |keep: &dyn Fn(&CarRecord) -> bool| -> Vec<String> {
-                let cars = career.stable.cars.iter().filter(|car| keep(car));
-                cars.filter_map(|car| {
-                    carlot::by_frontend_key(&career.data.cars, car.frontend_key).map(|lot| lot.name.clone())
-                })
-                .collect()
-            };
-            let owned = names(&|car| !car.is_free() && car.is_owned());
-            (career.stage(), career.settings.flags, owned)
-        })
+        .with_loaded(|career| (career.stage(), career.settings.flags, saved_cars::owned(career)))
         .unwrap_or((PROLOGUE_STAGE, Flags::EMPTY, Vec::new()));
-    let customs = crate::garage::my_cars::slots().unwrap_or_else(|error| {
-        log::warn!("My Cars slots could not be read: {error:#}");
-        Vec::new()
-    });
     // The profile's own flags (`HasBeatenCareer`, `HasBeatenSpecialChallengeEvent`, `HasBeatenChallengeSeries`,
     // `HasBeenAwardedCastrolGT`) count as much as the series wins this build keeps itself **[decomp]**.
     let mut series = crate::frontend::challenge_series::completion();
@@ -117,7 +103,7 @@ pub(crate) fn progress() -> Progress {
         castrol_awarded: flags.contains(Flags::BONUS_CAR_0X34498EB2),
         open_all: super::tracks::unlock_all(),
         owned,
-        customs,
+        customs: saved_cars::customs(),
         series,
     }
 }
@@ -125,20 +111,31 @@ pub(crate) fn progress() -> Progress {
 impl CarSelect {
     pub fn new(args: Args) -> Self {
         let player = usize::from(args.player.min(1));
-        Self { pool: None, list: List::Stock, entries: Vec::new(), at: 0, leaving: None, player, lan: args.lan }
+        Self {
+            pool: None,
+            list: List::Stock,
+            entries: Vec::new(),
+            at: 0,
+            leaving: None,
+            player,
+            lan: args.lan,
+            listed: false,
+        }
     }
 
-    /// Takes the cars once they were read (in the background when the front end started), and shows the car chosen last (the
-    /// career-start M3 GTR the first time, in the Preset list **[verified]**).
+    /// A fresh selector starts in Stock. Only a lost selection needs the replacement ride.
     fn take_pool(&mut self, cx: &mut Cx) {
         if self.pool.is_some() {
             return;
         }
         let Some(pool) = pool::cars() else { return };
         let progress = progress();
-        let remembered = state::with(|s| s.pick(self.player).name.clone());
-        let found = remembered.as_deref().and_then(|name| car_list::find(&pool, &progress, name));
-        let (list, at) = found.unwrap_or((List::Preset, 0));
+        let pick = state::remembered_car(&pool, self.player);
+        let (list, at) = match pick {
+            None if !pool.cars.is_empty() => (List::Stock, 0),
+            Some(name) => car_list::find(&pool, &progress, &name).unwrap_or((List::Preset, 0)),
+            None => (List::Preset, 0),
+        };
         self.pool = Some(pool);
         self.open_list(cx, list, at);
     }
@@ -191,10 +188,7 @@ impl CarSelect {
         let number = if self.entries.is_empty() { 0 } else { self.at + 1 };
         cx.text_group(NUMBER, &number.to_string());
         cx.text_group(NUMBER_OF, &self.entries.len().to_string());
-        // Strings the package's own scripts show again: the car's name (the pictures name it) and the console's Showcase hint.
-        for name in BLANKED {
-            cx.text_object(name, "");
-        }
+        crate::frontend::career_screens::car_lot_look::hide_sample_names(cx);
         let (Some(pool), Some(entry)) = (self.pool.clone(), self.entry().cloned()) else {
             return self.show_empty(cx);
         };
@@ -206,8 +200,7 @@ impl CarSelect {
                 cx.rt.set_texture(o, texture);
             }
         }
-        // The lists name catalogue cars and presets, which the bars show stock.
-        set_bars(cx, ratings(&pool, &entry.car, Default::default()));
+        set_bars(cx, ratings(&pool, &entry.car, entry.package));
         self.show_unlock(cx, &entry);
     }
 
@@ -227,15 +220,7 @@ impl CarSelect {
 
     /// The locked notice: shown with its sentence for a locked car, hidden otherwise (the group's own scripts).
     fn show_unlock(&self, cx: &mut Cx, entry: &Entry) {
-        let sentence = match (entry.locked, entry.unlock) {
-            (false, _) | (true, Unlock::None) => None,
-            (true, Unlock::Label(label)) => Text::Game(label).resolve(),
-            (true, Unlock::Rival(member)) => {
-                let template = Text::Game(text::RIVAL_LABEL).resolve();
-                let alias = Text::Game(label_hash(&text::alias_key(member))).resolve();
-                template.zip(alias).map(|(template, alias)| text::fill_sentence(&template, &alias, member))
-            }
-        };
+        let sentence = Some(entry).filter(|entry| entry.locked).and_then(card::unlock_sentence);
         let script = if entry.locked { SCRIPT_SHOW } else { SCRIPT_HIDE };
         cx.script(LOCKED_GROUP, script);
         cx.text_object(LOCKED_TEXT, &sentence.unwrap_or_default());
@@ -295,7 +280,7 @@ impl CarSelect {
                 race: race.clone(),
                 car: entry.car.folder.clone(),
                 preset: entry.preset.clone(),
-                custom: (self.list == List::MyCars).then(|| entry.key.trim_start_matches("custom:").to_owned()),
+                custom: entry.custom.clone(),
                 options,
                 transmission,
             }))
@@ -322,6 +307,7 @@ impl CarSelect {
 
 impl ScreenLogic for CarSelect {
     fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Cars);
         match self.is_split() {
             true => self.show_player(cx),
             false => cx.rt.post_to_package(cx.package, QUICK_RACE_MODE),
@@ -356,11 +342,25 @@ impl ScreenLogic for CarSelect {
             PAD_RIGHT => self.step_car(cx, 1),
             PAD_UP => self.step_list(cx, false),
             PAD_DOWN => self.step_list(cx, true),
+            PAD_LTRIGGER if self.listed => self.step_list(cx, false),
+            PAD_RTRIGGER if self.listed => self.step_list(cx, true),
             PAD_ACCEPT | BUTTON_PRESSED => self.accept(cx),
             PAD_BACK => self.leave(cx, Leave::Back),
             SHOWCASE_BUTTON => self.showcase(cx),
             _ => {}
         }
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.page())
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.press_part(cx, row, pick);
     }
 
     fn footer(&self) -> Footer {
@@ -371,7 +371,15 @@ impl ScreenLogic for CarSelect {
     }
 
     fn look(&self) -> Option<Look> {
-        let entry = self.entry()?;
-        Some(Look::Car(CarLook::named(&entry.car.folder, entry.preset.as_deref())))
+        Some(self.entry().map_or(Look::EmptyCars, |entry| Look::Car(entry.look.clone())))
+    }
+
+    fn nearby_looks(&self) -> Vec<Look> {
+        let count = self.entries.len();
+        if count < 2 {
+            return Vec::new();
+        }
+        let steps = [(self.at + 1) % count, (self.at + count - 1) % count];
+        steps.map(|at| Look::Car(self.entries[at].look.clone())).into()
     }
 }

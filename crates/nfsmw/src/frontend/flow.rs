@@ -21,8 +21,7 @@ use super::script::UiScript;
 use crate::app::Host;
 use crate::career::{CareerHandle, ProfileDir};
 use crate::input::Control;
-use crate::scenes::world::DEFAULT_CAR;
-use crate::settings::Partial;
+use crate::settings::{Partial, UiStyle};
 use nfsmw_career::rapsheet::EndGame;
 
 #[path = "flow_arrival.rs"]
@@ -51,6 +50,8 @@ mod flow_garage;
 mod flow_loading;
 #[cfg(test)]
 pub(super) use flow_loading::free_roam_options;
+#[path = "flow_blacklist.rs"]
+mod flow_blacklist;
 #[path = "flow_movie.rs"]
 pub(super) mod flow_movie;
 #[path = "flow_prologue.rs"]
@@ -138,6 +139,7 @@ pub struct Frontend {
     startup: bool,
     pub(super) script: Option<UiScript>,
     pub(super) paused: PauseFlag,
+    pub(super) focus_hold: bool,
     /// Hides the world while the loading screen is up (`loading.rs`).
     pub(super) conceal: ConcealFlag,
     /// Where the start of free roam is while the loading screen is up (`flow_loading.rs`).
@@ -148,6 +150,8 @@ pub struct Frontend {
     pub(super) changed: Partial,
     /// A transition just happened: no screen listens until every pad button is let go.
     pub(super) latch: bool,
+    /// The buttons held since the last transition, under the Custom look (`plugin_keys::after_transition`).
+    pub(super) held_over: u32,
     pub(super) console_was_open: bool,
     pub(super) quit: bool,
     pub(super) graphics_requested: bool,
@@ -169,6 +173,8 @@ pub struct Frontend {
     menu_in_window: bool,
     /// The career being played, empty outside career mode (quick race, free roam from the command line).
     pub(super) career: CareerHandle,
+    /// The settings that career keeps for itself (`career_settings.rs`).
+    pub(super) career_settings: super::career_settings::Followed,
     /// The driving clock while the career world gives the window to menus, movies or loading.
     pub(super) parked_career_clock: Option<crate::scenes::world::DayClock>,
     /// The profile folder careers are saved in. `None` when there is no per-user folder. Screenshot runs use a temp
@@ -184,6 +190,8 @@ pub struct Frontend {
     end_game_shown: Option<String>,
     /// What the menu backdrop shows, in the window or parked while the world has it (`sync_backdrop`).
     pub(super) look: Look,
+    /// The screen the backdrop's neighbours were last asked for (`sync_backdrop`).
+    nearby_for: Option<blackbox_feng::PackageId>,
     /// A look the command line fixed (`view-screen --look`): the screens do not change it.
     pub(super) look_override: Option<Look>,
     /// The camera of the menu backdrops, which the screens move (`camera_rig.rs`).
@@ -217,6 +225,8 @@ pub struct Frontend {
     /// The race on the grid was started again from the pause menu or the results: it stays on its start, so no loading screen
     /// covers it (`flow_cover.rs`).
     pub(super) restarting: bool,
+    /// The rival whose page of races comes after the photo on screen (`post_race`).
+    pub(super) rival_page: Option<u8>,
     /// Where the next world puts the car after the safe house menu that stood before it (`flow_loading.rs`).
     safe_house_start: flow_loading::SafeHouseStart,
     /// The point (render space) the next world starts the car at: a milestone or a bounty place of the sheets (`flow_rival.rs`).
@@ -226,6 +236,16 @@ pub struct Frontend {
 }
 
 impl Frontend {
+    /// The pause stack holds gameplay audio. Other menu overlays have their own sound rules.
+    pub(crate) fn holds_game_audio(&self) -> bool {
+        self.focus_hold || (self.stage == Stage::Paused && self.screens.has_pause_menu())
+    }
+
+    /// A screen of the rap sheet is open, itself or under another one: it has its own background sound and no songs.
+    pub(crate) fn rap_sheet_open(&self) -> bool {
+        self.screens.rap_sheet_open()
+    }
+
     pub(crate) fn photo_audio_state(&self) -> Option<bool> {
         self.screens.photo_audio_state()
     }
@@ -245,11 +265,14 @@ impl Frontend {
             startup: false,
             script,
             paused: PauseFlag::default(),
+            focus_hold: false,
             conceal: ConcealFlag::default(),
             load: None,
             save_job: None,
             changed: Partial::default(),
+            career_settings: Default::default(),
             latch: true,
+            held_over: 0,
             console_was_open: false,
             quit: false,
             graphics_requested: false,
@@ -267,6 +290,7 @@ impl Frontend {
             in_safe_house: false,
             origin: QuitTo::Main,
             look: Look::Main,
+            nearby_for: None,
             look_override: None,
             camera: CameraRig::default(),
             auto_shop_requested: false,
@@ -286,6 +310,7 @@ impl Frontend {
             coop: None,
             drive_to_safe_house: false,
             restarting: false,
+            rival_page: None,
             safe_house_start: Default::default(),
             jump_start: None,
             map_chrome: Default::default(),
@@ -389,7 +414,8 @@ impl Frontend {
         if self.stage != Stage::Menus || !self.menu_in_window {
             return;
         }
-        let wanted = self.look_override.clone().or_else(|| self.screens.look());
+        let wanted = self.look_override.clone().or_else(|| self.screen_look());
+        let changed = wanted.as_ref().is_some_and(|look| *look != self.look);
         if let Some(look) = wanted.filter(|look| *look != self.look) {
             log::info!("menu backdrop: {look:?}");
             self.look = look;
@@ -400,20 +426,40 @@ impl Frontend {
                 self.menu_in_window = true;
             }
         }
+        // The cars next to the shown one are made ready, on a switch and when a screen that switches cars comes up.
+        let top = self.screens.top_id();
+        if changed || self.nearby_for != top {
+            self.nearby_for = top;
+            host.scene.prepare_menu(self.screens.nearby_looks());
+        }
         // The screen on top moves the camera to its pose, also when it comes back to the top as the one above closes.
         if let Some(pose) = self.screens.pose() {
             self.camera.show(pose);
         }
     }
 
+    /// The backdrop of a frame, with the main menu's camera making room for the list the Custom `style` has beside the car.
+    pub(super) fn frame_backdrop(&mut self, host: &mut Host, style: UiStyle) {
+        self.sync_backdrop(host);
+        let layout = if self.screens.pose() == Some("mainmenu") { &Look::Main } else { &self.look };
+        self.camera.make_room(layout.room_for_list(style, self.screens.top_is_vertical()));
+        let own_board = style == UiStyle::Custom && self.look.stage() == super::stage::Stage::SafeHouse;
+        self.camera.face_board(own_board, self.screens.faces_board());
+    }
+
     /// Opens the pause menu over the frozen game.
     pub(super) fn pause(&mut self, host: &mut Host, env: &mut Env) {
         log::info!("paused");
+        let pause_ctx = self.pause_context(host);
+        self.open_pause(pause_ctx, host, env);
+    }
+
+    /// Opens the pause menu with these entries: the player's pause, or the restart menu after a bust in a race.
+    pub(super) fn open_pause(&mut self, pause_ctx: PauseCtx, host: &mut Host, env: &mut Env) {
         self.latch = true;
         self.paused.set(true);
         self.stage = Stage::Paused;
         self.screens.set_in_game();
-        let pause_ctx = self.pause_context(host);
         let commands = self.screens.open(PAUSE_MENU, Args { pause: true, pause_ctx, ..Args::default() }, true, env);
         self.apply(commands, host, env);
     }

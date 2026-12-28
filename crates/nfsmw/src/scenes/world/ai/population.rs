@@ -14,11 +14,13 @@ use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::space;
 use crate::viewer::camera::Lens;
 
+mod attempt;
 mod cops;
 mod guests;
 pub(super) use guests::view_distance;
 mod visibility;
 use visibility::Viewing;
+pub(super) use visibility::sphere_seen;
 
 // The rewrite's own removal rules (spec §8 says the original has none of them). They apply only while the car is
 // unseen, so a visible car is never removed by them.
@@ -80,7 +82,7 @@ struct Cars<'a> {
 
 impl Census for Cars<'_> {
     fn active(&self, name: &str) -> u32 {
-        self.cars.iter().filter(|c| !c.is_cop() && !c.is_patrol() && c.name.eq_ignore_ascii_case(name)).count() as u32
+        self.cars.iter().filter(|c| !c.is_police() && c.name.eq_ignore_ascii_case(name)).count() as u32
     }
 
     fn others(&self) -> u32 {
@@ -116,6 +118,14 @@ impl TrafficWorld {
 
     pub fn set_patrol(&mut self, plan: PatrolPlan) {
         self.patrol = Some(plan);
+    }
+
+    /// The rows the patrols follow: those of the pursuit context's table, the race's own while a race runs
+    /// (`docs/specs/ai-pursuit-context.md`, "Patrols in a race").
+    pub fn set_patrol_levels(&mut self, levels: Vec<nfsmw_data::pursuit::HeatRow>) {
+        if let Some(plan) = self.patrol.as_mut() {
+            plan.levels = levels;
+        }
     }
 
     /// The models the manager is waiting for; each is returned once.
@@ -190,54 +200,13 @@ impl TrafficWorld {
         }
         if let Some(pattern) = self.patterns.as_ref().and_then(|p| p.current()) {
             self.timers.advance_population(tick, density, &pattern.rules, self.policy.common_rate_percent);
+            self.instances.advance(tick);
         }
 
-        if self.population_slots(focus) >= self.target {
+        if self.traffic_slots(focus) >= self.target {
             return;
         }
-        let Some(pattern) = self.patterns.as_ref().and_then(|p| p.current()).cloned() else { return };
-        let census = Cars { cars: &self.cars, models: &self.models, others: self.other_slots(focus) as u32 };
-        let Some(pick) =
-            self.timers.next_population(&pattern.rules, self.target as u32, &census, self.policy.common_fill)
-        else {
-            return;
-        };
-        let name = pattern.rules[pick].name.clone();
-        let Some(model) = self.models.iter().position(|m| m.name.eq_ignore_ascii_case(&name)) else {
-            self.request(ModelRequest::Traffic(name));
-            return;
-        };
-        if self.spawn_one(Pick::Traffic(model), pattern.cruise, focus, collision, surfaces) {
-            self.timers.spawned(&pattern.rules, &name);
-            if let Some(placed) = self.cars.last().filter(|c| !c.name.eq_ignore_ascii_case(&name)) {
-                self.timers.spawned(&pattern.rules, &placed.name);
-                self.population_stats.trim_substitutions += 1;
-            }
-        }
-    }
-
-    /// Keep the scheduled family and all of its population limits when exchanging two paint/trim variants.
-    pub(super) fn trim_for_lane(&self, scheduled: usize, at: Vec3, focus: Focus) -> usize {
-        let model = &self.models[scheduled];
-        let Some(family) = self.trims.of(&model.name) else { return scheduled };
-        let nearby = |name: &str| {
-            self.cars.iter().any(|car| {
-                car.name.eq_ignore_ascii_case(name) && car.physics_position().distance_squared(at) <= 85.0_f32.powi(2)
-            })
-        };
-        if model.trailer.is_some() || !nearby(&model.name) {
-            return scheduled;
-        }
-        let Some(pattern) = self.patterns.as_ref().and_then(Patterns::current) else { return scheduled };
-        let census = Cars { cars: &self.cars, models: &self.models, others: self.other_slots(focus) as u32 };
-        let index =
-            self.timers.alternate(&pattern.rules, self.target as u32, &census, self.policy.common_fill, |name| {
-                family.iter().any(|id| id.eq_ignore_ascii_case(name))
-                    && !nearby(name)
-                    && self.models.iter().any(|model| model.name.eq_ignore_ascii_case(name) && model.trailer.is_none())
-            });
-        let Some(rule) = index.map(|i| &pattern.rules[i]) else { return scheduled };
-        self.models.iter().position(|m| m.name.eq_ignore_ascii_case(&rule.name)).unwrap_or(scheduled)
+        self.add_traffic(focus, collision, surfaces);
     }
 
     fn start_pattern(&mut self) {
@@ -251,6 +220,17 @@ impl TrafficWorld {
         }
     }
 
+    /// The patrols wanted now: the count of the player's row; none during a chase, except one while the race has an
+    /// opponent (`docs/specs/ai-pursuit-cops.md` section 2).
+    pub(in crate::scenes::world) fn patrols_wanted(&self) -> usize {
+        let Some(plan) = self.patrol.as_ref() else { return 0 };
+        match (self.pursuit.is_some(), self.cars.iter().any(|car| car.is_racer())) {
+            (false, _) => plan.limit(self.police.patrol_heat()),
+            (true, true) => 1,
+            (true, false) => 0,
+        }
+    }
+
     /// A separate patrol budget, bounded by the installed heat row. A full traffic population cannot starve it.
     fn needs_patrol(&mut self) -> bool {
         let Some(plan) = self.patrol.as_ref().filter(|p| !p.cars.is_empty()) else { return false };
@@ -258,15 +238,11 @@ impl TrafficWorld {
             return false;
         }
         // No new patrol while a spawn request waits to be placed (`wantpatrolcars = 0`).
-        if self.pursuit.is_some()
-            || !self.police.can_begin()
-            || !self.cops.spawning_enabled()
-            || !self.cops.requests.is_empty()
-        {
+        if !self.police.can_begin() || !self.cops.spawning_enabled() || !self.cops.requests.is_empty() {
             return false;
         }
         let heat = self.police.patrol_heat();
-        let limit = plan.limit(heat);
+        let limit = self.patrols_wanted();
         if self.cars.iter().filter(|car| car.is_patrol() && !car.is_wrecked()).count() >= limit {
             return false;
         }
@@ -308,13 +284,18 @@ impl TrafficWorld {
         // A co-op guest's view keeps a traffic car as the lead's does; the police follow the lead's.
         let guests = self.guest_views();
         let views = || std::iter::once(&view).chain(&guests);
+        let mut left = Vec::new();
         self.cars.retain_mut(|car| {
             if car.is_racer() {
                 return car.is_finite();
             }
             car.note_views(dt, |p, radius| views().any(|v| v.sees(p, radius)));
             if car.is_police() {
-                return cops::keeps(car, &view, &base, MAX_AIRBORNE);
+                let keep = cops::keeps(car, &view, &base, MAX_AIRBORNE);
+                if !keep && self.pursuit.is_some() && !car.is_wrecked() && car.is_finite() {
+                    self.roadblocks.reserve.retire(car.name.clone());
+                }
+                return keep;
             }
             if car.loose_trailer().is_some_and(|t| !views().any(|v| Vitals::of_trailer(t).valid(v, limits))) {
                 car.drop_trailer();
@@ -323,12 +304,14 @@ impl TrafficWorld {
                 Vitals::of_car(car, parts_seen(car, props, v)).valid(v, limits)
                     || car.trailer().is_some_and(|t| Vitals::of_trailer(t).valid(v, limits))
             };
-            let keep = car.is_finite() && views().any(valid);
+            let keep = car.is_finite() && (car.is_parked() || views().any(valid));
             if !keep {
                 log::debug!("traffic retired: {} at {:?}; finite={}, unseen={:.1}s, distance={:.0}m, airborne={:.1}s, idle={:.1}s", car.name, car.position(), car.is_finite(), car.offscreen_time(), view.away(car.position()), car.airborne_time(), car.idle_time());
+                left.push((car.name.clone(), 1 + usize::from(car.trailer().is_some())));
             }
             keep
         });
+        self.park_instances(left);
     }
 }
 

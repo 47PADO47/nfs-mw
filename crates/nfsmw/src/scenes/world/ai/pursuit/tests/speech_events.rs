@@ -192,7 +192,6 @@ fn drive_to(world: &mut TrafficWorld, z: f32) {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     };
     world.update_police(0.25, &view, &|_, _| true);
 }
@@ -223,7 +222,6 @@ fn the_roads_direction_follows_the_car_and_stays_put_when_the_car_turns_round() 
         forward: space::to_render(dir.to_array()),
         speed: 10.0,
         nitrous: 0.0,
-        throttle: 0.0,
     };
     world.update_police(0.25, &view(Vec3::Z), &|_, _| true);
     let along = world.pursuit_feed().unwrap().speech.player.road_forward.unwrap();
@@ -235,7 +233,7 @@ fn the_roads_direction_follows_the_car_and_stays_put_when_the_car_turns_round() 
 
 #[test]
 fn a_built_roadblock_reports_its_spike_strip_and_a_dodge_is_told_once() {
-    let mut world = TrafficWorld::new(straight_road(1000.0));
+    let mut world = TrafficWorld::new(roadblock_road());
     world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
     world.police.set_forced_pursuit(true);
     world.start_pursuit(9, vec![wave()], player());
@@ -248,7 +246,6 @@ fn a_built_roadblock_reports_its_spike_strip_and_a_dodge_is_told_once() {
         forward: space::to_render(Vec3::Z.to_array()),
         speed: 20.0,
         nitrous: 0.0,
-        throttle: 0.5,
     };
     world.build_roadblock(Cause::Console, view(-150.0), &floor(), None, &SurfaceTable::default()).unwrap();
     let built = events(&world);

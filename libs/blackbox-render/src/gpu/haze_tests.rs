@@ -1,4 +1,6 @@
 //! Depth clipping and lifetime of local-light haze volumes.
+mod night;
+
 use blackbox_gfx::{
     BlendMode, EffectLayer, FrameParams, Instance, LightHaze, Projection, RenderBackend, RenderExperiments, Shading,
 };

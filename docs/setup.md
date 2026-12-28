@@ -1,5 +1,7 @@
 # First-time setup
 
+The [launcher](launcher.md) does the same in a window. This page is about the command line.
+
 `nfsmw setup` is a short questionnaire for new users. It finds the game, asks two questions and saves the
 answers to the per-user config file, so you don't have to edit a file by hand.
 
@@ -18,8 +20,8 @@ On Windows: `target\release\nfsmw.exe setup`.
    already found (from `--game-dir`, `$NFSMW_GAME_DIR`, `.env` or an earlier config), that folder is
    offered in brackets; press Enter to accept it.
 2. **Window mode.** Choose one of:
-   - `1` windowed (the default),
-   - `2` borderless (a window that covers the desktop without changing the display mode),
+   - `1` windowed,
+   - `2` borderless (a window that covers the desktop without changing the display mode; the default of a new profile),
    - `3` fullscreen (the game's exclusive mode; on Wayland it falls back to borderless, see
      [window modes](window-modes.md)).
 
@@ -33,7 +35,7 @@ Setup writes two keys to the config file and keeps every other key that is alrea
 
 ```toml
 game_dir = "/home/you/Games/Need For Speed Most Wanted Black Edition"
-window_mode = "windowed"
+window_mode = "borderless"
 ```
 
 The config file is:

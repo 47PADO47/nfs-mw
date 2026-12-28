@@ -10,7 +10,7 @@ mod records;
 mod tests;
 mod zones;
 
-pub use numbering::Numbering;
+pub use numbering::{JOINED, Numbering};
 pub use reader::read_visible_sections;
 pub use records::{Boundary, DrivableSection, LoadingSection};
 pub use zones::BOUNDARY_TOLERANCE;

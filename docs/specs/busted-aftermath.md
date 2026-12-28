@@ -146,7 +146,7 @@ patrol cars, support vehicles and property damage (slots stay 0). The history's 
   [career-car-select-presentation.md](career-car-select-presentation.md).
 - **World** (`scenes/world/career`): the bust settles the record (existing, `bust.rs`); `rap_tally.rs` writes cops
   involved, damaged, helicopters, roadblocks deployed and dodged and spike strips dodged into the history; `respawn.rs`
-  remembers the respawn marker of each zone the player engaged and, after a paid bust, places the car on the road nearest
+  remembers the respawn marker of each zone the player engaged and, after a paid bust, places the car at
   the last safe house's marker (else the last zone's) when the game runs again (installed test
   `installed_paid_bust_puts_the_car_back_at_the_last_safe_house_marker`).
 - **Not done:** the stamp's language variants; the game over's career-manager mode (it returns to the main

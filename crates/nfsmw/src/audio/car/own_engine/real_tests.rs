@@ -54,7 +54,8 @@ fn the_cars_own_engine_plays_at_every_speed_and_follows_the_rpm_in_the_real_mixe
     };
     let dir = GameDir::open(PathBuf::from(game)).unwrap();
     let id = "nfsmw-2012-content";
-    rescan_in(&dir, &[ModDir { id: id.into(), dir: PathBuf::from(mod_dir), priority: 0 }], id).unwrap();
+    rescan_in(&dir, &[ModDir { id: id.into(), dir: PathBuf::from(mod_dir), priority: 0, settings: Vec::new() }], id)
+        .unwrap();
     let car = car_mods::published().iter().find(|car| car.folder == "POR911CARR12").expect("the Porsche is converted");
     let sound = car_mods::engine_sound(&car.folder).expect("the Porsche has engine loops");
     println!("{}: {} layers, idle {} redline {}", car.folder, sound.layers.len(), sound.idle_rpm, sound.redline_rpm);
@@ -190,9 +191,9 @@ fn the_built_in_engine_is_as_loud_as_the_cars_of_the_game_at_every_speed() {
             20.0 * (predicted * level::NOMINAL_ENGINE_VOLUME).log10()
         );
         // Between two of its loops, which are built from the same harmonics, the engine dips a few dB below the level
-        // the recordings predict where the two are out of phase (about -24 dB at half the revs): inside 6 dB of the cars of
+        // the recordings predict where the two are out of phase (about -25 dB at a quarter of the revs): inside 6 dB of the cars of
         // the game, where it was 40 dB under before the level was set.
-        assert!((-26.0..=-15.0).contains(&db), "{rpm}: {db} dB, the cars of the game are at -17 to -22");
+        assert!((-29.0..=-18.0).contains(&db), "{rpm}: {db} dB, the cars of the game are at -20 to -25");
     }
 }
 

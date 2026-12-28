@@ -88,6 +88,18 @@ fn capture(
     color: [u8; 4],
     normal: [f32; 3],
 ) -> RgbaImage {
+    capture_placed(renderer, frame, shading, blend, color, normal, Mat4::IDENTITY)
+}
+
+fn capture_placed(
+    renderer: &mut Renderer,
+    frame: &FrameParams,
+    shading: Shading,
+    blend: BlendMode,
+    color: [u8; 4],
+    normal: [f32; 3],
+    transform: Mat4,
+) -> RgbaImage {
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
         position,
         normal,
@@ -117,7 +129,7 @@ fn capture(
             two_sided: true,
         }],
     });
-    renderer.render(frame, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+    renderer.render(frame, &[Instance::new(mesh, transform)]).unwrap();
     let image = renderer.read_output().expect("headless output").unwrap();
     renderer.destroy_mesh(mesh);
     renderer.destroy_texture(texture);
@@ -132,6 +144,32 @@ fn assert_rgb(image: &RgbaImage, at: (u32, u32), expected: [u8; 3], label: &str)
             actual[channel].abs_diff(expected) <= 2,
             "{label} at {at:?}: {actual:?}, expected channel {channel}={expected}"
         );
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn world_marker_lights_faces_without_modulating_the_sun_by_the_pulse() {
+    let _gpu = test_support::serial();
+    let mut renderer = renderer();
+    let frame = frame();
+    // Independent World fixture below, with the marker's scale and its full pulse range.
+    for scale in [0.18, 0.20, 0.22] {
+        let mut read = |z| {
+            let transform = Mat4::from_scale(Vec3::splat(scale));
+            capture_placed(
+                &mut renderer,
+                &frame,
+                Shading::WorldMarker,
+                BlendMode::Opaque,
+                COLOR,
+                [0.0, 0.0, z],
+                transform,
+            )
+        };
+        assert_rgb(&read(1.0), (32, 32), [42, 77, 125], "sunlit");
+        assert_rgb(&read(0.5), (32, 32), [22, 51, 105], "authored short normal");
+        assert_rgb(&read(-1.0), (32, 32), [3, 26, 86], "ambient only");
     }
 }
 
@@ -172,6 +210,8 @@ fn original_world_and_tree_fog_differ_and_are_interpolated_from_vertices() {
         to_sun: Vec3::Z,
         distance_scale: 0.75,
         in_scatter_scale: 1.0,
+        fog: 0.0,
+        bank: Default::default(),
     });
     for (shading, expected, center, right) in [
         (Shading::World, [46, 73, 84], [47, 71, 75], [47, 72, 79]),
@@ -189,6 +229,40 @@ fn original_world_and_tree_fog_differ_and_are_interpolated_from_vertices() {
         let image = capture(&mut renderer, &frame, shading, BlendMode::Opaque, COLOR, [0.0, 0.0, 1.0]);
         assert_rgb(&image, (32, 32), [32, 128, 255], "unlit no-fog families ignore atmosphere");
     }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn every_family_fades_into_the_same_grey_in_fog_and_added_light_just_goes() {
+    let _gpu = test_support::serial();
+    let mut renderer = renderer();
+    let mut frame = frame();
+    frame.clear_color = [0.72; 3];
+    frame.scattering = Some(Scattering {
+        rayleigh: [0.0; 3],
+        mie: [20.0; 3],
+        g: 0.0,
+        to_sun: Vec3::Z,
+        distance_scale: 1.0,
+        in_scatter_scale: 0.72 * 4.0 * std::f32::consts::PI,
+        fog: 1.0,
+        bank: Default::default(),
+    });
+    for shading in [
+        Shading::World,
+        Shading::Tree,
+        Shading::WorldDistant,
+        Shading::WorldNoFog,
+        Shading::WorldPrelit,
+        Shading::PrelitDistant,
+        Shading::Lit,
+    ] {
+        let image = capture(&mut renderer, &frame, shading, BlendMode::Opaque, COLOR, [0.0, 0.0, 1.0]);
+        assert_rgb(&image, (32, 32), [184; 3], &format!("{shading:?}"));
+    }
+    let glow = capture(&mut renderer, &frame, Shading::WorldNoFog, BlendMode::Additive, COLOR, [0.0, 0.0, 1.0]);
+    let empty = capture(&mut renderer, &frame, Shading::WorldNoFog, BlendMode::Additive, [0; 4], [0.0, 0.0, 1.0]);
+    assert_eq!(glow.pixel(32, 32), empty.pixel(32, 32), "added light behind the fog");
 }
 
 #[test]
@@ -320,6 +394,22 @@ fn distant_prelit_buildings_keep_day_and_near_lighting() {
 #[test]
 #[ignore = "needs a GPU"]
 fn masked_emissive_material_follows_instance_power() {
+    let [off, on] = emissive(BlendMode::Opaque);
+    assert!(on[0] > off[0] + 10, "off={off:?} on={on:?}");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_card_of_added_light_is_gone_without_power() {
+    let [off, on] = emissive(BlendMode::Additive);
+    let mut empty = renderer();
+    empty.render(&frame(), &[]).unwrap();
+    assert_eq!(off, empty.read_output().unwrap().unwrap().pixel(32, 32).unwrap());
+    assert!(on[0] > off[0] + 10, "off={off:?} on={on:?}");
+}
+
+/// The middle pixel of a grey emissive square, without power and with it.
+fn emissive(blend: BlendMode) -> [[u8; 4]; 2] {
     let _gpu = test_support::serial();
     let mut r = renderer();
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
@@ -346,21 +436,15 @@ fn masked_emissive_material_follows_instance_power() {
             index_count: 6,
             base_vertex: 0,
             texture: Some(texture),
-            blend: BlendMode::Opaque,
+            blend,
             shading: Shading::WorldEmissive,
             two_sided: true,
         }],
     });
     let mut instance = Instance::new(mesh, Mat4::IDENTITY);
-    r.render(&frame(), &[instance]).unwrap();
-    let before = r.read_output().unwrap().unwrap();
-    instance.emission = 1.0;
-    r.render(&frame(), &[instance]).unwrap();
-    let after = r.read_output().unwrap().unwrap();
-    assert!(
-        after.pixel(32, 32).unwrap()[0] > before.pixel(32, 32).unwrap()[0] + 10,
-        "before={:?} after={:?}",
-        before.pixel(32, 32),
-        after.pixel(32, 32)
-    );
+    [0.0, 1.0].map(|power| {
+        instance.emission = power;
+        r.render(&frame(), &[instance]).unwrap();
+        r.read_output().unwrap().unwrap().pixel(32, 32).unwrap()
+    })
 }

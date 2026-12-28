@@ -8,17 +8,19 @@ use glam::Vec2;
 
 use super::art::{NO_TINT, PLAYER_ICON, icon};
 use super::places::{self, LegendRow};
+use crate::frontend::world_map::WorldMapFrame;
 use crate::frontend::world_map::control::{blip_rgba, icon_name};
 use crate::frontend::world_map::layout::Picture;
 use crate::frontend::world_map::legend::is_empty;
-use crate::frontend::world_map::{Filter, WorldMapFrame};
 use crate::i18n::t;
-use crate::ui::raster_text::{CUSTOM_LABEL_FONT_KEY, width_units};
 use crate::ui::theme::custom::map::draw::colour;
+use crate::ui::theme::custom::menu::GlideCell;
 use crate::ui::theme::custom::menu::layout::MenuFrame;
+use crate::ui::theme::custom::menu::tabs::tab_parts;
 use crate::ui::theme::custom::plate::{Plate, PlateStyle};
 use crate::ui::theme::custom::text::{Label, Sizing, size};
 use crate::ui::theme::custom::tokens::{fade, keys};
+use crate::ui::theme::{ElementId, MenuHint};
 
 /// The depths of the backdrop: the scrim over the whole window, and the plate under the map's picture, both behind the
 /// roads (`map::ROAD_Z`).
@@ -27,14 +29,6 @@ pub const PLATE_Z: f32 = 69.5;
 /// The depth of the marks and arrows on a plate: nearer than the plate (`DEFAULT_Z`), so a shape's dark edge, drawn
 /// half a unit behind it, still lies on the plate.
 pub const CONTENT_Z: f32 = 0.5;
-/// The tabs' text size, the gap between two tabs and the accent rule under the current one (thickness, drop below the
-/// text's middle), at scale 1.
-const TAB_SIZE: f32 = 13.0;
-const TAB_GAP: f32 = 18.0;
-const TAB_RULE: (f32, f32) = (2.0, 11.0);
-/// How far down the safe area the title's middle is, and the tabs' below it, at scale 1.
-const TITLE_DROP: f32 = 14.0;
-const TABS_DROP: f32 = 30.0;
 /// The zoom readout's size.
 const ZOOM_SIZE: f32 = 12.0;
 /// The legend plate: its width, its top below the tabs, the row pitch, the inner padding and the text size, at scale 1.
@@ -71,12 +65,6 @@ pub fn text(label: Label, (x, y): (f32, f32), align: Align, sizing: Sizing, cx: 
     Box::new(label.justify(flags).laid_out(Rect::new(centre, y, TEXT_BOX, height), sizing, cx))
 }
 
-/// The width of `text` in the label face at `size`. An estimate stands in when the font did not load.
-pub fn text_width(text: &str, size: f32, sizing: Sizing) -> f32 {
-    let estimate = text.chars().count() as f32 * 0.5 * sizing.units(size);
-    width_units(CUSTOM_LABEL_FONT_KEY, text, sizing.glyph_scale(size)).unwrap_or(estimate)
-}
-
 /// A rectangle in the skin colour `key` (the neutral default's when the skin lacks it), its alpha multiplied by
 /// `opacity`, at depth `z`.
 pub fn panel(key: &'static str, rect: Rect, (opacity, z): (f32, f32), cx: &LayoutCx<'_>) -> Box<dyn Component> {
@@ -103,32 +91,22 @@ pub fn backdrop(window: Rect, open: f32, cx: &LayoutCx<'_>) -> Vec<Box<dyn Compo
     ]
 }
 
-/// "MAP" in the spaced face at the safe area's top left, the filter's tabs under it (the current one bright, with an
-/// accent rule), and the zoom at the top right.
-pub fn title(map: &WorldMapFrame, frame: &MenuFrame, cx: &LayoutCx<'_>, out: &mut Vec<Box<dyn Component>>) {
-    let (safe, s, sizing) = (frame.safe(), frame.scale(), frame.sizing());
-    let title_y = safe.min_y() + TITLE_DROP * s;
+/// "MAP" where the menus have their title over a row of tabs, the filter's tabs among `hints` under it, drawn as the
+/// menus draw theirs, and the zoom at the top right.
+pub fn title(
+    map: &WorldMapFrame,
+    hints: &[MenuHint],
+    glides: &GlideCell,
+    frame: &MenuFrame,
+    cx: &LayoutCx<'_>,
+    out: &mut Vec<Box<dyn Component>>,
+) {
+    let (safe, sizing) = (frame.safe(), frame.sizing());
+    let title_y = frame.title_over_tabs();
     let heading = Label::heading(t!("map-title").to_uppercase(), size::MENU_TITLE).colour(keys::TEXT);
-    out.push(text(heading, (safe.min_x(), title_y), Align::Left, sizing, cx));
-    let tabs_y = safe.min_y() + TABS_DROP * s;
-    let mut x = safe.min_x();
-    for filter in Filter::ALL {
-        let name = filter.label().to_uppercase();
-        let width = text_width(&name, TAB_SIZE, sizing);
-        let current = filter == map.session.filter;
-        let tone = match current {
-            true => keys::TEXT,
-            false => keys::TEXT_SECONDARY,
-        };
-        out.push(text(Label::label(name, TAB_SIZE).colour(tone), (x, tabs_y), Align::Left, sizing, cx));
-        if current {
-            let (thickness, drop) = TAB_RULE;
-            let rule = Rect::new(x + width / 2.0, tabs_y + drop * s, width, thickness * s);
-            out.push(panel(keys::ACCENT, rule, (1.0, blackbox_ui::DEFAULT_Z), cx));
-        }
-        x += width + TAB_GAP * s;
-    }
-    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), map.session.camera.zoom());
+    out.push(text(heading, (frame.text_left(), title_y), Align::Left, sizing, cx));
+    out.extend(tab_parts(hints, *frame, glides, ElementId::WorldMapChrome.slot(), cx));
+    let zoom = format!("{} x{:.1}", t!("map-zoom").to_uppercase(), map.session.camera.shown_zoom());
     let zoom = Label::label(zoom, ZOOM_SIZE).colour(keys::TEXT_SECONDARY);
     out.push(text(zoom, (safe.max_x(), title_y), Align::Right, sizing, cx));
 }
@@ -144,7 +122,7 @@ pub fn legend(map: &WorldMapFrame, frame: &MenuFrame, cx: &LayoutCx<'_>, out: &m
     let lines = 1 + usize::from(route) + rows.len() + usize::from(empty);
     let width = LEGEND_WIDTH * s;
     let height = lines as f32 * ROW_PITCH * s + 2.0 * LEGEND_PAD * s;
-    let top = safe.min_y() + (TABS_DROP + LEGEND_DROP) * s;
+    let top = frame.tabs_y() + LEGEND_DROP * s;
     let left = safe.max_x() - width;
     let plate = Rect::new(left + width / 2.0, top + height / 2.0, width, height);
     out.push(Box::new(Plate::new(plate, PlateStyle::SURFACE.with_accent(keys::ACCENT).scaled(s), cx)));

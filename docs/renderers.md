@@ -57,7 +57,8 @@ setting.
 |---|---|---|
 | Upscalers `off`, `bilinear`, `fsr1` | yes | yes |
 | Anti-aliasing `fxaa` | yes | yes |
-| Bloom, tone mapping `aces` | yes | yes |
+| Bloom | yes | no |
+| Tone mapping `aces` | yes | yes |
 | Anti-aliasing `smaa` | yes (Vulkan, DX12) | yes |
 | Anti-aliasing `taa` | no | yes (Vulkan and DX12) |
 | Upscaler `fsr3` (temporal, any GPU) | yes (Vulkan, DX12; a device with 4 storage textures and 8 storage buffers per stage) | yes (Vulkan, DX12; `fsr3` build) |
@@ -83,16 +84,17 @@ a warning and the next layer decides.
 | Renderer | `renderer` | `NFSMW_RENDERER` | `--renderer` | `blackbox`, `bevy` | `blackbox` |
 | Graphics API | `backend` | `NFSMW_BACKEND` | `--backend` | `auto`, `vulkan`, `dx12`, `gl` | `auto` |
 | Anti-aliasing | `post_aa` | `NFSMW_POST_AA` | `--post-aa` | `off`, `fxaa`, `smaa`, `taa` | `off` |
-| Upscaler | `upscaler` | `NFSMW_UPSCALER` | `--upscaler` | `off`, `bilinear`, `fsr1`, `fsr3`, `fsr4`, `dlss` | `fsr1` |
-| Upscale quality | `upscale_quality` | `NFSMW_UPSCALE_QUALITY` | `--upscale-quality` | `auto`, `native`, `quality`, `balanced`, `performance`, `ultra_performance` | `quality` |
+| Upscaler | `upscaler` | `NFSMW_UPSCALER` | `--upscaler` | `auto`, `off`, `bilinear`, `fsr1`, `fsr3`, `fsr4`, `dlss` | `auto` in a new profile, else `fsr1` |
+| Upscale quality | `upscale_quality` | `NFSMW_UPSCALE_QUALITY` | `--upscale-quality` | `auto`, `native`, `quality`, `balanced`, `performance`, `ultra_performance` | `auto` in a new profile, else `quality` |
 | Render scale | `render_scale` | `NFSMW_RENDER_SCALE` | `--render-scale` | `50` to `200` (percent) | `100` |
 | Upscale sharpness | `upscale_sharpness` | `NFSMW_UPSCALE_SHARPNESS` | `--upscale-sharpness` | `0` to `100` | `80` |
 | Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` | `off` |
-| Bloom | `post_bloom` | `NFSMW_POST_BLOOM` | `--post-bloom` | `off`, `low`, `medium`, `high` | `off` |
+| Bloom (native) | `physical_bloom` in `[appearance.optics]` | - | - | `0` to `1` | `0` |
 | Ray tracing | `ray_tracing` | `NFSMW_RAY_TRACING` | `--ray-tracing` | `off`, `low`, `medium`, `high` | `off` |
 | Preset | `graphics_preset` | `NFSMW_GRAPHICS_PRESET` | `--graphics-preset` | `custom`, `low`, `medium`, `high`, `ultra` | `custom` |
 
-- `upscaler` is the default `fsr1`, which does nothing at a render scale of 100.
+- `upscaler` as `auto` takes `dlss`, else `fsr3`, else `off` ([upscaling.md](upscaling.md#auto)). `fsr1` does nothing at a
+  render scale of 100.
 - `upscale_quality` sets the render size of the **temporal** upscalers (`fsr3`, `fsr4`, `dlss`):
   `native` 100 %, `quality` 67 %, `balanced` 59 %, `performance` 50 %, `ultra_performance` 33 %
   (`auto` is `quality`). They take their size from it and ignore `render_scale`. `render_scale` and
@@ -115,7 +117,7 @@ a warning and the next layer decides.
 | Setting | `low` | `medium` | `high` | `ultra` |
 |---|---|---|---|---|
 | `post_aa` | `off` | `fxaa` | `fxaa` | `taa` |
-| `post_bloom` | `off` | `off` | `low` | `low` |
+| bloom, unless one is set | - | - | `0.3` | `0.3` |
 | `ray_tracing` | `off` | `off` | `off` | `medium` |
 | `render_scale`, `upscaler` | `75`, `bilinear` | `100`, `fsr1` | `100`, `fsr1` | `100`, `fsr1` |
 
@@ -165,7 +167,7 @@ settings (requested -> effective):
 
 ```text
 > set upscaler dlss
-dlss is not available with the blackbox renderer (available: off, bilinear, fsr1)
+dlss is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)
 ```
 
 **The menus only offer what works.** A menu row has no greyed-out state, so rows the renderer cannot do
@@ -189,8 +191,11 @@ The Bevy backend keeps its own file for the passes it builds (see "Bevy backend"
 - **Which file:** one per GPU, named `wgpu_pipeline_cache_vulkan_<vendor>_<device>`. The driver checks its own header
   (driver version and UUID) and starts empty on a mismatch or a damaged file, so a stale file costs only the compile
   time it would have saved.
-- **When it is written:** after the 300th frame, and when the renderer is dropped. The data goes to a `.tmp` file that
-  is renamed over the old one. A crash before the 300th frame keeps the previous file.
+- **When it is written:** after the 300th frame (on a thread of its own), and when the renderer is dropped, each time
+  only when something new was compiled. The data goes to a `.tmp` file that is renamed over the old one. A crash before
+  the 300th frame keeps the previous file.
+- **How large it gets:** a driver never drops a pipeline from its cache, so each new build adds its own. A file above
+  128 MiB is not read; that start compiles everything once and its save replaces the file.
 - **Backends:** Vulkan only. Direct3D 12 and OpenGL have no such file (the driver keeps its own cache), so nothing is
   read or written there.
 - **Safe to delete:** it is derived data and is rebuilt on the next start. Never ship it, copy it to another machine or

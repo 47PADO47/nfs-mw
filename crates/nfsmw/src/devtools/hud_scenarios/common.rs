@@ -42,7 +42,7 @@ pub fn camera(viewport: [f32; 2]) -> HudCamera {
     let target = Vec3::new(CAR[0] + LOOK_AHEAD, CAR[1], LOOK_HEIGHT);
     let aspect = viewport[0] / viewport[1].max(1.0);
     let lens = Lens::look_at(eye, target, FOV_Y_DEGREES, NEAR, aspect);
-    HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport }
+    HudCamera { view_proj: lens.view_proj().to_cols_array_2d(), viewport, bend: Default::default() }
 }
 
 /// The fixture car at `kmh` in `gear` at `rpm`: an 8000 rpm engine with nitrous half full and a turbo, the shift point
@@ -63,6 +63,8 @@ pub fn car(kmh: f32, gear: i32, rpm: f32, viewport: [f32; 2]) -> HudState {
         minimap: Some(MapPosition { position: CAR, heading: HEADING, orientation: Orientation::North }),
         telemetry: HudTelemetry {
             nos_burning: false,
+            drag: None,
+            launch_band: None,
             shift_up_rpm: (1..6).contains(&gear).then_some(7200.0),
             throttle: 0.45,
             lateral_g: 0.12,

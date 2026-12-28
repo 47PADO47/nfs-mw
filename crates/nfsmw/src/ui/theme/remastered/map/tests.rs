@@ -4,7 +4,7 @@ use blackbox_ui::{BuildCx, DrawList, LayoutCx, NodeKind, Rect, Theme, UiNode};
 
 use super::{MapSnapshot, WorldMapViewCell};
 use crate::frontend::world_map::{Camera, Chrome, Filter, PlacedBlip, WorldMap, WorldMapFrame};
-use crate::hud::{AUTO_SHOP, RACE_SPRINT, SAFE_HOUSE};
+use crate::hud::{AUTO_SHOP, RACE_RIVAL, RACE_SPRINT, SAFE_HOUSE, SPEED_CAMERA};
 use crate::input::Action;
 use crate::ui::input_icons::Glyph;
 use crate::ui::prompts::Prompt;
@@ -30,8 +30,18 @@ fn snapshot(session: WorldMap) -> MapSnapshot {
         ..Default::default()
     };
     let hints = vec![
-        MenuHint { keys: vec![Prompt::Key("Esc".into())], label: "Back".into(), action: Some(Action::MenuBack) },
-        MenuHint { keys: vec![Prompt::Icon(Glyph::Horizontal)], label: "Filter".into(), action: None },
+        MenuHint {
+            keys: vec![Prompt::Key("Esc".into())],
+            label: "Back".into(),
+            action: Some(Action::MenuBack),
+            ..MenuHint::default()
+        },
+        MenuHint {
+            keys: vec![Prompt::Icon(Glyph::Horizontal)],
+            label: "Filter".into(),
+            action: None,
+            ..MenuHint::default()
+        },
     ];
     MapSnapshot { frame, hints, aspect: ASPECT }
 }
@@ -99,12 +109,12 @@ fn only_the_blips_of_the_tab_are_drawn_as_the_games_icons_and_the_legend_names_t
 
     let mut races = WorldMap::new();
     races.filter = Filter::Races;
-    let nodes = built(Some(snapshot(races)));
-    assert_eq!(
-        icons(&nodes, "Minimap_Icon_Event.tga").len(),
-        5,
-        "the sprint, and the four legend rows that share its icon"
-    );
+    let mut snap = snapshot(races);
+    snap.frame.blips.extend([blip(RACE_RIVAL, [0.4, 0.5]), blip(SPEED_CAMERA, [0.4, 0.6])]);
+    let nodes = built(Some(snap));
+    assert_eq!(icons(&nodes, "Minimap_Icon_Event.tga").len(), 7, "the sprint and six ordinary race legend rows");
+    assert_eq!(icons(&nodes, "Minimap_Icon_Event_Rival.tga").len(), 2, "the rival and its legend row");
+    assert_eq!(icons(&nodes, "Minimap_Icon_Speedtrap.tga").len(), 2, "the camera and its legend row");
     assert!(texts(&nodes).contains(&"SPRINT") && texts(&nodes).contains(&"RACES"));
 }
 

@@ -1,7 +1,11 @@
+mod drag;
+pub use drag::{DragReadout, DragShift, DragWindow};
 mod neutral_hold;
 mod reconfigure;
+mod rpm_display;
 #[cfg(test)]
 mod rpm_tests;
+mod sabotage;
 #[cfg(test)]
 mod scheduling_tests;
 
@@ -84,6 +88,8 @@ pub struct Powertrain {
     pub(super) wheel_written: [bool; 4],
     /// The gearbox is held in neutral (`neutral_hold.rs`).
     neutral_hold: bool,
+    drag: Option<drag::DragState>,
+    failure: sabotage::Failure,
 }
 
 impl Powertrain {
@@ -123,6 +129,8 @@ impl Powertrain {
             engine_braking: false,
             wheel_written: [false; 4],
             neutral_hold: false,
+            drag: None,
+            failure: sabotage::Failure::None,
             engine,
             trans,
             induction_spec,
@@ -148,22 +156,19 @@ impl Powertrain {
         (best * FT_LB_TO_NM, best_rpm.clamp(engine.idle, engine.red_line.max(engine.idle)))
     }
 
-    /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled.
+    /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled. The nitrous tank keeps what is in it: a car put back
+    /// on the road does not get a full one ([`Powertrain::refill_nitrous`]).
     pub fn reset(&mut self) {
-        self.shift_potential = ShiftPotential::None;
-        self.omega = self.engine.idle_rad();
+        self.reset_drag();
+        self.stage_at_rest();
         self.omega_trans = 0.0;
-        self.rpm_display = self.engine.idle;
-        self.clutch.reset();
-        self.gear = GEAR_FIRST.min(self.trans.top_gear());
-        self.shift_timer = 0.0;
         self.sport_timer = 0.0;
         self.throttle = 0.0;
         self.set_launch_context(false, 0.0);
         self.induction = Induction::default();
-        self.nos = Nos::new(&self.nos_spec);
-        self.drive_torque = 0.0;
+        self.nos = Nos { capacity: self.nos.capacity, ..Nos::new(&self.nos_spec) };
         self.wheel_written = [false; 4];
+        self.repair_engine();
     }
 
     /// The car has a nitrous system (a tank and a boost).
@@ -210,21 +215,6 @@ impl Powertrain {
     /// Smoothed engine speed for a tachometer or engine sound.
     pub fn rpm_display(&self) -> f32 {
         self.rpm_display
-    }
-
-    /// Drive torque handed to the chassis last step (N m at the wheels, gear ratio included).
-    pub fn drive_torque(&self) -> f32 {
-        self.drive_torque
-    }
-
-    /// Wheels explicitly changed by the last torque loop, rather than merely read for feedback.
-    pub fn wheel_writes(&self) -> [bool; 4] {
-        self.wheel_written
-    }
-
-    /// Peak engine torque (N m, with full induction boost) and its rpm.
-    pub fn peak_torque(&self) -> (f32, f32) {
-        (self.peak_torque_nm, self.peak_torque_rpm)
     }
 
     pub fn shift_points(&self) -> &ShiftPoints {
@@ -276,9 +266,13 @@ impl Powertrain {
         if new_gear > self.trans.top_gear() || new_gear == self.gear {
             return false;
         }
+        if self.drag.is_some() && new_gear == GEAR_REVERSE {
+            return false;
+        }
         if self.neutral_hold && new_gear != GEAR_NEUTRAL {
             return false;
         }
+        self.record_drag_shift(new_gear);
         let delay = self.trans.shift_speed * self.trans.ratio(new_gear);
         self.shift_timer = if new_gear < self.gear { delay * 0.25 } else { delay };
         self.gear = new_gear;
@@ -323,6 +317,18 @@ impl Powertrain {
         self.shift(gear)
     }
 
+    /// Synchronize a standing start without resetting the event, nitrous or engine condition.
+    pub(crate) fn stage_at_rest(&mut self) {
+        self.gear = GEAR_FIRST.min(self.trans.top_gear());
+        self.shift_timer = 0.0;
+        self.shift_potential = ShiftPotential::None;
+        self.clutch.reset();
+        self.omega = self.engine.idle_rad();
+        self.omega_trans = self.omega;
+        self.rpm_display = self.engine.idle;
+        self.drive_torque = 0.0;
+    }
+
     /// Teleport or respawn at road speed `v` (m/s, negative = backwards): picks a gear and a matching rpm.
     pub fn match_speed(&mut self, v: f32) {
         self.reset();
@@ -363,19 +369,25 @@ impl Powertrain {
     /// Like `tick`, with the number of load-bearing wheels supplied independently
     /// of per-wheel contact. A compressed wheel on a steep surface may not carry load.
     pub fn tick_with_loaded_wheels(&mut self, i: &mut TickInput<'_>, loaded_wheels: usize) -> f32 {
+        self.tick_with_catch_up(i, loaded_wheels, 0.0)
+    }
+
+    pub(crate) fn tick_with_catch_up(&mut self, i: &mut TickInput<'_>, loaded_wheels: usize, catch_up: f32) -> f32 {
         let dt = i.dt;
-        self.throttle = if i.blown { 0.0 } else { i.gas.clamp(0.0, 1.0) };
+        let blown = i.blown || self.drag_blown() || self.engine_failed();
+        self.throttle = if blown { 0.0 } else { i.gas.clamp(0.0, 1.0) };
 
         let speed_mph = i.speed * 2.23699;
-        self.nos.update(
+        self.nos.update_with_catch_up(
             &self.nos_spec,
+            catch_up,
             &NosInput {
                 dt,
                 held: i.nos_held,
                 gear: self.gear,
                 throttle: self.throttle,
                 speed_mph,
-                blown: i.blown,
+                blown,
                 tuning: i.nos_tuning,
                 can_recharge: i.can_recharge_nos,
             },
@@ -427,6 +439,7 @@ impl Powertrain {
         self.drive_torque = clamp_signed(self.scale_output(torque), 1.0e6);
         self.smooth_rpm(dt);
         self.refresh_shift_potential();
+        self.tick_drag(i);
         self.drive_torque
     }
 
@@ -475,20 +488,6 @@ impl Powertrain {
             }
             _ => self.clutch.engage(0.25),
         }
-    }
-
-    fn smooth_rpm(&mut self, dt: f32) {
-        let inertia = self.engine.inertia(self.gear == GEAR_NEUTRAL);
-        let open = self.clutch.state == crate::engine::ClutchState::Disengaged;
-        let fast = ((self.shifting() || open) && self.gear > GEAR_FIRST) || self.gear == GEAR_NEUTRAL;
-        let max_decel = -(if fast { 15.0 } else { 2.5 }) * 1000.0 / inertia;
-        let new = rad_to_rpm(self.omega);
-        let old = self.rpm_display;
-        let mut n = new;
-        if (new - old) / dt < max_decel {
-            n = (old + max_decel * dt).max(new);
-        }
-        self.rpm_display = 0.55 * n + 0.45 * old;
     }
 
     /// Fraction 0..1 of how far the rpm is between idle and red line (for gauges).

@@ -16,6 +16,14 @@ impl Drive {
         (self.pose(), self.physics.bounds)
     }
 
+    /// Tells the tyre smoke where the cars are: this one and `traffic` around it.
+    pub(in crate::scenes::world) fn part_smoke(&mut self, traffic: Option<&crate::scenes::world::ai::TrafficWorld>) {
+        let pose = self.render_pose();
+        let own = self.sim.as_ref().and_then(|sim| sim.smoke_body(&pose));
+        let others = traffic.into_iter().flat_map(|traffic| traffic.smoke_bodies(pose.position));
+        self.effects.set_bodies(own.into_iter().chain(others));
+    }
+
     /// Age parked effects without emitting. Completed screenshot batches stay deterministic.
     pub fn age_effects(&mut self, dt: f32) {
         self.tail_trails.clear();
@@ -66,7 +74,15 @@ impl Drive {
 
 /// What the flames need of the car after a physics step.
 pub(super) fn car_state(pose: &CarPose, t: &Telemetry, velocity: Vec3, throttle: f32) -> CarState {
-    CarState { to_world: pose.transform(), velocity, gear: t.gear, throttle, nitrous: t.nos_burning }
+    CarState {
+        to_world: pose.transform(),
+        velocity,
+        gear: t.gear,
+        throttle,
+        exhaust_load: t.exhaust_load(throttle),
+        nitrous: t.nos_burning,
+        bottle: t.nos,
+    }
 }
 
 #[cfg(test)]

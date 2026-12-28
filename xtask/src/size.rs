@@ -11,10 +11,13 @@ const CHECKED: &[&str] = &["rs", "wgsl", "wesl", "py", "md", "toml", "yml", "ftl
 /// Generated or vendored files exempt from the limit.
 const EXEMPT: &[&str] = &["Cargo.lock", "LICENSE-APACHE"];
 
+/// Patched copies of crates.io crates, kept as their authors laid them out.
+const VENDORED: &str = "vendor/";
+
 fn too_long(path: &str, bytes: &[u8]) -> Option<usize> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
-    if EXEMPT.contains(&name) || !CHECKED.contains(&ext.as_str()) {
+    if path.starts_with(VENDORED) || EXEMPT.contains(&name) || !CHECKED.contains(&ext.as_str()) {
         return None;
     }
     let lines = bytes.iter().filter(|&&b| b == b'\n').count();
@@ -47,6 +50,7 @@ mod tests {
         assert_eq!(too_long("a/b.rs", long.as_bytes()), Some(MAX_LINES + 1));
         assert_eq!(too_long("a/b.rs", "x\n".repeat(MAX_LINES).as_bytes()), None);
         assert_eq!(too_long("Cargo.lock", long.as_bytes()), None);
+        assert_eq!(too_long("vendor/a/b.rs", long.as_bytes()), None);
         assert_eq!(too_long("image.svg", long.as_bytes()), None);
         assert_eq!(too_long("a/shader.wesl", long.as_bytes()), Some(MAX_LINES + 1));
     }

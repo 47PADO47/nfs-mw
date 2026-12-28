@@ -19,19 +19,19 @@ impl WorldScene {
             return data.markers.iter().filter(|marker| marker.name == FIRST_SAFE_HOUSE).map(place_marker).collect();
         }
         self.refresh_race_locks();
-        let races = data.races.iter().filter_map(|race| race_marker(race, !self.career_race_locked(&race.name)));
+        let races = self.race_starts.iter().filter_map(|&(index, blip)| {
+            let race = data.races.get(index)?;
+            race_marker(race, blip.position, !self.career_race_locked(&race.name))
+        });
         races.chain(data.markers.iter().map(place_marker)).collect()
     }
 }
 
-/// A race start's marker: its type at its start, named by its career event id. A race without a start or a type has
-/// none, as it has no blip.
-fn race_marker(race: &Race, open: bool) -> Option<NavMarker> {
-    let start = race.start?;
-    let at = space::to_render(start.position.to_array());
+/// Share the map blip's exact road position with the custom HUD.
+fn race_marker(race: &Race, position: [f32; 2], open: bool) -> Option<NavMarker> {
     Some(NavMarker {
         kind: NavMarkerKind::Race(race.race_type?),
-        position: [at.x, at.y],
+        position,
         name: Some(crate::career::race_event_id(race)),
         discovered: open,
     })
@@ -76,7 +76,7 @@ mod tests {
     fn a_race_marker_has_its_type_event_id_and_render_space_place() {
         // Physics (-4404.865, 209.6, 1511.8) is render (1511.8, 4404.9, 209.6).
         let start = Placement { position: Vec3::new(-4404.865, 209.6, 1511.8), heading_deg: 0.0 };
-        let marker = race_marker(&race(Some(RaceType::Sprint), Some(start)), false).unwrap();
+        let marker = race_marker(&race(Some(RaceType::Sprint), Some(start)), [1511.8, 4404.865], false).unwrap();
         assert_eq!(marker.kind, NavMarkerKind::Race(RaceType::Sprint));
         assert_eq!(marker.position, [1511.8, 4404.865]);
         assert_eq!(marker.name.as_deref(), Some("10.2.1"));
@@ -84,10 +84,9 @@ mod tests {
     }
 
     #[test]
-    fn a_race_without_a_type_or_a_start_has_no_marker() {
+    fn a_race_without_a_type_has_no_marker() {
         let start = Placement { position: Vec3::ZERO, heading_deg: 0.0 };
-        assert_eq!(race_marker(&race(None, Some(start)), true), None);
-        assert_eq!(race_marker(&race(Some(RaceType::Drag), None), true), None);
+        assert_eq!(race_marker(&race(None, Some(start)), [0.0; 2], true), None);
     }
 
     #[test]

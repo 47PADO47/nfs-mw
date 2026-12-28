@@ -9,51 +9,44 @@ brief gives are marked *(brief)*; the rest are starting points to be checked on 
 
 ## 1. Design rules
 
-The identity mixes three influences, without copying another game's interface:
+The look itself is in [the design system](../../HUD_DESIGN_SYSTEM.md): the leaning panel, the round pair, the tile, the slash, the two
+faces and what each colour means. Rules every component follows:
 
-- **Precision motorsport:** clean telemetry, disciplined alignment, readable numbers, subtle scales.
-- **Underground street racing:** dark industrial plates, restrained red accents, condensed type, sharp transitions.
-- **World-integrated navigation:** translucent road overlays and contextual markers that keep the road visible.
-
-Rules every component follows:
-
-1. **The road stays visible.** No element sits in the central road view except the translucent map and world markers.
-   Plates are used only where text needs contrast.
-2. **No permanent decoration.** No neon outlines, thick borders, glow, giant panels or science-fiction ornaments.
-   Rules and tracks are one unit wide at scale 1.
-3. **No flashing.** Escalation is shown by contrast, weight and size, and by a one-shot pulse at most. Nothing blinks
-   continuously; nothing turns the whole screen red.
-4. **Never colour alone.** Every state that has a colour also has a word, an icon or a position (the rev strip's
-   segments, the AHEAD/BEHIND label, the condition chip's icon). This makes the colour-vision palettes a comfort, not a
-   requirement.
+1. **The road stays visible.** No element sits in the central road view except the translucent map, the world markers and
+   a call that is gone within seconds.
+2. **No permanent decoration.** No outlines, borders or glow. A panel is only as large as what stands on it, and the dust
+   in it is faint. Brush strokes belong to the menus.
+3. **No flashing.** Escalation is shown by contrast, weight and size, and by a one-shot pulse at most. Nothing turns the
+   whole screen red.
+4. **Never colour alone.** Every state that has a colour also has a word, an icon, a length or a place. This makes the
+   colour-vision palettes a comfort, not a requirement.
 5. **Only real data.** A widget whose data is `None` is not drawn. There are no placeholder dashes for missing metrics.
+6. **One meaning per colour,** the same on every screen.
 
 ## 2. Colour tokens
 
-Colours are `[r, g, b, a]` in the code; here as hex plus alpha (0 to 1). The token names are the skin keys the Custom
-components read, under the `custom.*` prefix, merged into the skin like the existing `theme.*` keys
+Colours are `[r, g, b, a]` in the code (`tokens/colours.rs`, where the values are). The token names are the skin keys the
+Custom components read, under the `custom.*` prefix, merged into the skin like the existing `theme.*` keys
 ([ui-themes-tokens.md](../ui-themes-tokens.md)).
 
-| Token | Use | Default |
-|---|---|---|
-| `text` | digits, primary labels | `#F4F6F8`, 1.0 |
-| `text_secondary` | units, secondary labels, inactive rows | `#B4BEC8`, 1.0 |
-| `surface` | plates behind text | `#10161D`, 0.60 |
-| `surface_raised` | a selected menu row, an expanded chip | `#171F28`, 0.75 |
-| `rule` | tracks, empty segments, separators | `#7C8995`, 0.35 |
-| `accent` | the theme accent (gear box edge, selected row bar) | from `ui_theme`, see below |
-| `nav` | route, active checkpoint, turn cue | `#F4B942` (signal yellow) |
-| `success` | escaped, AHEAD, checkpoint confirmed | `#7DCEA0` |
-| `caution` | rev strip near the shift point, degraded states | `#E8B24A` |
-| `danger` | pursuit, red line, BEHIND emphasis | `#F04452` (the police red) |
-| `critical` | critical warnings: solid plate, dark text, icon | `#FF5A55`, text on it `#10161D` |
+| Token | Use |
+|---|---|
+| `text`, `text_secondary` | information, and what supports it |
+| `ink`, `surface`, `surface_raised` | the panel behind text, a plate, a raised plate |
+| `rule` | tracks, empty segments |
+| `accent`, `on_accent` | the player's own: the selected row, their place and progress; and the text on it |
+| `nav` | the route, the active checkpoint, the turn cue |
+| `success` | escaped, a rival beaten |
+| `caution` | a degraded state |
+| `danger` | police pressure, the red line |
+| `critical`, `critical_text` | a critical warning |
+| `nitrous`, `speedbreaker` | those two gauges, nothing else |
 
-**Accent family.** The existing `ui_theme` setting keeps choosing the accent: `bevy` gives the cyan `#78DCFF` and
-`remastered` the gold `#FFC850` (the `secondary` colours of `ui/theme/custom/palette.rs`). Only `accent` follows it;
-`nav`, `success`, `caution`, `danger` and `critical` keep their meaning in either family.
+**Accent family.** The existing `ui_theme` setting keeps choosing the accent (the `secondary` colour of
+`ui/theme/custom/palette.rs`). Only `accent` follows it; the others keep their meaning in either family.
 
-**Critical is distinct by treatment.** A critical warning is the only element drawn as a solid plate with dark text and
-an icon. Pursuit danger is red text and rules on a dark plate. The two never look alike even where the hues are close.
+**Critical is distinct by treatment.** A critical warning has a solid ground and its icon on a tile in `critical`;
+it is never drawn below 0.8 alpha.
 
 ## 3. High contrast
 
@@ -103,6 +96,8 @@ against confirmation). **[unconfirmed]** until that check.
 - **Floor.** A critical notification and the vehicle-disabled warning never draw below 0.8 alpha, whatever `opacity`
   says: a safety message must stay readable.
 - Plates fade with their content; a plate never stays behind faded text.
+- The whole HUD fades when a menu opens over the game, when a cutscene takes it off, and on the way back
+  (`hud/passage.rs`; times in [menus.md](menus.md) section 2.1).
 
 ## 6. Scale
 
@@ -131,6 +126,12 @@ clock (`CustomFeedCell`), never on frame counts.
 | `map_zoom` | 250 ms | zoom steps (a critically damped spring on the view radius) |
 | `speed_spring` | about 60 ms settle | the speed scale ([telemetry.md](telemetry.md)) |
 | `delta_hold` | 2.0 s | the bounty delta before it fades |
+
+**Messages are one family** (`custom/arrive.rs`): the race's calls, the notices at the side, the countdown and the card at
+the end of a chase. The ground opens from 30 percent in 0.20 s, the words rise 6 units onto it from 0.02 s on, and one light runs over it. It
+goes in 0.14 s, the words first. Two that come together never lie over each other: a line that follows another in the same
+place takes over its panel, which changes its width while the old words leave at the top and the new ones come from below;
+notices stand under each other, and the lower one moves up as the upper one goes.
 
 **Motion reduction** (`[custom_hud] motion_reduction = true`): slides become fades in place, pulses become a static highlight
 held for the pulse's duration, map zoom and mode changes become 150 ms crossfades, and the speed scale keeps its spring

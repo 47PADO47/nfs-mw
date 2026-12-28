@@ -74,8 +74,8 @@ fn articulation_velocity_reaches_the_same_ticks_driving_response() {
         let input = DriveInput { throttle: 0.8, steer: 0.3, ..Default::default() };
         let a = tractor.begin_step_with_delta(STEP, &input, false, None);
         let b = trailer.begin_step_with_delta(STEP, &DriveInput::default(), false, None);
-        tractor.begin_body(&a, None);
-        trailer.begin_body(&b, None);
+        tractor.begin_body(&a);
+        trailer.begin_body(&b);
         tractor.finish_body(&a, &ground, None);
         trailer.finish_body(&b, &ground, None);
         let before = tractor.body().linear_velocity;

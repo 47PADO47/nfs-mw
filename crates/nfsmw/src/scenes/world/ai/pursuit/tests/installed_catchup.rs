@@ -67,7 +67,6 @@ fn player(seconds: f32, speed: f32, nitrous_boost: f32) -> (Focus, PlayerView, L
             velocity: forward * speed,
             forward,
             speed,
-            throttle: 1.0,
             nitrous: 0.0,
             nitrous_boost,
             nos_input: false,

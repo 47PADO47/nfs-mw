@@ -1,5 +1,5 @@
 //! One camera depth/normal prepass shared by ambient occlusion and contact visibility.
-mod prepass;
+pub(crate) mod prepass;
 pub(super) mod static_depth;
 pub(super) mod targets;
 
@@ -52,11 +52,17 @@ impl Renderer {
         instances: &[Instance],
         depth: &wgpu::TextureView,
     ) {
-        if !self.screen_lighting_active(frame)
-            || !(self.contact_active(frame)
-                || self.ray_shadows_active(frame)
-                || self.cascade_history_active(frame)
-                || self.graphics.ao.active())
+        if !self.screen_lighting_active(frame) {
+            // A loading screen or a movie: the frame after it needs them again, and making them takes time.
+            self.resting_surfaces = self.surfaces.take().or(self.resting_surfaces.take());
+            return;
+        }
+        let resting = self.resting_surfaces.take();
+        if !(self.contact_active(frame)
+            || self.ray_shadows_active(frame)
+            || self.cascade_history_active(frame)
+            || self.bounce_light_active(frame)
+            || self.graphics.ao.active())
         {
             self.surfaces = None;
             return;
@@ -64,27 +70,34 @@ impl Renderer {
         // The prepass samples cutouts with the colour pass's LOD bias (`mip_bias`), so it keeps no fragment the
         // colour pass discards and the main view can test against its depth whatever the bias.
         let reuse_depth = self.reuse_prepass_depth && !self.experiments.screen_reflections;
-        let make_targets = || match reuse_depth {
-            true => targets::Targets::with_depth(&self.device, size, depth.clone()),
-            false => targets::Targets::new(&self.device, size),
+        let material = self.reconstructing(frame);
+        let make_targets = || {
+            let depth = match reuse_depth {
+                true => depth.clone(),
+                false => super::resources::create_depth(&self.device, size.0, size.1),
+            };
+            targets::Targets::with_depth(&self.device, size, depth, material)
         };
-        let mut surfaces = self.surfaces.take().unwrap_or_else(|| Surfaces {
-            prepass: prepass::Prepass::new(
-                &self.device,
-                &self.shared.bindings.texture_layout,
-                self.pipeline_cache.as_ref(),
-            ),
+        let make_prepass = || {
+            let textures = &self.shared.bindings.texture_layout;
+            prepass::Prepass::new(&self.device, textures, material, self.pipeline_cache.as_ref())
+        };
+        let mut surfaces = self.surfaces.take().or(resting).unwrap_or_else(|| Surfaces {
+            prepass: make_prepass(),
             targets: make_targets(),
             static_depth: None,
         });
-        if surfaces.targets.size != size {
+        if surfaces.prepass.material != material {
+            surfaces.prepass = make_prepass();
+        }
+        if surfaces.targets.size != size || surfaces.targets.material.is_some() != material {
             surfaces.targets = make_targets();
         }
         if reuse_depth {
             surfaces.targets.depth = depth.clone();
         }
         if !reuse_depth && surfaces.targets.depth == *depth {
-            surfaces.targets = targets::Targets::new(&self.device, size);
+            surfaces.targets = make_targets();
         }
         let split = self.graphics.ao.active() && self.graphics.ao.method.is_xe() && static_depth_enabled();
         match split {

@@ -22,6 +22,7 @@ pub struct DriveStep {
 /// A captured player tick whose body has integrated, before shared body-pair contacts.
 pub struct DrivePhysicsStep {
     input: DriveInput,
+    lane_steering: bool,
     start: StepStart,
     delta: f32,
 }
@@ -37,7 +38,9 @@ impl Drive {
         // An interactive app's first frame also has dt=0, before the car has been placed.
         self.batch_run |= dt == 0.0 && self.needs_batch();
         if let Some(sim) = self.sim.as_mut() {
-            sim.set_automatic(self.transmission.is_automatic() || self.cinematic_input.is_some());
+            sim.set_automatic(
+                self.cinematic_input.is_some() || (!self.launch_cancel_on_shift && self.transmission.is_automatic()),
+            );
             sim.set_wheel_options(self.wheel);
             sim.cinematic_control(self.cinematic_input.is_some());
         }
@@ -81,7 +84,7 @@ impl Drive {
     pub fn begin_physics_step_with_delta(
         &mut self,
         dt: f32,
-        collision: &CollisionWorld,
+        _collision: &CollisionWorld,
         props: &mut PropWorld,
         _surfaces: &SurfaceTable,
     ) -> Option<DrivePhysicsStep> {
@@ -93,7 +96,9 @@ impl Drive {
         }
         let sim = self.sim.as_mut()?;
         sim.cinematic_control(self.cinematic_input.is_some());
-        sim.set_automatic(self.transmission.is_automatic() || self.cinematic_input.is_some());
+        sim.set_automatic(
+            self.cinematic_input.is_some() || (!self.launch_cancel_on_shift && self.transmission.is_automatic()),
+        );
         // An engine that is off or cranking holds the gearbox in neutral (`engine_switch.rs`).
         sim.set_neutral_hold(!self.engine.is_running());
         let input = match self.script.as_mut() {
@@ -111,10 +116,9 @@ impl Drive {
         .cinematic(self.cinematic_input)
         .during_arrest(self.arrested)
         .on_grid(self.gridded)
-        .sabotaged(self.sabotaged)
         .engine_stopped(!self.engine.is_running());
-        let assist = self.assist_aim.filter(|_| self.cinematic_input.is_none() && !self.arrested);
-        let input = Self::assisted(assist, sim, input);
+        let assist = self.assist_aim.as_mut().filter(|_| self.cinematic_input.is_none() && !self.arrested);
+        let (input, lane_steering) = Self::assisted(assist, sim, input, dt);
         if input.pop {
             self.flames.pop();
         }
@@ -122,8 +126,8 @@ impl Drive {
             sim.throw_rider(kind);
         }
         let start = sim.begin_step_with_delta(dt, &input, true, Some(props));
-        sim.begin_body(&start, Some(collision));
-        Some(DrivePhysicsStep { input, start, delta: dt })
+        sim.begin_body(&start);
+        Some(DrivePhysicsStep { input, lane_steering, start, delta: dt })
     }
 
     /// Resolve world contacts and finish the body before any car runs its engine and wheels.
@@ -146,10 +150,10 @@ impl Drive {
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
     ) -> DriveStep {
-        let DrivePhysicsStep { input, start, delta } = step;
+        let DrivePhysicsStep { input, lane_steering, start, delta } = step;
         let sim = self.sim.as_mut().expect("an active physics tick retains its car");
         let ground = WorldGround { collision, surfaces };
-        sim.integration().run(&start, &ground, Some(collision));
+        sim.integration().run_player(&start, &ground, collision, lane_steering);
         let impact = sim.end_step(&start, &ground, Some((collision, &mut *props)));
         let hits = impact
             .visuals
@@ -190,6 +194,9 @@ impl Drive {
         super::rider_cam::step(&mut self.rider_cam, &self.rider, off, (&self.previous, &self.current), dt);
         self.rider_cam.set_floor(super::under_map_check::rider_floor(&self.rider, collision));
         self.gauges.push(gauge);
+        if let Some(motion) = &mut self.grid_motion {
+            motion.step(&self.physics.spec, sim.render_engine_sample(), dt);
+        }
         self.brake_lamp = match self.engine.is_running() {
             true => sim.lamp_brake(),
             false => 0.0,
@@ -228,6 +235,7 @@ impl Drive {
             );
         }
         let finite = sim.is_finite();
+        let tilted = reset_trail::flip_runs(telemetry.wheels_on_ground, sim.up(), sim.ground_normal(), off);
         let graced = sim.reset_collision_active();
         if self.batch_run && self.script_finished() {
             log::info!("tire effects at script end: {}", self.effects.status());
@@ -235,8 +243,7 @@ impl Drive {
         // The reset rules (`docs/specs/vehicle-reset.md`): a manual reset is refused while a reset's grace runs and while
         // the car is held on a grid; a car on its roof or side for over 4 s is put back whatever the grace.
         self.reset.blink.update(graced, dt);
-        let up = (self.current.rotation * Vec3::Z).z;
-        let flipped = self.reset.flip.update(reset_trail::flip_runs(telemetry.wheels_on_ground, up, off), dt);
+        let flipped = self.reset.flip.update(tilted, dt);
         if input.reset && !graced && !self.gridded && self.request_reset() {
             self.reset.manual += 1;
             self.note_bike_reset();
@@ -247,21 +254,14 @@ impl Drive {
             log::info!("the car stayed on its roof; putting it back on its path");
         }
         self.check_road(collision, finite, dt);
+        self.check_left_road(collision, dt);
         self.check_under_map(collision, finite, dt);
     }
 
     fn check_road(&mut self, collision: &CollisionWorld, finite: bool, dt: f32) {
         let wheels_down = self.telemetry.wheels_on_ground;
         let position = self.current.position;
-        // Every step with all four wheels down over the world, the car's place joins its reset trail.
-        if wheels_down >= 4
-            && let Some(road::Surface { height, .. }) = road::probe(collision, position.x, position.y, position.z + 1.5)
-            && (height - position.z).abs() < 1.5
-        {
-            let crumb =
-                reset_trail::Crumb { position: Vec3::new(position.x, position.y, height), heading: self.heading() };
-            self.reset.trail.record(crumb);
-        }
+        self.reset.trail.record_ground(collision, position, self.heading(), wheels_down);
         // Remember the last road the car stood on, and notice when it has fallen off the map.
         self.road_check_elapsed += f64::from(dt);
         if wheels_down >= 3 && self.road_check_elapsed >= GOOD_SPOT_SECONDS {

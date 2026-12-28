@@ -24,9 +24,18 @@ impl Police {
         !self.bust.active()
     }
 
+    pub(super) fn helicopter_sight_age(&self) -> f32 {
+        self.heli
+            .as_ref()
+            .filter(|heli| !matches!(heli.mode, blackbox_pursuit::helicopter::Mode::Exit(_)))
+            .map_or(f32::INFINITY, |heli| heli.sight.clock().since_seen)
+    }
+
     pub(super) fn helicopter_sees(&self) -> bool {
-        self.heli.as_ref().is_some_and(|heli| {
-            !matches!(heli.mode, blackbox_pursuit::helicopter::Mode::Exit(_)) && heli.sight.visible()
-        })
+        self.helicopter_sight_age() <= 0.0
+    }
+
+    pub(super) fn helicopter_tracking(&self) -> bool {
+        self.helicopter_sight_age() <= blackbox_pursuit::sight::TEST_PERIOD
     }
 }

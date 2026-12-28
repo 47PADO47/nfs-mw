@@ -1,4 +1,4 @@
-//! Traffic cars asked for by name: a mod's `bb.traffic` `spawn` and the `traffic spawn` console command. The ask is a place on
+//! Cars asked for by name: a mod's `bb.traffic` `spawn`, the `traffic spawn` console command and the World panel. The ask is a place on
 //! the map and a car; the world's traffic manager serves it when the car's model is loaded (it asks for the model on the
 //! first tick it sees the request), so a request can wait for a few seconds and is dropped after [`WAIT_SECONDS`].
 //!
@@ -12,6 +12,18 @@ pub const WAIT_SECONDS: f32 = 30.0;
 /// The most requests waiting at once; further asks are refused.
 pub const MAX_WAITING: usize = 32;
 
+/// Who a car that was asked for belongs to, and what it does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Stay {
+    /// It is traffic like any other: a mod asked for it.
+    #[default]
+    Traffic,
+    /// It drives, and the player who put it there can stop it or take it away.
+    Drives,
+    /// It stands where the player put it until they let it go or take it away.
+    Parked,
+}
+
 /// One ask: the car's folder (any case), the map position (x, y), the heading in radians from +X, and the seconds it may still
 /// wait.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,17 +32,29 @@ pub struct SpawnRequest {
     pub at: [f32; 2],
     pub heading: f32,
     pub seconds_left: f32,
+    pub stay: Stay,
+}
+
+impl SpawnRequest {
+    pub fn new(car: &str, at: [f32; 2], heading: f32) -> Self {
+        Self { car: car.to_owned(), at, heading, seconds_left: WAIT_SECONDS, stay: Stay::default() }
+    }
 }
 
 static WAITING: Mutex<Vec<SpawnRequest>> = Mutex::new(Vec::new());
 
 /// Ask for the traffic car `car` at `at`, facing `heading`. Returns whether the ask is queued (the queue is not full).
 pub fn push(car: &str, at: [f32; 2], heading: f32) -> bool {
+    ask(SpawnRequest::new(car, at, heading))
+}
+
+/// Queue `request`. Returns whether there was room for it.
+pub fn ask(request: SpawnRequest) -> bool {
     let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
     if waiting.len() >= MAX_WAITING {
         return false;
     }
-    waiting.push(SpawnRequest { car: car.to_owned(), at, heading, seconds_left: WAIT_SECONDS });
+    waiting.push(request);
     true
 }
 

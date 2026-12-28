@@ -33,8 +33,14 @@ var<private> env_scale: vec3<f32> = vec3<f32>(1.0);
 var<private> coat_boost: f32 = 1.0;
 // The night blend these boosts follow: zero for materials that keep their authored response.
 var<private> paint_night: f32 = 0.0;
-// The night lift on the sharp sample (`env_scale` and `coat_boost` together), undone for mirrored car bodies.
-var<private> sharp_lift: f32 = 1.0;
+// Indirect light on painted surfaces already follows the captured night sky.
+// Retain some of this light on upward-facing panels without lifting unlit trim,
+// lamps or glass. The existing skylight switch also controls this response.
+fn paint_night_tint(night: vec3<f32>, painted: bool, height: f32) -> vec3<f32> {
+    if !painted || shadow_data.environment.x < 0.5 { return night; }
+    let sky = smoothstep(-0.15,0.85,height);
+    return mix(night,sqrt(night),0.18+0.38*sky);
+}
 fn set_env_scale(kind: f32, enhanced: bool) {
     // Original and unclassified materials (traffic cargo, trims) keep their authored night response.
     let night = select(0.0, saturate(shadow_data.local_options.w), enhanced);
@@ -45,7 +51,6 @@ fn set_env_scale(kind: f32, enhanced: bool) {
     env_scale = pow(mix(vec3(1.0), vec3(0.30, 0.35, 0.45), night), vec3(-0.5)) * select(lift, 1.0, metal);
     if abs(local_probe.origin.w) < 0.5 { env_scale *= mix(1.0, 0.12, night); }
     coat_boost = select(lift, select(lift * lift, lift, conductor), metal);
-    sharp_lift = select(lift, 1.0, metal) * coat_boost;
 }
 // The sharp mirror sample: the coat's boost, and bright sources (lamps, lit signs and windows) keep their glow at night.
 fn env_lights(c: vec3<f32>) -> vec3<f32> {

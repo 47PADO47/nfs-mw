@@ -14,6 +14,8 @@ pub const START_PATTERN: &str = "default";
 pub struct Pattern {
     pub name: String,
     pub cruise: Cruise,
+    /// Seconds between two new vehicles (`instances.rs`).
+    pub spawn_time: f32,
     pub rules: Vec<Rule>,
 }
 
@@ -90,6 +92,7 @@ mod tests {
         Pattern {
             name: name.into(),
             cruise: Cruise::default(),
+            spawn_time: 4.0,
             rules: vec![Rule { name: car.into(), rate: 3.0, max_instances: 0, percent: 0 }],
         }
     }

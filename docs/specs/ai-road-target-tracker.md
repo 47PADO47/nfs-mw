@@ -174,8 +174,8 @@ Broader race-route and dynamic-barrier support retains the supplied graph's limi
 
 ## Acceptance
 
-Synthetic coverage must distinguish retained target tracking from a fresh
-weighted initializer that chooses a distant collinear endpoint. Check the
+Synthetic coverage must keep both the retained tracker and directed road search on the
+nearby continuation when a distant collinear endpoint shares the heading. Check the
 increment/rethink clocks, absent-observation cache aging, invalid displacement,
 bounded fork search, deterministic route continuity, and serialized state.
 

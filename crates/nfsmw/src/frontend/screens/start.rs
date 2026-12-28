@@ -5,9 +5,14 @@ use super::{Command, Env, Screens};
 use crate::input::PlayerDevice;
 
 impl Screens {
-    /// The retained screen immediately below the current one.
+    /// The retained screen the current one was opened over. The dim panel between the two is none.
     pub(in crate::frontend) fn previous(&self) -> Option<&str> {
-        self.stack.iter().rev().nth(1).map(|screen| screen.name.as_str())
+        self.stack
+            .iter()
+            .rev()
+            .skip(1)
+            .find(|screen| !super::pause_background::is_background(screen))
+            .map(|screen| screen.name.as_str())
     }
 
     /// Sets the device whose Start went down this frame; the next [`Screens::update`] gives it to the top screen.

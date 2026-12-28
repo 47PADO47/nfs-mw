@@ -1,13 +1,14 @@
 //! Bevy exposes its own supported settings, retaining hidden Black Box requests.
-use super::view::choice;
+use super::kit;
 use super::*;
 
-pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
+pub(super) fn show(ui: &mut egui::Ui, tab: profiles::Tab, lab: &GraphicsLab, settings: &mut Settings) {
+    let d = profiles::defaults(settings);
     let Some(caps) = lab.caps else {
-        ui.label("Waiting for the Bevy renderer…");
+        kit::note(ui, "Waiting for the renderer.");
         return;
     };
-    match lab.tab {
+    match tab {
         profiles::Tab::Look => {
             let aa: Vec<_> = [
                 (PostAa::Off, blackbox_gfx::Antialiasing::Off),
@@ -19,41 +20,47 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings
             .filter(|(_, aa)| caps.antialiasing.contains(*aa))
             .map(|(aa, _)| aa)
             .collect();
-            choice(ui, "AA", &mut settings.post_aa, &aa);
-            if caps.bloom {
-                choice(
-                    ui,
-                    "Bloom",
-                    &mut settings.post_bloom,
-                    &[PostBloom::Off, PostBloom::Low, PostBloom::Medium, PostBloom::High],
-                );
-            }
+            kit::pick(ui, "AA", &mut settings.post_aa, &aa, d.post_aa, "");
             let tone: Vec<_> =
                 [(PostTonemap::Off, blackbox_gfx::Tonemap::Off), (PostTonemap::Aces, blackbox_gfx::Tonemap::Aces)]
                     .into_iter()
                     .filter(|(_, tone)| caps.tonemaps.contains(*tone))
                     .map(|(tone, _)| tone)
                     .collect();
-            choice(ui, "Tone mapping", &mut settings.post_tonemap, &tone);
+            kit::pick(ui, "Tone mapping", &mut settings.post_tonemap, &tone, d.post_tonemap, "");
         }
-        profiles::Tab::Lighting => {
-            choice(ui, "Sun shadows", &mut settings.shadows, &crate::settings::ShadowQuality::ALL);
+        profiles::Tab::Shadows => {
+            kit::pick(ui, "Sun shadows", &mut settings.shadows, &crate::settings::ShadowQuality::ALL, d.shadows, "");
             if caps.ray_tracing.is_available() {
                 use crate::settings::RayTracingLevel as Rt;
-                choice(ui, "Ray tracing", &mut settings.ray_tracing, &[Rt::Off, Rt::Low, Rt::Medium, Rt::High]);
-                ui.small("Ray tracing changes take effect after restart.");
+                kit::pick(
+                    ui,
+                    "Ray tracing",
+                    &mut settings.ray_tracing,
+                    &[Rt::Off, Rt::Low, Rt::Medium, Rt::High],
+                    d.ray_tracing,
+                    "",
+                );
+                kit::note(ui, "Ray tracing changes at the next start.");
             }
         }
         profiles::Tab::Materials => {
-            choice(ui, "Texture filtering", &mut settings.texture_filtering, &crate::settings::TextureFiltering::ALL);
+            kit::pick(
+                ui,
+                "Texture filtering",
+                &mut settings.texture_filtering,
+                &crate::settings::TextureFiltering::ALL,
+                d.texture_filtering,
+                "",
+            );
             if caps.local_reflections {
-                choice(ui, "Reflections", &mut settings.reflections, &ReflectionQuality::ALL);
+                kit::pick(ui, "Reflections", &mut settings.reflections, &ReflectionQuality::ALL, d.reflections, "");
             }
         }
-        profiles::Tab::Effects if caps.ambient_occlusion => {
-            choice(ui, "Ambient occlusion", &mut settings.ao, &AoQuality::ALL);
+        profiles::Tab::Lighting if caps.ambient_occlusion => {
+            kit::pick(ui, "Ambient occlusion", &mut settings.ao, &AoQuality::ALL, d.ao, "");
         }
-        _ => {}
+        _ => kit::note(ui, "Not in this renderer."),
     }
 }
 
@@ -62,15 +69,14 @@ pub(super) fn reset(tab: profiles::Tab, settings: &mut Settings) {
     match tab {
         profiles::Tab::Look => {
             settings.post_aa = defaults.post_aa;
-            settings.post_bloom = defaults.post_bloom;
             settings.post_tonemap = defaults.post_tonemap;
         }
-        profiles::Tab::Lighting => settings.shadows = defaults.shadows,
+        profiles::Tab::Shadows => settings.shadows = defaults.shadows,
         profiles::Tab::Materials => {
             settings.texture_filtering = defaults.texture_filtering;
             settings.reflections = defaults.reflections;
         }
-        profiles::Tab::Effects => settings.ao = defaults.ao,
+        profiles::Tab::Lighting => settings.ao = defaults.ao,
         _ => {}
     }
 }

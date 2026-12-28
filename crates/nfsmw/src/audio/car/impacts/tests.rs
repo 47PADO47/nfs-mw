@@ -16,8 +16,10 @@ fn installed_impact_retains_first_mix_azimuth_while_scrape_follows_the_view() {
         piece.offset = 25_000;
     }
     let event = CarEvent {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
+        other_body: None,
         audio_zone: None,
         kind: EventKind::Detached,
         surface: 0,

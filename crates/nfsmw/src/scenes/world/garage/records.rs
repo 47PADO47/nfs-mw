@@ -16,12 +16,14 @@ const HUD_STYLE: u32 = 0x3111_51f8;
 
 fn saved_hash(record: &CustomizationRecord, tables: &CarTables, car: u32, slot: usize) -> Result<Option<u32>> {
     let Some(index) = record.part(slot) else { return Ok(None) };
-    let part = tables.parts.parts().get(usize::from(index)).context("Saved part index is unavailable")?;
-    ensure!(
+    let Some(part) = tables.parts.parts().get(usize::from(index)).filter(|part| {
         part.part_id == LAYOUT.slots[slot].part_id
-            && tables.slot_types.search_types(slot, car).any(|kind| kind == tables.parts.type_name_hash(part)),
-        "Saved part is incompatible with its car or slot"
-    );
+            && tables.slot_types.search_types(slot, car).any(|kind| kind == tables.parts.type_name_hash(part))
+    }) else {
+        // Imported indices can move with the part database. Never equip a foreign part.
+        log::warn!("career car {car:#x}: unavailable part {index} in slot {slot}, using stock");
+        return Ok(None);
+    };
     Ok(Some(part.name_hash))
 }
 
@@ -83,10 +85,33 @@ fn write_color(
     colors::write(record, slot, stock, color, native_hash, &color_swatches(tables, car, slot)?)
 }
 
+/// A reward granted without an imported bonus template initially has only a preset id.
+/// Expand it for the same reader as a full native slot. Never overwrite later shop edits.
+fn expanded_preset(record: &CustomizationRecord, tables: &CarTables, folder: &str) -> Option<CustomizationRecord> {
+    let identity = record.preset_handle();
+    if matches!(identity, 0 | u32::MAX) || (0..LAYOUT.slots.len()).any(|i| record.part(i).is_some()) {
+        return None;
+    }
+    let car = tables.car_type_for_folder(folder)?;
+    let ride = tables.presets.iter().find(|ride| {
+        ride.car_type_name.eq_ignore_ascii_case(&car.type_name)
+            && blackbox_hash::bstring_hash(&ride.preset_name) == identity
+    })?;
+    let mut expanded = record.clone();
+    for (slot, part) in nfsmw_data::car::preset_parts(tables, car, ride).into_iter().enumerate() {
+        let Some(part) = part else { continue };
+        let index = tables.parts.parts().iter().position(|p| *p == part)?;
+        expanded.set_part(slot, Some(u16::try_from(index).ok()?));
+    }
+    Some(expanded)
+}
+
 pub(super) fn read(record: &CustomizationRecord, tables: &CarTables, folder: &str, model: &Model) -> Result<Selection> {
     let entry = model.cars.iter().find(|car| car.folder == folder).context("Saved car is not installed")?;
     let catalog = entry.parts.as_ref().context("Saved car part catalog is unavailable")?;
     let car = tables.car_type_for_folder(folder).context("Saved car type is unavailable")?;
+    let expanded = expanded_preset(record, tables, folder);
+    let record = expanded.as_ref().unwrap_or(record);
     let stock = stock_parts(tables, car);
     let mut selection = Selection { car: folder.to_owned(), ..Default::default() };
     // Older remake car purchases allocated a zero-filled record, before the native codec existed.
@@ -98,12 +123,12 @@ pub(super) fn read(record: &CustomizationRecord, tables: &CarTables, folder: &st
         if Some(hash) == catalog.stock[category as usize] {
             continue;
         }
-        selection.parts.parts[category as usize] = Some(hash);
-    }
-    for zone in DecalZone::ALL {
-        for (position, slot) in selection.parts.decals[zone as usize].iter_mut().enumerate().take(8) {
-            *slot = saved_hash(record, tables, car.type_name_hash, zone.texture_slot(position))?;
+        // The database can name parts that lack a model or attachment on this body.
+        if !catalog.choices[category as usize].iter().any(|choice| choice.hash == hash) {
+            log::warn!("{folder}: skipping unavailable saved {} part {hash:#x}", category.label());
+            continue;
         }
+        selection.parts.parts[category as usize] = Some(hash);
     }
     for i in 0..3 {
         (selection.parts.vinyl_colors[i], selection.parts.vinyl_color_parts[i]) =
@@ -149,7 +174,27 @@ pub(super) fn read(record: &CustomizationRecord, tables: &CarTables, folder: &st
             selection.tuning.profiles[p][i] = (value * 5.0).round() as i8;
         }
     }
+    if !catalog.custom_rim_paint
+        && !selection.parts.parts[Category::Wheels as usize]
+            .is_some_and(|wheel| catalog.paintable_wheels.contains(&wheel))
+    {
+        selection.parts.parts[Category::RimPaint as usize] = None;
+    }
     catalog.validate(&selection.parts)?;
+    // A native preset can contain a decal outside the active kit's positions. Keep
+    // the other decals and use the exact same compatibility rules as the shop.
+    for zone in DecalZone::ALL {
+        for position in 0..8 {
+            let Some(hash) = saved_hash(record, tables, car.type_name_hash, zone.texture_slot(position))? else {
+                continue;
+            };
+            selection.parts.decals[zone as usize][position] = Some(hash);
+            if let Err(error) = catalog.validate(&selection.parts) {
+                log::warn!("{folder}: skipping saved decal {hash:#x}: {error}");
+                selection.parts.decals[zone as usize][position] = None;
+            }
+        }
+    }
     selection.gauges.validate(catalog)?;
     Ok(selection)
 }
@@ -172,8 +217,10 @@ pub(super) fn write(
     };
     let car = tables.car_type_for_folder(&selection.car).context("Car type is unavailable")?;
     let stock = stock_parts(tables, car);
-    let current_body =
-        saved_hash(&record, tables, car.type_name_hash, slot::BODY)?.or(stock[slot::BODY].map(|p| p.name_hash));
+    let saved_body = saved_hash(&record, tables, car.type_name_hash, slot::BODY)?;
+    // The other slots of a kit whose mod is gone are still in the record.
+    let body_is_gone = saved_body.is_none() && record.part(slot::BODY).is_some();
+    let current_body = saved_body.or(stock[slot::BODY].map(|p| p.name_hash));
     let selected_body = selection.parts.parts[Category::Body as usize].or(stock[slot::BODY].map(|p| p.name_hash));
     let current_wheel = saved_hash(&record, tables, car.type_name_hash, slot::FRONT_WHEEL)?
         .or(stock[slot::FRONT_WHEEL].map(|p| p.name_hash));
@@ -187,7 +234,7 @@ pub(super) fn write(
         let hash = native_choice(tables, &selection.car, selection.parts.parts[Category::Wheels as usize]);
         store_hash(&mut record, tables, slot::REAR_WHEEL, hash)?;
     }
-    if current_body != selected_body {
+    if current_body != selected_body || body_is_gone {
         let mut parts = vec![PresetRide::STOCK; LAYOUT.slots.len()];
         parts[slot::BODY] = selected_body.unwrap_or(PresetRide::EMPTY);
         let ride = PresetRide {

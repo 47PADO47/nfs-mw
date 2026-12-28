@@ -26,6 +26,12 @@ pub(super) fn label(row: Row, model: &Model, selected: &Selection) -> String {
         _ => row.label(),
     };
     let stock = || game(0x60a6_62f5, "Stock");
+    if row == Row::Part(Part::Paint)
+        && let Some(finish) = selected.parts.finishes.body
+        && let Some([r, g, b]) = selected.color
+    {
+        return format!("{category}: {} #{r:02X}{g:02X}{b:02X}", finish.label());
+    }
     let detail = match row {
         Row::Part(part @ (Part::Paint | Part::RimPaint)) => {
             let hash = selected.parts.parts[part as usize].or(catalog.stock[part as usize]);
@@ -63,6 +69,10 @@ pub(super) fn label(row: Row, model: &Model, selected: &Selection) -> String {
                             .unwrap_or(name);
                         format!("{name} {radius}\"")
                     }
+                    None => name,
+                },
+                (Part::Vinyl, Some(_)) => match selected.parts.finishes.vinyl {
+                    Some(finish) => format!("{name} · {}", finish.label()),
                     None => name,
                 },
                 (_, Some(choice)) if choice.carbon => format!("{} {name}", game(0x5415_b874, "Carbon")),

@@ -29,8 +29,10 @@ The [`libs/`](../libs) crates, one per format, codec or rule set, are listed wit
 
 | Crate | Job |
 |---|---|
+| [`nfsmw-config`](../crates/nfsmw-config) | The parts of the config file that a tool outside the game reads and writes too: which mods may load, what they are and need, their settings, and where the other games are. The game and the launcher use the same functions. |
 | [`nfsmw-data`](../crates/nfsmw-data) | MW's `GameSpec`; car assembly (stock and preset parts, wheel and brake placement, paint, texture swaps); the world: streaming index, section parsing, a background section loader. Renderer-free. |
 | [`nfsmw-career`](../crates/nfsmw-career) | The career rules, spec-first and pure (no Bevy, no I/O): settings and flags, the car stable and its career records, the pursuit recorder, fines and impound strikes, the SMS inbox and delivery, the safe house flow (zones, engage, menu and sequence order, respawn marker, heat between worlds, Resume Free Roam), the rap sheet (ranks, pursuit history, page numbers, profile card), the save screens (autosave gate, load checks, write plan), the milestones (goals per bin, speed traps, the milestone save block), the Blacklist (bin state graphs, rival gate, race-result glue), the car lot (catalogue, purchase and sale checks), the new career setup and its serial, the closed regions and the region unlock screen, and the profile file glue (checksums, MD5, byte-exact in-place rewrite). Specs: [specs/career.md](specs/career.md). The install readers of its tables are in `nfsmw-data` (`gameplay/bins`, `gameplay/milestones`, `gameplay/races`, the rank thresholds, the car lot and the heat factors); the run-time side is `crates/nfsmw/src/career` (the profile being played, profile files, start or resume, autosave), `scenes/world/career` and `frontend/career_screens`: [provenance/career-runtime.md](provenance/career-runtime.md). |
+| [`nfsmw-launcher`](../crates/nfsmw-launcher) | The optional launcher window: game files, first settings, mods, update check, start. Knows nothing of the renderer. [launcher.md](launcher.md) |
 | [`nfsmw`](../crates/nfsmw) | The binary: CLI (`commands/`), layered `settings/`, the Bevy `app/` (window, loop, render bridge, cursor, pacing, screenshots), the `input/` action layer, the `ui/` (the shared FEng host layer: packages, assets, presenter), the `hud/` (the in-game HUD), the `frontend/` (menus and the game flow), the `audio/` (sound output), the `viewer/` cameras and `Scene` trait, and the scenes (`scenes/car/`, `scenes/world/`). |
 | [`xtask`](../xtask) | `cargo xtask check` (leak check + file-size check), `install-hooks` |
 
@@ -120,11 +122,11 @@ bevy_winit window ─► PreUpdate: input/ resolves devices into actions (Action
 - **Benchmark:** `--bench-seconds <s>` measures frame times once the scene is ready and prints p50/p95/p99 and the worst
   frame; add `--no-vsync`. `--offscreen` keeps its window hidden and unfocused, as a screenshot run does, so a measurement
   never takes focus from the desktop.
-- **Scene readout:** `Scene::readout(level)` gives the scene's debug lines, which the overlay draws bottom left
+- **Scene readout:** `Scene::readout(level)` gives the scene's debug lines, which the overlay draws clear of the HUD
   whatever the metrics level is. `--show-readout <off|minimal|full>` (env `NFSMW_SHOW_READOUT`, config
   `show_readout`, console `set readout full`) chooses how much. The original HUD already shows speed, rpm, gear and
-  nitrous, so the default `minimal` is one line that adds to it (the car and where it is; "free camera" in the free
-  camera); `full` is the old two-line readout (speed, rpm, gear, nitrous, a scripted run) for when the HUD is off.
+  nitrous, so `minimal` is one line that adds to it (the car and where it is; "free camera" in the free camera); `full`
+  is the old two-line one (speed, rpm, gear, nitrous, a scripted run). New profiles have `off`, older ones `minimal`.
 - **Order of a frame:** `Prepare` (renderer, cursor, size) → `SceneUpdate` → `Ui` (egui pass) → `Draw`
   (the bridge uploads texture patches, sets the layer, renders). `--screenshot` runs a few frames first so
   the overlay is in the picture.
@@ -297,8 +299,7 @@ Optional sparks and wind trails use stock attribute links in `nfsmw-data::vehicl
 Known gaps: the car shader, car-versus-car and traffic, damage, the
 original's wall steering, a controller that has been tried on real hardware, steering wheel support, the invisible
 walls a playtest found on leaves, curbs and sidewalks (not identified: no prop is called a leaf and the data holds
-almost no low steep geometry; `debug collisions` is the tool to find one), and calibration of the handling against
-the original.
+almost no low steep geometry; `debug collisions` is the tool to find one), and calibration of the handling against the original.
 
 ## The HUD
 
@@ -324,7 +325,7 @@ with `Scene::hud_state`; nothing else knows FEng.
   retail game has no speed zoom. `minimap = fixed|rotating|off` (config file, `NFSMW_MINIMAP`, console `set minimap`;
   fixed, as the original's free roam). Blips of cops and racers wait for milestone 7 (`blackbox_minimap::place_blip`).
 - **Hidden:** radar detector, pursuit, heat, busted, cost-to-state, milestone board, infractions, speed breaker meter,
-  the wrong-way sign, online fields, engine temperature (drag HUD only); a race's own elements: [race-mode](specs/race-mode.md) section 10.
+  the wrong-way sign, online fields; a race's own elements: [race-mode](specs/race-mode.md) section 10.
 - **HUD layout:** Gameplay's [HUD Layout](hud-layout.md) chooses PC wide placement, centered 4:3 or the Xbox
   addon's 92% wide scale. A HUD-only viewport shifts the map and all gauge descendants together after their
   rotations; resizing and live preset changes leave package state untouched ([spec](specs/hud-viewport.md)).
@@ -336,9 +337,9 @@ with `Scene::hud_state`; nothing else knows FEng.
   (`ui/theme/compose.rs`) draws the radio layer, the HUD and the busted overlay, each as one presenter call. Under
   Original the composed HUD equals the stored tree; the chyron plays only where `RadioCard` is Original ([spec](specs/ui-themes-compose.md)).
 - **Looks.** `ui_style` picks Original (the packages above), Remastered (its own components, `ui/theme/remastered/`) or
-  Custom. Custom is being rewritten from scratch as the rewrite's own modern HUD and menus: a horizontal telemetry
-  cluster, a centred translucent map (on by default), contextual race and pursuit layouts, a notification queue and
-  world markers, with OS fonts and a `[custom_hud]` settings table ([ADR 0013](decisions/0013-custom-hud.md),
+  Custom. Custom is the rewrite's own modern HUD and menus: a compact dial, a
+  translucent map (on by default), contextual race and pursuit layouts, a notification queue, world markers and menus,
+  with two bundled faces and a `[custom_hud]` settings table ([ADR 0013](decisions/0013-custom-hud.md),
   [spec](specs/custom-hud/README.md)). Original and Remastered do not change.
 
 ## The front end
@@ -388,7 +389,7 @@ screens are under 2 ms; a scene change in a screenshot run is the only front-end
 
 ## Sound
 
-`audio/` in the binary owns the output device (`kira` 0.12, cpal) and three mixer groups, effects, music and engine,
+The binary's `audio/` owns [speaker output](specs/speaker-output.md) and Kira's mixer groups,
 under a master volume; the volumes are settings (`master_volume`, `music_volume`, `sfx_volume`, `engine_volume`,
 `speech_volume`, 0 to 100) and `--no-sound` turns the device off. Without a device the game runs silent. Decoding
 is `ea-audio`, engine synthesis is `blackbox-ginsu`, and the mix controller is `blackbox-carsound`; `nfsmw-data`'s
@@ -461,6 +462,8 @@ Select with `--backend <auto|vulkan|dx12|gl>`:
 | `vulkan` | ✔ | ✔ | wgpu | working |
 | `dx12` | ✔ | — | wgpu | working |
 | `gl` | ✔ (WGL) | ✔ (EGL, X11/Wayland) | wgpu | working |
+
+Direct3D 12 needs `dxcompiler.dll` and `dxil.dll` beside the game. Without them `dx12` starts on Vulkan with a warning, `auto` skips Direct3D 12 and the options leave it out (`gpu/dx12_compiler.rs`).
 
 Direct3D 11 is not offered: wgpu removed its D3D11 backend in 2023. Direct3D 12 and Vulkan cover the same hardware on Windows 10 and later, and OpenGL covers older GPUs.
 

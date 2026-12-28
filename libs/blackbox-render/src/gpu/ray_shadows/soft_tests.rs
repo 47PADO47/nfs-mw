@@ -67,6 +67,7 @@ fn finite_sun_broadens_elevated_edges_and_spatial_filter_round_trips_without_his
     assert_eq!(partial(&hard_pixels), 0);
     let soft = RenderExperiments {
         ray_soft_shadows: true,
+        ray_shadow_adaptive: false,
         ray_shadow_samples: 8,
         ray_shadow_filter: 0.0,
         sun_angle: 2.0,
@@ -88,18 +89,23 @@ fn finite_sun_broadens_elevated_edges_and_spatial_filter_round_trips_without_his
     assert!(two_error < TWO_RAY_MAE, "two rays must approximate the eight-ray penumbra: {two_error:.3}");
     r.capture(320, 240, &frame, &[ground]).unwrap();
     assert_eq!(two, pixels(&r), "two-ray pattern is frame independent without history");
-    // With history, two-ray frames interleave into four stratified rays and converge on the reference.
+    // With history, two-ray frames interleave into four stratified rays and converge on the reference: 128 rays,
+    // as eight unfiltered ones carry more error than the difference measured here.
+    r.set_render_experiments(soft);
+    r.experiments.ray_shadow_samples = 128;
+    r.capture(320, 240, &frame, &[ground]).unwrap();
+    let exact = pixels(&r);
     let filtered_two = RenderExperiments { ray_shadow_samples: 2, ray_shadow_filter: 0.75, ..soft };
     r.set_render_experiments(filtered_two);
     r.capture(320, 240, &frame, &[ground]).unwrap();
-    let single = mean_error(&pixels(&r), &high);
+    let single = mean_error(&pixels(&r), &exact);
     r.set_render_experiments(RenderExperiments { ray_shadow_temporal: true, ..filtered_two });
     let mut resolved = Vec::new();
     for _ in 0..6 {
         r.capture(320, 240, &frame, &[ground]).unwrap();
         resolved.push(pixels(&r));
     }
-    let temporal = mean_error(&resolved[5], &high);
+    let temporal = mean_error(&resolved[5], &exact);
     let flicker = mean_error(&resolved[5], &resolved[4]);
     eprintln!("filtered two-ray MAE single={single:.3} temporal={temporal:.3} frame-to-frame={flicker:.3}");
     assert!(temporal <= single, "interleaved history must not lose accuracy: {temporal:.3} > {single:.3}");

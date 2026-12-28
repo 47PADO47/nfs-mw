@@ -8,11 +8,9 @@ use blackbox_feng::fe_hash_upper;
 use blackbox_ui::{NodeKind, Skin, Tokens, UiTree, token_keys};
 use glam::Vec2;
 
-use super::marks::{CAR_LOT, MarkKind};
+use super::marks::{CAMERA, CAR_LOT, MarkKind, RIVAL, SCORING_CAMERA};
 use crate::hud::cop_step_at;
 
-/// The player's arrow (`Minimap_Icon_Car`).
-pub const PLAYER_ARROW: &str = "PLAYERCARINDICATOR";
 /// The checkpoint's icon, which the GPS route's end uses too (`GpsTarget`).
 const CHECKPOINT: &str = "MMICON_CHECKPOINT";
 /// The race events' icons, `<prefix>0`, by the race type's number (`RaceType`).
@@ -35,6 +33,9 @@ pub struct Icon {
 pub fn object(kind: MarkKind, variant: u8) -> Option<String> {
     match kind {
         MarkKind::NextCheckpoint | MarkKind::Checkpoint | MarkKind::Target => Some(CHECKPOINT.to_owned()),
+        MarkKind::Race if variant == RIVAL => Some("MINIMAP_ICON_EVENT_RIVAL".to_owned()),
+        MarkKind::SpeedTrap if variant == SCORING_CAMERA => Some("SPEED_TRAP_RACE_CAM_0".to_owned()),
+        MarkKind::SpeedTrap if variant == CAMERA => Some("SPEED_TRAP_CAM_0".to_owned()),
         MarkKind::SpeedTrap => Some(format!("{}0", RACE_ICONS[5])),
         MarkKind::Racer => Some(format!("MMICON_AIRACER_{}", variant % RACER_ICONS)),
         MarkKind::Race => Some(format!("{}0", RACE_ICONS.get(usize::from(variant)).unwrap_or(&RACE_ICONS[0]))),

@@ -6,7 +6,6 @@
 //! rewrite's own.
 
 use blackbox_pursuit::InfractionLog;
-use blackbox_text::label_hash;
 use nfsmw_career::milestones::{Banked, MilestoneSet, MilestoneState, StatType};
 use nfsmw_career::rapsheet::PursuitStats;
 use nfsmw_data::gameplay::GameplayData;
@@ -46,12 +45,7 @@ pub(super) fn milestone_page(
     let in_bin = set.milestones().iter().filter(|m| m.def.bin == bin);
     for (slot, milestone) in lines.iter_mut().zip(in_bin) {
         let stat = milestone.def.stat;
-        let label = data
-            .milestone_types
-            .iter()
-            .find(|kind| kind.name == stat.name())
-            .and_then(|kind| kind.label)
-            .map(|index| label_hash(&format!("BLACKLIST_PURSUIT_MILESTONES_{index:02}_SHORT")));
+        let label = super::milestone_board::short_name(data, stat);
         let status = match milestone.state {
             MilestoneState::AtStake => MilestoneStatus::AtStake,
             MilestoneState::Complete => MilestoneStatus::Complete,
@@ -70,9 +64,11 @@ pub(super) fn milestone_text(stat: StatType, threshold: f32) -> String {
     match stat {
         StatType::PursuitLength => t!("race-milestone-chase-for", time = time(n)),
         StatType::PursuitEvasionTime => t!("race-milestone-escape-within", time = time(n)),
-        StatType::BountyInPursuit => t!("race-milestone-bounty", n = n),
+        StatType::BountyInPursuit => t!("race-milestone-bounty", n = grouped(n as i64)),
         StatType::CopsDestroyedInPursuit | StatType::CopsDestroyed => t!("race-milestone-cops-destroyed", n = n),
-        StatType::CostToStateInPursuit | StatType::CostToState => t!("race-milestone-cost-to-state", n = n),
+        StatType::CostToStateInPursuit | StatType::CostToState => {
+            t!("race-milestone-cost-to-state", n = grouped(n as i64))
+        }
         StatType::RoadblocksDodged => t!("race-milestone-roadblocks", n = n),
         StatType::CopsDamaged => t!("race-milestone-cops-hit", n = n),
         StatType::TotalInfractions => t!("race-milestone-infractions", n = n),
@@ -108,6 +104,7 @@ fn milestone_lines(set: &MilestoneSet, banked: &[Banked]) -> Vec<RewardLine> {
             text: milestone_text(m.def.stat, m.def.threshold),
             bounty,
             icon: milestone_icon(m.def.stat),
+            milestone: true,
         })
         .collect()
 }
@@ -125,6 +122,7 @@ pub(super) fn escape_report(set: &MilestoneSet, banked: &[Banked], escape: &Esca
         text: i18n::game_or_error(DURATION_LABEL),
         bounty: escape.time_bounty,
         icon: "Milestone_Pursuit_Duration",
+        milestone: false,
     }];
     if escape.destroy_bounty > 0 {
         let wrecked = grouped(i64::from(escape.stats.cops_destroyed));
@@ -132,6 +130,7 @@ pub(super) fn escape_report(set: &MilestoneSet, banked: &[Banked], escape: &Esca
             text: format!("{}: {wrecked}", i18n::game_or_error(IMMOBILIZED_LABEL)),
             bounty: escape.destroy_bounty,
             icon: "Cops_TakenOut_Icon",
+            milestone: false,
         });
     }
     lines.extend(milestone_lines(set, banked));
@@ -163,10 +162,10 @@ mod tests {
 
     #[test]
     fn a_milestone_reads_as_what_it_asked_for() {
-        assert_eq!(milestone_text(StatType::CopsDestroyedInPursuit, 10.0), "10 police cars destroyed");
+        assert_eq!(milestone_text(StatType::CopsDestroyedInPursuit, 10.0), "10 Police Cars Destroyed");
         assert_eq!(milestone_text(StatType::PursuitLength, 300.0), "Chase for 05:00");
-        assert_eq!(milestone_text(StatType::PursuitEvasionTime, 95.0), "Escape within 01:35");
-        assert_eq!(milestone_text(StatType::CostToStateInPursuit, 25000.0), "25000 cost to state");
+        assert_eq!(milestone_text(StatType::PursuitEvasionTime, 95.0), "Escape Within 01:35");
+        assert_eq!(milestone_text(StatType::CostToStateInPursuit, 25000.0), "25,000 Cost to State");
     }
 
     #[test]

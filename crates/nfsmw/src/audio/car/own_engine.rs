@@ -18,6 +18,7 @@ use kira::sound::static_sound::StaticSoundHandle;
 use kira::{PlaybackRate, Tween};
 use nfsmw_data::car::mods::{EngineLayer, EngineSound, LayerKind};
 
+use crate::audio::stream_levels::MONO_CENTRE;
 use crate::audio::volume::decibels;
 use crate::audio::{Audio, EngineHandle, EngineMix, EngineVoice, Group, pcm};
 
@@ -115,7 +116,7 @@ impl OwnEngine {
         for (voice, layer) in self.layers.iter_mut().zip(mixed) {
             match voice {
                 Voice::Loop(handle) => {
-                    handle.set_volume(decibels(layer.gain * volume), tween);
+                    handle.set_volume(decibels(layer.gain * volume * MONO_CENTRE), tween);
                     handle.set_playback_rate(PlaybackRate(f64::from(layer.rate)), tween);
                 }
                 Voice::Ginsu(handle) => {
@@ -180,7 +181,9 @@ impl Audio {
         let mut layers = Vec::with_capacity(sources.len());
         for source in &sources {
             let voice = match source {
-                Source::Loop(pcm) => Voice::Loop(self.play(Group::Engine, pcm::sound(pcm).volume(decibels(0.0)))?),
+                Source::Loop(pcm) => {
+                    Voice::Loop(self.play_mapped(Group::Engine, pcm::sound(pcm).volume(decibels(0.0)))?)
+                }
                 Source::Ginsu(data) => {
                     let silent = EngineMix::shared(data.tables().min_frequency(), 1.0, 0.0, 0.0);
                     let voice = EngineVoice { accel: data.clone(), decel: None, start: silent };

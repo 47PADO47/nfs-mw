@@ -80,11 +80,11 @@ impl Audio {
         Ok(radio)
     }
 
-    /// The radio and the music track, for the commands. The track is `None` without a sound device.
+    /// The radio and the songs' track, for the commands. The track is `None` without a sound device.
     pub(in crate::audio) fn radio_and_music(&mut self) -> Result<(&mut Radio, Option<&mut TrackHandle>), String> {
         self.radio()?;
         let RadioSlot::Ready(radio) = &mut self.radio else { return Err("the radio is not loaded".into()) };
-        Ok((radio, self.output.as_mut().map(|out| &mut out.music)))
+        Ok((radio, self.output.as_mut().map(|out| &mut out.songs)))
     }
 
     /// Once per frame: `driving` is true while a car is being driven and `menus` while the main menu is up. Starts the
@@ -100,7 +100,7 @@ impl Audio {
             return;
         }
         let (Some(out), RadioSlot::Ready(radio)) = (self.output.as_mut(), &mut self.radio) else { return };
-        radio.update_held(driving, menus, held, audible, &mut out.music);
+        radio.update_held(driving, menus, held, audible, &mut out.songs);
     }
 
     /// The `radio` setting: off keeps the radio from loading and silences a loaded one; on lets it play again.

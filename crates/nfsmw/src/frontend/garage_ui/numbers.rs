@@ -1,16 +1,24 @@
 //! Numbers.fng edits the two digits and applies both door pairs as one item.
+//!
+//! A look that lays the garage out itself has the ten values of the open digit as rows and the two digits as tabs
+//! (`numbers/page.rs`), with the same keys: up and down change the digit, left and right go to the other one.
 
 use super::{GarageUi, Page, Request, chrome};
-use crate::frontend::logic::{Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::garage::{MenuEvent, Model, menu_rows::Row};
+use crate::ui::{UiAssets, theme::MenuList};
 use blackbox_feng::{ObjectRef, ids::*};
 use glam::Vec2;
+
+mod page;
 
 pub(super) struct Numbers {
     handle: GarageUi,
     digits: [Option<u8>; 2],
     choices: [Vec<(u8, usize)>; 2],
     active: usize,
+    /// Whether the look in use lays the page out itself.
+    listed: bool,
     objects: Vec<ObjectRef>,
 }
 
@@ -22,7 +30,7 @@ impl Numbers {
             let at = Row::Number(digit).options(&model).1;
             choices[digit].iter().find(|(_, option)| *option == at).map(|(value, _)| *value)
         });
-        Self { handle, digits, choices, active: 0, objects: Vec::new() }
+        Self { handle, digits, choices, active: 0, listed: false, objects: Vec::new() }
     }
 
     fn refresh(&self, cx: &mut Cx) {
@@ -53,6 +61,21 @@ impl Numbers {
         }
         let selection = state.model.draft.clone();
         state.requests.push(Request::event(MenuEvent::Preview(selection)));
+    }
+
+    /// Puts the number in the cart. A locked number, or one that is in the cart or on the car already, is refused.
+    fn accept(&self, cx: &mut Cx) {
+        if self.digits.iter().any(Option::is_none) {
+            return;
+        }
+        let standing = {
+            let state = self.handle.0.lock().unwrap();
+            let row = Row::Number(0);
+            super::details::standing(&state.model, row, row.options(&state.model).1, &state.baseline, &state.cart)
+        };
+        if !super::details::refuse(cx, standing) {
+            self.handle.add_to_cart();
+        }
     }
 
     fn step(&mut self, by: i8) {
@@ -87,7 +110,17 @@ impl ScreenLogic for Numbers {
     fn start(&mut self, cx: &mut Cx) {
         self.objects = [0x2a08_ba92, 0x1a88_dc05].into_iter().filter_map(|hash| cx.object(hash)).collect();
         self.handle.enter(Page::Numbers);
+        self.listed = cx.screen_list_look(ListScreen::Garage);
         self.refresh(cx);
+    }
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+    fn list(&self, _: &UiAssets) -> Option<MenuList> {
+        self.listed.then(|| self.digit_page())
+    }
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        self.pick_digit(cx, row, pick);
     }
     fn resume(&mut self, cx: &mut Cx) {
         self.preview();
@@ -100,9 +133,7 @@ impl ScreenLogic for Numbers {
             PAD_UP => self.step(1),
             PAD_DOWN => self.step(-1),
             PAD_ACCEPT | BUTTON_PRESSED => {
-                if self.digits.iter().all(Option::is_some) && !self.handle.model().selection_locked {
-                    self.handle.add_to_cart();
-                }
+                self.accept(cx);
                 cx.rt.post_to_package(cx.package, crate::frontend::ids::INPUT_ENABLE);
             }
             PAD_BACK => {
@@ -115,8 +146,13 @@ impl ScreenLogic for Numbers {
         }
         self.refresh(cx);
     }
-    fn pad_pressed(&mut self, _cx: &mut Cx, bits: u32) {
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
         use blackbox_feng::runtime::pad;
+        // The tabs name the triggers. The package has no use for them, so no message comes of them.
+        if self.listed && bits & (pad::LTRIGGER | pad::RTRIGGER) != 0 {
+            self.active = 1 - self.active;
+            self.refresh(cx);
+        }
         if bits & (pad::BUTTON0 << 4) != 0 {
             self.digits = [None; 2];
             self.preview();

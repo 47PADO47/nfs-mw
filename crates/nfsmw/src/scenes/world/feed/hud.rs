@@ -1,6 +1,7 @@
 //! The HUD's events (`hud::HudEvent`), once per change. Three sources feed a frame's list:
 //!
-//! - the chase's notices (`pursuit.rs`), the same the mods hear: the heat rising, the bust and the escape;
+//! - the chase's notices (`pursuit.rs`), the same the mods hear: the heat rising, the infractions, the bust and
+//!   the escape;
 //! - the places where the game raises an event itself: the race's checkpoints, laps and wrong-way zone, and the speed
 //!   traps (`race/flow.rs`, `career/speedtraps.rs`);
 //! - the diff of a small snapshot taken once a frame (`world.rs`): the pursuit phase, the roadblock report, the
@@ -10,9 +11,10 @@
 //! The first snapshot only sets the baseline: a world that opens into a state does not announce it. An identical state
 //! over any number of frames makes no event. Near misses are throttled to one every [`NEAR_MISS_GAP`] seconds.
 
+use blackbox_pursuit::Infraction;
 use blackbox_race::RaceEvent;
 
-use super::pursuit::Notice;
+use super::pursuit::{Notice, infraction_of};
 use crate::hud::{HudEvent, PursuitPhase};
 
 /// Seconds between two near-miss events.
@@ -54,6 +56,8 @@ pub(in crate::scenes::world) struct HudFeed {
     near_miss_wait: f32,
     /// The line for the latest cop car wrecked.
     takedown: super::takedown::TakedownLine,
+    /// The line for the bust.
+    busted: super::busted::BustedLine,
 }
 
 impl HudFeed {
@@ -101,6 +105,16 @@ impl HudFeed {
         self.takedown.message()
     }
 
+    /// Whether the police have busted the player, this frame.
+    pub fn busted(&mut self, busted: bool, dt: f32) {
+        self.busted.observe(busted, dt);
+    }
+
+    /// The busted line while it plays.
+    pub fn busted_message(&self) -> Option<&crate::hud::Message> {
+        self.busted.message()
+    }
+
     /// The frame's number: it changes once a frame.
     pub fn frame(&self) -> u64 {
         self.frame
@@ -112,11 +126,14 @@ impl HudFeed {
     }
 }
 
-/// The HUD's event for a chase notice: the heat rising, the bust and the escape. The start and end of a chase and the
-/// infractions are the phase's and the mods' business.
+/// The HUD's event for a chase notice: the heat rising, an infraction, the bust and the escape. The start and end of a
+/// chase are the phase's business.
 fn from_notice(notice: &Notice) -> Option<HudEvent> {
     match *notice {
         Notice::HeatChanged { level, old_heat, new_heat } if new_heat > old_heat => Some(HudEvent::HeatUp { level }),
+        Notice::InfractionRecorded { infraction, .. } => {
+            Infraction::ALL.into_iter().find(|of| infraction_of(*of) == infraction).map(HudEvent::Infraction)
+        }
         Notice::Busted { .. } => Some(HudEvent::Busted),
         Notice::Escaped { .. } => Some(HudEvent::Escaped),
         _ => None,

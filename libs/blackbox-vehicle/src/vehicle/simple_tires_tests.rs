@@ -65,3 +65,22 @@ fn at_speed_a_steering_pulse_dies_out_without_weaving() {
     assert!(flips <= 1, "the yaw settles: {flips} sign changes");
     assert!(v.wheels_on_ground() == 4);
 }
+
+#[test]
+fn the_differential_limits_spinning_simple_wheels_before_tire_response() {
+    let mut car = police();
+    car.set_staging(true);
+    car.controls.gas = 0.8;
+    for tire in &mut car.tires {
+        tire.av = 1_000.0;
+        tire.traction = 0.2;
+    }
+    car.run_powertrain(FIXED_STEP, 0.0);
+    let writes = car.powertrain.wheel_writes();
+    assert!(writes.iter().any(|&w| w));
+    for (wheel, written) in car.tires.iter().zip(writes) {
+        if written {
+            assert!(wheel.av.abs() < 1_000.0, "simple tire kept an over-rev speed");
+        }
+    }
+}

@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::{Residency, TileState};
+use blackbox_collision::CollisionWorld;
+
+use super::{RaceTerrain, Residency, TileState};
+use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::props::scenery::ModelParts;
 
 impl Residency {
@@ -85,5 +88,27 @@ impl Residency {
             .collect();
         (!meshes.is_empty())
             .then(|| Arc::new(ModelParts { available: meshes.keys().copied().collect(), hierarchy, meshes }))
+    }
+
+    /// The props of the resident tiles.
+    pub fn props(&self) -> &PropWorld {
+        &self.props
+    }
+
+    /// Collision and props together, the props mutable (cars knock them over).
+    pub(in crate::scenes::world) fn physics_parts(
+        &mut self,
+        race: bool,
+    ) -> (&CollisionWorld, &mut PropWorld, Option<RaceTerrain<'_>>) {
+        let terrain = (race && self.has_zone && !self.dynamic_grid).then_some(RaceTerrain {
+            tiles: &self.tiles,
+            support: &self.traffic_support,
+            wanted: &self.wanted_set,
+        });
+        (&self.collision, &mut self.props, terrain)
+    }
+
+    pub fn world_parts(&mut self) -> (&CollisionWorld, &mut PropWorld) {
+        (&self.collision, &mut self.props)
     }
 }

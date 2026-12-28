@@ -25,7 +25,7 @@ struct Shared {
     selected: AtomicU32,
     effective: AtomicU32,
     errors: AtomicU64,
-    groups: [AtomicU32; 5],
+    groups: [AtomicU32; 6],
 }
 
 #[derive(Clone)]
@@ -41,6 +41,9 @@ pub(super) struct Sender {
 }
 
 impl Sender {
+    pub fn directional(&self) -> bool {
+        matches!(self.group, 1 | 4)
+    }
     pub fn mono(&self, offset: usize, input: &[f32]) {
         let gain = f32::from_bits(self.shared.groups[self.group].load(Ordering::Relaxed));
         let Ok(mut buffer) = self.shared.mono.lock() else { return };
@@ -74,19 +77,17 @@ impl Bus {
             Group::Music => 2,
             Group::Hud => 3,
             Group::World => 4,
+            Group::Radio => 5,
         };
         Sender { shared: self.shared.clone(), group }
     }
-    pub fn world_muted(&self, volumes: crate::audio::Volumes, muted: bool) {
-        let gains = if muted { [0.0, 0.0] } else { [volumes.engine, volumes.sfx] };
-        for (slot, gain) in [1, 4].into_iter().zip(gains) {
+    pub fn world_levels(&self, engine: f32, world: f32) {
+        for (slot, gain) in [1, 4].into_iter().zip([engine, world]) {
             self.shared.groups[slot].store(gain.to_bits(), Ordering::Relaxed);
         }
     }
-    pub fn volumes(&self, volumes: crate::audio::Volumes) {
-        for (slot, gain) in self.shared.groups.iter().zip([volumes.sfx, volumes.engine, volumes.music, volumes.hud]) {
-            slot.store(gain.to_bits(), Ordering::Relaxed);
-        }
+    pub fn hud(&self, gain: f32) {
+        self.shared.groups[3].store(gain.to_bits(), Ordering::Relaxed);
     }
     pub fn supported(&self) -> bool {
         self.shared.effective.load(Ordering::Relaxed) != u32::MAX && self.shared.errors.load(Ordering::Relaxed) == 0

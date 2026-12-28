@@ -1,10 +1,11 @@
-//! Original PC particles are separate from the experimental restoration.
+//! Collision effect choices, shared by Video and the graphics lab.
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SparkStyle {
-    #[default]
     OriginalPc,
     RestoredExperimental,
+    #[default]
+    Enhanced,
 }
 
 impl SparkStyle {
@@ -13,6 +14,7 @@ impl SparkStyle {
         let id = match self {
             Self::OriginalPc => "options-original-pc",
             Self::RestoredExperimental => "options-sparks-restored",
+            Self::Enhanced => "options-enhanced",
         };
         crate::i18n::text(id, &crate::i18n::Args::new())
     }
@@ -24,7 +26,8 @@ impl std::str::FromStr for SparkStyle {
         match s {
             "original-pc" => Ok(Self::OriginalPc),
             "restored-experimental" => Ok(Self::RestoredExperimental),
-            _ => Err(format!("expected original-pc or restored-experimental, got {s:?}")),
+            "enhanced" => Ok(Self::Enhanced),
+            _ => Err(format!("expected original-pc, restored-experimental or enhanced, got {s:?}")),
         }
     }
 }
@@ -34,6 +37,7 @@ impl std::fmt::Display for SparkStyle {
         f.write_str(match self {
             Self::OriginalPc => "original-pc",
             Self::RestoredExperimental => "restored-experimental",
+            Self::Enhanced => "enhanced",
         })
     }
 }

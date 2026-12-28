@@ -50,6 +50,8 @@ pub enum Id {
     ResumeRace,
     RestartRace,
     JumpToSafeHouse,
+    /// Gives a career race up for free roam.
+    QuitRaceToFreeRoam,
     /// The pause menu's End Co-op row, listed only while a co-op session is on (`pause_icons`); plain text label.
     EndCoop,
     /// Quit to the menu the game was started from; the name and the question follow [`QuitTo`].
@@ -91,6 +93,10 @@ const fn icon(id: Id, texture: u32, name: u32, enabled: bool) -> Icon {
 
 /// The icons of a menu: `(texture, name label)` as the original screens give them.
 pub fn icons(kind: Kind) -> Vec<Icon> {
+    icons_for(kind, crate::settings::UiStyle::Original)
+}
+
+pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
     match kind {
         // Challenge Series opens its grid of events. My Cars opens the normal garage; Online stays greyed out.
         // LAN opens the LAN menu (`lan/menu`, an egui panel: the original has no LAN screens).
@@ -121,10 +127,10 @@ pub fn icons(kind: Kind) -> Vec<Icon> {
                 icon(Id::Category(Category::Video), 0x8A00_6328, 0xE8E2_4508, true),
                 icon(Id::Category(Category::Gameplay), 0x4DF9_8FB2, 0xD0CF_6EE1, true),
                 icon(Id::Category(Category::Player), 0xD708_EFEF, 0xF760_EABE, true),
-                // The HUD page has no picture of its own in the install: it borrows Gameplay's, and its name is the
-                // rewrite's (`vertical.rs`, `special_text`).
-                icon(Id::Category(Category::Hud), 0x4DF9_8FB2, 0, true),
             ];
+            if style != crate::settings::UiStyle::Original {
+                list.push(icon(Id::Category(Category::Hud), 0x4DF9_8FB2, 0, true));
+            }
             list.push(icon(Id::Controls, 0xA04A_7B26, 0x04DC_6DB5, true));
             list.push(icon(Id::ControlOptions, crate::ui::input_icons::ATLAS, 0, true));
             list.push(icon(Id::Category(Category::Discord), crate::ui::discord_icon::TEXTURE, 0, true));
@@ -178,6 +184,9 @@ const QUIT_TEXTURE: u32 = 0x4C9E_34E6;
 /// picture, since it also leaves a session, and its label is plain text (`vertical.rs`, `special_text`), as the
 /// Discord row's is.
 pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
+    if ctx.busted {
+        return restart_icons(ctx);
+    }
     let mut list = Vec::new();
     match ctx.race {
         true => {
@@ -192,6 +201,9 @@ pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
     if let Some(enabled) = ctx.safe_house {
         list.push(icon(Id::JumpToSafeHouse, QUIT_TEXTURE, 0x3C14_C420, enabled));
     }
+    if ctx.free_roam {
+        list.push(free_roam_icon());
+    }
     list.push(icon(Id::Options, 0x520D_E4E3, 0x2B5A_03A8, true));
     if ctx.tuning.is_some() {
         list.push(icon(Id::PerformanceTuning, 0x4832_38FD, 0x6A36_72A2, true));
@@ -200,13 +212,34 @@ pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
         // Greyed out while player 2 races or is chased: their car cannot leave a race or a chase halfway.
         list.push(icon(Id::EndCoop, QUIT_TEXTURE, 0, !ctx.coop_locked));
     }
-    let quit = match ctx.quit {
+    list.push(quit_icon(ctx.quit));
+    list
+}
+
+/// The restart menu after a bust in a race (docs/specs/busted-sequence.md, section 8): Restart, then the ways out. A
+/// career race past the prologue leads to the safe house or free roam, every other one to its menu.
+fn restart_icons(ctx: PauseCtx) -> Vec<Icon> {
+    let mut list = vec![icon(Id::RestartRace, 0xB295_A6B6, 0xF893_AFA1, true)];
+    if !ctx.free_roam {
+        list.push(quit_icon(ctx.quit));
+        return list;
+    }
+    list.extend(ctx.safe_house.map(|enabled| icon(Id::JumpToSafeHouse, QUIT_TEXTURE, 0x3C14_C420, enabled)));
+    list.push(free_roam_icon());
+    list
+}
+
+fn free_roam_icon() -> Icon {
+    icon(Id::QuitRaceToFreeRoam, 0x56FF_BD2C, 0x9DC5_99B0, true)
+}
+
+fn quit_icon(to: QuitTo) -> Icon {
+    let name = match to {
         QuitTo::Main => 0xE950_B7AF,
         QuitTo::QuickRace => 0x4349_998B,
         QuitTo::Career => 0x690E_9B7C,
     };
-    list.push(icon(Id::Quit(ctx.quit), QUIT_TEXTURE, quit, true));
-    list
+    icon(Id::Quit(to), QUIT_TEXTURE, name, true)
 }
 
 /// The icons of the career menu: Resume Career (Start Career while the prologue is not over) when the profile's career has started and was not won, Co-op Career
@@ -285,11 +318,7 @@ mod tests {
                 .all(|i| !i.enabled)
         );
         let categories = icons(Kind::Categories { pause: false, mods: false });
-        assert_eq!(
-            categories.len(),
-            10,
-            "the offline option list, HUD, Control Options and Discord, which the windowed row scrolls over"
-        );
+        assert_eq!(categories.len(), 9, "Original keeps Player, Control Options and Discord");
         let controls = categories.iter().find(|i| i.id == Id::Controls).expect("the Controls icon");
         assert_eq!(controls.texture, 0xA04A_7B26, "OMController's picture (docs/specs/frontend-menus.md, 2.2)");
         let options = categories.iter().position(|i| i.id == Id::ControlOptions).expect("Control Options");
@@ -298,9 +327,18 @@ mod tests {
         assert_eq!((player.texture, player.name), (0xD708_EFEF, 0xF760_EABE), "the original's Player icon");
         assert!(player.enabled);
         let pause = icons(Kind::Categories { pause: true, mods: false });
-        assert_eq!(pause.len(), 8, "Player and HUD are available; EA Trax and Credits remain absent in pause");
+        assert_eq!(pause.len(), 7, "EA Trax and Credits remain absent in pause");
         assert_eq!(pause[3].id, Id::Category(Category::Player));
-        assert_eq!(pause[4].id, Id::Category(Category::Hud), "the HUD page follows Player");
+        assert_eq!(pause[4].id, Id::Controls);
+        for pause in [false, true] {
+            for mods in [false, true] {
+                for style in crate::settings::UiStyle::ALL {
+                    let icons = icons_for(Kind::Categories { pause, mods }, style);
+                    let hud = icons.iter().position(|i| i.id == Id::Category(Category::Hud));
+                    assert_eq!(hud, (style != crate::settings::UiStyle::Original).then_some(4));
+                }
+            }
+        }
         assert!(pause[3].enabled);
         assert_eq!(icons(Kind::Pause)[0].name, 0x01BD_185C, "Resume Free Roam");
     }

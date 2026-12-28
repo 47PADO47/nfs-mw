@@ -179,6 +179,12 @@ impl Row {
                     model.selected()?.parts.as_ref()?.choices[category as usize].get(i).map(|choice| choice.hash)
                 });
                 model.draft.parts.parts[category as usize] = hash;
+                if category == Part::Paint {
+                    model.draft.parts.finishes.body = None;
+                }
+                if category == Part::Vinyl && hash.is_none() {
+                    model.draft.parts.finishes.vinyl = None;
+                }
                 if category == Part::Body {
                     clear_missing_decal_surfaces(model);
                 }
@@ -320,20 +326,25 @@ pub(crate) fn clear_missing_decal_surfaces(model: &mut Model) {
 }
 
 fn decal_choices(model: &Model, zone: usize, digit: Option<usize>) -> Vec<nfsmw_data::car::customization::Choice> {
-    let Some(catalog) = model.selected().and_then(|car| car.parts.as_ref()) else { return Vec::new() };
-    let body = model.draft.parts.parts[Part::Body as usize].or(catalog.stock[Part::Body as usize]);
-    let choices = match digit {
-        Some(digit) => &catalog.number_choices[digit],
-        None => &catalog.decals[zone].choices,
-    };
-    choices
-        .iter()
-        .filter(|choice| {
+    available_decals(model, zone, digit).cloned().collect()
+}
+
+pub(crate) fn available_decals(
+    model: &Model,
+    zone: usize,
+    digit: Option<usize>,
+) -> impl Iterator<Item = &nfsmw_data::car::customization::Choice> {
+    model.selected().and_then(|car| car.parts.as_ref()).into_iter().flat_map(move |catalog| {
+        let body = model.draft.parts.parts[Part::Body as usize].or(catalog.stock[Part::Body as usize]);
+        let choices = match digit {
+            Some(digit) => &catalog.number_choices[digit],
+            None => &catalog.decals[zone].choices,
+        };
+        choices.iter().filter(move |choice| {
             catalog.decals[zone].supports(body, choice.hash)
                 && (digit.is_none() || catalog.decals[2].supports(body, choice.hash))
         })
-        .cloned()
-        .collect()
+    })
 }
 
 fn choices_options(choices: &[nfsmw_data::car::customization::Choice], hash: Option<u32>) -> (Vec<String>, usize) {

@@ -1,12 +1,12 @@
 # Collision particles and speed trails
 
-Options > Video offers **Collision Sparks: Off / Original PC / Restored
-(Experimental)** and a separate **Speed Trails (Experimental)** switch with a **Speed Trail Style**
-row: **Speed Streaks** (default) or **Car Only**. Both effects default off; enabling
-sparks selects Original PC unless another style was saved. Changes appear
-immediately and save when leaving Options.
-F8 labels the shared switch **Collision particles**, because it also controls
-authored prop dust and vehicle impact debris.
+Video options offer Off, Original PC, Restored (Experimental) and Enhanced.
+New profiles use Enhanced by default. Low and Medium presets turn collision particles off.
+F8 > Collision particles controls authored prop dust and vehicle impact debris too.
+With Enhanced selected, reset the five [spark controls](specs/enhanced-contact-sparks.md)
+to 100% for the default look. Speed Trails is a separate switch that
+defaults off, with Speed Streaks (default) or Car Only. Changes appear immediately
+and save when leaving Options.
 
 These modes work with an unmodified PC install. No ASI plugin, replacement
 texture pack or Xbox addon is required. Only your installed game supplies assets.
@@ -56,7 +56,7 @@ These are resource bounds, not measured performance improvements.
 
 ```toml
 collision_sparks = true
-spark_style = "original-pc" # or "restored-experimental"
+spark_style = "enhanced" # or "original-pc", "restored-experimental"
 speed_trails = false
 speed_trail_style = "streaks" # or "car"
 ```

@@ -6,12 +6,13 @@ use blackbox_minimap::{Calibration, bearing_degrees};
 
 use super::{Chrome, Filter, LiveBlip, PlacedBlip, PlayerMark, WorldMap, WorldMapFrame};
 use crate::frontend::challenge_series::maps::Maps;
-use crate::hud::{CHECKPOINT, COP, HELICOPTER, MapBlip, MapPosition, MapRoadsHandle, NavRoute, RACER};
+use crate::hud::{CHECKPOINT, COP, HELICOPTER, MapBlip, MapPosition, MapRoadsHandle, NavRoute, RACER, RaceRouteHandle};
 use crate::ui::UiAssets;
 
 #[derive(Resource, Default)]
 pub struct WorldMapOverlay {
     pub open: bool,
+    pub from_pause: bool,
     pub session: WorldMap,
     pub calibration: Option<Calibration>,
     /// The blips of the open map, placed on the picture. Read at open: the paused world reports none.
@@ -28,10 +29,14 @@ pub struct WorldMapOverlay {
     /// the blips are.
     pub roads: Option<MapRoadsHandle>,
     pub route: Option<NavRoute>,
+    /// The running race's lap, for a race that the game has no picture of.
+    pub race_route: Option<RaceRouteHandle>,
     /// The picture of the career stage's map (`MapVariant::world_map_texture`); empty until the map opens.
     pub texture: &'static str,
     /// The running race's own picture, `TRACK_MAP_<event id>`: its name hash, and the read of it.
     event_picture: Option<u32>,
+    /// The picture of a world with Carbon's city joined, which replaces the career stage's (`joined.rs`).
+    pub joined_picture: Option<u32>,
     pictures: Maps,
     /// Seconds since the map opened, advanced each frame (`tick`).
     pub clock: f32,
@@ -41,16 +46,24 @@ pub struct WorldMapOverlay {
 }
 
 impl WorldMapOverlay {
+    fn reset_session(&mut self) {
+        let hidden = std::mem::take(&mut self.session.hidden);
+        self.session = WorldMap::new();
+        self.session.hidden = hidden;
+    }
+
     /// Opens a fresh map: the Locations tab, the whole picture, nothing attached.
     pub fn open(&mut self, calibration: Option<Calibration>) {
         self.open = true;
-        self.session = WorldMap::new();
+        self.reset_session();
         self.calibration = calibration;
         self.blips.clear();
         self.live.clear();
         self.roads = None;
         self.route = None;
+        self.race_route = None;
         self.event_picture = None;
+        self.joined_picture = None;
         self.clock = 0.0;
         self.snap_since = 0.0;
         self.snapped = None;
@@ -67,12 +80,14 @@ impl WorldMapOverlay {
 
     pub fn close(&mut self, assets: &UiAssets) {
         self.open = false;
-        self.session = WorldMap::new();
+        self.reset_session();
         self.blips.clear();
         self.live.clear();
         self.roads = None;
         self.route = None;
+        self.race_route = None;
         self.event_picture = None;
+        self.joined_picture = None;
         self.pictures.release(assets);
     }
 
@@ -111,7 +126,7 @@ impl WorldMapOverlay {
             session: self.session.clone(),
             blips: self.blips.clone(),
             live: self.live.clone(),
-            event_picture: self.event_picture.filter(|_| self.pictures.loaded()),
+            event_picture: self.event_picture.filter(|_| self.pictures.loaded()).or(self.joined_picture),
             player: self.player,
             player_mark: self.player_mark,
             second_mark: self.second_mark,
@@ -122,6 +137,7 @@ impl WorldMapOverlay {
             calibration: self.calibration,
             roads: self.roads.clone(),
             route: self.route.clone(),
+            race_route: self.race_route.clone(),
         }
     }
 }

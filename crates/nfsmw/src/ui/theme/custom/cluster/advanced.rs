@@ -1,9 +1,9 @@
-//! The advanced row above the rev strip (`docs/specs/custom-hud/telemetry.md` section 8), shown with
+//! The advanced row above the digits (`docs/specs/custom-hud/telemetry.md` section 8), shown with
 //! `[custom_hud] advanced_telemetry` (which the Advanced preset turns on): the rpm, the boost in psi, the engine load,
 //! the lateral acceleration and the tyres.
 //!
-//! Each field is drawn only when the game has its value, and the fields that are drawn close up to the cluster's right
-//! edge, so a missing metric leaves no gap and no placeholder:
+//! The row stands over the dial with no panel. Each field is drawn only when the game has its value, and the fields
+//! that are drawn close up to the cluster's right edge, so a missing metric leaves no gap and no placeholder:
 //!
 //! | Field | Shown when |
 //! |---|---|
@@ -14,15 +14,17 @@
 //! | tyres | `condition` is known |
 //!
 //! The tyres are four marks in the car's layout (front left, front right; rear left, rear right). Shape carries the
-//! state as well as colour: a solid mark is sound, a notched one punctured, a hollow one blown. Engine and brake
+//! state as well as colour: a solid mark is sound, a notched one punctured, a ring blown. Engine and brake
 //! temperatures are not shown: the simulation does not compute them.
 
-use blackbox_ui::{Outline, justify};
+use blackbox_ui::Rect;
 
-use super::super::plate::RULE_WIDTH;
+use super::super::art;
+use super::super::parts::{Parts, edges, right};
+use super::super::shape::Shape;
 use super::super::text::Label;
 use super::super::tokens::keys;
-use super::frame::{ADVANCED_TEXT, Canvas, WIDTH};
+use super::frame::{ADVANCED_TEXT, ADVANCED_WIDTH, Frame};
 use crate::hud::{HudState, TireCondition};
 use crate::i18n::t;
 
@@ -88,62 +90,46 @@ pub fn load_percent(throttle: f32) -> u32 {
 }
 
 /// Adds the advanced row's fields, closed up to the cluster's right edge.
-pub fn draw(canvas: &mut Canvas<'_>, hud: &HudState) {
+pub fn draw(parts: &mut Parts<'_>, frame: &Frame, hud: &HudState) {
     let fields = fields(hud);
-    let row = canvas.frame.rows.advanced;
-    let t = canvas.frame.text_size();
-    let mut right = WIDTH;
+    let mut right_edge = ADVANCED_WIDTH;
     for field in fields.iter().rev() {
-        let width = field.width(t);
-        let x = right - width;
-        right = x - FIELD_GAP;
+        let width = field.width(frame.text_size);
+        let x = right_edge - width;
+        right_edge = x - FIELD_GAP;
         match field {
             Field::Text(text, _) => {
-                let text = Label::numeric(text.clone(), ADVANCED_TEXT)
-                    .colour(keys::TEXT_SECONDARY)
-                    .justify(justify::H_RIGHT | justify::V_CENTRE)
-                    .opacity(canvas.opacity())
-                    .laid_out(canvas.frame.rect(x, row.bottom, width, row.height), canvas.frame.sizing, &canvas.cx);
-                canvas.push(text);
+                let label = Label::numeric(text.clone(), ADVANCED_TEXT).justify(right());
+                parts.bare(label, frame.advanced(x, width));
             }
-            Field::Tyres(tyres) => {
-                tyre_marks(canvas, tyres, x, row.bottom + (row.height - (2.0 * MARK + MARK_GAP)) / 2.0)
-            }
+            Field::Tyres(tyres) => tyre_marks(parts, frame.advanced(x, width), tyres),
         }
     }
 }
 
-/// Adds the four tyre marks in a two by two block whose bottom-left corner is at `x`, `bottom` (scale 1).
-fn tyre_marks(canvas: &mut Canvas<'_>, tyres: &[TireCondition; 4], x: f32, bottom: f32) {
-    let step = MARK + MARK_GAP;
+/// Adds the four tyre marks in a two by two block in the middle of `cell`.
+fn tyre_marks(parts: &mut Parts<'_>, cell: Rect, tyres: &[TireCondition; 4]) {
+    let s = parts.scale();
+    let half = (MARK + MARK_GAP) / 2.0 * s;
     // Front left, front right on the upper row; rear left, rear right on the lower one.
-    let places = [(0.0, step), (step, step), (0.0, 0.0), (step, 0.0)];
+    let places = [(-half, -half), (half, -half), (-half, half), (half, half)];
     for (tyre, (dx, dy)) in tyres.iter().zip(places) {
-        tyre_mark(canvas, *tyre, x + dx, bottom + dy);
+        tyre_mark(parts, *tyre, Rect::new(cell.x + dx, cell.y + dy, MARK * s, MARK * s));
     }
 }
 
-/// Adds one tyre mark: a solid square when sound, a notched one when punctured, a hollow one when blown.
-fn tyre_mark(canvas: &mut Canvas<'_>, tyre: TireCondition, x: f32, bottom: f32) {
-    match tyre {
-        TireCondition::Sound => {
-            let colour = canvas.paint.colour(keys::TEXT_SECONDARY);
-            let rect = canvas.frame.rect(x, bottom, MARK, MARK);
-            canvas.panel(colour, rect);
-        }
+/// Adds one tyre mark: a solid square when sound, a notched one when punctured, a ring when blown.
+fn tyre_mark(parts: &mut Parts<'_>, tyre: TireCondition, whole: Rect) {
+    let shape = Shape::new().upright();
+    let mark = match tyre {
+        TireCondition::Sound => shape.slab(whole, parts.colour(keys::TEXT_SECONDARY, 1.0)),
         TireCondition::Punctured => {
             // The right half is cut down: a notch out of the top-right corner.
-            let colour = canvas.paint.colour(keys::CAUTION);
-            let left = canvas.frame.rect(x, bottom, MARK / 2.0, MARK);
-            let right = canvas.frame.rect(x + MARK / 2.0, bottom, MARK / 2.0, MARK / 2.0);
-            canvas.panel(colour, left);
-            canvas.panel(colour, right);
+            let colour = parts.colour(keys::CAUTION, 1.0);
+            let left = edges(whole.min_x(), whole.min_y(), whole.x, whole.max_y());
+            shape.slab(left, colour).slab(edges(whole.x, whole.y, whole.max_x(), whole.max_y()), colour)
         }
-        TireCondition::Blown => {
-            let rect = canvas.frame.rect(x, bottom, MARK, MARK);
-            let thickness = RULE_WIDTH * canvas.frame.scale();
-            let ring = Outline::new(keys::DANGER, rect, 0.0, thickness, &canvas.paint.cx());
-            canvas.push(ring);
-        }
-    }
+        TireCondition::Blown => shape.texture(art::RING, whole.inset(-1.0, -1.0), parts.colour(keys::DANGER, 1.0)),
+    };
+    parts.shape(mark);
 }

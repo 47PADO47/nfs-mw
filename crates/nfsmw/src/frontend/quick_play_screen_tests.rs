@@ -259,9 +259,7 @@ fn the_pool_has_cars_with_folders_logos_and_stats_and_races_with_names() {
     let named = board
         .tracks
         .iter()
-        .filter(|t| {
-            Text::Game(label_hash(&text::track_label_key(&crate::career::event_id(&t.name)))).resolve().is_some()
-        })
+        .filter(|t| Text::Game(label_hash(&text::track_label_key(&t.event))).resolve().is_some())
         .count();
     let outside: Vec<String> =
         board.tracks.iter().filter(|t| t.bin.is_none()).map(|t| format!("{}:{}", t.name, t.kind)).collect();

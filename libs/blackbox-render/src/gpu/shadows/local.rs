@@ -1,27 +1,35 @@
 //! Bounded spotlights sharing the material-identical raster caster path, without an RT scene.
-use super::{Shadows, maps, upload};
+use super::{Shadows, draw::Part, maps, upload};
 use crate::gpu::Renderer;
-use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend};
+use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend, RenderExperiments};
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec3};
 
 mod cache;
 mod light_grid;
+mod movers;
+mod restore;
 
+use blackbox_gfx::{MAX_LOCAL_LIGHTS as LIGHTS, MAX_LOCAL_SHADOWS as SHADOWED};
+
+/// The local-light block after the sun's in the shadow uniform buffer. The array sizes must match `ShadowData` in
+/// `shadow_receiver.wgsl` and in `light_fog_grid.wgsl` of blackbox-gpu-passes.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(in crate::gpu) struct Params {
-    matrices: [[f32; 16]; 16],
-    positions: [[f32; 4]; 128],
-    directions: [[f32; 4]; 128],
-    colors: [[f32; 4]; 128],
-    uppers: [[f32; 4]; 128],
-    weights: [[f32; 4]; 4],
+    matrices: [[f32; 16]; SHADOWED],
+    positions: [[f32; 4]; LIGHTS],
+    directions: [[f32; 4]; LIGHTS],
+    colors: [[f32; 4]; LIGHTS],
+    uppers: [[f32; 4]; LIGHTS],
+    weights: [[f32; 4]; SHADOWED / 4],
+    /// The atlas layer of each shadowed light.
+    layers: [[u32; 4]; SHADOWED / 4],
     /// Light count (zero skips all local shading), shadowed count, filter radius, night blend.
     options: [f32; 4],
     /// Specular strength, light-grid origin x and y, light-grid cell edge (`light_grid.rs`).
     tuning: [f32; 4],
-    grid: [[u32; 4]; 256],
+    grid: light_grid::Masks,
     /// Car paint at night: reflection level, light strength, RT lamp lighting (0 or 1), lamp radius.
     car: [f32; 4],
 }
@@ -30,16 +38,65 @@ pub(in crate::gpu) struct Local {
     resolution: u32,
     depth: Shadows,
     cache: cache::LampCache,
+    restore: restore::Restore,
     /// Shadowed lights of the last frame that reused their kept static depth.
     pub(in crate::gpu) reused: u32,
+    /// Kept static depth images drawn in the last frame.
+    pub(in crate::gpu) redraws: u32,
     view: wgpu::TextureView,
     layers: Vec<wgpu::TextureView>,
 }
 impl Renderer {
+    pub(in crate::gpu) fn take_night_blend(&mut self, blend: Option<f32>) {
+        let blend = blend.filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
+        if self.night_blend != blend {
+            self.touch_scene();
+            self.night_blend = blend;
+        }
+    }
+
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
         self.local_lights.clear();
-        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(128).copied());
+        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());
     }
+    /// Makes the lamps' shadow maps before the first lamp shines: their images and pipelines take several frames' time.
+    pub(in crate::gpu) fn prepare_lamp_maps(&mut self) {
+        let options = self.render_experiments().sanitized();
+        if options.local_shadow_count > 0 {
+            self.local_shadows = Some(self.take_lamp_maps(&options));
+        }
+    }
+
+    /// The lamps' shadow maps, made again when `options` ask for others than the last frame's.
+    fn take_lamp_maps(&mut self, options: &RenderExperiments) -> Local {
+        let capacity = options.local_shadow_count.max(1) as usize;
+        let resolution = match options.local_shadow_count {
+            0 => 1,
+            _ => options.local_shadow_resolution,
+        };
+        let kept = self.local_shadows.take().filter(|l| l.resolution == resolution && l.layers.len() == capacity);
+        if let Some(kept) = kept {
+            return kept;
+        }
+        let (view, layers) = maps::atlas(&self.device, resolution, capacity as u32);
+        Local {
+            resolution,
+            depth: Shadows::with_layers(
+                &self.device,
+                &self.shared.bindings.texture_layout,
+                [1.0, 1.5],
+                self.pipeline_cache.as_ref(),
+                capacity,
+            ),
+            cache: Default::default(),
+            restore: restore::Restore::new(&self.device, self.pipeline_cache.as_ref()),
+            reused: 0,
+            redraws: 0,
+            view,
+            layers,
+        }
+    }
+
     pub(in crate::gpu) fn encode_local_shadows(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -68,33 +125,9 @@ impl Renderer {
         }
         let _trace = blackbox_trace::scope("Renderer CPU: local lamp shadows");
         let resolution = options.local_shadow_resolution;
-        let capacity = options.local_shadow_count.max(1) as usize;
-        let texture_resolution = match options.local_shadow_count {
-            0 => 1,
-            _ => resolution,
-        };
         let shadow_count = (options.local_shadow_count as usize).min(self.local_lights.len());
-        let mut local = self
-            .local_shadows
-            .take()
-            .filter(|l| l.resolution == texture_resolution && l.layers.len() == capacity)
-            .unwrap_or_else(|| {
-                let (view, layers) = maps::atlas(&self.device, texture_resolution, capacity as u32);
-                Local {
-                    resolution: texture_resolution,
-                    depth: Shadows::with_layers(
-                        &self.device,
-                        &self.shared.bindings.texture_layout,
-                        [1.0, 1.5],
-                        self.pipeline_cache.as_ref(),
-                        capacity,
-                    ),
-                    cache: Default::default(),
-                    reused: 0,
-                    view,
-                    layers,
-                }
-            });
+        let mut local = self.take_lamp_maps(&options);
+        let (texture_resolution, capacity) = (local.resolution, local.layers.len());
         if self.shared.shadows.local != local.view {
             self.shared.shadows.local = local.view.clone();
             self.shared.shadows.fallback = self.shared.shadows.material_group(
@@ -147,10 +180,12 @@ impl Renderer {
             .map(|l| Vec3::from_array(l.position).distance(frame.camera_position));
         let mut stats = ExperimentStats::default();
         let mut reused = 0u32;
+        let mut redrawn = [0u32; 2];
         local.cache.begin(capacity, texture_resolution, casters.len());
         depth.cache.begin(casters.len());
         let mut fixed = std::mem::take(&mut depth.fixed);
         let mut moving = std::mem::take(&mut depth.moving);
+        let layers = local.cache.places(self.local_lights.iter().take(shadow_count));
         for (slot, light) in self.local_lights.iter().enumerate() {
             let position = Vec3::from_array(light.position);
             let direction = Vec3::from_array(light.direction).normalize();
@@ -158,7 +193,9 @@ impl Renderer {
             params.directions[slot] = direction.extend(light.outer_cos).to_array();
             params.colors[slot] = Vec3::from_array(light.color).extend(light.inner_cos).to_array();
             if let Some(up) = light.upper_plane {
-                params.uppers[slot] = Vec3::from_array(up).normalize().extend(1.0).to_array();
+                // Zero denotes an ordinary spot. Modes 1/2 have a cutoff, 3/4 add the long-throw core.
+                let mode = 1 + u8::from(up.asymmetric_projector) + 2 * u8::from(up.long_throw);
+                params.uppers[slot] = Vec3::from_array(up.normal).extend(f32::from(mode)).to_array();
             }
             if slot >= shadow_count || !light.casts_shadow {
                 continue;
@@ -201,7 +238,9 @@ impl Renderer {
             ]);
             let matrix = projection * view;
             params.matrices[slot] = matrix.to_cols_array();
-            self.queue.write_buffer(&depth.buffers[slot], 0, bytemuck::cast_slice(&matrix.to_cols_array()));
+            let layer = layers[slot];
+            params.layers[slot / 4][slot % 4] = layer as u32;
+            self.queue.write_buffer(&depth.buffers[layer], 0, bytemuck::cast_slice(&matrix.to_cols_array()));
             let planes = super::clip_planes(matrix);
             depth.selected.clear();
             for &(index, center, radius) in &depth.bounds {
@@ -229,11 +268,11 @@ impl Renderer {
                 }
             }
             if fixed.is_empty() {
-                local.cache.set_layer(slot, None);
+                local.cache.clear_drawn(layer);
                 depth.scratch.upload(
                     &self.device,
                     &self.queue,
-                    &mut depth.instances[slot],
+                    &mut depth.instances[layer],
                     casters,
                     &depth.selected,
                     slots,
@@ -241,11 +280,11 @@ impl Renderer {
                 depth.draw_selected(
                     self,
                     encoder,
-                    slot,
-                    &local.layers[slot],
+                    layer,
+                    &local.layers[layer],
                     resolution as f32,
-                    wgpu::LoadOp::Clear(1.0),
-                    &depth.instances[slot].buffer,
+                    (wgpu::LoadOp::Clear(1.0), Part::All, None),
+                    &depth.instances[layer].buffer,
                     &depth.selected,
                     casters,
                     &mut stats,
@@ -253,18 +292,21 @@ impl Renderer {
                 continue;
             }
             let fingerprint = depth.cache.fingerprint(self, matrix, &fixed, casters);
-            let kept = local.cache.kept(&self.device, resolution, projection, fingerprint);
+            let hash = |index| depth.cache.hash(index);
+            let fingerprint = local.cache.turn((slot, projection), fingerprint, hash, &mut fixed, &mut moving);
+            let holds = fixed.iter().map(|&index| hash(index));
+            let kept = local.cache.kept((&self.device, &local.restore), resolution, projection, fingerprint, holds);
             if kept.stale {
-                let buffer = &mut depth.static_instances[slot];
+                let buffer = &mut depth.static_instances[layer];
                 depth.scratch.upload(&self.device, &self.queue, buffer, casters, &fixed, slots);
                 depth.draw_selected(
                     self,
                     encoder,
-                    slot,
-                    &kept.image,
+                    layer,
+                    &kept.image.view,
                     resolution as f32,
-                    wgpu::LoadOp::Clear(1.0),
-                    &depth.static_instances[slot].buffer,
+                    (wgpu::LoadOp::Clear(1.0), Part::All, None),
+                    &depth.static_instances[layer].buffer,
                     &fixed,
                     casters,
                     &mut stats,
@@ -273,29 +315,44 @@ impl Renderer {
             if !kept.stale {
                 reused += 1;
             }
-            if !kept.stale && moving.is_empty() && local.cache.holds(slot, projection, fingerprint) {
+            if !moving.is_empty() && local.cache.waits((slot, layer), projection, fingerprint) {
                 continue;
             }
-            let mut destination = local.layers[slot].texture().as_image_copy();
-            destination.origin.z = slot as u32;
-            encoder.copy_texture_to_texture(
-                kept.image.texture().as_image_copy(),
-                destination,
-                wgpu::Extent3d { width: resolution, height: resolution, depth_or_array_layers: 1 },
-            );
-            local.cache.set_layer(slot, moving.is_empty().then_some((projection, fingerprint)));
+            let texel = 2.0 / (f * resolution as f32);
+            let view = movers::View { position, matrix, texel, resolution };
+            let mut movers = self.movers(&depth.bounds, &moving, casters, view);
+            let drawn = local.cache.drawn(layer, projection, fingerprint);
+            let area = match self.plan(drawn, &mut movers, &mut moving, view) {
+                movers::Plan::Keep => continue,
+                movers::Plan::Within(area) => {
+                    local.restore.record(encoder, &kept.image, &local.layers[layer], area);
+                    Some(area)
+                }
+                movers::Plan::Whole => {
+                    let mut destination = local.layers[layer].texture().as_image_copy();
+                    destination.origin.z = layer as u32;
+                    encoder.copy_texture_to_texture(
+                        kept.image.view.texture().as_image_copy(),
+                        destination,
+                        wgpu::Extent3d { width: resolution, height: resolution, depth_or_array_layers: 1 },
+                    );
+                    None
+                }
+            };
+            redrawn[usize::from(area.is_none())] += 1;
+            local.cache.set_drawn(layer, projection, fingerprint, movers);
             if moving.is_empty() {
                 continue;
             }
-            depth.scratch.upload(&self.device, &self.queue, &mut depth.instances[slot], casters, &moving, slots);
+            depth.scratch.upload(&self.device, &self.queue, &mut depth.instances[layer], casters, &moving, slots);
             depth.draw_selected(
                 self,
                 encoder,
-                slot,
-                &local.layers[slot],
+                layer,
+                &local.layers[layer],
                 resolution as f32,
-                wgpu::LoadOp::Load,
-                &depth.instances[slot].buffer,
+                (wgpu::LoadOp::Load, Part::All, area),
+                &depth.instances[layer].buffer,
                 &moving,
                 casters,
                 &mut stats,
@@ -305,6 +362,7 @@ impl Renderer {
         depth.moving = moving;
         local.cache.end();
         local.reused = reused;
+        local.redraws = local.cache.redraws();
         params.options = [self.local_lights.len() as f32, shadow_count as f32, options.local_shadow_filter, night];
         self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
         blackbox_trace::global().counter(
@@ -313,6 +371,9 @@ impl Renderer {
                 ("lights", self.local_lights.len() as f64),
                 ("caster_draws", f64::from(stats.shadow_draws)),
                 ("reused_maps", f64::from(reused)),
+                ("redrawn_kept", f64::from(local.redraws)),
+                ("redrawn_parts", f64::from(redrawn[0])),
+                ("redrawn_maps", f64::from(redrawn[1])),
                 ("kept_mib", f64::from(local.cache.mib())),
             ],
         );

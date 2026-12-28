@@ -108,7 +108,20 @@ two false flags to the spawn function. The stock PC `Game_SpawnCop` wrapper (0x0
 before enqueueing the spawn (0x00439DD0). `TrySpawnCop` (0x0042E6C0) uses the patrol branch when both flags
 are false. The no-new-pursuits call reaches the cop manager (0x00406540) and sets a flag. Its prerace reset
 (0x0043A200) and lockout release clear that flag. The spawn path and flag behavior were read in the PC executable.
-The second D-Day race calls the same suppression function at its bail trigger. The separate bail event's
-effect on active units remains unverified. The stock career frames archive first reports two class-2
+The second D-Day race calls the same suppression function at its bail trigger. For the separate event's
+effect on active units see [scripted bailout](rival-pursuits.md#scripted-bailout).
+The stock career frames archive first reports two class-2
 vehicles about 14.65 s after the sprint timer starts and about 43.16 s after the second D-Day timer starts.
 Those samples report vehicle class and motion. They lack the police role, target and dispatch cue.
+
+### Time card and pause input
+
+The PC message event (0x625090) pushes the time card with the ordinary
+in-game package flag. The package push (0x5257F0) claims the pause list.
+The normal pause request (0x62F220) goes through 0x542670, which rejects
+it when the list is occupied (0x525B20). The card handler at 0x56AA70
+handles only its animation update and closes on completion. It has no
+Start or Back branch. In a PC career run the results photo closed and
+the card opened at the same simulation time. Escape 0.55 seconds into
+the card and Start at 1.35 seconds left it running. No pause menu opened
+during the 4.05 seconds of animation updates.

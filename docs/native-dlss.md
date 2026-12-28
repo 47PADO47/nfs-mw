@@ -2,7 +2,7 @@
 
 The default `native-dlss` game feature integrates NVIDIA Streamline 2.14.16 with
 the BlackBox renderer on Windows with Vulkan or Direct3D 12. It supports Super Resolution, DLAA,
-Reflex and fixed-multiplier DLSS Frame Generation. Ray Reconstruction is not included.
+Reflex, fixed-multiplier DLSS Frame Generation and Ray Reconstruction.
 
 ## Build and runtime
 
@@ -29,9 +29,14 @@ the executable, or set `STREAMLINE_PLUGIN_DIR` to their absolute directory:
 - `sl.pcl.dll`
 - `sl.reflex.dll`
 - `sl.dlss_g.dll`
+- `sl.dlss_d.dll` and `nvngx_dlssd.dll` (Ray Reconstruction; without both the option stays unavailable)
 - `NvLowLatencyVk.dll`
 - `nvngx_dlss.dll`
 - `nvngx_dlssg.dll`
+
+The [public Windows release](windows-releases.md) uses the launcher to obtain the runtime
+directly from NVIDIA at the player's request. Its build job only extracts the headers.
+The following manual packaging steps are for separately licensed distributions.
 
 For a Windows release, build with `native-dlss`, place the executable in a staged
 release directory, then run `tools/package-streamline.ps1 -SdkDirectory <SDK>
@@ -91,7 +96,8 @@ simulation, submission, present, SR and generation. The in-game frame limit is
 passed to Reflex instead of running a second software limiter.
 
 F8 Video exposes the DLSS upscaling model: Auto (NVIDIA's default per quality
-mode), K, L, and M. This controls Super Resolution and DLAA, not Frame Generation.
+mode), K, L, and M. This controls Super Resolution and DLAA, not Frame Generation
+or [Ray Reconstruction](#ray-reconstruction), which has its own preset.
 The NVIDIA driver or app may override the requested model. The bundled Streamline
 DLSS-G API does not expose a frame-generation model preset.
 
@@ -175,6 +181,8 @@ The existing limitations of native temporal inputs still apply: transparent
 objects and particles lack their own motion vectors, and transient unkeyed
 objects have camera motion only. Visual quality during driving must be checked
 separately from successful SDK evaluation. OpenGL retains the normal fallback chain.
+Streamline's `eWarnOutOfVRAM` replaces the success of an evaluation it did record, so
+it counts as one: full video memory does not end DLSS for the session.
 
 ## Validation
 
@@ -199,3 +207,24 @@ Run ordinary renderer tests with and without `streamline`, and the existing
 native GPU regressions. A live-window check is also required to verify
 presentation, resize/Alt+Tab and full-resolution HUD composition; a headless
 SDK test does not exercise swapchain presentation.
+
+## Ray Reconstruction
+
+F8 > Video > **DLSS Ray Reconstruction** (`appearance.ray_reconstruction`, off by default) replaces Super Resolution for
+the main view while DLSS is the upscaler and RT sun shadows are on. The model removes the noise of the shadow rays while it
+upscales, so the shadow rays run without the mask filters:
+
+- `ray_shadow.wgsl` traces `rays` (default 2) independent random directions over the sun disc per
+  render pixel and frame, and stops each at its first hit. No scout pass, spatial filter or history runs.
+- The surface prepass writes a second target with the texture colour and a roughness per material class
+  (`surface_material.wgsl`). No scene material carries a roughness: scenery takes 0.85, vehicle materials 0.2 and
+  windows 0.1.
+- `reconstruction_guides.wgsl` turns the prepass into the guides of the model: world normals with roughness, diffuse
+  albedo, and specular albedo from a split-sum fit. Sky takes the values the SDK documents for pixels without a surface.
+
+**Ray Reconstruction preset** selects the model: Auto (NVIDIA's default), D, E or F, the ones this SDK has. All three are
+transformer models, and the SDK header calls F the latest and the default. The DLSS upscaling model above it does not
+apply while Ray Reconstruction draws the frame. A new preset starts without history.
+
+Captures, mirrors and frames without RT shadows keep the filtered mask. An evaluation error disables Ray Reconstruction
+for the session and the frame goes through Super Resolution. The first frame after switching compiles the prepass again.

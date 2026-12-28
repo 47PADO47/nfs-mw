@@ -32,8 +32,12 @@ fn option_tables_share_the_option_table_slot() {
 }
 
 #[test]
-fn track_select_is_its_own_slot() {
+fn the_lists_of_races_share_the_track_select_slot() {
     assert_eq!(slot_for("Track_Select.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("Track_Options.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("ChallengeSeries.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("EngageEventDialog.fng", &plain()), Some(ElementId::TrackSelect));
+    assert_eq!(slot_for("Quick_Race_Brief.fng", &plain()), Some(ElementId::CarLot));
 }
 
 #[test]
@@ -44,7 +48,11 @@ fn career_screens_take_their_career_slots() {
         ("Car_Select.fng", ElementId::CarLot),
         ("RapSheetMain.fng", ElementId::RapSheet),
         ("RapSheetRankingsDetail.fng", ElementId::RapSheet),
+        ("RapSheetLogin_ENDGAME.fng", ElementId::RapSheet),
+        ("RapSheetMain_ENDGAME.fng", ElementId::RapSheet),
         ("SafehouseRegionUnlock.fng", ElementId::RegionUnlock),
+        ("GameWon.fng", ElementId::RegionUnlock),
+        ("SafehouseMarkers.fng", ElementId::RaceResults),
         ("MC_Main.fng", ElementId::MemoryCard),
         ("MC_List.fng", ElementId::MemoryCard),
         ("SMS_Mailboxes.fng", ElementId::Sms),
@@ -62,9 +70,23 @@ fn names_match_in_any_case() {
 }
 
 #[test]
+fn the_pages_about_one_rival_are_lists_as_the_races_are() {
+    for name in super::REPUTATION_PAGES {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::TrackSelect), "{name}");
+    }
+}
+
+#[test]
+fn the_photo_and_the_title_screens_have_their_slots() {
+    assert_eq!(slot_for("InGamePhotoMaster.fng", &plain()), Some(ElementId::Photo));
+    for name in ["MW_LS_Splash.fng", "WS_MW_LS_Splash.fng"] {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::Loading), "{name}");
+    }
+}
+
+#[test]
 fn screens_outside_the_catalogue_take_no_slot() {
-    let names = ["Track_Options.fng", "WorldMapMain.fng", "MW_LS_Splash.fng", "WS_MW_LS_Splash.fng"];
-    for name in names {
+    for name in ["WorldMapMain.fng", super::screen::PRESS_START] {
         assert_eq!(slot_for(name, &plain()), None, "{name}");
     }
 }
@@ -72,10 +94,36 @@ fn screens_outside_the_catalogue_take_no_slot() {
 #[test]
 fn the_dialog_the_key_list_the_playlist_and_the_credits_have_their_own_slots() {
     assert_eq!(slot_for("Dialog.fng", &plain()), Some(ElementId::Dialog));
+    assert_eq!(slot_for("InGameDialog.fng", &plain()), Some(ElementId::Dialog));
+    assert_eq!(slot_for("ControllerUnplugged.fng", &plain()), Some(ElementId::Dialog));
     assert_eq!(slot_for("Options_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("Pause_PC_Controller.fng", &plain()), Some(ElementId::ControlsList));
     assert_eq!(slot_for("EA_Trax_Jukebox.fng", &plain()), Some(ElementId::Jukebox));
     assert_eq!(slot_for("Credits.fng", &plain()), Some(ElementId::Credits));
+    for results in ["PostRace_Results.fng", "PostRace_Pursuit.fng", "PostRace_MilestoneRewards.fng", "Infractions.fng"]
+    {
+        assert_eq!(slot_for(results, &plain()), Some(ElementId::RaceResults), "{results}");
+    }
+}
+
+#[test]
+fn the_pages_of_parts_share_the_garages_slot() {
+    for name in [
+        "CustomizeMain.fng",
+        "MyCarsManager.fng",
+        "Paint_BACKROOM.fng",
+        "ShoppingCart_QR.fng",
+        "ShoppingCart_BACKROOM.fng",
+        "Rims.fng",
+        "Spoilers_BACKROOM.fng",
+        "CustomizePerformance_BACKROOM.fng",
+        "Numbers.fng",
+    ] {
+        assert_eq!(slot_for(name, &plain()), Some(ElementId::Garage), "{name}");
+    }
+    for name in ["CustomHUD.fng", "Showcase.fng"] {
+        assert_eq!(slot_for(name, &plain()), None, "{name}");
+    }
 }
 
 #[test]
@@ -117,4 +165,63 @@ fn the_blacklist_pages_opened_from_the_pause_menu_keep_the_world_behind_them() {
     let room = Args { safehouse: true, ..Args::default() };
     assert!(look_for(screen::SAFE_HOUSE_RIVAL_CHALLENGE, &room).is_some());
     assert!(pose_for(screen::SAFE_HOUSE_RIVAL_CHALLENGE, &room).is_some());
+}
+
+#[test]
+fn the_blacklist_sheets_and_the_race_car_select_have_their_own_poses() {
+    let pages = [
+        (screen::SAFE_HOUSE_RACE_SHEET, "career_safehouseracesheet"),
+        (screen::SAFE_HOUSE_MILESTONES, "career_safehousemilestones"),
+        (screen::SAFE_HOUSE_BOUNTY, "career_safehousebounty"),
+        (screen::SAFE_HOUSE_REPUTATION_OVERVIEW, "career_safehousereputationoverview"),
+    ];
+    let room = Args { safehouse: true, ..Args::default() };
+    for (page, pose) in pages {
+        assert_eq!(pose_for(page, &room), Some(pose));
+        assert_eq!(pose_for(page, &Args { pause: true, ..room }), None, "{page} from the pause menu");
+    }
+    let custom = Args { custom: true, ..Args::default() };
+    assert_eq!(pose_for(screen::CAR_SELECT, &custom), Some("quickrace_car_select"));
+    assert_eq!(pose_for(screen::SHOWCASE, &custom), Some("quickrace_showcase"));
+    assert_eq!(pose_for(screen::SHOWCASE, &room), Some("carlot_showcase"));
+}
+
+#[test]
+fn every_pose_the_screens_ask_for_is_in_the_install() {
+    let Some(dir) = std::env::var_os("NFSMW_GAME_DIR") else { return };
+    let dir = game_install::GameDir::open(dir).unwrap();
+    let book = nfsmw_data::frontend_camera::PoseBook::load(&dir).unwrap();
+    let looks = [
+        Args { safehouse: true, ..Args::default() },
+        Args { custom: true, ..Args::default() },
+        Args { sub: Sub::Career, ..Args::default() },
+        Args { sub: Sub::QuickRace, ..Args::default() },
+        Args { sub: Sub::CustomRace, ..Args::default() },
+        plain(),
+    ];
+    let screens = [
+        screen::MAIN_MENU,
+        screen::MAIN_MENU_SUB,
+        screen::MC_PROFILE_MANAGER,
+        screen::OPTIONS,
+        screen::CONTROLS,
+        screen::CREDITS,
+        screen::EA_TRAX_JUKEBOX,
+        screen::QUICK_RACE_BRIEF,
+        screen::CHALLENGE_SERIES,
+        screen::TRACK_SELECT,
+        screen::TRACK_OPTIONS,
+        screen::CAR_SELECT,
+        screen::SHOWCASE,
+        screen::SAFE_HOUSE_RIVAL_CHALLENGE,
+        screen::SAFE_HOUSE_REPUTATION_OVERVIEW,
+        screen::SAFE_HOUSE_RACE_SHEET,
+        screen::SAFE_HOUSE_MILESTONES,
+        screen::SAFE_HOUSE_BOUNTY,
+    ];
+    for args in looks {
+        for pose in screens.iter().filter_map(|name| pose_for(name, &args)) {
+            assert!(book.screen(pose).is_some(), "{pose}");
+        }
+    }
 }

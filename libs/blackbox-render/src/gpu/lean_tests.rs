@@ -1,10 +1,12 @@
 //! What is built and allocated when the optional costs are off (GPU checks on a real backend):
 //! the pass list, the post chain's images and the scene pipelines.
 
+use super::cull::Face;
 use super::post::{PassContext, PostChain};
 use super::resources::Shared;
 use super::targets::{FrameTargets, HDR_FORMAT};
-use crate::{Antialiasing, PostSettings, Tonemap};
+use super::variants::Kind;
+use crate::{Antialiasing, BlendMode, GlossyMaterialHandle, PostSettings, Shading, Tonemap};
 
 #[test]
 #[ignore = "needs a Vulkan GPU"]
@@ -30,7 +32,10 @@ fn gpu(backend: wgpu::Backends) -> (wgpu::Device, wgpu::Queue) {
         apply_limit_buckets: false,
     }))
     .expect("test GPU adapter");
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap()
+    let required_limits =
+        wgpu::Limits { max_sampled_textures_per_shader_stage: super::init::SAMPLED_TEXTURES, ..Default::default() };
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits, ..Default::default() }))
+        .unwrap()
 }
 
 /// Run `chain` once over a fresh scene image of `size` into an output of the same size.
@@ -54,10 +59,17 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, chain: &mut PostChain, size: 
         scene: &scene,
         output_size: size,
         temporal: None,
+        guides: None,
+        motion: None,
         frame_generation: false,
         secondary_view: false,
+        flash: Default::default(),
+        night: 0.0,
         dlss_model: 0,
+        reconstruction_preset: 0,
+        warming: false,
         prefix: None,
+        rain: None,
     };
     chain.encode(&ctx, &mut encoder, (&view, wgpu::TextureFormat::Rgba8Unorm));
     queue.submit([encoder.finish()]);
@@ -81,7 +93,7 @@ fn check(backend: wgpu::Backends) {
     // into the output) and one ping-pong image is enough.
     let all = PostSettings {
         tonemap: Tonemap::Aces,
-        bloom_intensity: 0.5,
+        physical_bloom: 0.5,
         antialiasing: Antialiasing::Fxaa,
         ..PostSettings::default()
     };
@@ -104,12 +116,22 @@ fn check(backend: wgpu::Backends) {
     let shared = Shared::new(&device);
     let (surface, hdr) = (wgpu::TextureFormat::Rgba8Unorm, HDR_FORMAT);
     let mut pipelines = super::pipelines::Pipelines::new(&device, surface, &shared, None);
-    assert_eq!(pipelines.count(surface), 55, "5 blend modes x the 11 shadings that are not glossy");
-    assert_eq!(pipelines.count(hdr), 0, "the HDR set is not built until HDR is used");
-    assert!(!pipelines.has_glossy(), "the glossy shader is not compiled");
-    pipelines.use_format(&device, hdr, false);
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (55, 55));
-    pipelines.use_format(&device, surface, true);
-    assert!(pipelines.has_glossy());
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (60, 55), "glossy only for the format in use");
+    let mut builder = super::variants::Builder::default();
+    let get = |p: &super::pipelines::Pipelines, blend, shading| p.get(blend, shading, false, Face::Both).is_some();
+    let glossy = Shading::Glossy(GlossyMaterialHandle::ANY);
+    pipelines.use_format(&mut builder, surface, false);
+    builder.build_marked();
+    assert_eq!(pipelines.count(surface), 0, "nothing is built before a mesh wants it");
+    assert!(
+        get(&pipelines, BlendMode::AlphaBlend, Shading::Lit) && get(&pipelines, BlendMode::AlphaOverlay, Shading::Lit)
+    );
+    assert_eq!(pipelines.count(surface), 1, "an overlay shares the pipeline of the other see-through draws");
+    assert!(!get(&pipelines, BlendMode::Opaque, glossy) && !pipelines.has_glossy(), "no glossy shader is compiled");
+    pipelines.use_format(&mut builder, hdr, false);
+    builder.mark(Kind::Scene, super::pipelines::index(BlendMode::Opaque, Shading::Prelit, Face::Front));
+    builder.build_marked();
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (2, 1), "a mark counts for every format");
+    pipelines.use_format(&mut builder, surface, true);
+    assert!(pipelines.has_glossy() && get(&pipelines, BlendMode::Opaque, glossy));
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (3, 1), "only surface gains glossy");
 }

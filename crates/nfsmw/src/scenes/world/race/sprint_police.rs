@@ -69,6 +69,7 @@ impl WorldScene {
         }
         if self.career.sprint_police.as_mut().is_some_and(|police| police.step(point)) {
             if let Some(traffic) = self.traffic.as_mut() {
+                traffic.bail_pursuit();
                 traffic.suppress_new_cops(true);
             }
             crate::parity::career_trace::record("race_police_suppressed", serde_json::json!({"event": session.event}));

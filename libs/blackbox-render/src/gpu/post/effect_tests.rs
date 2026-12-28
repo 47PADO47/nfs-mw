@@ -12,24 +12,38 @@ use crate::{Antialiasing, PostSettings, Tonemap};
 mod auto_exposure_tests;
 #[path = "colour_cube_tests.rs"]
 mod colour_cube_tests;
+#[path = "film_tests.rs"]
+mod film_tests;
 #[path = "focus_tests.rs"]
 mod focus_tests;
 #[path = "fusion_tests.rs"]
 mod fusion_tests;
 #[path = "grade_tests.rs"]
 mod grade_tests;
+#[path = "picture_tests.rs"]
+mod picture_tests;
 #[path = "treatment_tests.rs"]
 mod treatment_tests;
 
 const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 fn validate(name: &str, source: &str) -> wgpu::naga::Module {
+    validate_with(name, source, wgpu::naga::valid::Capabilities::empty())
+}
+
+fn validate_composite() -> wgpu::naga::Module {
+    // quantizeToF16 rounds an f32 to the scratch image precision without requiring native f16 arithmetic.
+    validate_with(
+        "treatment composite",
+        super::treatment_composite::SOURCE,
+        wgpu::naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32,
+    )
+}
+
+fn validate_with(name: &str, source: &str, capabilities: wgpu::naga::valid::Capabilities) -> wgpu::naga::Module {
     let module =
         wgpu::naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
-    let mut validator = wgpu::naga::valid::Validator::new(
-        wgpu::naga::valid::ValidationFlags::all(),
-        wgpu::naga::valid::Capabilities::empty(),
-    );
+    let mut validator = wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), capabilities);
     validator.validate(&module).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
     module
 }
@@ -40,12 +54,7 @@ fn the_effect_shaders_validate_and_expose_their_entry_points() {
     for (name, source, entries) in [
         ("tonemap", &tonemap, &["vs_main", "fs_main"][..]),
         ("fxaa", &fxaa, &["vs_main", "fs_main"][..]),
-        (
-            "bloom",
-            &bloom,
-            &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_physical_up", "fs_composite", "fs_composite_tonemap"]
-                [..],
-        ),
+        ("bloom", &bloom, &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_composite", "fs_composite_tonemap"][..]),
     ] {
         let module = validate(name, source);
         for entry in entries {
@@ -85,13 +94,10 @@ fn the_parameter_block_is_two_vec4() {
 
 #[test]
 fn parameters_follow_the_settings() {
-    let settings =
-        PostSettings { exposure: 2.0, bloom_intensity: 1.0, bloom_threshold: 0.8, ..PostSettings::default() };
+    let settings = PostSettings { exposure: 2.0, ..PostSettings::default() };
     assert_eq!(super::tonemap::params(&settings).a[0], 2.0);
-    let bloom = bloom::params(&settings);
-    assert_eq!(bloom.a[0], 0.8);
-    assert!((bloom.a[1] - 0.4).abs() < 1e-6, "the knee is half the threshold");
-    assert!(bloom.a[2] > 0.0 && bloom.a[2] < 1.0, "the intensity is scaled for the summed levels");
+    assert_eq!(bloom::params(0.3, 4, Some(2.0)).a, [0.3, 0.25, 2.0, 0.0]);
+    assert_eq!(bloom::params(0.3, 0, None).a, [0.3, 1.0, 0.0, 0.0]);
     let aa = fxaa::params();
     assert!(aa.a[0] > 0.0 && aa.a[1] > 0.0 && aa.a[2] > 0.0);
 }
@@ -128,6 +134,28 @@ fn the_bloom_chain_halves_down_to_a_few_pixels() {
 #[ignore = "needs a Vulkan GPU"]
 fn post_effects_vulkan() {
     check(wgpu::Backends::VULKAN);
+}
+
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn changing_glare_keeps_the_effect_passes_but_reports_the_hdr_change() {
+    let _gpu = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let menu = PostSettings { vignette: 0.4, ..Default::default() };
+    let world = PostSettings { sun_glare: 0.3, ..menu };
+    let mut chain = gpu.chain_with(menu);
+    assert_eq!(chain.names(), ["vignette"]);
+    // Stand in for a live effect. Rebuilding the list would replace it with a fresh vignette.
+    chain.passes[0] = Box::new(Marker);
+    for settings in [world, menu, world] {
+        assert!(chain.set_effects(&gpu.device, settings));
+        assert_eq!(chain.effect_settings(), settings);
+        assert_eq!(chain.effect_settings().needs_hdr(), settings.sun_glare > 0.0);
+        assert_eq!(chain.names(), ["marker"]);
+        assert!(!chain.set_effects(&gpu.device, settings));
+    }
+    assert!(chain.set_effects(&gpu.device, PostSettings::default()));
+    assert!(chain.names().is_empty());
 }
 
 #[cfg(target_os = "windows")]
@@ -232,6 +260,15 @@ impl Gpu {
 
     /// Paint a scene image of `size` with `body`, run `chain` into an output of the same size and read it back.
     fn run(&self, chain: &mut PostChain, size: (u32, u32), body: &str) -> Vec<[u8; 4]> {
+        self.run_with_lightning(chain, size, body, 0.0)
+    }
+
+    fn run_with_lightning(&self, chain: &mut PostChain, size: (u32, u32), body: &str, level: f32) -> Vec<[u8; 4]> {
+        self.run_at(chain, size, body, level, 0.0)
+    }
+
+    /// [`Self::run`] with a lightning flash and an hour of the night.
+    fn run_at(&self, chain: &mut PostChain, size: (u32, u32), body: &str, level: f32, night: f32) -> Vec<[u8; 4]> {
         let device = &self.device;
         let scene = FrameTargets::new(device, HDR_FORMAT, size);
         let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -253,10 +290,17 @@ impl Gpu {
             scene: &scene,
             output_size: size,
             temporal: None,
+            guides: None,
+            motion: None,
             frame_generation: false,
             secondary_view: false,
+            flash: chain.exposure_flash(level),
+            night,
             dlss_model: 0,
+            reconstruction_preset: 0,
+            warming: false,
             prefix: None,
+            rain: None,
         };
         chain.encode(&ctx, &mut encoder, (&view, OUTPUT_FORMAT));
         let row = (size.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -334,21 +378,33 @@ fn check(backend: wgpu::Backends) {
     }
 
     let physical = PostSettings { physical_bloom: 1.0, ..PostSettings::default() };
-    let paint = gpu.run(&mut gpu.chain_with(physical), size, flat);
+    let mut live = gpu.chain_with(physical);
+    let initial = std::ptr::from_ref(live.passes[0].as_ref()).cast::<()>();
+    for strength in [0.0, 0.3, 0.9, 0.0, 1.0] {
+        live.set_effects(&gpu.device, PostSettings { physical_bloom: strength, ..physical });
+        if strength > 0.0 {
+            assert_eq!(std::ptr::from_ref(live.passes[0].as_ref()).cast::<()>(), initial);
+        } else {
+            assert!(live.names().is_empty());
+        }
+    }
+    let road = "let grey = select(0.35, 0.75, (u32(pos.x) / 2u) % 2u == 0u);
+                return vec4<f32>(vec3<f32>(grey), 1.0);";
+    assert_eq!(gpu.run(&mut live, size, road), gpu.run(&mut gpu.chain_with(PostSettings::default()), size, road));
+    let paint = gpu.run(&mut live, size, flat);
     assert!(paint.iter().all(|&p| near(p, [255, 128, 64, 255], 1)), "constant paint gains no light");
 
     // Bloom: a bright square spills light onto its black surroundings; below the threshold nothing changes.
     let square = "let on = abs(pos.x - 32.0) < 6.0 && abs(pos.y - 32.0) < 6.0;
                   return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(4.0, 4.0, 4.0, 1.0), on);";
-    // Physical bloom runs with legacy bloom off. A dark pixel beside an HDR lamp
-    // receives progressively more scattered light as the physical slider increases.
+    // A dark pixel beside an HDR lamp receives progressively more scattered light as the slider increases.
     let edge = 32 * 64 + 40;
     let halo = [0.0, 0.3, 1.0].map(|physical_bloom| {
         let settings = PostSettings { physical_bloom, ..PostSettings::default() };
         gpu.run(&mut gpu.chain_with(settings), size, square)[edge][0]
     });
-    assert!(halo[0] == 0 && halo[1] > 5 && halo[2] > halo[1], "physical bloom off/30%/100%: {halo:?}");
-    let settings = PostSettings { bloom_intensity: 1.0, ..PostSettings::default() };
+    assert!(halo[0] == 0 && halo[1] > 5 && halo[2] > halo[1], "bloom off/30%/100%: {halo:?}");
+    let settings = PostSettings { physical_bloom: 1.0, ..PostSettings::default() };
     let mut chain = gpu.chain_with(settings);
     assert_eq!(chain.names(), ["bloom"]);
     let image = gpu.run(&mut chain, size, square);
@@ -360,7 +416,7 @@ fn check(backend: wgpu::Backends) {
     let dim = "return vec4<f32>(0.4, 0.4, 0.4, 1.0);";
     let unlit = gpu.run(&mut chain, size, dim);
     assert!(unlit.iter().all(|&p| near(p, [102, 102, 102, 255], 3)), "below the threshold: {:?}", unlit[0]);
-    let off = gpu.run(&mut gpu.chain_with(PostSettings { bloom_intensity: 0.0, ..settings }), size, square);
+    let off = gpu.run(&mut gpu.chain_with(PostSettings { physical_bloom: 0.0, ..settings }), size, square);
     assert!(at(42, 32)[0] > off[32 * 64 + 42][0], "bloom off leaves the surroundings black");
 
     // FXAA: a slanted black/white edge gets intermediate greys; flat areas are untouched.
@@ -381,7 +437,7 @@ fn check(backend: wgpu::Backends) {
     // The whole stack, in order; inserted passes stay behind the effects, and clearing restores the plain chain.
     let all = PostSettings {
         tonemap: Tonemap::Aces,
-        bloom_intensity: 0.5,
+        physical_bloom: 0.5,
         antialiasing: Antialiasing::Fxaa,
         ..PostSettings::default()
     };

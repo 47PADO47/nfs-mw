@@ -6,6 +6,8 @@ resolver = "3"
 # mods/nfsmw-2012-content is the one mod built with the workspace. The example mods (mods/hello and mods/lang-pack)
 # are not members: mods/hello is its own workspace and is built on demand (`cargo build --manifest-path mods/hello/Cargo.toml`).
 members = ["libs/*", "crates/*", "xtask", "mods/nfsmw-2012-content", "mods/ride6-bikes", "mods/ride6-tracks", "mods/fairhaven", "mods/ac-handling"]
+# Patched copies of crates.io crates (`[patch.crates-io]` below) keep their own lints and are not members.
+exclude = ["vendor"]
 # Every lib except the optional Bevy renderer, so a plain `cargo build` at the root never compiles bevy_render
 # (`--workspace` and `-p blackbox-bevy-render` still reach it). Add new libs here.
 default-members = [
@@ -64,6 +66,7 @@ default-members = [
     "libs/chameleon-vehicle",
     "libs/ini-tuning",
     "libs/ea-audio",
+    "libs/disc-image",
     "libs/ea-compress",
     "libs/game-install",
     "libs/save-store",
@@ -141,12 +144,15 @@ blackbox-vehicle = { path = "libs/blackbox-vehicle" }
 ini-tuning = { path = "libs/ini-tuning" }
 ea-audio = { path = "libs/ea-audio" }
 ea-compress = { path = "libs/ea-compress" }
+disc-image = { path = "libs/disc-image" }
 fsr3-wgpu = { path = "libs/fsr3-wgpu" }
 game-install = { path = "libs/game-install" }
 save-store = { path = "libs/save-store" }
 # NFS:MW (crates/)
 nfsmw-career = { path = "crates/nfsmw-career" }
+nfsmw-config = { path = "crates/nfsmw-config" }
 nfsmw-data = { path = "crates/nfsmw-data" }
+nfsmw-launcher = { path = "crates/nfsmw-launcher" }
 nfsmw-modding = { path = "crates/nfsmw-modding" }
 nfsmw-net = { path = "crates/nfsmw-net" }
 nfsmw-server = { path = "crates/nfsmw-server" }
@@ -191,6 +197,8 @@ clap = { version = "4", features = ["derive"] }
 directories = "6"
 discord-presence = "=3.2.0"
 egui = "0.36"
+# The launcher's window (docs/launcher.md): the egui the game's tools draw with, on OpenGL, which starts at once and needs no shader cache.
+eframe = { version = "=0.36.2", default-features = false, features = ["glow", "default_fonts"] }
 # Translations (docs/decisions/0012-localization.md): Fluent catalogues, BCP 47 tags and the system locale.
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
@@ -202,6 +210,13 @@ foldhash = "0.2.0"
 glam = { version = "0.34", features = ["bytemuck"] }
 kira = { version = "0.12", default-features = false, features = ["cpal"] }
 libloading = "0.8"
+# The launcher's controller, pictures of mods, file dialogs, update check and mod archives.
+gilrs = "0.11"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rfd = { version = "0.18", default-features = false }
+winresource = { version = "0.1.34", default-features = false }
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 log = "0.4"
 mimalloc = { version = "0.1", default-features = false }
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
@@ -209,6 +224,7 @@ png = "0.18"
 pollster = "0.4"
 raw-window-handle = "0.6"
 semver = "1"
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -236,6 +252,10 @@ winreg = "0.56"
 # author (COPYING in the repo). Pinned to a commit; not on crates.io. deny.toml lists the repo.
 nihav_core = { git = "https://github.com/ruffle-rs/nihav-vp6", rev = "12d0bdf10a85641dc2de3d6900c747894431ed77" }
 nihav_duck = { git = "https://github.com/ruffle-rs/nihav-vp6", rev = "12d0bdf10a85641dc2de3d6900c747894431ed77" }
+
+# wgpu-hal 30.0.1 with one upstream fix that no release has yet; vendor/README.md says which and when to drop it.
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

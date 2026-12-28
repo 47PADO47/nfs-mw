@@ -99,6 +99,7 @@ fn globals_of(view: &ExtractedView, params: &Params, mip_bias: f32) -> Globals {
         camera_right: [0.0; 4],
         clip_plane: [0.0; 4],
         water: [0.0; 4],
+        air: [0.0; 4],
     }
 }
 
@@ -122,6 +123,8 @@ pub fn effects_main_pass(
         let shared = bridge.lock();
         (shared.effects.clone(), shared.settings.mip_bias)
     };
+    // This renderer draws the soft textured effects with the ordinary ones, without their fade.
+    layer.textured.append(&mut layer.soft_textured);
     to_bevy_axes(&mut layer);
 
     let inner = render.get_or_init(&device, format, pipeline_cache.cache());
@@ -209,5 +212,5 @@ pub fn effects_soft_pass(
         local_fog_shadows: None,
     };
     let encoder = ctx.command_encoder();
-    inner.effects.draw_soft(device.wgpu_device(), &queue, encoder, &draw);
+    inner.effects.draw_soft(device.wgpu_device(), &queue, encoder, &draw, |_| None);
 }

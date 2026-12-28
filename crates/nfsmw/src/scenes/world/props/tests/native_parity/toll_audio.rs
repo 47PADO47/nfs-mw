@@ -14,10 +14,18 @@ fn installed_tollbooth_detachment_sequence_reaches_the_world_audio_queue_and_pcm
     let pose = fixture_pose(&placed, &data);
     let (mut world, _, _) = strike(&placed, &data, pose, 60.0, true);
     let mut requests = Vec::new();
+    let mut groups = Vec::new();
     for _ in 0..12 {
         world.update_scenery(&data);
         requests.extend(world.take_world_effect_audio());
+        for command in world.take_particle_commands() {
+            if let crate::scenes::world::prop_effects::Command::Play(source) = command {
+                groups.push(source.effect.effect);
+            }
+        }
     }
+    assert!(groups.contains(&vlt_hash("glasstrail1")));
+    assert!(groups.contains(&vlt_hash("wooddust1")));
     let toll: Vec<_> = requests.iter().filter(|request| request.effect == vlt_hash("sfx_tollbooth_brk")).collect();
     assert_eq!(toll.len(), 1, "the actual detach sequence emits its authored breaking sound exactly once");
     assert!(world.take_world_effect_audio().is_empty(), "requests drain once");

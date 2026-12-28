@@ -41,6 +41,7 @@ pub const LEGACY: Layout = Layout {
         // 0x10: mTableKeyShift, always 0.
         entry_count: 0x14,
         type_count: 0x18,
+        types_len: None,
         layout: 0x1C,
     },
     // 0x0B: entry flags, always 0.

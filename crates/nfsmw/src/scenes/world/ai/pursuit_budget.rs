@@ -39,29 +39,43 @@ impl TrafficWorld {
         let Some(player) = focus.body else { return };
         let cooldown = self.police.cooldown_status() == CooldownStatus::CoolDown;
         let in_sight = self.police.is_perp_in_sight();
+        // In a race that is not a pursuit event a cop that leaves is not counted: the wave stays whole and no backup comes.
+        let counted = self.police.stats_accumulate();
+        let hidden = self.hidden_from_cars();
         let Some(pursuit) = self.pursuit.as_mut() else { return };
         let backup = pursuit.backup();
         let mut now = HashSet::new();
         let mut engaged = 0;
-        for car in self.cars.iter_mut().filter(|car| in_chase(car)) {
-            if car.physics_position().distance(player.position) < backup.engagement_radius {
-                engaged += 1;
-                if !cooldown {
-                    car.note_engaged();
-                }
+        for car in self.cars.iter_mut().filter(|car| car.is_cop() && !car.is_roadblock() && !car.is_fleeing()) {
+            let near =
+                car.sight_active() && car.physics_position().distance(player.position) < backup.engagement_radius;
+            if near && !cooldown {
+                car.note_engaged();
             }
+            // Support gets a map mark but never spends an ordinary wave slot.
+            if car.support_serial().is_some() {
+                continue;
+            }
+            engaged += u32::from(near);
             if car.was_engaged() {
                 now.insert(car.audio_emitter().id);
             }
         }
         // Roadblock cars are engaged too (they show on the minimap) but are not chase cops to evade. The roadblock marks
         // its own cars within a fixed 300 m, in cool-down too, so they show as soon as it stands.
-        let near = |car: &super::AiCar| car.physics_position().distance(player.position) < ROADBLOCK_ENGAGEMENT_RADIUS;
-        for car in self.cars.iter_mut().filter(|car| car.is_roadblock() && !car.is_wrecked() && near(car)) {
-            car.note_engaged();
+        if !hidden {
+            for car in
+                self.cars.iter_mut().filter(|car| car.is_roadblock() && car.is_live_police() && car.sight_active())
+            {
+                if car.physics_position().distance(player.position) < ROADBLOCK_ENGAGEMENT_RADIUS {
+                    car.note_engaged();
+                }
+            }
         }
         let left = pursuit.engaged.difference(&now).count() as u32;
-        pursuit.budget.note_evaded(left);
+        if counted {
+            pursuit.budget.note_evaded(left);
+        }
         pursuit.engaged = now;
         if cooldown {
             pursuit.budget.cancel_call();

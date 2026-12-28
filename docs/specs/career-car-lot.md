@@ -155,6 +155,8 @@ The Car Select screen in the car lot (context bits 0 and 15) handles the accept 
    saturates). The current car is **not** changed.
 5. On **Drive Now**: the same, and the new record's handle becomes the settings' current car.
 
+A car the player already owns is no reason to refuse: the same car can be bought again, as another record **[exe]**.
+
 The copy keeps the car's class bits and builds the part list from the preset's default parts. A fresh career record has
 impound strike limit 3 and everything else 0 (`career-save.md` 4.3).
 
@@ -168,7 +170,7 @@ In the **safe house** Car Select (context bit 0, no bit 15) and only when stage 
 4. Otherwise a confirmation shows the sale price: **half of the car's price field**. On yes, cash gains that half
    (integer shift right by one), the car is removed from the stable (the routine at `0x00590D20`) and the list is rebuilt.
    What happens to the current car when the sold car was the current one is **[unconfirmed]**: the screen re-reads the
-   current car after the sale.
+   current car after the sale. In one [PC run](../provenance/career-flow.md#safe-house-sale), selling the second of eleven cars selected the first remaining car.
 
 The sale price ignores any parts bought for the car and the car's condition. The price field of the starting M3 GTR is
 500,000, so it would sell for 250,000 **[exe + verified data]**.
@@ -244,7 +246,18 @@ lot record's vehicle key and the car's folder.
 
 2. Whether the car lot lists locked cars with a lock icon or hides them in the retail UI. Answered (observed 2026-11-18): the
    locked cars are listed, each with its unlock line (section 1.2).
-3. Where the per-car "tab" filter of the Car Select screen (six tabs) maps to class bits.
+3. Where the per-car "tab" filter of the Car Select screen (six tabs) maps to class bits. Part answered **[exe]**: Up and
+   Down step that filter in quick race only. The step does nothing in career mode and in customize mode, so the career's
+   car lot has one list, the cars for sale, and selling is the safe house's (section 4). The remake's Custom look follows
+   this. Its Original and Remastered looks still offer the owned cars as a second list in the first car's lot.
 4. How the default stable decides the flag combinations seen in saves (`career-save.md` open question 3).
 5. The order of the lot's list: answered (section 1.2). Open: the table size is the class's collection reserve by the fit
    to the observation, not read where the table is created.
+
+### Purchase identity and exit [ours]
+
+An existing owned car cannot be bought again under the same stable handle. The remake also
+checks the front-end key for imports with numeric handles. A reused customization slot starts
+with stock selections. Drive Now returns to the lot exit in the purchased car, Deliver keeps
+the current car, and Cancel makes no changes. The first-car confirmation still starts the
+scripted drive. See section 3 for the original choices.

@@ -154,20 +154,24 @@ are in [ui-themes-slots.md](ui-themes-slots.md).
 | `Categories` (21) | `MainMenu_Sub.fng` → `IconMenu` `Kind::Categories { pause: false }`. `Pause_Main.fng` with `Args::options` → `Kind::Categories { pause: true }`. **Confirmed** (was `?`). Shares a package with `SafeHouseMenu`: see section 8 |
 | `PauseMenu` (22) | `Pause_Main.fng` without `Args::options` → `IconMenu` `Kind::Pause`. **Confirmed** (was `?`) |
 | `OptionTable` (23) | `Options.fng` and `Pause_Options.fng` → `WidgetMenu` (`frontend/widget_menu.rs`), rows from `frontend/options_rows.rs`, settings from `frontend/options.rs` |
-| `TrackSelect` (24) | `Track_Select.fng` → `frontend/custom_race/track_select.rs` (Custom Race, step two). **Confirmed** (was `?`) |
+| `TrackSelect` (24) | The lists of races: `Track_Select.fng` → `frontend/custom_race/track_select.rs` (Custom Race, step two), `ChallengeSeries.fng` → `frontend/challenge_series/`. Custom draws both as lists (`ListScreen::Tracks`) |
 | `SafeHouseMenu` (25) | `MainMenu_Sub.fng` with `Args::safehouse` → `frontend/career_screens/safehouse_menu.rs` → `IconMenu` `Kind::SafeHouse`. **Confirmed** (was `?`) |
 | `WorldMapChrome` (26) | No Original source. Original resolves the slot to `Empty`. Remastered (`WorldMapView`) and Custom (`FullMap`) draw the whole map and the frontend does not present the live `WorldMapMain.fng` screen; another theme that provides it has the screen recoloured dark in place (`world_map/screen/restyle.rs`). Not menu-cell-fed (`is_menu()` excludes it). See [world-map.md](world-map.md) |
+
+| `RaceResults` (33) | `PostRace_Results.fng` → `frontend/post_race/`, `PostRace_Pursuit.fng` → `frontend/pursuit_results.rs`. Custom draws both as lists (`ListScreen::Results`) |
 
 **Career screens (`frontend/career_screens/`):**
 
 | Slot (id) | Original source (confirmed in code) |
 |---|---|
 | `Blacklist` (40) | `SafeHouseRivalChallenge.fng`, `SafeHouseRivalBio.fng` → `career_screens/blacklist.rs` |
-| `CarLot` (41) | `Car_Select.fng` → `career_screens/car_lot.rs` |
-| `RapSheet` (42) | `RapSheetLogin.fng`, `RapSheetLogin2.fng`, `RapSheetMain.fng`, `RapSheetUS.fng`, `RapSheetVD.fng`, `RapSheetCTS.fng`, `RapSheetRankings.fng`, `RapSheetRankingsDetail.fng`, `RapSheetRS.fng`, `RapSheetTEP.fng`, `RapSheetPD.fng` → `career_screens/rap_sheet/`. Only once `unlocked()` |
-| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` → `career_screens/region_unlock.rs` |
+| `CarLot` (41) | `Car_Select.fng` → `career_screens/car_lot.rs`, `Quick_Race_Brief.fng` → `frontend/quick_play.rs`. Custom draws both as a showroom (`ListScreen::Cars`, `ListScreen::Brief`) |
+| `RapSheet` (42) | `RapSheetLogin.fng`, `RapSheetLogin2.fng`, `RapSheetMain.fng`, `RapSheetUS.fng`, `RapSheetVD.fng`, `RapSheetCTS.fng`, `RapSheetRankings.fng`, `RapSheetRankingsDetail.fng`, `RapSheetRS.fng`, `RapSheetTEP.fng`, `RapSheetPD.fng` → `career_screens/rap_sheet/`. Only once `unlocked()`. Custom draws them as lists (`ListScreen::RapSheet`) |
+| `RegionUnlock` (43) | `SafehouseRegionUnlock.fng` → `career_screens/region_unlock.rs`, `GameWon.fng` → `career_screens/end_game_page.rs` |
 | `MemoryCard` (44) | `MC_Main.fng`, `MC_List.fng` → `career_screens/save.rs` |
-| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` → `career_screens/sms.rs` |
+| `Sms` (45) | `SMS_Mailboxes.fng`, `SMS_Message.fng` → `career_screens/sms.rs`. Custom draws both as lists (`ListScreen::Messages`) |
+| `Garage` (46) | `CustomizeMain.fng`, `CustomizeCategory.fng`, `CustomizeGenericTop.fng`, `CustomizeParts.fng`, `CustomizePerformance.fng`, `Rims.fng`, `Spoilers.fng`, `Decals.fng` and their `_BACKROOM` ones → `garage_ui/carousel.rs`; `Paint.fng`, `ShoppingCart.fng`, `MyCarsManager.fng`, `Pause_Performance_Tuning.fng` → `garage_ui/palette.rs`, `garage_ui/table` |
+| `Loading` (47) | `WS_Loading.fng`, `Loading_Tips.fng` → `loading_tips.rs` |
 | `LanMenu` (31), `LanHud` (32) | No FEng package: the LAN pages and the session HUD (`frontend/lan/`), published in the frame cell's `LanCell`. Original draws them with the toolkit in the game's look (`original/lan.rs`), Remastered as the vertical list (`remastered/menu/lan.rs`); the HUD pieces share `lan_hud.rs`. Neither is a menu-cell slot (`ElementId::is_menu`) |
 
 **Screens with no slot yet.** These exist but are not in the catalogue, because no theme needs to override them yet
@@ -312,6 +316,7 @@ cannot know the catalogue (section 7). `build_themes` asserts it at start-up, an
 | `Nitrous` | Hud | `NITROUS` (`0x87C38E97`, `0xEDFB6D37`) | none |
 | `Turbo` | Hud | `TURBO_GROUP` | none |
 | `Speedbreaker` | Hud | `SPEEDBREAKER_METER_ICON_GROUP`, `Speedbreaker_Meter_Group`, `Speedbreaker_Meter_Multi_Image`, `0x82D60021` | none |
+| `DragInstruments` | Hud (`HUD_Drag.fng`) | the drag tachometer, the shift light, the over-rev light, the shift calls | `NITROUS`, `3rdPersonGear` |
 | `RadioCard` | Chyron | whole package (`EA_TRAX.fng`) | none |
 | `BustedOverlay` | BustedOverlay | whole package (`BUSTED_OVERLAY.fng`) | none |
 

@@ -14,7 +14,7 @@ fn batch12_track_accept_exit_rejects_repeated_native_navigation_sounds() {
     let mut h = open_in(Mode::Circuit, screen::TRACK_SELECT, Args::default()).expect("installed track menu");
     let board = crate::frontend::quick_race::board().unwrap();
     let standing = crate::career::CareerHandle::shared()
-        .with_loaded(|career| tracks::Standing::of(&career.blacklist))
+        .with_loaded(|career| tracks::Standing::of(&career.blacklist).with_scores(&career.settings.nodes()))
         .unwrap_or_else(|| tracks::Standing::at(crate::frontend::quick_play::pool::PROLOGUE_STAGE));
     let listed =
         tracks::list(&board, Mode::Circuit, state::with(|state| state.filter), &standing, tracks::unlock_all());

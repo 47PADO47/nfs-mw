@@ -51,18 +51,13 @@ fn asked(key: &str, settings: &Settings, caps: &Capabilities) -> Option<Asked> {
         },
         "upscaler" => Asked {
             value: g.upscaler.name().to_owned(),
-            possible: g.upscaler == Upscaler::Off || caps.upscalers.contains(g.upscaler),
-            available: caps.upscalers.iter().map(Upscaler::name).collect(),
+            possible: matches!(g.upscaler, Upscaler::Off | Upscaler::Auto) || caps.upscalers.contains(g.upscaler),
+            available: [Upscaler::Auto].into_iter().chain(caps.upscalers.iter()).map(Upscaler::name).collect(),
         },
         "post_tonemap" => Asked {
             value: g.post.tonemap.name().to_owned(),
             possible: g.post.tonemap == Tonemap::Off || caps.tonemaps.contains(g.post.tonemap),
             available: caps.tonemaps.iter().map(Tonemap::name).collect(),
-        },
-        "post_bloom" => Asked {
-            value: settings.post_bloom.to_string(),
-            possible: g.post.bloom_intensity <= 0.0 || caps.bloom,
-            available: vec!["off"],
         },
         "shadows" => Asked {
             value: g.shadows.name().to_owned(),
@@ -134,7 +129,7 @@ pub fn needs_restart(caps: &Capabilities, before: &GraphicsSettings, after: &Gra
 mod tests {
     use super::*;
     use crate::settings::Partial;
-    use crate::settings::{PostAa, PostBloom, PostTonemap, RayTracingLevel, UpscaleMode, test_caps};
+    use crate::settings::{PostAa, PostTonemap, RayTracingLevel, UpscaleMode, test_caps};
 
     fn settings() -> Settings {
         Settings::from(Partial::default())
@@ -146,7 +141,7 @@ mod tests {
         let s = Settings { upscaler: UpscaleMode::Dlss, ..settings() };
         assert_eq!(
             check("upscaler", &s, &caps).unwrap_err(),
-            "dlss is not available with the blackbox renderer (available: off, bilinear, fsr1)"
+            "dlss is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)"
         );
         let ok = Settings { upscaler: UpscaleMode::Bilinear, ..s };
         assert!(check("upscaler", &ok, &caps).is_ok());
@@ -163,29 +158,24 @@ mod tests {
         for (key, s, error) in [
             ("post_aa", taa, "taa is not available with the blackbox renderer (available: off, fxaa, smaa)"),
             ("ray_tracing", rt, "low is not available with the blackbox renderer (available: off)"),
-            ("upscaler", fsr4, "fsr4 is not available with the blackbox renderer (available: off, bilinear, fsr1)"),
+            (
+                "upscaler",
+                fsr4,
+                "fsr4 is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)",
+            ),
         ] {
             assert_eq!(check(key, &s, &caps).unwrap_err(), error);
         }
-        let fine = Settings {
-            post_aa: PostAa::Fxaa,
-            post_bloom: PostBloom::High,
-            post_tonemap: PostTonemap::Aces,
-            ..settings()
-        };
-        for key in ["post_aa", "post_bloom", "post_tonemap", "ray_tracing"] {
+        let fine = Settings { post_aa: PostAa::Fxaa, post_tonemap: PostTonemap::Aces, ..settings() };
+        for key in ["post_aa", "post_tonemap", "ray_tracing"] {
             assert!(check(key, &fine, &caps).is_ok(), "{key}");
         }
     }
 
     #[test]
-    fn a_renderer_without_bloom_or_tone_mapping_refuses_them() {
+    fn a_renderer_without_tone_mapping_refuses_it() {
         let caps = blackbox_gfx::Capabilities::baseline("tiny", blackbox_gfx::GraphicsApi::Gl);
-        let s = Settings { post_bloom: PostBloom::Low, post_tonemap: PostTonemap::Aces, ..settings() };
-        assert_eq!(
-            check("post_bloom", &s, &caps).unwrap_err(),
-            "low is not available with the tiny renderer (available: off)"
-        );
+        let s = Settings { post_tonemap: PostTonemap::Aces, ..settings() };
         assert_eq!(
             check("post_tonemap", &s, &caps).unwrap_err(),
             "aces is not available with the tiny renderer (available: off)"
@@ -232,7 +222,7 @@ mod tests {
         assert!(check("upscaler", &s, &dlss).is_ok() && check("ray_tracing", &s, &dlss).is_ok());
         assert_eq!(
             check("upscaler", &with(UpscaleMode::Fsr3), &dlss).unwrap_err(),
-            "fsr3 is not available with the bevy renderer (available: off, bilinear, fsr1, dlss)"
+            "fsr3 is not available with the bevy renderer (available: auto, off, bilinear, fsr1, dlss)"
         );
         assert_eq!(
             check("ray_tracing", &with(UpscaleMode::Dlss), &native).unwrap_err(),

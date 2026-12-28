@@ -60,7 +60,7 @@ fn the_tab_marks_and_frame_follow_the_selected_tab() {
     let mut h = Harness::installed();
     open_inbox(&mut h);
     let story = h.tree();
-    assert!(!node(&story, STORY_NEW).visible, "no mark beside the tab the list is on");
+    assert!(node(&story, STORY_NEW).visible, "the unread story message is marked beside the Voice tab");
     assert!(node(&story, TIPS_NEW).visible, "the unread tip is marked beside the Text tab");
     let at_story = node(&story, TAB_FRAME).position.x;
     assert!(
@@ -71,7 +71,7 @@ fn the_tab_marks_and_frame_follow_the_selected_tab() {
     h.press(pad::LEFT);
     let tips = h.tree();
     assert!(node(&tips, STORY_NEW).visible, "the unread story message is marked beside the Voice tab");
-    assert!(!node(&tips, TIPS_NEW).visible);
+    assert!(node(&tips, TIPS_NEW).visible, "the selected tab keeps its mark");
     assert!(node(&tips, TAB_FRAME).position.x > at_story + 50.0, "the frame moves to the Text tab");
     h.press(pad::RIGHT);
     assert_eq!(node(&h.tree(), TAB_FRAME).position.x, at_story, "Right returns to Voice");
@@ -177,10 +177,22 @@ fn accept_opens_the_highlighted_message_and_back_brings_the_list_back() {
     h.press(pad::DOWN);
     h.press(pad::ACCEPT);
     assert_eq!(h.screens.top(), Some(screen::SMS_MESSAGE));
-    assert_eq!(super::opened(), Some(15), "Down then Accept opens the second row (the older message)");
+    assert_eq!(
+        super::super::sms_store::opened(),
+        Some(15),
+        "Down then Accept opens the second row (the older message)"
+    );
     h.run(pad::BACK, 1);
     assert_eq!(h.screens.top(), Some(screen::SMS_MESSAGE), "Back starts the exit script");
-    h.run(0, 60);
+    let mut previous = 0;
+    for _ in 0..60 {
+        h.run(0, 1);
+        let trees = h.screens.trees();
+        let list = trees.iter().flat_map(|tree| &tree.nodes).find(|n| n.guid == LIST).unwrap();
+        let alpha = if list.visible { list.world_colour[3] } else { 0 };
+        assert!(alpha >= previous, "mail list flashed back from {previous} to {alpha}");
+        previous = alpha;
+    }
     assert!(
         h.screens.top().is_some_and(|top| top.eq_ignore_ascii_case(screen::SMS_MAILBOXES)),
         "{:?}",

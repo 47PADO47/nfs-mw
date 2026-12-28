@@ -23,7 +23,7 @@ pub(super) fn material_group(
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     lighting: &wgpu::Buffer,
-    views: &[wgpu::TextureView; 4],
+    views: &[wgpu::TextureView; 5],
     offset: &wgpu::Buffer,
     water: &water::Water,
     active: bool,
@@ -75,6 +75,7 @@ pub(super) fn material_group(
             },
         },
         wgpu::BindGroupEntry { binding: 15, resource: water.sky.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(&views[4]) },
     ];
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("normal scenery material"),
@@ -97,6 +98,30 @@ impl Normal {
         let view = self.projected.as_ref().unwrap_or(&self.black_reflection);
         for material in self.materials.iter_mut().filter(|m| m.uses_projected) {
             material.views[3] = view.clone();
+            material.bind_group = material_group(
+                device,
+                &self.material_layout,
+                &self.sampler,
+                &self.lighting,
+                &material.views,
+                &material.offset,
+                &self.water,
+                false,
+            );
+            material.water_group = None;
+        }
+    }
+    /// Show the texture of `new` in every material that shows the one of `old`.
+    pub(in crate::gpu) fn show_in_place(
+        &mut self,
+        device: &wgpu::Device,
+        old: &wgpu::TextureView,
+        new: &wgpu::TextureView,
+    ) {
+        for material in self.materials.iter_mut().filter(|material| material.views.contains(old)) {
+            for view in material.views.iter_mut().filter(|view| *view == old) {
+                *view = new.clone();
+            }
             material.bind_group = material_group(
                 device,
                 &self.material_layout,

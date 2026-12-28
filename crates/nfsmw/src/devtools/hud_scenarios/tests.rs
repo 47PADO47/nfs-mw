@@ -13,7 +13,8 @@ fn every_scenario_builds_on_any_frame() {
     for scenario in HudScenario::ALL {
         for frame in [0, 1, PREEMPT_FRAME, 10_000] {
             let state = scenario.state(frame, VIEWPORT);
-            assert!(state.visible, "{scenario}: the HUD shows");
+            let hidden = matches!(scenario, HudScenario::Busted | HudScenario::MessageCard);
+            assert_eq!(state.visible, !hidden, "{scenario}: the arrest and the message card hide the HUD");
             assert!(state.minimap.is_some() && state.camera.is_some(), "{scenario}: a map place and a camera");
         }
         // A window of no height still builds a camera.
@@ -31,7 +32,7 @@ fn the_names_parse_back_and_are_unique() {
     let mut names: Vec<&str> = HudScenario::ALL.iter().map(|s| s.name()).collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), HudScenario::ALL.len());
 }
 
 #[test]
@@ -151,6 +152,41 @@ fn the_escape_holds_the_escaped_phase() {
 }
 
 #[test]
+fn a_milestone_rises_and_is_reached_in_its_scenario() {
+    let done_at = |frame| {
+        let board = HudScenario::Milestones.state(frame, VIEWPORT).milestone_board.unwrap();
+        (board.slots[1].value, board.slots.iter().filter(|slot| slot.done).count())
+    };
+    assert_eq!([0, RISE_FRAME, REACHED_FRAME].map(done_at), [(2.0, 1), (3.0, 1), (4.0, 2)]);
+}
+
+#[test]
+fn the_drag_strip_steps_through_every_kind_of_shift() {
+    use blackbox_vehicle::drivetrain::DragShift;
+    let at = |gear: u64, frame: u64| HudScenario::Drag.state(gear * GEAR_FRAMES + frame, VIEWPORT);
+    let last = |state: HudState| state.telemetry.drag.unwrap().last;
+    let rated = [1, 2, 3, 4].map(|gear| last(at(gear, 0)).unwrap());
+    assert_eq!(rated, [DragShift::Perfect, DragShift::OverRev, DragShift::Good, DragShift::Early]);
+    for (gear, verdict) in rated.into_iter().enumerate() {
+        let shifting = at(gear as u64, GEAR_FRAMES - 1);
+        assert!(shifting.drag && shifting.gear == gear as i32 + 1);
+        assert_eq!(shifting.telemetry.drag.unwrap().potential, Some(verdict), "gear {}", gear + 1);
+    }
+    assert!(at(1, GEAR_FRAMES - 1).telemetry.drag.unwrap().heat > 0.5, "the over-revved gear heats the engine");
+    assert_eq!(at(4, 90).telemetry.drag.unwrap().window, None, "the top gear");
+    assert_eq!((at(5, 0).gear, last(at(5, 0))), (1, None), "and over again");
+}
+
+#[test]
+fn the_arrest_flashes_once() {
+    let at = |frame| HudScenario::Busted.state(frame, VIEWPORT);
+    assert!(at(0).busted_overlay && at(0).busted_summary.is_some());
+    assert_eq!(at(FLASH_FRAME - 1).busted_overlay_cue, None);
+    assert!(at(FLASH_FRAME).busted_overlay_cue.is_some());
+    assert_eq!(at(FLASH_FRAME).busted_overlay_cue, at(FLASH_FRAME + 60).busted_overlay_cue, "the same message");
+}
+
+#[test]
 fn critical_damage_has_a_blown_and_a_punctured_tyre_and_heavy_damage() {
     let condition = first(HudScenario::CriticalDamage).condition.unwrap();
     assert_eq!(condition.warning(), Some(ConditionWarning::TireBlown));
@@ -169,6 +205,43 @@ fn notify_preempt_steps_a_critical_event_in_after_the_first_ones() {
     for frame in (1..PREEMPT_FRAME).chain([PREEMPT_FRAME + 1]) {
         assert!(HudScenario::NotifyPreempt.state(frame, VIEWPORT).events.is_empty(), "frame {frame}");
     }
+}
+
+#[test]
+fn the_backup_is_called_counts_down_and_comes() {
+    let eta = |frame| HudScenario::Backup.state(frame, VIEWPORT).pursuit.unwrap().backup_eta;
+    assert_eq!([CALLED - 1, CALLED, THERE - 60, THERE].map(eta), [0.0, 14.0, 1.0, 0.0]);
+}
+
+#[test]
+fn the_police_chase_a_racer_and_stay_when_the_race_is_over() {
+    let at = |frame| HudScenario::RaceChase.state(frame, VIEWPORT);
+    for (frame, phase, raced) in
+        [(0, PursuitPhase::Active, true), (COOLS, PursuitPhase::Cooldown, true), (OVER, PursuitPhase::Cooldown, false)]
+    {
+        let state = at(frame);
+        assert_eq!((state.pursuit_phase, state.race.is_some()), (phase, raced), "frame {frame}");
+        assert!(state.pursuit.is_some());
+    }
+}
+
+#[test]
+fn the_detector_goes_from_nothing_to_a_cop_close_by_and_a_camera() {
+    let seen = |step: u64| HudScenario::Detector.state(step * DETECTOR_FRAMES, VIEWPORT).radar;
+    let distance = |step: u64| seen(step).map(|radar| radar.distance);
+    assert_eq!([0, 1, 2, 3, 5].map(distance), [None, Some(260.0), Some(130.0), Some(45.0), None]);
+    assert_eq!(seen(4).unwrap().target, crate::hud::RadarTarget::Camera);
+}
+
+#[test]
+fn a_speed_trap_race_passes_its_cameras_one_after_the_other() {
+    let at = |frame| HudScenario::SpeedTrap.state(frame, VIEWPORT);
+    for (frame, speed) in CAMERAS {
+        assert!(at(frame - 6).radar.is_some_and(|radar| radar.distance < 20.0), "ahead just before it");
+        assert_eq!(at(frame).events, [HudEvent::SpeedTrap { kmh: speed, passed: true }]);
+        assert!(at(frame).message.is_some() && at(frame + 1).events.is_empty());
+    }
+    assert!(at(CAMERAS[2].0 + 200).message.is_none());
 }
 
 #[test]

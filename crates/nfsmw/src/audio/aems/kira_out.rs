@@ -145,6 +145,11 @@ fn start(
         dry: q7(effects.dry),
         wet: q7(effects.wet),
         pan: crate::audio::shaped::pan(effects.azimuth),
+        azimuth: effects.azimuth,
+        place: match group {
+            Group::Engine => crate::audio::multichannel::Placement::Player,
+            _ => Default::default(),
+        },
         mono: channels == 1,
     };
     let shaped = match audio.play_shaped(group, data, params) {
@@ -167,6 +172,9 @@ fn start(
 }
 
 impl Voice for KiraVoice {
+    fn place(&mut self, place: crate::audio::multichannel::Placement) {
+        self.spatial.set(|params| params.place = place);
+    }
     fn set_channels(&mut self, channels: u16) {
         self.channels = channels;
         self.spatial.set(|params| params.mono = channels == 1);
@@ -176,9 +184,12 @@ impl Voice for KiraVoice {
             return;
         }
 
-        if self.channels == 1 {
-            self.spatial.set(|params| params.pan = crate::audio::shaped::pan(effects.azimuth));
-        }
+        self.spatial.set(|params| {
+            params.azimuth = effects.azimuth;
+            if self.channels == 1 {
+                params.pan = crate::audio::shaped::pan(effects.azimuth);
+            }
+        });
         if let Some((low, high)) = &mut self.filters {
             crate::audio::shaped::set_filters(low, high, effects.low_pass, effects.high_pass);
         }

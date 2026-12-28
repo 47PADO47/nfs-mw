@@ -28,10 +28,15 @@ impl CameraLibrary {
     /// Reads both packs from the unwrapped bytes of `GLOBAL/InGameB.bun`. A record that does not parse is skipped; a pack
     /// that does not parse is an error. Bytes without a pack give an empty pack.
     pub fn from_bytes(ingame: &[u8]) -> Result<Self> {
-        Ok(Self {
-            nis: read_pack(ingame, ids::ICE_NIS_CAMERAS, "NIS")?,
-            fmv: read_pack(ingame, ids::ICE_FMV_CAMERAS, "FMV")?,
-        })
+        let mut nis = read_pack(ingame, ids::ICE_NIS_CAMERAS, "NIS")?;
+        let mut fmv = read_pack(ingame, ids::ICE_FMV_CAMERAS, "FMV")?;
+        let clips = shake_clips(ingame);
+        for track in nis.values_mut().chain(fmv.values_mut()).flatten() {
+            for key in &mut track.keys {
+                key.effects.shake_clip = clips.get(&key.effects.shake_hash).cloned();
+            }
+        }
+        Ok(Self { nis, fmv })
     }
 
     /// The install's library, read once per session.
@@ -101,6 +106,34 @@ impl CameraLibrary {
 pub fn track_numbered(set: &[Track], n: usize) -> Option<&Track> {
     let wanted = format!("Track {n}");
     set.iter().find(|t| t.name == wanted)
+}
+
+/// Resolve names once per library. A damaged optional clip must not discard the camera.
+fn shake_clips(ingame: &[u8]) -> BTreeMap<u32, Arc<[[f32; 6]]>> {
+    let mut clips = BTreeMap::new();
+    for chunk in find_all(ingame, ids::ICE_SHAKE_TRACKS) {
+        let Ok(table) = blackbox_chunk::ice::parse_shake_tracks(&chunk) else { continue };
+        for record in table.records {
+            let bytes = record.header[15..].split(|b| *b == 0).next().unwrap_or_default();
+            let Ok(name) = std::str::from_utf8(bytes) else { continue };
+            if name.is_empty() || record.elements.is_empty() {
+                continue;
+            }
+            let motion: Vec<[f32; 6]> = record
+                .elements
+                .iter()
+                .map(|e| {
+                    std::array::from_fn(|i| {
+                        f32::from_le_bytes(e[i * 4..i * 4 + 4].try_into().expect("24-byte element"))
+                    })
+                })
+                .collect();
+            if motion.iter().flatten().all(|v| v.is_finite()) {
+                clips.insert(bstring_hash(name), Arc::from(motion));
+            }
+        }
+    }
+    clips
 }
 
 /// Every set of the packs with chunk id `id`, grouped by key. A later set with the same key replaces an earlier one.

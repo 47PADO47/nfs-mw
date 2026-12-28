@@ -4,6 +4,14 @@ Addresses, file offsets, method and dead ends for [menu-backdrop-looks.md](../sp
 names (`FUN_*`, `DAT_*`) are used here only. Image base `0x00400000`; program `/speed.exe` (Black Edition PC v1.3). Every
 reading is static (decompile and disassembly); the pictures were checked with offscreen renders of this rewrite only.
 
+### Returning to the safe house
+
+A later PC check used a completed career, resumed free roam, confirmed the pause menu's Jump to
+Safe House and went back out. In successive pictures about one third of a second apart the camera
+showed a wide front view, front quarter, side and rear. The safe house icons appeared during the
+move. No world cinematic was requested. The return to driving showed a loading tip. This verifies
+the order of the later visit, without determining the exact blend time or first visit sequence.
+
 ## 1. Method
 
 1. Started from the stage chain in [menu-backdrop.md](../specs/menu-backdrop.md) sections 6 and 7: `FUN_007B9EA0` (per-frame
@@ -148,6 +156,9 @@ Poses read (pitch, yaw, distance, roll, field of view, target):
   | `car_lot` | 94.4, -180, 22, -16, 55; -5, -2.1, 1; 8, 0.65, 2 | 95.8, -116, 6, 1, 49; 0.7, 0, 0.8; 9, 6.0, 1 |
 
   The main menu's final pose is `angle3` (`mainmenu`) with a 6 s intro; the crib's camera is not played yet.
+- The names section 3.4 builds for the Blacklist's pages (`career_safehouse...`), for the custom race's car select
+  (`quickrace_car_select`) and for the Showcase (`quickrace_showcase`, `carlot_showcase`) all exist in the installed
+  `FE_ATTRIB.bin`; the `real_install` pose test reads each of them.
 - Not read: which of the six callers of `FUN_007A94C0` sets the flag when the safe house opens (the garage's is
   `FUN_007A9620`), so "the move begins when the menu opens" is [unverified] for a safe house entered from free roam.
 

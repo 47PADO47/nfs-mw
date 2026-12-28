@@ -114,3 +114,10 @@ listening comparison at 366 km/h remains unverified.
 Tracked for the implementer; see "Open questions" at the end of each spec: update rate of the control code
 (engine-sound Q1), single or dual Ginsu mode in the PC build (Q2), the `Ginsu_ACL_Neg_L_RPM` slip (Q3), the
 mixer maps and `SNDvol` scale (Q4), the AEMS layer (Q5).
+
+## The decelerate loop's window (2026-12-25)
+
+The mix levels and volumes of the player's engine were recorded in the unmodified PC game during the same scripted
+drives the remake then repeated (GTI and BMW M3 GTR: launch, lift, cruise, nitrous, corners, a drop). The decelerate
+loop's level was 0 in every update and the stored window points were all at 0 RPM. The remake used to open the window,
+which played the decelerate loop and lowered the sampled engine by up to 11 dB while rolling off the throttle.

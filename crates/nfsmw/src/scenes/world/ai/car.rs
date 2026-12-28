@@ -9,12 +9,13 @@ use glam::{Vec2, Vec3};
 
 use super::TrafficModel;
 use super::cop::{self, Target};
+use super::manners::Manners;
 use super::racer;
-use super::stop;
 use super::traffic::{self, Cruise};
 use super::trailer::TrailerCar;
 use crate::scenes::world::drive::{CarPose, CarRig, CarSim, STEP, WorldGround};
 use crate::scenes::world::road::Spawn;
+use crate::traffic_requests::Stay;
 
 mod accessors;
 mod accident;
@@ -23,20 +24,23 @@ mod glass;
 mod goal_drive;
 mod hits;
 mod lighting;
+mod manners;
 mod net;
 mod original_camera;
 mod patrol;
+mod racer_think;
 mod racing;
 mod rain;
 mod setup;
 mod sight;
 mod sound;
 mod speech;
-mod stand_in;
+pub(super) mod stand_in;
 mod state_hash;
 mod stepping;
 pub(super) use stepping::AiStep;
 pub(super) mod support_drive;
+mod tail_trails;
 mod towing;
 mod traffic_steering;
 
@@ -70,6 +74,9 @@ fn shift(sim: &mut CarSim, gear: Option<GearRequest>) {
 /// The AI goal of a roadblock car, hashed once at compile time rather than per car per tick.
 const ROADBLOCK_GOAL: u32 = blackbox_attrib::vlt_hash("AIGoalStaticRoadBlock");
 
+/// The AI goal of a race opponent.
+const RACER_GOAL: u32 = blackbox_attrib::vlt_hash("AIGoalRacer");
+
 pub struct AiCar {
     pub name: String,
     rig: Rc<CarRig>,
@@ -80,13 +87,18 @@ pub struct AiCar {
     entity: u32,
     /// Persistent phase in [0,1), advancing with simulation even while lamps are off.
     light_phase: f32,
+    lamp_sensor: crate::scenes::world::lamp_sensor::LampSensor,
     /// The brake-flare history the nitrous taillight smear draws from (`docs/specs/nitrous-light-trails.md`).
     tail_trails: crate::scenes::world::tail_light_trails::TailLightTrails,
+    /// The player's setting for those trails (`tail_trails.rs`).
+    tail_style: crate::settings::TailTrailStyle,
     sim: CarSim,
     /// The trailer of a semi tractor, hitched or loose.
     trailer: Option<TrailerCar>,
     driver: Driver,
     pub role: Role,
+    /// A pursuit driver assigned to the non-human race target.
+    pub(super) rival_unit: bool,
     nav: RoadNav,
     previous: CarPose,
     current: CarPose,
@@ -117,10 +129,8 @@ pub struct AiCar {
     avoidable_radius: f32,
     /// Seconds the car has been (almost) standing still, not counting the time it waits for a light.
     idle: f32,
-    /// The stop line the car last headed for (an index into the signal controller's approaches).
-    stop_memory: Option<usize>,
-    /// The car is held by a light that is not green.
-    waiting: bool,
+    /// How the car behaves at junctions (`ai/manners`).
+    manners: Manners,
     /// Seconds with no wheel on the ground.
     airborne: f32,
     /// 0..1: hit hard enough to lose control for a moment.
@@ -149,6 +159,8 @@ pub struct AiCar {
     /// The goal a cop car drives by this step (`ai/goal_aims.rs`): its command and the limiter it carries. Set through a
     /// shared borrow, as the world reads the aims that way.
     goal: Cell<GoalDrive>,
+    /// Who asked for the car, and whether it stands where it was put (`ai/asked.rs`).
+    stay: Stay,
     /// A roadblock car: it holds its place with the brakes on whatever the chase does (`AIGoalStaticRoadBlock`).
     roadblock: bool,
     /// The standing roadblock this car belongs to (`roadblock/state.rs`), 0 for none.
@@ -204,7 +216,8 @@ impl AiCar {
         start: Start,
         ground: &WorldGround<'_>,
     ) -> Option<Self> {
-        let (name, rig, physics) = (model.name.clone(), model.rig.clone(), &model.physics);
+        let name = super::asked::unpainted(&model.name).to_owned();
+        let (rig, physics) = (model.rig.clone(), &model.physics);
         let mut sim = CarSim::for_rig(physics.clone(), &rig);
         sim.set_tunings(model.tunings);
         match (&role, start.patrol) {
@@ -229,20 +242,21 @@ impl AiCar {
         let pose = sim.pose();
         let radius = physics.spec.dimension.length();
         let render_id = model.keys.next();
-        let light_phase = (render_id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / 16_777_216.0;
         Some(Self {
             name,
             rig,
             render_id,
             entity: 0,
-            light_phase,
+            light_phase: (render_id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / 16_777_216.0,
+            lamp_sensor: Default::default(),
             tail_trails: Default::default(),
+            tail_style: Default::default(),
             sim,
             trailer,
-            driver: match role {
-                Role::Traffic => Driver::new(ControllerKind::Simple, false),
-                Role::Cop(_) => Driver::police(),
-                Role::Racer(_) => Driver::new(ControllerKind::Pid, false),
+            driver: match (&role, start.patrol) {
+                (Role::Traffic, true) | (Role::Cop(_), _) => Driver::police(),
+                (Role::Traffic, false) => Driver::new(ControllerKind::Simple, false),
+                (Role::Racer(_), _) => Driver::new(ControllerKind::Pid, false),
             },
             role,
             target: nav.position,
@@ -266,14 +280,14 @@ impl AiCar {
             blocked: false,
             avoidable_radius: traffic::INITIAL_AVOIDABLE_RADIUS,
             idle: 0.0,
-            stop_memory: None,
-            waiting: false,
+            manners: Manners::new(0, model.tractor),
             airborne: 0.0,
             shock: 0.0,
             accident: Accident::None,
             tractor: model.tractor,
             cruise: start.cruise,
             patrol: start.patrol,
+            rival_unit: false,
             searching: false,
             fleeing: false,
             engaged: false,
@@ -286,6 +300,7 @@ impl AiCar {
             breaker_stop: false,
             arrived: false,
             goal: Cell::new(GoalDrive::default()),
+            stay: Stay::Traffic,
             roadblock: false,
             roadblock_group: 0,
             cop_lights: model.cop_lights.clone().map(super::cop_lights::CopLightRun::new),
@@ -345,18 +360,23 @@ impl AiCar {
         }
     }
 
+    /// A patrol follows a traffic lane on the police clock, including its first decision.
+    fn think_steps(&self) -> u32 {
+        match self.role {
+            Role::Traffic if self.patrol => cop::THINK_STEPS,
+            Role::Traffic => traffic::THINK_STEPS,
+            Role::Cop(_) => cop::THINK_STEPS,
+            Role::Racer(_) => racer::RACER_THINK_STEPS,
+        }
+    }
+
     /// The think of the car's role: traffic follows its lane, a cop chases the player.
     fn think<R: RandomSource>(&mut self, ctx: &mut Ctx<'_, R>, collision: &blackbox_collision::CollisionWorld) {
-        self.think_delta = match self.has_thought {
-            true => self.think_elapsed,
-            false => {
-                (match self.role {
-                    Role::Traffic => traffic::THINK_STEPS,
-                    Role::Cop(_) => cop::THINK_STEPS,
-                    Role::Racer(_) => racer::RACER_THINK_STEPS,
-                }) as f32
-                    * self.step_delta
-            }
+        self.think_delta = match self.role {
+            Role::Cop(_) => cop::think_delta(self.step_delta),
+            Role::Traffic if self.patrol => cop::think_delta(self.step_delta),
+            _ if self.has_thought => self.think_elapsed,
+            _ => self.think_steps() as f32 * self.step_delta,
         };
         self.think_elapsed = 0.0;
         self.has_thought = true;
@@ -366,80 +386,20 @@ impl AiCar {
             Role::Traffic => {}
         }
         let view = self.sim.driver_view();
-        let mut state = traffic::CarState {
+        let state = traffic::CarState {
             body: self.body(),
             forward_speed: view.forward_speed,
             radius: self.radius,
             mass: self.mass,
             tractor: self.tractor,
-            stop: None,
         };
         if self.searching {
             self.think_search(ctx, &state);
             return;
         }
         match &mut self.role {
-            Role::Traffic => {
-                self.accident.think();
-                // Patrol cops obey the lights too; only a cop in a chase does not.
-                state.stop =
-                    ctx.lights.and_then(|l| stop::find(&l, ctx.net, &self.nav, &state.body, &mut self.stop_memory));
-                self.waiting = state.stop.is_some_and(|s| s.is_holding());
-                let think = traffic::think_with_delta(
-                    self.think_delta,
-                    ctx.net,
-                    &mut self.nav,
-                    &state,
-                    traffic::others(ctx.bodies, ctx.me, ctx.player),
-                    self.blocked,
-                    ctx.rng,
-                    &self.cruise,
-                );
-                self.target = think.target;
-                self.speed = think.speed;
-                self.blocked = think.blocked;
-                self.avoidable_radius = think.avoidable_radius;
-            }
-            Role::Racer(racer) => {
-                let pressing = self.controls.gas >= 0.5;
-                let reversing = self.driver.reverse_override_left() > 0.0;
-                // A stand-in is not driven, so it cannot be stuck.
-                let stuck = !racer.held
-                    && !self.stand_in.active
-                    && racer.stuck.update(
-                        self.think_delta,
-                        pressing,
-                        reversing,
-                        false,
-                        state.body.position,
-                        view.forward_speed,
-                    );
-                if stuck {
-                    log::info!("race: {} is stuck, reversing", self.name);
-                    let gear = self.driver.start_reverse_override(RECOVERY_SECONDS, view.gear_is_reverse);
-                    let at = state.body.position;
-                    let forward = Vec3::new(state.body.forward.x, 0.0, state.body.forward.y);
-                    if self.nav.init_at_point(ctx.net, ctx.index, at, forward, false) {
-                        self.nav.enable_trail(ctx.net);
-                    }
-                    shift(&mut self.sim, Some(gear));
-                }
-                let neighbours = traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player);
-                let think = racer.think(
-                    ctx,
-                    &mut self.nav,
-                    &state,
-                    neighbours,
-                    (self.steps + self.stagger).is_multiple_of(4),
-                    racer::TankView {
-                        slope_forward_y: if self.stand_in.active { 0.0 } else { view.forward.y },
-                        tank: self.sim.telemetry().nos,
-                        held: self.controls.nos,
-                    },
-                );
-                self.target = think.target;
-                self.speed = think.speed;
-            }
+            Role::Traffic => self.think_traffic(ctx, &state),
+            Role::Racer(_) => self.think_racer(ctx, &state, &view),
             Role::Cop(cop) => {
                 let Some(player) = ctx.player else {
                     self.speed = 0.0;

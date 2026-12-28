@@ -8,13 +8,13 @@ impl Instance {
         }
     }
 
-    pub(super) fn step(&mut self, props: &super::super::props::PropWorld, dt: f32) {
+    pub(super) fn step(&mut self, dt: f32, frame: &mut impl FnMut(&Source) -> Option<Frame>) {
         if !self.stopping && self.source.effect.instance != 0 {
             if self.source.owner.upgrade().is_none() {
                 self.stop();
             }
             if !self.stopping {
-                self.refresh_frame(props.effect_frame(self.source.id, self.source.effect.position));
+                self.refresh_frame(frame(&self.source));
             }
         }
         let mut frame = self.source.frame;

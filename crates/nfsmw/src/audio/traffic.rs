@@ -15,7 +15,7 @@ use glam::Vec3;
 
 pub const HORN_BANK: &str = "IG_GLOBAL/ENV_COMMON_MB.abk";
 pub const WHOOSH_BANK: &str = "IG_GLOBAL/Stitch_Whoosh_MB.abk";
-const ENGINE_BANK: &str = "IG_GLOBAL/TRAFFIC_MB.abk";
+pub(super) const ENGINE_BANK: &str = "IG_GLOBAL/TRAFFIC_MB.abk";
 
 /// Installed IDs belong to class data, never directly to a bank sample index.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub struct TrafficProfile {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrafficEmitter {
     pub id: u32,
+    /// Persistent sound identity used by impact contacts, independent of the render slot.
+    pub body: u64,
     pub profile: TrafficProfile,
     pub position: Vec3,
     pub forward: Vec3,
@@ -39,6 +41,8 @@ pub struct TrafficEmitter {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RacerEmitter {
     pub id: u32,
+    /// Persistent sound identity used by impact contacts, independent of the render slot.
+    pub body: u64,
     /// The `pvehicle` record whose engine sound set it plays (`carreragt`).
     pub car: String,
     pub position: Vec3,
@@ -82,8 +86,9 @@ impl Audio {
         }
     }
 
-    pub fn update_traffic(&mut self, sounds: Vec<TrafficSound>, mut view: AudioView) {
-        view.speedbreaker_mix = self.speedbreaker.snapshot();
+    pub fn update_traffic(&mut self, sounds: Vec<TrafficSound>, view: AudioView) {
+        self.moments.follow_vehicle(&sounds);
+        let view = self.mix_view(view);
         let mut traffic = std::mem::take(&mut self.traffic);
         traffic.update(self, sounds, view);
         self.traffic = traffic;

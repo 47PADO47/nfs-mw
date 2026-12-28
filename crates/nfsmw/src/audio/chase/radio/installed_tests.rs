@@ -121,11 +121,13 @@ fn feed(secs: f32, edit: impl FnOnce(&mut PursuitFeed)) -> PursuitFeed {
             ..CopFeed::default()
         });
     }
+    f.speech.status.perp_in_sight = true;
     edit(&mut f);
     f
 }
 
 fn lose(f: &mut PursuitFeed, secs_to_evade: f32) {
+    f.speech.status.perp_in_sight = false;
     f.intensity = 0.4;
     f.secs_to_evade = secs_to_evade;
     f.speech.status.cooling_down = true;
@@ -236,6 +238,7 @@ fn a_scripted_chase_timeline_is_said_with_the_real_recordings() {
         Line::CallForRoadblock,
         Line::DispRoadblockReply,
         Line::DispBreakAway,
+        Line::DispTimeExpired,
         Line::QuadrantForming,
         Line::ReinitiatePursuit,
         Line::LocationReport,

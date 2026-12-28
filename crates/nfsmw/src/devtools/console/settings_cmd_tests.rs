@@ -195,7 +195,8 @@ fn a_preset_sets_its_keys_and_changing_one_makes_it_custom() {
     assert_eq!(get(&s, "car_shading").unwrap(), "car_shading = simple");
     assert_eq!(get(&s, "render_scale").unwrap(), "render_scale = 75");
     assert_eq!(get(&s, "upscaler").unwrap(), "upscaler = bilinear");
-    assert_eq!(set(&mut s, "post_bloom", "low").unwrap(), "post_bloom = low");
+    assert_eq!(set(&mut s, "post_aa", "fxaa").unwrap(), "post_aa = fxaa");
+    assert!(set(&mut s, "post_bloom", "low").is_err(), "gone");
     assert_eq!(get(&s, "graphics_preset").unwrap(), "graphics_preset = custom");
     assert_eq!(get(&s, "car_shading").unwrap(), "car_shading = simple", "the rest stays");
     assert!(set(&mut s, "graphics_preset", "extreme").is_err());
@@ -294,13 +295,18 @@ fn traffic_population_commands_preserve_independent_range_and_context() {
 #[test]
 fn the_hud_keys_set_and_read_back() {
     let mut s = defaults();
-    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = centered");
+    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = compact");
+    set(&mut s, "custom_hud.map_mode", "centered").unwrap();
     assert_eq!(set(&mut s, "custom_hud.scale", "1.25").unwrap(), "custom_hud.scale = 1.25");
     assert_eq!(set(&mut s, "custom_hud.camera_shake", "3").unwrap(), "custom_hud.camera_shake = 1", "clamped");
     assert_eq!(set(&mut s, "custom_hud.palette", "tritanopia").unwrap(), "custom_hud.palette = tritanopia");
     assert_eq!(set(&mut s, "custom_hud.haptics", "").unwrap(), "custom_hud.haptics = on", "a switch flips");
-    assert_eq!(set(&mut s, "custom_hud.preset", "minimal").unwrap(), "custom_hud.preset = minimal");
-    assert_eq!(get(&s, "custom_hud.map_mode").unwrap(), "custom_hud.map_mode = compact", "the preset applies at once");
+    assert_eq!(set(&mut s, "custom_hud.preset", "advanced").unwrap(), "custom_hud.preset = advanced");
+    assert_eq!(
+        get(&s, "custom_hud.world_markers").unwrap(),
+        "custom_hud.world_markers = on",
+        "the preset applies at once"
+    );
     assert!(s.hud, "the old hud switch is a separate key");
     let before = s;
     assert!(set(&mut s, "custom_hud.map_mode", "huge").is_err());

@@ -88,14 +88,15 @@ impl WorldScene {
             self.career.respawn.pending = true;
             return;
         }
-        let Some(at) = self.career.respawn.target() else {
+        let Some(spawn) = self.career.respawn.target().or(self.entry.zones.career_start) else {
             log::info!("co-op: no safe house visited, player {} stays where it is", id.0 + 1);
             return;
         };
         let Some(guest) = self.players.get_mut(id) else {
             return;
         };
-        guest.respawn_near([at.x, at.y], None);
+        guest.respawn_at(spawn);
+        let at = spawn.position;
         log::info!("co-op: player {} goes back to the safe house at ({:.0}, {:.0})", id.0 + 1, at.x, at.y);
     }
 

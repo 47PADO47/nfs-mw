@@ -8,7 +8,7 @@ use blackbox_gfx::reflection::content::ReflectionContent;
 use blackbox_gfx::reflection::distance::{ReflectionDistance, within};
 use blackbox_gfx::reflection::lod::ReflectionLod;
 use blackbox_gfx::reflection::{PLANAR_MAX, face_frame};
-use blackbox_gfx::{Fog, FrameParams, Instance, ReflectionQuality, ReflectionScene, RenderBackend};
+use blackbox_gfx::{FrameParams, Instance, ReflectionQuality, ReflectionScene, RenderBackend};
 use blackbox_scene::{Aabb, Frustum};
 use glam::Vec3;
 
@@ -37,6 +37,7 @@ pub(super) struct CaptureStamp {
     enhanced_sky: bool,
     experimental_night: bool,
     cycle_key: [i32; 4],
+    lightning: bool,
     sky_tuning: [f32; 6],
     distance: ReflectionDistance,
     lod: ReflectionLod,
@@ -63,7 +64,7 @@ impl WorldScene {
         // Cadence, slicing and resolution are rewrite choices; the faces of one update share one snapshot. Never
         // accumulate temporal history: at high speed the previous world must not trail across the paint.
         let cached = renderer.render_experiments().cached_reflections;
-        let options = renderer.render_experiments();
+        let options = self.lighting_options(renderer);
         let sky_tuning = [
             options.sky_wind_speed,
             options.sky_sun_size,
@@ -80,6 +81,7 @@ impl WorldScene {
                 && options.local_street_strength > 0.0
                 && cycle.is_some_and(|c| c.night > 0.0));
         let cycle_key = super::full_cycle::reflection_key(cycle, lamps_on);
+        let lightning = self.storm.striking();
         let origin = drive.pose().position + Vec3::Z * 0.95;
         let size = graphics.reflection_resolution.cube_face(quality.size(), renderer.surface_size()[1], PLANAR_MAX);
         let scenery = self.residency.visual_revision();
@@ -98,6 +100,7 @@ impl WorldScene {
                 || last.enhanced_sky != options.enhanced_sky
                 || last.experimental_night != options.experimental_night
                 || last.cycle_key != cycle_key
+                || last.lightning != lightning
                 || last.sky_tuning != sky_tuning
         });
         let inputs = slices::Inputs {
@@ -115,7 +118,7 @@ impl WorldScene {
             camera_position: origin,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: self.fog_distance * 0.5, end: self.fog_distance }),
+            fog: Some(self.city_weather.distance_fog(self.fog_distance)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: true,
@@ -218,6 +221,7 @@ impl WorldScene {
             enhanced_sky: options.enhanced_sky,
             experimental_night: options.experimental_night,
             cycle_key,
+            lightning,
             sky_tuning,
             distance,
             lod,

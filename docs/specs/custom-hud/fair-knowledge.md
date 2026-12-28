@@ -38,6 +38,8 @@ The brief asks to keep these separate; each has its own look:
    (`HudState::cops_engaged`, the pursuit board's figure), not the number of cops alive in the world.
 7. **Pursuit breakers** are marked only within sight distance ([world-markers.md](world-markers.md)).
 8. **Heat** is the game's own number, which the original also shows; it is not intel.
+9. **The detector** ([radar.md](radar.md)) is a device in the car: it gives a direction and a distance within its cone and range,
+   and is quiet in a chase, as the original's. It puts nothing on the map.
 
 ## 3. Timings the HUD may claim
 
@@ -50,8 +52,9 @@ The brief asks to keep these separate; each has its own look:
 ## 4. Enforcement and tests
 
 - `PoliceIntel` (PR 3b) is the only source of police positions for the HUD. It is built from the sightings, so a unit
-  that is not sighted has no position in it. The Custom map skips the cop entries of `HudState::blips`: those follow
-  the original minimap's rules ([hud-cop-blips.md](../hud-cop-blips.md)), which Original and Remastered keep.
+  that is not sighted has no position in it. The Custom on-screen map skips the cop entries of `HudState::blips`: those
+  follow the original minimap's rules ([hud-cop-blips.md](../hud-cop-blips.md)). The minimap in the corner is the original's
+  under every look, so its cops follow those rules ([map.md](map.md) section 4d).
 - Tests (PR 3b): with no sighting, `PoliceIntel` holds no cop position; a sighting gives one; the end of the sighting
   turns it into a last-known mark that stays where it was while the unit moves; the mark expires at 20 s.
 - Tests (PR 7b, PR 9): the map and the edge arrows draw nothing for a cop without a sighting.

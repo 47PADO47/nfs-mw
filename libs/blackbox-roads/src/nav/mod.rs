@@ -2,9 +2,11 @@
 //! Spec: `docs/specs/ai-road-network.md` (§2–§4).
 
 mod advance;
+mod ahead;
 mod cookies;
 mod direction;
 mod init;
+mod lane_shift;
 mod lane_type;
 mod next;
 mod offset;
@@ -17,9 +19,10 @@ use glam::Vec3;
 
 use crate::{Bezier, NodeInd, PathType, SegmentFilter, Trail};
 
+pub use ahead::{Turn, TurnSide};
 pub use lane_type::LaneType;
 pub use random::{RandomSource, SplitMix};
-pub use traffic_lanes::{forward_traffic_lanes, nth_from_centre, pick_lane};
+pub use traffic_lanes::{forward_traffic_lanes, lane_from_curb, nth_from_centre, pick_lane, rightmost_entrance};
 
 /// How the cursor chooses the segment after the one it is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +33,14 @@ pub enum NavKind {
     Direction,
     /// Follow a list of segments found by the path finder, then fall back to direction mode.
     Path,
+}
+
+/// What happens to a continuous offset at the next segment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OffsetMode {
+    Preserve,
+    Snap,
+    Join,
 }
 
 /// A cursor on one lane of one segment, heading towards one of its nodes.
@@ -47,6 +58,7 @@ pub struct RoadNav {
     pub lane: usize,
     /// Continuous travel-frame offset for callers that do not drive indexed lanes.
     lane_offset: Option<f32>,
+    offset_mode: OffsetMode,
     /// Set when the cursor could not leave its segment (a traffic cursor stops there).
     pub dead_end: bool,
     /// Half the car's width in metres.
@@ -57,7 +69,7 @@ pub struct RoadNav {
     /// Planar curvature at the cursor, positive when turning right.
     pub curvature: f32,
     line: Bezier,
-    /// Corridor endpoints carried across a traffic join, when the cursor has a trail.
+    /// Corridor endpoints carried across a continuous join, when the cursor has a trail.
     bound_starts: Option<[Vec3; 2]>,
     /// The look-ahead trail, when the car steers by one.
     trail: Option<Trail>,
@@ -67,6 +79,8 @@ pub struct RoadNav {
     pub path_type: PathType,
     /// Where the path ends: the goal segment and the stored-direction parameter.
     pub goal: Option<(u16, f32)>,
+    /// The exit [`RoadNav::turn_ahead`] chose for a junction the cursor has not reached yet.
+    planned: Option<ahead::Planned>,
 }
 
 impl RoadNav {

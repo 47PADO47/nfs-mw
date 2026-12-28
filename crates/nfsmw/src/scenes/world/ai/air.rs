@@ -12,7 +12,8 @@ use glam::Vec3;
 use nfsmw_data::pursuit::HELICOPTER;
 
 use super::TrafficWorld;
-use super::police::heli::{Ask, HeliStatus, Spawn};
+use super::police::heli::{Ask, HeliMode, HeliStatus, Spawn};
+use crate::scenes::world::local_lights::searchlight::Sight;
 
 /// How far above the nav's point the helicopter appears (`y += 20`).
 const SPAWN_HEIGHT: f32 = 20.0;
@@ -109,6 +110,23 @@ impl TrafficWorld {
         let (position, forward, velocity) = self.police.helicopter_motion()?;
         let render = |v: Vec3| super::super::space::to_render(v.to_array());
         Some((render(position), render(forward), render(velocity)))
+    }
+
+    /// What the searchlight needs of the helicopter as it is drawn, in render space: its pose and where it looks. That is
+    /// `car` while it sees the player, else the chase's last known place.
+    pub(in crate::scenes::world) fn searchlight_sight(&self, car: Vec3) -> Option<Sight> {
+        let status = self.police.helicopter_status()?;
+        let known = self.police.heli_last_known().map(|at| super::super::space::to_render(at.to_array()));
+        let seen = status.in_sight || known.is_none();
+        Some(Sight {
+            pose: self.police.helicopter_transform()?,
+            mark: match seen {
+                true => car,
+                false => known.unwrap_or(car),
+            },
+            seen,
+            leaving: status.mode == HeliMode::Leaving,
+        })
     }
 
     /// A pursuit breaker's zone destroys the helicopter above it: only the horizontal distance counts, height is ignored

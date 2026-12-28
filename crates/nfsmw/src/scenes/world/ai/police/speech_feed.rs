@@ -37,7 +37,7 @@ fn feed_formation(formation: Option<Formation>) -> FeedFormation {
 impl super::super::TrafficWorld {
     /// The feed with the speech's part filled in from the world.
     pub(super) fn with_speech_feed(&self, mut feed: crate::audio::PursuitFeed) -> crate::audio::PursuitFeed {
-        feed.speech = self.speech_feed(feed.secs_to_evade);
+        feed.speech = self.speech_feed();
         feed.speech.events = self.speech_watch.log;
         feed
     }
@@ -50,8 +50,20 @@ impl super::super::TrafficWorld {
         self.watch_view(at, heading);
     }
 
-    fn speech_feed(&self, _secs_to_evade: f32) -> SpeechFeed {
-        let mut out = SpeechFeed::default();
+    fn speech_feed(&self) -> SpeechFeed {
+        let context = self.police.pursuit_context();
+        let status = StatusFeed {
+            perp_in_sight: self.police.is_perp_in_sight(),
+            cooling_down: self.police.cooldown_status() == CooldownStatus::CoolDown,
+            formation: feed_formation(self.police.last_formation()),
+            collapse_active: self.collapse_active(),
+            finisher_active: self.police.finisher_running(),
+            evade_level: self.police.evade_level(),
+            busted: self.police.busted_meter(),
+            infractions: *self.police.infractions(),
+            pursuit_race: context.racing && context.pursuit_event,
+        };
+        let mut out = SpeechFeed { status, ..Default::default() };
         let Some(view) = self.speech_view else { return out };
         let at = Vec3::from_array(space::to_physics(view.position));
         let forward = Vec3::from_array(space::to_physics(view.forward)).normalize_or_zero();
@@ -69,18 +81,9 @@ impl super::super::TrafficWorld {
             brake: self.speech_watch.driving.brake,
             handbrake: self.speech_watch.driving.handbrake,
             up_y: self.speech_watch.driving.up_y,
-            offroad: None,
-            // The scene fills it from the track's speech map.
+            // The scene fills in the speech map's area and the player's units.
             speech_map_id: -1,
-        };
-        out.status = StatusFeed {
-            cooling_down: self.police.cooldown_status() == CooldownStatus::CoolDown,
-            formation: feed_formation(self.police.last_formation()),
-            collapse_active: self.collapse_active(),
-            finisher_active: self.police.finisher_running(),
-            evade_level: self.police.evade_level(),
-            busted: self.police.busted_meter(),
-            infractions: *self.police.infractions(),
+            metric: false,
         };
         let velocity = Vec3::from_array(space::to_physics(view.velocity));
         let slot_forward = blackbox_pursuit::goals::approach::motion_vector(
@@ -91,6 +94,12 @@ impl super::super::TrafficWorld {
         self.list_cops(&mut out, at, forward, slot_forward);
         out.heli = self.heli_feed(at);
         out
+    }
+
+    /// Metres from `camera` (physics space) to the nearest computer racer, `None` without one.
+    pub fn nearest_racer(&self, camera: Vec3) -> Option<f32> {
+        let racers = self.cars.iter().filter(|car| car.is_racer());
+        racers.map(|car| car.physics_position().distance(camera)).min_by(f32::total_cmp)
     }
 
     /// The speech id of the road nearest to `at` (0 for an unnamed road), `None` off every road.

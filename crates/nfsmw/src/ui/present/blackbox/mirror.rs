@@ -1,13 +1,20 @@
 //! The mirror picture is clipped to the installed bezel's transparent glass, not its padded texture rectangle.
 use super::{MIRROR_TEXTURE, MeshBuilder, vertex_colour};
 use crate::ui::{UiAssets, assets::Image};
-use blackbox_feng::{NodeKind, UiTree};
+use blackbox_feng::{NodeKind, UiNode, UiTree};
 use glam::{Vec3, Vec4};
 use std::collections::HashMap;
 pub(super) const MIRROR_BEZEL: u32 = 0x5630_E0B9;
 const MIRROR_OWN_ALPHA: u32 = 200;
 pub(super) fn faded_alpha(alpha: u8) -> u8 {
     (u32::from(alpha) * 255 / MIRROR_OWN_ALPHA).min(255) as u8
+}
+/// The texture a theme names to draw the mirror's picture in a frame of its own (`ui/theme/custom/mirror.rs`).
+pub const MIRROR_PICTURE: u32 = 0xE0C0_0040;
+/// How much of the game's own mirror shows among `nodes`, 0 to 1: 0 while the HUD package hides it.
+pub fn mirror_frame_opacity<'a>(nodes: impl Iterator<Item = &'a UiNode>) -> f32 {
+    let bezel = nodes.filter(|node| node.name_hash == MIRROR_BEZEL && node.visible);
+    f32::from(bezel.map(|node| faded_alpha(node.world_colour[3])).max().unwrap_or(0)) / 255.0
 }
 #[derive(Default)]
 pub(super) struct GlassCache(HashMap<u32, Vec<[f32; 4]>>);

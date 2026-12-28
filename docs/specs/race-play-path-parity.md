@@ -73,14 +73,17 @@ For installed endpoints at or below one this selects maximum ordinary hardware.
 This does not grant Junkman parts. The action planner still caps performance
 against the player's car; quick-race matching bias defaults to zero **[decomp]**.
 
-Apply maximum ordinary hardware to computer opponents in ordinary quick races.
+Apply maximum ordinary hardware to computer opponents in career and ordinary quick races.
 The vehicle comes from the character's preset ride when it names one, otherwise
 from its car type; the `[1, 1, 1]` target is supplied in both cases, so a preset
 ride's opponent gets the same maximum hardware with the preset's looks **[exe]**.
 The `OPM_*` presets of the street rivals have no `presetride` record in this
 install, so reading upgrade levels from that class gives them stock hardware.
 In career event `16.2.1` the scripted AI Mustang uses that same performance match and the
-`RAZORMUSTANG` appearance. Human drivers, fallback models and other career events keep their own equipment rules.
+`RAZORMUSTANG` appearance. Human drivers keep their own equipment. In a forced story car the preset's
+vehicle link can differ from its geometry folder. Use the same story preparation
+in the launch test as in a queued career race. In the second Mustang race the
+player uses the career-start BMW with the lower-power engine.
 An installed probe must inspect both actual vehicle hardware and action limits.
 Its external player trajectory controls catch-up and residency; it is a diagnostic
 replay, not evidence of identical human driving or a finished OG parity pass.

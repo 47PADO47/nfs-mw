@@ -42,7 +42,7 @@ pub(in crate::ui::theme) struct DriveFeed {
     /// The cop cars the chase has called, and how many of them are damaged now (`HudState::cops_engaged`, `cops_damaged`).
     pub cops_engaged: u32,
     pub cops_damaged: u32,
-    /// The nearest cop in the detector's cone and range, if any (`HudState::radar`).
+    /// The nearest cop or speed camera in the detector's cone and range, if any (`HudState::radar`).
     pub radar: Option<crate::hud::RadarHud>,
     /// A race's own map is on the minimap: its route is a white band that a darkening tint would turn grey.
     pub route_map: bool,
@@ -78,7 +78,7 @@ impl DriveFeedCell {
             boost_psi: state.boost_psi,
             speedbreaker: state.speedbreaker,
             speedbreaker_active: state.speedbreaker_active,
-            pursuit: state.pursuit,
+            pursuit: state.pursuit_board(),
             heat: state.vehicle_heat,
             cops_engaged: state.cops_engaged,
             cops_damaged: state.cops_damaged,

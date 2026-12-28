@@ -25,9 +25,12 @@ mod pipelines;
 mod projected;
 mod projected_fit;
 #[cfg(test)]
+mod reflector_tests;
+#[cfg(test)]
 mod retention_tests;
 #[cfg(test)]
 mod sampling_tests;
+mod slice;
 #[cfg(test)]
 mod stability_tests;
 mod stagger;
@@ -42,6 +45,7 @@ mod wide_tests;
 use super::{Renderer, instances::InstanceBuffer};
 use blackbox_gfx::{BlendMode, ExperimentStats, FrameParams, Instance, Shading};
 use bytemuck::Zeroable;
+use draw::Part;
 use glam::{Mat4, Vec3, Vec4};
 use std::time::Instant;
 
@@ -60,6 +64,9 @@ pub(super) struct Shadows {
     instances: Vec<InstanceBuffer>,
     bounds: Vec<(usize, Vec3, f32)>,
     selected: Vec<usize>,
+    /// The casters of `selected` whose alpha-tested draws a near cascade needs (`slice.rs`).
+    cutouts: Vec<usize>,
+    cutout_instances: Vec<InstanceBuffer>,
     scratch: upload::CasterScratch,
     /// Each caster's slot in the instance store, when the casters are read from it.
     caster_slots: Vec<u32>,
@@ -85,7 +92,7 @@ impl Renderer {
         let _trace = blackbox_trace::scope("Renderer CPU: shadows");
         let mut stats =
             ExperimentStats { supported: self.info.api != blackbox_gfx::GraphicsApi::Gl, ..Default::default() };
-        let settings = self.experiments;
+        let settings = fit::raster_budget(self.experiments, self.ray_shadows_active(frame));
         if settings.sun_shadows && stats.supported {
             let bias = settings.shadow_projection.map_or([1.0, 1.0], |projection| projection.depth_bias);
             if self.shadows.as_ref().is_none_or(|shadows| shadows.bias != bias) {
@@ -135,14 +142,7 @@ impl Renderer {
                 }
                 None => {
                     let shadows = self.shadows.as_mut().expect("prepared bounds");
-                    // A moving sun steps the fit in 0.1 degree increments so cascades can be reused between
-                    // steps. Image tests, which disable the schedule, fit the exact direction.
-                    let light_dir = match shadows.stagger {
-                        true => stagger::quantized_light(frame.light_dir),
-                        false => frame.light_dir,
-                    };
-                    let frame = FrameParams { light_dir, ..*frame };
-                    fit::fit_with_grid(&frame, settings, &shadows.bounds, &mut shadows.grid)
+                    fit::fit_with_grid(frame, settings, &shadows.bounds, &mut shadows.grid, shadows.stagger)
                 }
             })
             .flatten();
@@ -164,6 +164,8 @@ impl Renderer {
         {
             if let Some(shadows) = &mut self.shadows {
                 shadows.rendered.reset();
+                // Release cached images and their references to the retired atlas on a live budget change.
+                shadows.cache = cache::Cache::default();
             }
             self.shared.shadows = maps::Maps::new(
                 &self.device,
@@ -171,8 +173,8 @@ impl Renderer {
                 resolution,
                 layers,
                 detail,
-                Some(self.shared.shadows.contact.clone()),
-                Some(self.shared.shadows.ambient.clone()),
+                (Some(self.shared.shadows.contact.clone()), Some(self.shared.shadows.ambient.clone())),
+                Some(self.shared.shadows.surface.clone()),
             );
             if let Some(glossy) = &mut self.glossy {
                 glossy.rebind_shadows(&self.device, &self.shared.shadows);
@@ -217,7 +219,7 @@ impl Renderer {
         params.cloud = [
             super::sky::cloud_shadow::anchor(frame.camera_position.x),
             super::sky::cloud_shadow::anchor(frame.camera_position.y),
-            0.0,
+            self.sky.as_ref().map_or(0.0, |sky| sky.lighting_state().leaf_shade),
             u8::from(cloud_on) as f32,
         ];
         params.environment = [
@@ -244,7 +246,8 @@ impl Renderer {
             false => 0.0,
         };
         // Lane y: texture variation on (`scene.wgsl`).
-        params.debug[1] = f32::from(u8::from(settings.texture_variation));
+        params.debug[1] = f32::from(u8::from(settings.texture_variation && !settings.surface_variation));
+        params.debug[3] = settings.surface_layer_switches();
         if self.graphics.ao.active()
             && self.screen_lighting_active(frame)
             && let Some(surfaces) = &self.surfaces
@@ -257,6 +260,13 @@ impl Renderer {
             params.options[0] = 0.0;
             params.environment[0] = 0.0;
         }
+        // The near cascades leave out the cutouts that only shadow what the view cannot see; captures and ray hits
+        // read those from the third cascade.
+        let culls = fit.as_ref().is_some_and(|fit| slice::culls(&settings, fit.count));
+        params.debug[2] = match culls {
+            true => slice::inner_cone(frame),
+            false => 0.0,
+        };
         // Cascades that skip this frame keep sampling with the matrix their map was rendered with.
         let mut due = [true; 4];
         if let Some(fitted) = fit.as_ref().filter(|_| settings.sun_shadows && stats.supported)
@@ -303,6 +313,7 @@ impl Renderer {
                 ["Shadow CPU: cascade 0", "Shadow CPU: cascade 1", "Shadow CPU: cascade 2", "Shadow CPU: cascade 3"]
                     [cascade],
             );
+            time(&mut self.timing, encoder, cascade, true);
             let mut matrix = Mat4::from_cols_array(&fit.params.matrices[cascade]);
             if settings.shadow_projection.is_some() {
                 // Match the integer-center source raster grid, paired with the
@@ -312,11 +323,19 @@ impl Renderer {
             }
             let planes = clip_planes(matrix);
             shadows.selected.clear();
+            shadows.cutouts.clear();
+            let slice = match culls {
+                true => slice::Slice::new(frame, matrix, &fit.params, cascade),
+                false => None,
+            };
             for &(index, center, radius) in &shadows.bounds {
                 if !intersects(&planes, center, radius) {
                     continue;
                 }
                 shadows.selected.push(index);
+                if slice.as_ref().is_some_and(|slice| slice.reaches(center, radius)) {
+                    shadows.cutouts.push(index);
+                }
             }
             let selected = &shadows.selected;
             // Each draw below uploads just the casters it draws, into the buffer it binds.
@@ -353,7 +372,7 @@ impl Renderer {
                             cascade,
                             &view,
                             size,
-                            wgpu::LoadOp::Clear(1.0),
+                            (wgpu::LoadOp::Clear(1.0), Part::All, None),
                             &shadows.static_instances[cascade].buffer,
                             &fixed,
                             casters,
@@ -364,6 +383,7 @@ impl Renderer {
                         stats.shadow_cached_cascades += 1;
                     }
                     if reuse_final {
+                        time(&mut self.timing, encoder, cascade, false);
                         continue;
                     }
                     let layer = match detail {
@@ -385,30 +405,52 @@ impl Renderer {
                         cascade,
                         target,
                         size,
-                        wgpu::LoadOp::Load,
+                        (wgpu::LoadOp::Load, Part::All, None),
                         &shadows.instances[cascade].buffer,
                         &moving,
                         casters,
                         &mut stats,
                     );
+                    time(&mut self.timing, encoder, cascade, false);
                     continue;
                 }
             }
             shadows.cache.invalidate_final(cascade);
             let buffer = &mut shadows.instances[cascade];
             shadows.scratch.upload(&self.device, &self.queue, buffer, casters, selected, slots);
+            let part = match slice {
+                Some(_) => Part::Opaque,
+                None => Part::All,
+            };
             shadows.draw_selected(
                 self,
                 encoder,
                 cascade,
                 target,
                 size,
-                wgpu::LoadOp::Clear(1.0),
+                (wgpu::LoadOp::Clear(1.0), part, None),
                 &shadows.instances[cascade].buffer,
                 selected,
                 casters,
                 &mut stats,
             );
+            if slice.is_some() && !shadows.cutouts.is_empty() {
+                let buffer = &mut shadows.cutout_instances[cascade];
+                shadows.scratch.upload(&self.device, &self.queue, buffer, casters, &shadows.cutouts, slots);
+                shadows.draw_selected(
+                    self,
+                    encoder,
+                    cascade,
+                    target,
+                    size,
+                    (wgpu::LoadOp::Load, Part::Cutout, None),
+                    &shadows.cutout_instances[cascade].buffer,
+                    &shadows.cutouts,
+                    casters,
+                    &mut stats,
+                );
+            }
+            time(&mut self.timing, encoder, cascade, false);
         }
         shadows.fixed = fixed;
         shadows.moving = moving;
@@ -416,6 +458,16 @@ impl Renderer {
         self.shadows = Some(shadows);
         stats.shadow_cpu_ms = start.elapsed().as_secs_f32() * 1000.0;
         self.experiment_stats = stats;
+    }
+}
+
+/// Open (`start`) or close the timer of one cascade.
+fn time(timing: &mut Option<super::timing::Timing>, encoder: &mut wgpu::CommandEncoder, cascade: usize, start: bool) {
+    let Some(timing) = timing else { return };
+    let pair = super::timing::pair::CASCADE + cascade;
+    match start {
+        true => timing.open(encoder, pair),
+        false => timing.close(encoder, pair),
     }
 }
 

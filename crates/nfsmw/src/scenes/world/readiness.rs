@@ -1,5 +1,4 @@
 use super::WorldScene;
-use super::race::Stage;
 
 impl WorldScene {
     /// A race is asked for (a quick race, a career race, the next race of a chain, a restart from the results) or has the
@@ -7,7 +6,7 @@ impl WorldScene {
     /// (`docs/specs/loading-screen.md` section 6).
     pub(super) fn race_is_staging(&self) -> bool {
         match &self.race {
-            Some(session) => matches!(session.stage, Stage::Loading { .. }),
+            Some(session) => session.stage.staging(),
             None => self.queued_race.is_some(),
         }
     }

@@ -51,8 +51,9 @@ impl WorldScene {
         if !time_scale {
             self.speedbreaker_clock.reset();
         }
+        let moment = self.moment_shots.cams.kind().is_some();
         for drive in self.players.drives_mut() {
-            drive.bar_speedbreaker(!time_scale);
+            drive.bar_speedbreaker(!time_scale || moment);
         }
         if let Some(drive) = self.players.lead_mut() {
             drive.hold_for_arrest(arrested);
@@ -101,7 +102,7 @@ impl WorldScene {
             }
             false => 0.0,
         };
-        let deltas: Vec<_> = match loaded {
+        let deltas: Vec<_> = match loaded && simulation_scale > 0.0 {
             false => Vec::new(),
             true => self
                 .physics_clock
@@ -121,6 +122,7 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut()
             && (!driving || drive.waiting_for_road().is_some())
         {
+            drive.part_smoke(self.traffic.as_ref());
             drive.age_effects(sim_dt);
         }
         self.age_guest_effects(driving, sim_dt);
@@ -142,7 +144,11 @@ impl WorldScene {
             self.race_tick_with_delta(tick_delta);
         }
         self.step_moment(sim_dt);
-        self.step_moment_cams(real_dt);
+        // A shot and its lead-in keep to their recording while the world waits for its surroundings.
+        let shot = self.moment_shots.cams.playing() || self.moment_shots.cams.wants_camera();
+        if (loaded || shot) && self.step_moment_cams(real_dt) {
+            self.common_sounds.push(crate::audio::CommonEvent::VisualPulse);
+        }
         // A loading pause holds the last displayed phase instead of jumping ahead and rewinding.
         let alpha = match batch || dt == 0.0 {
             true => 1.0,
@@ -198,7 +204,7 @@ impl WorldScene {
         ai::speeding_pursuit(self, renderer);
         ai::scripted_cops(self, renderer);
         // The helicopter's sight asks the world whether the line to the player is clear.
-        let (collision, _) = self.residency.world_parts();
+        let collision = self.residency.collision();
         let mut roadblock_view = None;
         if let (Some(drive), Some(traffic)) = (self.players.get_mut(primary), self.traffic.as_mut()) {
             let view = drive.player_view();
@@ -215,7 +221,7 @@ impl WorldScene {
             if self.extra.testing.lock_heat {
                 traffic.set_extra_heat(Some(self.extra.testing.heat));
             }
-            traffic.update_police_with(dt, &view, &clear, &drivable);
+            traffic.update_police_with(dt, &view, &clear, &drivable, &|at| self.residency.heli_section(at));
             // The pursuit camera reads the bust after the police's tick, on the same clock.
             drive.update_pursuit(dt, pursuit_feed(traffic, view.position));
         }
@@ -261,7 +267,9 @@ impl WorldScene {
             }
         };
         let event_view = camera.position;
-        let (collision, props) = self.residency.world_parts();
+        let local_race =
+            self.race.is_some() && !self.rules.lockstep_streaming && self.players.guests().next().is_none();
+        let (collision, props, terrain) = self.residency.physics_parts(local_race);
         let surfaces = &self.physics.surfaces;
         props.begin_native(dt);
         self.explosions.request(props.take_blasts().into_iter().map(|point| space::to_render(point.to_array())));
@@ -289,7 +297,7 @@ impl WorldScene {
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.set_damage_view(glam::Vec3::from_array(space::to_physics(event_view)));
             traffic.note_primary_target(primary.0);
-            traffic.begin_step_with_delta(dt, focus, collision, props, surfaces);
+            traffic.begin_step_with_delta(dt, focus, collision, props, surfaces, terrain);
         }
         props.resolve_native_pairs();
         // The car the police follow takes the traffic's player contacts (the lead outside co-op); the others collide
@@ -355,6 +363,7 @@ impl WorldScene {
         }
         if let (Some(drive), Some(step)) = (self.players.lead_mut(), player_step) {
             drive.update_events(props, &self.physics, event_view);
+            drive.part_smoke(self.traffic.as_ref());
             drive.finish_step(collision, surfaces, step);
         }
         let guests = self.players.guests_mut().zip(guest_steps);
@@ -371,7 +380,9 @@ impl WorldScene {
             visual_contacts.extend(traffic.take_impact_effects());
         }
         self.impact_fx.set_enabled(self.vehicle_effects[0]);
+        self.impact_fx.wall.tuning = self.tuning.spark_tuning;
         self.impact_fx.step(self.physics.database(), visual_contacts, local.position, dt);
+        self.impact_fx.wall.bounce(collision);
         world_sounds.extend(props.take_sound_contacts());
         if let Some(drive) = self.players.lead_mut() {
             drive.append_world_sound_contacts(world_sounds, player_advanced, dt);
@@ -395,6 +406,14 @@ impl WorldScene {
         let helicopter = self.traffic.as_ref().and_then(|t| t.helicopter_motion());
         let helicopter = helicopter.map(|(at, _, _)| Vec3::from_array(space::to_physics(at)));
         self.heli_wash.step(dt, helicopter, self.residency.collision());
+        let staging = self
+            .race
+            .as_ref()
+            .and_then(|s| s.engine.as_ref())
+            .is_some_and(|e| matches!(e.phase(), blackbox_race::Phase::Countdown { .. }));
+        if staging && let (Some(traffic), Some(drive)) = (&self.traffic, self.players.lead_mut()) {
+            traffic.grid_smoke(self.residency.collision(), &mut drive.effects, dt);
+        }
         self.finish_flares.step(dt);
         self.ambient_fx.step(dt);
         self.record_original_camera_with_delta(dt);

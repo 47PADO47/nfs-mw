@@ -1,8 +1,7 @@
 //! Where the radio cards sit, in canvas units from the canvas centre.
 //!
-//! - **The Custom card** ([`card_rect`]): at the top-left anchor of the content box (`layout.rs` `HudBox`), the zone
-//!   the layout gives it, sized at the HUD scale and grown with `[custom_hud] text_size`. Its rows' places are
-//!   [`row_middle`].
+//! - **The Custom card** ([`card_rect`]): at the bottom-left anchor of the content box (`layout.rs` `HudBox`), the
+//!   zone the layout gives it, sized at the HUD scale and grown with `[custom_hud] text_size`.
 //! - **The Remastered card** ([`anchor`]): the authored spot of the 4:3 HUD, moved and scaled like the HUD's left side by
 //!   the HUD layout setting (`hud/viewport.rs`), and kept a few points inside the window. The radio feed carries it
 //!   (`radio_feed.rs`); the Custom card no longer reads it.
@@ -14,11 +13,10 @@ use crate::hud::viewport;
 use crate::settings::HudLayout;
 use crate::ui::present::Screen;
 
-/// The Custom card's width, the room inside its plate, and its rows' heights at text size 1, all at scale 1.
-const CARD_WIDTH: f32 = 240.0;
-pub(super) const PAD: f32 = 8.0;
-const TITLE_LINE: f32 = 18.0;
-const DETAIL_LINE: f32 = 15.0;
+/// The Custom card's size and its tab's width at scale 1 and text size 1, and the title's share of the height.
+const CARD: (f32, f32) = (236.0, 36.0);
+pub(super) const TAB: f32 = 34.0;
+pub(super) const TITLE_SHARE: f32 = 0.56;
 
 /// The card's top-left corner in the authored 4:3 HUD, in FEng units from the centre of the canvas: the left margin of
 /// the HUD and the top of the screen.
@@ -51,23 +49,10 @@ pub(super) fn anchor(screen: Screen, layout: HudLayout) -> Anchor {
     Anchor { left: left.max(min_left), top: top.max(min_top), scale }
 }
 
-/// The heights of the Custom card's three rows at scale 1 and `text_size`: the title, then two detail rows.
-fn row_heights(text_size: f32) -> [f32; 3] {
-    [TITLE_LINE * text_size, DETAIL_LINE * text_size, DETAIL_LINE * text_size]
-}
-
-/// The middle of the Custom card's row `i` below the card's top, at scale 1 and `text_size`.
-pub(super) fn row_middle(i: usize, text_size: f32) -> f32 {
-    let heights = row_heights(text_size);
-    let above: f32 = heights.iter().take(i).sum();
-    PAD + above + heights.get(i).copied().unwrap_or(0.0) / 2.0
-}
-
-/// The Custom card's rectangle in `frame` at `text_size`, moved `slide` units right (at scale 1) from its place: at
-/// the content box's top-left anchor.
+/// The Custom card's rectangle in `frame` at `text_size`: at the content box's bottom-left anchor, moved `slide` units
+/// right (at scale 1).
 pub(super) fn card_rect(frame: &HudBox, text_size: f32, slide: f32) -> Rect {
-    let height = 2.0 * PAD + row_heights(text_size).iter().sum::<f32>();
-    frame.place(layout::Anchor::TopLeft, (slide, 0.0), (CARD_WIDTH, height))
+    frame.place(layout::Anchor::BottomLeft, (slide, 0.0), (CARD.0, CARD.1 * text_size))
 }
 
 #[cfg(test)]
@@ -124,12 +109,12 @@ mod tests {
     }
 
     #[test]
-    fn the_custom_card_sits_in_the_top_left_corner_of_the_safe_area() {
+    fn the_custom_card_sits_in_the_bottom_left_corner_of_the_safe_area() {
         for screen in [screen(1920.0, 1080.0), screen(3440.0, 1440.0), screen(1024.0, 768.0)] {
             let frame = HudBox::new(screen, 1.0);
             let card = card_rect(&frame, 1.0, 0.0);
             let safe = frame.safe();
-            assert!((card.min_x() - safe.min_x()).abs() < 1e-3 && (card.min_y() - safe.min_y()).abs() < 1e-3);
+            assert!((card.min_x() - safe.min_x()).abs() < 1e-3 && (card.max_y() - safe.max_y()).abs() < 1e-3);
         }
         let wide = HudBox::new(screen(3440.0, 1440.0), 1.0);
         assert!(
@@ -146,17 +131,5 @@ mod tests {
         assert!((larger.w - base.w * 1.5).abs() < 1e-3 && larger.min_x() == base.min_x(), "grows about its anchor");
         assert!(card_rect(&frame, 1.4, 0.0).h > base.h, "larger text, a taller card");
         assert!((card_rect(&frame, 1.0, -12.0).min_x() - (base.min_x() - 12.0)).abs() < 1e-3);
-    }
-
-    #[test]
-    fn the_custom_rows_stack_inside_the_padding() {
-        let ts = 1.0;
-        assert!((row_middle(0, ts) - (PAD + TITLE_LINE / 2.0)).abs() < 1e-4);
-        assert!(row_middle(1, ts) > row_middle(0, ts) && row_middle(2, ts) > row_middle(1, ts));
-        let height = card_rect(&HudBox::new(screen(1920.0, 1080.0), 1.0), ts, 0.0).h;
-        assert!(
-            (row_middle(2, ts) + DETAIL_LINE / 2.0 + PAD - height).abs() < 1e-3,
-            "the last row ends a padding above the bottom"
-        );
     }
 }

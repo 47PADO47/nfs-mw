@@ -168,6 +168,8 @@ fn original_sky_base_matches_independent_physical_scattering_fixtures() {
         to_sun: Vec3::Z,
         distance_scale: 1.0,
         in_scatter_scale: 1.0,
+        fog: 0.0,
+        bank: Default::default(),
     });
     // Original PC vertex+pixel programs, synthetic textures, no recreated shader
     // used to generate these values. Its sky extinction distance is fixed15000.

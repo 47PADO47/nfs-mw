@@ -137,3 +137,41 @@ fn an_owner_that_stops_on_its_own_frees_only_its_own_moment() {
     stream.stopped(Owner::Breaker);
     assert_eq!(stream.current(), None);
 }
+
+#[test]
+fn a_crash_tracks_the_last_valid_pose_of_its_body_across_updates() {
+    use crate::audio::traffic::{RacerEmitter, TrafficFrame, TrafficSound};
+    let racer = |body, position| {
+        TrafficSound::Frame(TrafficFrame {
+            dt: 1.0 / 120.0,
+            listener_position: Vec3::ZERO,
+            listener_forward: Vec3::X,
+            listener_velocity: Vec3::ZERO,
+            emitters: Vec::new(),
+            racers: vec![RacerEmitter {
+                id: 8,
+                body,
+                car: String::new(),
+                position,
+                forward: Vec3::Y,
+                velocity: Vec3::ZERO,
+                rpm_pct: 0.0,
+                throttle: 0.0,
+                wheels_on_ground: 4,
+            }],
+        })
+    };
+    for key in [CAR2CAR, vlt_hash("collision")] {
+        let mut stream = Stream::default();
+        stream.arbiter.started(Owner::World, key, LOW, Some(Vec3::X));
+        stream.arbiter.bind_crash(Some(42));
+        stream.arbiter.set_markers(Vec::new());
+        stream.follow_vehicle(&[racer(42, Vec3::Y), racer(42, Vec3::Z), racer(42, Vec3::NAN)]);
+        assert_eq!(stream.arbiter.point(), Some(Vec3::Z));
+        stream.follow_vehicle(&[racer(43, Vec3::X)]);
+        assert_eq!(stream.arbiter.point(), Some(Vec3::Z), "a reused render slot is a different car");
+        stream.arbiter.started(Owner::World, BOOTH, HIGH, Some(Vec3::Y));
+        stream.follow_vehicle(&[racer(42, Vec3::X)]);
+        assert_eq!(stream.arbiter.point(), Some(Vec3::Y), "a replacement stays at its own position");
+    }
+}

@@ -18,7 +18,7 @@ use crate::frontend::logic::Footer;
 use crate::frontend::prompts::{self, HintArea};
 use crate::input::{Action, Bindings, InputDevice};
 use crate::settings::custom_fonts;
-use crate::ui::theme::{ElementId, MenuList};
+use crate::ui::theme::{ElementId, MenuList, MenuStyle};
 
 /// Numbers the trees that were built, across all screens, so a number names one tree's content for good (an `Arc` can be
 /// rebuilt in place at the same address, a number is never used twice).
@@ -47,6 +47,7 @@ struct Key {
     fonts: custom_fonts::Active,
     signed_in: bool,
     covered_photo: bool,
+    covered_sheet: bool,
     /// The window's width over its height, for the dim panel's stretch (bits of the f32).
     aspect: u32,
 }
@@ -87,6 +88,13 @@ impl Shown {
 }
 
 impl Screens {
+    /// Whether a screen of the rap sheet is anywhere in the stack.
+    pub fn rap_sheet_open(&self) -> bool {
+        self.stack
+            .iter()
+            .any(|s| crate::frontend::career_screens::rap_sheet::is_rap_sheet_screen(&s.name.to_ascii_lowercase()))
+    }
+
     /// The screen's decorated tree, built again only when what it was built from changed.
     fn shown<'s>(&self, screen: &'s Screen, bindings: &Bindings, device: InputDevice) -> MutexGuard<'s, Cache> {
         let key = Key {
@@ -96,6 +104,7 @@ impl Screens {
             device,
             fonts: custom_fonts::active(),
             signed_in: CareerHandle::shared().is_loaded(),
+            covered_sheet: self.stack.last().is_some_and(|top| prompts::sheets::covered(&screen.name, &top.name)),
             covered_photo: screen.name.eq_ignore_ascii_case(super::super::ids::screen::PHOTO)
                 && self.stack.last().is_some_and(|top| top.id != screen.id),
             aspect: self.aspect.to_bits(),
@@ -111,10 +120,11 @@ impl Screens {
         }
         let tree = Arc::get_mut(&mut cache.tree).expect("a tree nobody else holds");
         self.runtime.tree_into(screen.id, tree);
+        crate::frontend::captions::challenge_text(tree, &screen.name);
         if screen.name.eq_ignore_ascii_case(super::pause_background::NAME) {
             super::pause_background::stretch_to_window(tree, self.aspect);
         }
-        let own_footer = prompts::package_footer::owns(&screen.name, key.footer);
+        let own_footer = prompts::package_footer::owns(&screen.name, key.footer, bindings, device);
         cache.hints = match (key.covered_photo, own_footer) {
             (true, _) => {
                 prompts::race::cover_photo(tree);
@@ -126,7 +136,21 @@ impl Screens {
                 let flags = |node: &blackbox_feng::UiNode| {
                     def.and_then(|d| d.objects.get(node.index)).filter(|o| o.guid == node.guid).map_or(0, |o| o.flags)
                 };
-                prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device)
+                crate::frontend::garage_ui::prompts::paint_controls(tree, &screen.name, bindings, device);
+                let hits = prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device);
+                prompts::package_footer::update_bindings(
+                    tree,
+                    &screen.name,
+                    key.footer,
+                    bindings,
+                    device,
+                    &self.assets,
+                );
+                hits
+            }
+            (false, false) if key.covered_sheet => {
+                prompts::sheets::cover(tree);
+                Vec::new()
             }
             (false, false) => prompts::decorate(tree, &screen.name, key.footer, bindings, device, &self.assets),
         };
@@ -159,11 +183,21 @@ impl Screens {
                 let shown = self.shown(screen, bindings, device);
                 (shown.tree.clone(), shown.serial)
             };
+            // Most of the garage's pages, the loading screens, the inbox, the lists of races, the rap sheet and the pages behind
+            // the Blacklist are lists under the Custom look. The others keep their package, on no slot.
+            let mut list = self.list_of(screen, bindings, device);
+            // Another screen is over the photo: its print stays, without its figures and its hints.
+            if let Some(photo) = list.as_mut().filter(|list| list.style == MenuStyle::Photo)
+                && self.stack.last().is_some_and(|top| top.id != screen.id)
+            {
+                photo.entries.clear();
+                photo.hints.clear();
+            }
             presented.push(Presented {
                 tree,
                 serial,
-                slot: screen.slot,
-                list: self.list_of(screen, bindings, device),
+                slot: screen.slot.filter(|slot| !takes_list(*slot, &screen.name) || list.is_some()),
+                list,
                 name: screen.name.clone(),
             });
         }
@@ -191,11 +225,31 @@ impl Screens {
         let top = self.stack.last()?;
         if top.logic.vertical() {
             let list = self.list_of(top, bindings, device)?;
-            return self.geometry.hint_at(&list.hints, point, self.aspect);
+            return self.geometry.hint_at(&list, point, self.aspect);
         }
         let shown = self.shown(top, bindings, device);
         shown.hints.iter().find(|h| h.covers(point)).map(|h| h.action)
     }
+}
+
+/// Whether the screen called `name` is only on `slot` while it publishes a list. The tuning page's questions share the
+/// dialogs' slot, but only Custom draws them.
+fn takes_list(slot: ElementId, name: &str) -> bool {
+    if name.eq_ignore_ascii_case(super::super::ids::screen::IN_GAME_DIALOG) {
+        return true;
+    }
+    matches!(
+        slot,
+        ElementId::Blacklist
+            | ElementId::Garage
+            | ElementId::Loading
+            | ElementId::Photo
+            | ElementId::RaceResults
+            | ElementId::RapSheet
+            | ElementId::RegionUnlock
+            | ElementId::Sms
+            | ElementId::TrackSelect
+    )
 }
 
 #[cfg(test)]
@@ -213,6 +267,7 @@ mod tests {
             fonts: custom_fonts::active(),
             signed_in: false,
             covered_photo: false,
+            covered_sheet: false,
             aspect: 0,
         }
     }

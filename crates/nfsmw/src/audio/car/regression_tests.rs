@@ -13,6 +13,7 @@ fn install() -> GameDir {
 
 fn contact() -> CarContact {
     CarContact {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         audio_zone: None,
@@ -95,80 +96,7 @@ fn installed_authored_scrape_is_audible_reuses_its_voice_and_releases() {
     }
 }
 
-fn replay(rate: u32, fps: u32, car: &str) -> (capture::Levels, u64) {
-    let mut audio = Audio::replay(install(), rate);
-    audio.set_volumes(crate::audio::Volumes { sfx: 0.0, music: 0.0, ..Default::default() });
-    let mut recorded = Vec::new();
-    let mut physics_tick = 0;
-    let mut latest = CarInput::default();
-    for frame in 0..fps * 6 {
-        let until = ((u64::from(frame + 1) * 60) / u64::from(fps)) as u32;
-        let mut ticks = Vec::new();
-        while physics_tick < until {
-            let time = physics_tick as f32 / 60.0;
-            latest = CarInput {
-                rpm_pct: if time < 2.0 {
-                    time / 2.0 * 0.8
-                } else if time < 4.0 {
-                    1.0
-                } else {
-                    0.4
-                },
-                throttle: if time < 4.0 { 1.0 } else { 0.0 },
-                speed: 70.0,
-                gear: 5,
-                ..Default::default()
-            };
-            ticks.push(CarSoundTick {
-                sim_dt: blackbox_vehicle::FIXED_STEP,
-                telemetry: CarAudioTelemetry::default(),
-                input: latest,
-                contacts: vec![],
-                surface: 0,
-            });
-            physics_tick += 1;
-        }
-        audio.drive_car(Some(&state(car, latest, ticks)), 1.0 / fps as f32);
-        let from = (u64::from(frame) * u64::from(rate) / u64::from(fps)) as usize;
-        let to = (u64::from(frame + 1) * u64::from(rate) / u64::from(fps)) as usize;
-        recorded.extend_from_slice(audio.render_replay(to - from));
-    }
-    let revision = audio.car.as_ref().unwrap().engine.output().tick_revision;
-    let levels = capture::levels(&recorded);
-    if let Some(dir) = std::env::var_os("NFSMW_AUDIO_CAPTURE_DIR") {
-        capture::write_float(
-            &std::path::PathBuf::from(dir).join(format!("{car}-{rate}-{fps}.wav")),
-            &recorded,
-            rate,
-            2,
-        );
-    }
-    (levels, revision)
-}
-
-#[test]
-#[ignore = "requires installed audio banks; set NFSMW_GAME_DIR"]
-fn installed_engine_playback_remains_audible_and_controls_keep_time_across_frame_rates() {
-    for rate in [44_100, 48_000] {
-        let mut reference = None;
-        for fps in [5, 30, 60, 120, 144, 240, 360] {
-            let (levels, revision) = replay(rate, fps, "BMWM3GTR");
-            eprintln!("{rate} Hz {fps} FPS: {levels:?}, controller ticks {revision}");
-            assert_eq!(revision, 360, "controller time must not be lost");
-            assert!(levels.rms > 0.005, "complete engine must remain audible");
-            assert_eq!(levels.over_full_scale, 0, "engine playback must retain headroom");
-            let baseline = *reference.get_or_insert(levels.rms);
-            assert!((levels.rms / baseline - 1.0).abs() < 0.05, "render FPS must not change overall engine loudness");
-        }
-    }
-    for car in ["COBALTSS", "TT", "CORVETTE", "LANCEREVO8", "911TURBO"] {
-        let (levels, revision) = replay(48_000, 144, car);
-        eprintln!("{car} engine output: {levels:?}");
-        assert_eq!(revision, 360);
-        assert!(levels.rms > 0.005);
-        assert_eq!(levels.over_full_scale, 0);
-    }
-}
+mod levels;
 
 #[test]
 #[ignore = "requires installed audio banks; set NFSMW_GAME_DIR"]
@@ -381,8 +309,10 @@ fn installed_physical_impact_stitches_render_authored_pieces_and_retire() {
         [(EventKind::HitWorld, "default"), (EventKind::HitObject, "carbody"), (EventKind::BottomOut, "concrete")]
     {
         let event = CarEvent {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
+            other_body: None,
             audio_zone: None,
             kind,
             surface: SurfaceTable::hash_of(surface),
@@ -418,6 +348,29 @@ fn installed_physical_impact_stitches_render_authored_pieces_and_retire() {
 
 #[test]
 #[ignore = "requires installed audio banks; set NFSMW_GAME_DIR"]
+fn installed_finale_audio_physical_hit_retains_the_other_body() {
+    let mut audio = Audio::replay(install(), 48_000);
+    let input = CarInput::default();
+    audio.drive_car(Some(&state("BMWM3GTR", input, Vec::new())), 1.0 / 60.0);
+    let mut car = audio.car.take().unwrap();
+    let view = AudioView { car_identity: Some(11), ..Default::default() };
+    let impact = CarContact {
+        source: ContactSource::Object,
+        identity: 77,
+        surface: SurfaceTable::hash_of("carbody"),
+        delta_v: 50.0,
+        velocity: Vec3::Z * 50.0,
+        ..contact()
+    };
+    let hits = car.contacts.observe(&mut audio, &car.sound, car.mixer.as_ref(), &[impact], 1.0 / 60.0, &view);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].other_body, Some(77));
+    audio.play_impact(&mut car, &hits[0], &input, &view);
+    assert_eq!(audio.moments.arbiter.current(), Some(blackbox_attrib::vlt_hash("car2car")));
+}
+
+#[test]
+#[ignore = "requires installed audio banks; set NFSMW_GAME_DIR"]
 fn installed_detaching_props_emit_their_own_profile_effects() {
     let mut audio = Audio::replay(install(), 48_000);
     let db = audio.database().unwrap();
@@ -445,6 +398,7 @@ fn installed_detaching_props_emit_their_own_profile_effects() {
     let mut feed = contacts::ContactPlayback::default();
     for (profile, name, speed) in candidates.into_iter().take(5) {
         let event = CarContact {
+            body_pair: None,
             sound_profile: profile,
             vehicle: None,
             audio_zone: None,

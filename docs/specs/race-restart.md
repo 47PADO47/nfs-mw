@@ -43,7 +43,7 @@ The pointer is read for the details (race kind, the event name `1.8.1`, flags).
   kind 5) is a session and counts as a race.
 - **Race kind 4 (tollbooth)** and **the final pursuit (event `1.8.1`)** only change which items follow Restart (Tuning is
   left out for kind 4; `1.8.1` takes the Quit to Career Main Menu variant) **[exe]**. They do not change whether the race
-  menu shows. The final pursuit is not run by this version (`challenge.rs`).
+  menu shows.
 - **Results.** The original keeps the flag set until the post-race flow calls `SetRoaming`, so its menu would still show
   Resume Race during the race-over message. The rewrite shows the free-roam menu from the moment the result is fixed
   **[ours]**: the career has already been given the result (`career_race_finished`), and a Restart then would start a
@@ -59,16 +59,35 @@ on the grid and clears the racer records (`RestoreStartPositions`), resets the c
 the pre-race state, which counts down again **[exe]** for the two native routines; **[unconfirmed]** for how the pause item
 reaches the graph (provenance, dead ends).
 
+**What every start resets, the first as much as a restart.** The pre-race state runs `RestoreStartPositions` on entry and
+again when loading completes **[lua]**, so the following holds for a race entered from free roam, a chained next event, a
+quick race and each restart alike **[decomp + exe]**:
+
+- traffic is flushed;
+- every racer is prepared from its saved start: put on the ground at the pose, given the start speed, heat at least 1;
+  its **damage is reset** (body, parts, lights, engine, tyres); its **nitrous is charged to full**; for a player the
+  **Speedbreaker meter is set full and the Speedbreaker is switched off**;
+- every racer record is zeroed (table below).
+
+The props are a separate event. **Every prop of the world is restored** when the intro state of the race graph is entered,
+which every first start passes through and a restart does not **[lua]**; the restart event restores them itself and also
+removes the skid marks and flushes the traffic **[exe]**. What a restore covers is in
+[prop-lifetime.md](prop-lifetime.md) ("Restoring every prop").
+
 | State | Original **[exe]** | Rewrite |
 |---|---|---|
 | Race clock, countdown | the three racer timers are reset; the graph counts down again | a new `blackbox_race::Race` engine: elapsed 0, countdown again (or a rolling start again) |
 | Checkpoints, laps, progress, percent, place, finished/out flags | the racer record is zeroed, the 16 bonus slots go to "none" (`RestoreStartPositions` -> record reset) | new engine: no checkpoint, lap 0, place from the grid; nothing is carried over |
 | Time bonuses already earned | in the record's bonus slots, cleared | in the new engine's clock, so cleared |
-| Player's car position and speed | the saved start pose of the record (`SaveStartPositions`) | `drive.place_exactly(start, speed)`: a respawn on the race's start marker, standing (0 m/s) or at `InitialPlayerSpeed` for a rolling start; a respawn also snaps the chase camera (`cut`); the car is repaired first (`repair_player_car`) so the abandoned run's damage does not carry over **[ours]** |
+| Player's car position and speed | the saved start pose of the record (`SaveStartPositions`) | `drive.place_exactly(start, speed)`: a respawn on the race's start marker, standing (0 m/s) or at `InitialPlayerSpeed` for a rolling start; a respawn also snaps the chase camera (`cut`) |
+| Player's damage, nitrous, Speedbreaker | damage reset, nitrous full, meter full and off, at every start | `Drive::prepare_for_race` at every start (`ready_race_start`): repair, full tank, full meter, Speedbreaker off |
+| Props, pursuit breaker icons | all restored at a first start and at a restart | `PropWorld::restore_all` and `BreakerIcons::show_all` at every start (`ready_race_start`) |
+| Skid marks | removed by the restart event | the lead's marks and smoke are cleared by a restart (`begin_again`); other cars' marks stay **[ours]** |
 | Grid hold, drag steering assist | back to staging | `hold_on_grid` set again by the new start; the assist cleared (`release_race`) and set again by the drag race |
 | Opponents | placed on their saved poses | removed (`clear_racers`) and spawned again on their grid slots from the same plan |
 | Opponents' goals, catch-up, emulated far racers, lane | per record | new session: goals unset, catch-up state fresh, `emu`, `glue`, `lane` fresh |
 | Cops, chase, roadblocks, spike strips | `ResetCopsForRestart` | `stop_pursuit` (ends the chase, removes cops and roadblock cars, clears spikes), then the start stops a pursuit again unless the race has `CopsInRace` |
+| Traffic cars | flushed at every start | flushed by the start (`start_race_traffic`) |
 | Traffic count | restored by the graph | `traffic_manual` is given back before the new start reads it, so the new start sets its own level from the race's `ForceTrafficDensity`/`TrafficLevel` and the options (drag races: none) |
 | Banner, race HUD, minimap blips | rebuilt from the status | the banner is new; the HUD and the checkpoint/racer blips are derived from the session each frame, so they follow the new one |
 | Camera | the graph's | `view` is set to the chase view by the start; the respawn is the camera cut any respawn gives |
@@ -82,7 +101,7 @@ traffic, cash, career, demo) are copied unchanged, so a career race stays a care
 
 **Mechanism.** `RaceAnswer::Restart` ends the race and re-queues `(name, options)`; the queued race starts on the next frame.
 The pause Restart does the same in one call: `release_race` (what `end_race` gives back, without the career hook), then
-`stop_pursuit`, a repair of the player's car, then `begin_race` with the kept race, options and course. The start is then the normal one
+`stop_pursuit`, then `begin_race` with the kept race, options and course. The start is then the normal one
 (`start.rs`): the race is in `Stage::Loading` until the car stands on the grid and the models are ready (they are already
 loaded), then the engine is made. Nothing else of the old session survives.
 
@@ -128,16 +147,18 @@ therefore charges nothing. First-completion rewards (bin entry, rival unlock, si
 
 - How the pause menu's Restart reaches the Lua race graph (the item's handler opens the confirmation dialog; the accepted
   message is handled in code the disassembly does not define as a function). The rewrite restarts directly. **[unconfirmed]**
-- Whether the original repairs the player's car on a restart: the native routine only resets the pose and the racer record.
-  A respawn in the rewrite does not repair by itself (`place_moving` only places and sets the speed), so `restart_race_now`
-  repairs explicitly. **[unconfirmed]**
+- Pursuit challenges start through their own routine (`race/challenge.rs`) and do not get the start reset; how the original
+  starts them was not read. **[unconfirmed]**
+- The props the original keeps out of races (scenery whose exclude flags have bit 4, released by the restore while the play
+  mode is racing) are not modelled. **[unconfirmed]** which placements carry the flag.
+- The restore also resets the world's animations in the original; the rewrite has no counterpart. **[unconfirmed]**
 - Whether the original's pause menu shows Resume Race during the race-over message. **[unconfirmed]**
-- The object behind the two other calls of the restart path (`0x0092C674` slot 1, `0x0092C67C` slot 2, called with 0 and 1):
-  the second is the cop manager's reset by its Lua name; the first is a manager called with 0 before the racers are reset,
-  probably traffic or the AI vehicles. The rewrite leaves the traffic as it is.
 
 ## 6. Tests
 
+- Unit (`props/restore.rs`): a pushed prop and a hidden model are back in place; a section unloaded broken comes back
+  whole. Unit (`drive/speedbreaker.rs`): a race start fills the meter and switches the Speedbreaker off. The repair
+  and the nitrous fill of `Drive::prepare_for_race` have no test of their own (a `Drive` needs the install).
 - Unit (`race/restart.rs`): which stages are live; a restart keeps the race, options and the mod's course; a restart has no
   intro; a fixed result has nothing to restart.
 - Installed (`scenes/world/race_restart_tests.rs`, `#[ignore]`, set `NFSMW_GAME_DIR`): free roam is not a race; a queued race is

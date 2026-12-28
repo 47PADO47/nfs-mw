@@ -2,7 +2,7 @@
 //!
 //! The map icons and the discs on the road ask for every race's lock each frame (`WorldScene::race_start_blips`,
 //! `shut_race_zones`). The answer is a function of the Blacklist's bin states, the side bins' won events and the race
-//! data, which change on a race result, a load or a stage change, not every frame. So the answers are kept by race name
+//! wins and data, which change on a race result, a load or a stage change, not every frame. So the answers are kept by race name
 //! and dropped when the [`Key`] of those inputs changes. The key is read from the career each frame (one lock, fifteen
 //! bin lookups), so a change anywhere in the career is seen without every mutation site having to announce it.
 
@@ -17,7 +17,7 @@ use crate::career::race_event_id;
 use crate::scenes::world::WorldScene;
 
 /// The inputs of a lock the career can change: the state of each bin (0 not entered, 1 locked, 2 unlocked, 3 done) and
-/// the number of side-bin events won.
+/// the number of side-bin events won. Career wins explicitly invalidate the cache at finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Key {
     bins: [u8; LAST_BIN as usize],
@@ -77,6 +77,9 @@ pub(super) fn roaming_entry(
         return RaceEntry::Locked;
     }
     let event = race_event_id(race);
+    if crate::palmont::is_ours(&event) {
+        return RaceEntry::NotCareer;
+    }
     match race_entry(blacklist, &event) {
         RaceEntry::NotCareer if is_side_event(&event) && !side_locked(data, side_won, &event) => RaceEntry::NotCareer,
         RaceEntry::NotCareer => RaceEntry::Locked,

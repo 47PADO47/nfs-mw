@@ -40,7 +40,7 @@ impl SeatHud {
             race: race::Binding::new(rt, package),
             tach: Tach::new(rt, package, kind),
             digits: [find("SPEED_DIGIT_1"), find("SPEED_DIGIT_2"), find("SPEED_DIGIT_3")],
-            units: find("3rdPersonSpeedUnits"),
+            units: find(super::names::UNITS),
             nitrous: Nitrous {
                 bar: rt.find(package, super::names::NITROUS_BAR),
                 icon: rt.find(package, super::names::NITROUS_ICON),
@@ -60,23 +60,29 @@ impl SeatHud {
     /// Pushes the state into the objects. `map` is whether the shared minimap shows (only the first player's package has
     /// one). Call before `Runtime::update`.
     pub fn apply(&mut self, rt: &mut Runtime, s: &HudState, map: bool) {
+        let message = self.race.show_message(rt, s);
         self.show.update(
             rt,
             Want {
                 race: s.race.is_some(),
+                no_race_info: s.race_info_hidden,
+                no_gauges: s.gauges_hidden,
+                no_speedometer: s.speedometer_hidden(),
                 countdown: s.race.is_some_and(|r| r.count.is_some()),
-                message: s.message.is_some() || self.race.message_active(),
-                nitrous: s.has_nos,
+                message,
+                nitrous: s.has_nos && !s.gauges_hidden,
                 map,
             },
         );
-        gauges::speed_readout(rt, &self.digits, self.units, s);
+        // The readout shows and hides its digits itself, so it rests while the player hid them.
+        if !s.speedometer_hidden() {
+            gauges::speed_readout(rt, &self.digits, self.units, s);
+        }
         self.tach.apply(rt, s);
         if s.has_nos {
             gauges::nitrous_meter(rt, self.nitrous, &mut self.last_nos, s.nos);
         }
         self.race.apply(rt, s.race);
-        self.race.show_message(rt, s.message.as_ref());
         let drag_group = self.perfect.filter(|_| self.kind == Kind::Drag);
         gauges::perfect_shift(rt, drag_group, &mut self.last_shift, s);
     }

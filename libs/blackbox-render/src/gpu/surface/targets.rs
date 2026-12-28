@@ -2,15 +2,23 @@
 // UNORM8 cannot represent an encoded zero component (0.5) exactly; its decoded
 // tilt makes long AO samples falsely self-occlude flat surfaces.
 pub(super) const NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(super) const MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub(in crate::gpu) struct Targets {
     pub size: (u32, u32),
     pub depth: wgpu::TextureView,
     pub normals: wgpu::TextureView,
+    /// Surface colour and roughness, only while DLSS Ray Reconstruction needs them.
+    pub material: Option<wgpu::TextureView>,
 }
 
 impl Targets {
-    pub(in crate::gpu) fn with_depth(device: &wgpu::Device, size: (u32, u32), depth: wgpu::TextureView) -> Self {
+    pub(in crate::gpu) fn with_depth(
+        device: &wgpu::Device,
+        size: (u32, u32),
+        depth: wgpu::TextureView,
+        material: bool,
+    ) -> Self {
         let make = |format, label| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -27,9 +35,11 @@ impl Targets {
                 })
                 .create_view(&Default::default())
         };
-        Self { size, depth, normals: make(NORMAL_FORMAT, "surface normals") }
+        let material = material.then(|| make(MATERIAL_FORMAT, "surface colour and roughness"));
+        Self { size, depth, normals: make(NORMAL_FORMAT, "surface normals"), material }
     }
+    #[cfg(test)]
     pub(in crate::gpu) fn new(device: &wgpu::Device, size: (u32, u32)) -> Self {
-        Self::with_depth(device, size, crate::gpu::resources::create_depth(device, size.0, size.1))
+        Self::with_depth(device, size, crate::gpu::resources::create_depth(device, size.0, size.1), false)
     }
 }

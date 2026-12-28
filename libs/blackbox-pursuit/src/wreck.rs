@@ -14,8 +14,8 @@ pub const FORCE_SCALE: f32 = 20.0;
 pub const MIN_CLOSING: f32 = 1.0;
 /// The other body of a car-to-car or car-to-player impact is a vehicle, so the force is doubled.
 pub const VEHICLE_OTHER: f32 = 2.0;
-/// Seconds between two flipped checks.
-pub const FLIP_CHECK: f32 = 0.1;
+/// Updates between checks. The elapsed simulation time of those updates may vary.
+const FLIP_STEPS: u8 = 10;
 /// Seconds a cop may stay flipped before it is wrecked.
 pub const FLIP_TIME: f32 = 6.0;
 /// The shock's decay time (`SHOCK_TIME`, 3 s for every cop set).
@@ -128,8 +128,9 @@ pub struct Wreck {
     damage: f32,
     /// Seconds flipped so far, counted per flipped check.
     flipped: f32,
-    /// Seconds until the next flipped check.
-    check: f32,
+    /// The variable task banks elapsed time across a fixed number of updates.
+    steps: u8,
+    elapsed: f32,
     /// The shock, 0 to 1 (`SetShockForce`), decaying over [`SHOCK_TIME`].
     shock: f32,
     /// The car is wrecked: it stays so for the rest of the chase.
@@ -138,7 +139,7 @@ pub struct Wreck {
 
 impl Default for Wreck {
     fn default() -> Self {
-        Self { damage: 0.0, flipped: 0.0, check: FLIP_CHECK, shock: 0.0, destroyed: false }
+        Self { damage: 0.0, flipped: 0.0, steps: 0, elapsed: 0.0, shock: 0.0, destroyed: false }
     }
 }
 
@@ -202,20 +203,26 @@ impl Wreck {
         false
     }
 
-    /// One physics step of the flipped check: `dt` seconds have passed; `flipped_now` is [`is_flipped`] this step, and
-    /// `by_player` whether the player's car last moved the car. A flipped car is wrecked at once when the player did it,
-    /// else after [`FLIP_TIME`] of flipped checks. Returns `true` on the step that wrecks it.
+    /// One tick of the upright task. A player-caused roll disables the cop on the first flipped sample.
     pub fn flip(&mut self, dt: f32, flipped_now: bool, by_player: bool) -> bool {
-        if self.destroyed {
+        self.upright_step(dt, Some(flipped_now), by_player)
+    }
+
+    /// During a cinematic the task still runs, but a due sample neither advances nor resets the flipped timer.
+    pub fn upright_step(&mut self, dt: f32, flipped: Option<bool>, by_player: bool) -> bool {
+        if self.destroyed || !dt.is_finite() || dt <= 0.0 {
             return false;
         }
-        self.check -= dt;
-        if self.check > 0.0 {
+        self.steps += 1;
+        self.elapsed += dt;
+        if self.steps < FLIP_STEPS {
             return false;
         }
-        self.check += FLIP_CHECK;
+        self.steps = 0;
+        let elapsed = std::mem::take(&mut self.elapsed);
+        let Some(flipped_now) = flipped else { return false };
         self.flipped = match flipped_now {
-            true => self.flipped + FLIP_CHECK,
+            true => self.flipped + elapsed,
             false => 0.0,
         };
         if (flipped_now && by_player) || self.flipped > FLIP_TIME {
@@ -379,7 +386,7 @@ mod tests {
             }
         }
         let at = wrecked_at.expect("flipped for seven seconds");
-        assert!(at > FLIP_TIME && at < FLIP_TIME + FLIP_CHECK + 0.02, "wrecked at {at}");
+        assert!(at > FLIP_TIME && at < FLIP_TIME + f32::from(FLIP_STEPS) * 0.01 + 0.02, "wrecked at {at}");
     }
 
     #[test]
@@ -401,8 +408,30 @@ mod tests {
     #[test]
     fn a_car_the_player_flipped_is_wrecked_at_once() {
         let mut w = Wreck::default();
-        assert!(w.flip(FLIP_CHECK, true, true));
+        for _ in 1..FLIP_STEPS {
+            assert!(!w.flip(1.0 / 60.0, true, true));
+        }
+        assert!(w.flip(1.0 / 60.0, true, true));
         assert!(w.is_destroyed());
+    }
+
+    #[test]
+    fn upright_checks_bank_scaled_ticks_and_skip_cinematic_samples() {
+        let mut w = Wreck::default();
+        for _ in 0..5 {
+            assert!(!w.flip(1.0 / 60.0, true, false));
+            assert!(!w.flip(1.0 / 240.0, true, false));
+        }
+        let banked = w.flipped;
+        assert!((banked - 5.0 / 48.0).abs() < 1e-6);
+        for _ in 0..120 {
+            assert!(!w.upright_step(1.0 / 60.0, None, true));
+        }
+        assert_eq!(w.flipped, banked);
+        for _ in 0..10 {
+            assert!(!w.flip(1.0 / 240.0, true, false));
+        }
+        assert!((w.flipped - banked - 1.0 / 24.0).abs() < 1e-6);
     }
 
     #[test]

@@ -38,21 +38,41 @@ impl Plugin for GuiPlugin {
     }
 }
 
+/// The screen and the pointer in points `scale` times as many as the window's.
+fn zoom_input(raw: &mut egui::RawInput, scale: f32) {
+    if let Some(rect) = &mut raw.screen_rect {
+        *rect = *rect * scale;
+    }
+    for event in &mut raw.events {
+        match event {
+            egui::Event::PointerMoved(pos) | egui::Event::PointerButton { pos, .. } => *pos *= scale,
+            _ => {}
+        }
+    }
+}
+
 impl Gui {
-    /// Run one egui pass: `input` in, `panels` draw, the result converted into `out`.
+    /// Run one egui pass: `input` in, `panels` draw, the result converted into `out`. The panels are drawn `zoom` times larger
+    /// than the window's own scale; `input` and what comes out are in the window's points all the same, since the HUD adds its
+    /// meshes to the same layer.
     pub fn frame(
         &self,
-        raw: egui::RawInput,
+        mut raw: egui::RawInput,
         pixels_per_point: f32,
+        zoom: f32,
         out: &mut UiOutput,
         panels: impl FnOnce(&egui::Context),
     ) {
-        self.ctx.set_pixels_per_point(pixels_per_point);
+        zoom_input(&mut raw, 1.0 / zoom);
+        self.ctx.set_pixels_per_point(pixels_per_point * zoom);
         fonts::follow_language(&self.ctx);
         self.ctx.begin_pass(raw);
         panels(&self.ctx);
         let full = self.ctx.end_pass();
         output::convert(&self.ctx, full, out);
+        if let Some(layer) = out.layer.as_mut() {
+            output::scale(layer, zoom);
+        }
     }
 
     /// Shapes drawn outside an egui pass (the split-screen strips, drawn over the packages): tessellated into the

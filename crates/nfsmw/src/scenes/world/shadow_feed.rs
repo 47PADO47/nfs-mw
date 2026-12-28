@@ -13,6 +13,8 @@ pub(super) mod cars;
 mod rig;
 mod statics;
 
+use statics::Eligibility;
+
 /// The sun-shadow casters for the current frame, and whether the renderer draws shadows from them.
 #[derive(Default)]
 pub(super) struct ShadowFeed {
@@ -39,12 +41,11 @@ impl ShadowFeed {
         &mut self,
         revision: u64,
         groups: &SceneryGroups,
-        min_radius: f32,
+        eligible: Eligibility,
         placed: impl Iterator<Item = &'a Placed>,
     ) -> bool {
         let casters = &mut self.casters;
-        self.statics
-            .refresh(revision, groups, min_radius.to_bits(), |statics| statics.build(placed, min_radius, casters))
+        self.statics.refresh(revision, groups, eligible.bits(), |statics| statics.build(placed, eligible, casters))
     }
 }
 
@@ -65,7 +66,7 @@ impl WorldScene {
     pub(super) fn update_shadow_casters(&mut self, renderer: &mut dyn RenderBackend) {
         let _trace = blackbox_trace::scope("World: prepare shadow casters");
         let _span = bevy_log::info_span!("world::shadow_feed").entered();
-        let settings = renderer.render_experiments();
+        let settings = self.lighting_options(renderer);
         self.car_environment.enabled = settings.per_car_environment && !self.car_shading.is_original();
         if self.car_shading.is_original() {
             let rig = crate::scenes::car::original_lighting::gameplay(self.sun.to_sun(), self.car_specular_scale());
@@ -78,7 +79,7 @@ impl WorldScene {
             );
             // The sky probe replaces the rig's ambient fills, so the light the moon gave up comes in as ambient.
             if settings.weather_car_lighting && settings.car_skylight {
-                rig.ambient += self.moon_fill();
+                rig.ambient += self.moon_fill() + self.storm.ambient();
             }
             self.shadow_feed.rig.send(renderer, &rig);
         }
@@ -92,14 +93,11 @@ impl WorldScene {
         self.shadow_feed.refresh_statics(
             self.residency.visual_revision(),
             &self.scenery_groups,
-            settings.shadow_caster_min_radius,
+            Eligibility { min_radius: settings.shadow_caster_min_radius, detail: self.detail.settings.world },
             self.residency.shadow_placed(),
         );
         let lens = self.gameplay_lens(renderer.aspect_ratio());
-        let sway = blackbox_scenery::sway::SwayFrame {
-            phase: blackbox_scenery::layout::MOST_WANTED.sway.phase(self.clock),
-            axis: self.wind.axis(0, lens.position, lens.forward).to_array(),
-        };
+        let sway = self.city_weather.sway(self.clock, self.wind.axis(0, lens.position, lens.forward));
         let feed = &mut self.shadow_feed;
         let fixed = feed.statics.value.fixed_len;
         feed.casters.truncate(fixed);
@@ -154,7 +152,7 @@ fn admits_scenery(radius: f32, prop_id: u32, minimum: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ShadowFeed, stable_mesh};
+    use super::{Eligibility, ShadowFeed, stable_mesh};
     use crate::scenes::world::resident::Placed;
     use crate::scenes::world::scenery_groups::SceneryGroups;
     use blackbox_gfx::{InstanceKey, MeshHandle};
@@ -234,7 +232,12 @@ mod tests {
         let list = [scenery(3, 0), scenery(1, 1)];
         let walked = std::cell::Cell::new(0);
         let refresh = |feed: &mut ShadowFeed, revision, list: &[Placed]| {
-            feed.refresh_statics(revision, &groups, 0.0, list.iter().inspect(|_| walked.set(walked.get() + 1)))
+            feed.refresh_statics(
+                revision,
+                &groups,
+                Eligibility::default(),
+                list.iter().inspect(|_| walked.set(walked.get() + 1)),
+            )
         };
         assert!(refresh(&mut feed, 4, &list));
         assert_eq!(walked.get(), 2);

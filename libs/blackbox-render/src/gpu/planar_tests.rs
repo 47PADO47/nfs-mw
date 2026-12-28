@@ -31,6 +31,16 @@ fn texture(r: &mut Renderer, rgba: [u8; 4]) -> TextureHandle {
     })
 }
 fn mesh(r: &mut Renderer, points: &[[f32; 3]], texture: TextureHandle, blend: BlendMode, sided: bool) -> MeshHandle {
+    shaded(r, points, texture, blend, sided, Shading::Prelit)
+}
+fn shaded(
+    r: &mut Renderer,
+    points: &[[f32; 3]],
+    texture: TextureHandle,
+    blend: BlendMode,
+    sided: bool,
+    shading: Shading,
+) -> MeshHandle {
     let vertices: Vec<_> = points
         .iter()
         .map(|&position| Vertex { position, normal: [0.0, 0.0, 1.0], color_bgra: [128, 128, 128, 255], uv: [0.5; 2] })
@@ -47,7 +57,7 @@ fn mesh(r: &mut Renderer, points: &[[f32; 3]], texture: TextureHandle, blend: Bl
             base_vertex: 0,
             texture: Some(texture),
             blend,
-            shading: Shading::Prelit,
+            shading,
             two_sided: sided,
         }],
     })
@@ -133,4 +143,42 @@ fn planar_capture_clips_source_world_and_reverses_winding_once() {
         image.rgba.as_chunks::<4>().0.iter().all(|p| *p == [0, 0, 0, 0]),
         "clipped geometry must leave transparent pixels"
     );
+}
+
+#[test]
+#[ignore = "requires selected GPU"]
+fn scenery_clip_variants_are_built_only_for_a_capture_that_draws_scenery() {
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless((64, 64), test_support::options()).expect("selected GPU required");
+    r.set_render_experiments(RenderExperiments { original_world_materials: true, ..Default::default() });
+    let grey = texture(&mut r, [90, 90, 90, 255]);
+    let flat = texture(&mut r, [128, 128, 255, 255]);
+    let black = texture(&mut r, [0, 0, 0, 255]);
+    let material = r.create_normal_material(&NormalMaterialDesc {
+        model: NormalModel::Reflective,
+        diffuse: grey,
+        normal: flat,
+        specular: black,
+        reflection: Some(black),
+        roughness: None,
+        uv_offset: [0.0; 2],
+        surface: Default::default(),
+        road: Default::default(),
+    });
+    let material = material.unwrap();
+    let triangle = [[-0.8, -0.8, 0.5], [-0.8, 0.8, 0.5], [0.8, 0.8, 0.5]];
+    let car = mesh(&mut r, &triangle, grey, BlendMode::Opaque, true);
+    let wall = shaded(&mut r, &triangle, grey, BlendMode::Opaque, true, Shading::WorldNormal(material));
+    r.prewarm();
+    capture(&mut r, &[Instance::new(car, Mat4::IDENTITY)], &[]);
+    let scenery = |r: &Renderer| r.normal.as_ref().is_some_and(|normal| normal.has_clip_variants());
+    assert!(!scenery(&r), "a car's reflection needs no scenery pipelines");
+    capture(&mut r, &[Instance::new(wall, Mat4::IDENTITY)], &[]);
+    assert!(scenery(&r));
+    let drawn = |r: &mut Renderer| {
+        r.read_projected_scene().unwrap().unwrap().rgba.as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count()
+    };
+    assert!(drawn(&mut r) > 500, "the wall is drawn");
+    capture(&mut r, &[Instance::new(wall, Mat4::from_translation(Vec3::NEG_Z))], &[]);
+    assert_eq!(drawn(&mut r), 0, "and clipped behind the mirror plane");
 }

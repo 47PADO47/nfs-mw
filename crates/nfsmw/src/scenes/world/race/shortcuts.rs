@@ -1,8 +1,5 @@
-//! The race's shortcuts: each shortcut marker of the race gives the route's nearest leg a road through the marker,
-//! kept when it is at most 1.25 times the leg (`ai/race_route.rs`). Each racer rolls once per shortcut on the grid, with
-//! the chance its skill gives, and drives its own route with the shortcuts it rolled for. The rolls come from the
-//! race and the racer, so every run and every machine of a network game draws the same.
-//! Spec: `docs/specs/ai-racers-route.md` section 2.
+//! Main road and faster branches through the race's shortcut markers. The driver
+//! decides when each leg enters the path window. See docs/specs/ai-racers-route.md section 2.
 
 use std::sync::Arc;
 
@@ -14,89 +11,125 @@ use crate::scenes::world::ai::TrafficWorld;
 /// A shortcut a racer may take: the legs it replaces (the same leg of every lap) and their road through the marker.
 #[derive(Debug, Clone)]
 pub(in crate::scenes::world) struct Shortcut {
-    pub marker: ShortcutMarker,
+    pub required: Vec<ShortcutMarker>,
     pub legs: Vec<usize>,
     pub path: LegPath,
+    pub line: Route,
 }
 
-/// The shortcuts of `markers` on `route`. A marker with no road through it, or one too long, is left out.
-pub(super) fn shortcuts_of(
+/// Where each of `markers` is and the way it points.
+pub(super) fn marker_goals(markers: &[ShortcutMarker]) -> Vec<Goal> {
+    let goal = |m: &ShortcutMarker| Goal { position: m.position, forward: world_heading(m.heading_deg) };
+    markers.iter().map(goal).collect()
+}
+
+/// The shortest path is often itself a shortcut. Keep each such path as an
+/// option, then give drivers that decline it the last legal, uncut road.
+pub(super) fn plan(
     traffic: &TrafficWorld,
-    route: &Route,
+    route: Arc<Route>,
     markers: &[ShortcutMarker],
     lines: &[ActiveBarrier],
-) -> Vec<Shortcut> {
-    let mut found = Vec::new();
-    for marker in markers {
-        let via = Goal { position: marker.position, forward: world_heading(marker.heading_deg) };
-        let Some((leg, path)) = traffic.route_through(route, via, lines) else { continue };
-        let (from, to) = (route.legs[leg].from, route.legs[leg].to);
-        let legs = route.legs.iter().enumerate().filter(|(_, l)| l.from == from && l.to == to).map(|(i, _)| i);
-        found.push(Shortcut { marker: *marker, legs: legs.collect(), path });
+) -> (Arc<Route>, Vec<Shortcut>) {
+    let branches = traffic.race_branches(&route, &marker_goals(markers), lines);
+    if branches.is_empty() {
+        return (route, Vec::new());
     }
-    log::info!("race: {} of {} shortcut(s) have a road", found.len(), markers.len());
-    found
-}
-
-/// Which of `shortcuts` a racer of `skill` takes, drawn from `seed`: one roll per shortcut, in order.
-pub(super) fn rolls(shortcuts: &[Shortcut], skill: f32, seed: u64) -> Vec<bool> {
-    let mut rng = SplitMix(seed);
-    shortcuts.iter().map(|s| rng.next_f32() < s.marker.chance(skill)).collect()
-}
-
-/// The seed of racer `id`'s rolls in the race whose key is `race`.
-pub(super) fn seed_of(race: u32, id: usize) -> u64 {
-    (u64::from(race) << 16) ^ id as u64 ^ 0x5A17_C0DE
-}
-
-/// The route of a racer that rolled `taken`: `base`, with the legs of each shortcut it takes replaced.
-pub(super) fn racer_route(
-    traffic: &TrafficWorld,
-    base: &Arc<Route>,
-    shortcuts: &[Shortcut],
-    taken: &[bool],
-) -> Arc<Route> {
-    let replaced: Vec<(usize, LegPath)> = shortcuts
-        .iter()
-        .zip(taken)
-        .filter(|(_, take)| **take)
-        .flat_map(|(s, _)| s.legs.iter().map(|&leg| (leg, s.path.clone())))
-        .collect();
-    match replaced.is_empty() {
-        true => Arc::clone(base),
-        false => Arc::new(traffic.splice_route(base, &replaced)),
+    let mut shortcuts = Vec::new();
+    let mut main = Vec::new();
+    for branch in branches {
+        for (required, path) in branch.choices {
+            let required = required.iter().map(|&i| markers[i]).collect();
+            let leg = &route.legs[branch.legs[0]];
+            let mut line = blackbox_roads::RouteBuilder::new(traffic.road_graph().0);
+            line.push(leg.from, leg.to, Some(&path));
+            shortcuts.push(Shortcut { required, path, legs: branch.legs.clone(), line: line.finish() });
+        }
+        main.extend(branch.legs.iter().map(|&leg| (leg, branch.main.clone())));
     }
+    (Arc::new(traffic.splice_route(&route, &main)), shortcuts)
+}
+
+/// All prevalidated ways through legs with a fork, including the main road.
+/// The grid shares these for recovery when a car ends up across the divider.
+pub(super) fn alternatives(base: Option<&Route>, shortcuts: &[Shortcut]) -> Arc<[(usize, LegPath)]> {
+    let Some(base) = base else { return Arc::default() };
+    let mut paths = Vec::new();
+    for shortcut in shortcuts {
+        for &leg in &shortcut.legs {
+            if !paths.iter().any(|(index, _)| *index == leg)
+                && let Some(main) = base.leg_path(leg)
+            {
+                paths.push((leg, main));
+            }
+            paths.push((leg, shortcut.path.clone()));
+        }
+    }
+    paths.into()
+}
+
+/// Evaluate each marker once per path search. A shared marker has the same
+/// outcome for alternative paths using it, independent of their enumeration.
+fn permits(markers: &[ShortcutMarker], skill: f32, seed: u64) -> bool {
+    markers.iter().all(|m| SplitMix(seed ^ u64::from(m.key)).next_f32() < m.chance(skill))
+}
+
+/// One decision's seed. `race` differs from start to start, so a rival does not cut the same corners every time.
+fn seed_of(race: u32, id: usize, leg: usize) -> u64 {
+    (u64::from(race) << 32) ^ ((id as u64) << 16) ^ leg as u64 ^ 0x5A17_C0DE
+}
+
+/// Keep the racer's previous legs intact. Entering the same stretch on a
+/// later lap calls for a new decision with the driver's current skill.
+pub(super) fn choose(traffic: &mut TrafficWorld, race: u32, id: usize, leg: usize, shortcuts: &[Shortcut]) {
+    let Some(state) = traffic.racer_mut(id) else { return };
+    let skill = state.shortcut_skill();
+    let seed = seed_of(race, id, leg);
+    let Some(choice) = shortcuts.iter().find(|s| s.legs.contains(&leg) && permits(&s.required, skill, seed)) else {
+        return;
+    };
+    let Some(base) = state.route.clone() else { return };
+    let route = traffic.splice_route(&base, &[(leg, choice.path.clone())]);
+    traffic.set_racer_route(id, Arc::new(route));
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use glam::Vec3;
 
-    use super::*;
-
-    fn shortcut(min: f32, max: f32) -> Shortcut {
-        let marker = ShortcutMarker { key: 1, position: Vec3::ZERO, heading_deg: 0.0, min, max };
-        Shortcut { marker, legs: vec![0], path: LegPath { segments: vec![0], from_t: 0.0, goal: (0, 1.0) } }
+    fn marker(key: u32, min: f32, max: f32) -> ShortcutMarker {
+        ShortcutMarker { key, position: Vec3::ZERO, heading_deg: 0.0, min, max }
     }
 
     #[test]
-    fn the_rolls_are_the_same_for_the_same_race_and_racer() {
-        let shortcuts: Vec<Shortcut> = (0..16).map(|_| shortcut(0.4, 0.6)).collect();
-        assert_eq!(rolls(&shortcuts, 0.5, seed_of(7, 2)), rolls(&shortcuts, 0.5, seed_of(7, 2)));
-        assert_ne!(rolls(&shortcuts, 0.5, seed_of(7, 2)), rolls(&shortcuts, 0.5, seed_of(7, 3)), "racers differ");
+    fn shortcut_decisions_are_stable_per_search_and_vary_across_laps_and_drivers() {
+        let draws = |id, leg| {
+            (0..32).map(|key| permits(&[marker(key, 0.4, 0.6)], 0.5, seed_of(7, id, leg))).collect::<Vec<_>>()
+        };
+        assert_eq!(draws(2, 0), draws(2, 0));
+        assert_ne!(draws(2, 0), draws(3, 0));
+        assert_ne!(draws(2, 0), draws(2, 5));
+        let start =
+            |race| (0..32).map(|key| permits(&[marker(key, 0.4, 0.6)], 0.5, seed_of(race, 2, 0))).collect::<Vec<_>>();
+        assert_ne!(start(7), start(8), "the next start draws anew");
     }
 
     #[test]
-    fn a_shortcut_racers_never_take_is_never_taken_and_a_sure_one_always() {
+    fn a_path_must_have_permission_for_every_shortcut() {
+        let markers = [marker(0, 1.0, 1.0), marker(1, 0.0, 0.0)];
         for id in 0..32 {
-            assert_eq!(rolls(&[shortcut(0.0, 0.0), shortcut(1.0, 1.0)], 1.0, seed_of(9, id)), vec![false, true]);
+            let seed = seed_of(9, id, 0);
+            assert!(permits(&markers[..1], 1.0, seed));
+            assert!(!permits(&markers[1..], 1.0, seed));
+            assert!(!permits(&markers, 1.0, seed));
         }
     }
 
     #[test]
     fn the_skill_raises_the_share_of_racers_that_cut() {
-        let shortcuts = [shortcut(0.1, 0.9)];
-        let count = |skill: f32| (0..400).filter(|&id| rolls(&shortcuts, skill, seed_of(3, id))[0]).count();
+        let count =
+            |skill: f32| (0..400).filter(|&id| permits(&[marker(1, 0.1, 0.9)], skill, seed_of(3, id, 0))).count();
         let (weak, strong) = (count(0.0), count(1.0));
         assert!(weak < 100 && strong > 300, "{weak} weak, {strong} strong racers cut");
     }

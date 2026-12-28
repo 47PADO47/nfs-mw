@@ -11,8 +11,10 @@ use game_install::GameDir;
 pub use super::decals::{DecalVariant, DecalZone, DecalZoneCatalog};
 use super::{CarTables, LAYOUT, Placement, Slots, WheelSetup, slot, stock_parts};
 
+mod available;
 mod names;
 mod palettes;
+mod shared;
 pub use palettes::ColorChoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +97,7 @@ impl Category {
 /// None means the installed stock part, including pieces built into the body solid.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Selection {
+    pub finishes: super::finishes::Finishes,
     pub parts: [Option<u32>; 9],
     pub rim_color: Option<[u8; 3]>,
     pub vinyl_colors: [Option<[u8; 3]>; 3],
@@ -128,6 +131,7 @@ impl Selection {
             && self.plate.is_none()
             && self.plate_design.is_none()
             && self.slots.is_empty()
+            && self.finishes.is_default()
     }
 }
 
@@ -153,6 +157,8 @@ pub struct Catalog {
     pub choices: [Vec<Choice>; 9],
     pub stock: [Option<u32>; 9],
     pub colors: HashMap<u32, [u8; 3]>,
+    /// How each paint looks beside others of its body colour.
+    pub paint_shades: HashMap<u32, super::paint::Shades>,
     /// Native vinyl channels 0..2, then gauge backing, needle and character palettes.
     pub color_palettes: [Vec<ColorChoice>; 6],
     pub finishes: Vec<(String, u32)>,
@@ -164,6 +170,9 @@ pub struct Catalog {
     pub rim_metadata: HashMap<u32, (u32, u32)>,
     /// Original low-five-bit customization group, including mod-defined groups.
     pub part_groups: HashMap<u32, u8>,
+    /// Installed UPGRADE_LEVEL of each listed part above level 0: the unlock level the shop checks, and level 7 marks the
+    /// unique parts a list hides until the career is beaten (`docs/specs/garage-part-order.md`).
+    pub upgrade_levels: HashMap<u32, u8>,
     pub gauge_skins: Vec<u8>,
     /// Native paint finish and spoken-colour language labels for cart descriptions.
     pub paint_names: HashMap<u32, (u32, u32)>,
@@ -193,7 +202,10 @@ pub struct Inventory {
 
 impl Inventory {
     pub fn load(dir: &GameDir) -> Result<Self> {
-        let tables = CarTables::load(dir)?;
+        Self::read(dir, CarTables::load(dir)?)
+    }
+
+    fn read(dir: &GameDir, tables: CarTables) -> Result<Self> {
         let mut shared = HashMap::new();
         for folder in dir.subdirectories("CARS").into_iter().filter(|f| super::is_shared_part_folder(f)) {
             if let Ok(pack) = super::read_solids(dir, &folder) {
@@ -202,12 +214,6 @@ impl Inventory {
         }
         let decal_textures = super::decals::available_textures(dir, &tables)?;
         Ok(Self { tables, shared, decal_textures })
-    }
-
-    /// Whether the car tables this inventory was read with have the car in `folder`. A mod car published after the inventory
-    /// was loaded is not in it, and the inventory is read again.
-    pub fn knows(&self, folder: &str) -> bool {
-        self.tables.car_type_for_folder(folder).is_some()
     }
 
     pub fn catalog(&self, dir: &GameDir, folder: &str) -> Result<Catalog> {
@@ -237,7 +243,7 @@ impl Inventory {
 impl Catalog {
     /// Read geometry once per selected car; don't offer missing solids or attachment markers.
     pub fn load(dir: &GameDir, folder: &str) -> Result<Self> {
-        Inventory::load(dir)?.catalog(dir, folder)
+        Inventory::shared(dir)?.catalog(dir, folder)
     }
 
     fn from_geometry(
@@ -255,6 +261,7 @@ impl Catalog {
             if let Some(part) = stock[category as usize].and_then(|hash| t.parts.by_name_hash(hash)) {
                 let paint = super::Paint::of(t, part);
                 catalog.colors.insert(part.name_hash, paint.rgb);
+                catalog.paint_shades.extend(paint.shades(t).map(|shades| (part.name_hash, shades)));
                 catalog
                     .paint_families
                     .insert(part.name_hash, paint.name.split('_').next().unwrap_or("Paint").to_owned());
@@ -263,9 +270,8 @@ impl Catalog {
         for category in Category::ALL {
             let slot = category.slot();
             let types: Vec<_> = t.slot_types.search_types(slot, car.type_name_hash).collect();
-            for part in t.parts.parts() {
+            for part in search_order(t, &types) {
                 if part.part_id != LAYOUT.slots[slot].part_id
-                    || !types.contains(&t.parts.type_name_hash(part))
                     || Some(part.name_hash) == stock[category as usize]
                     || (Category::MODELS.contains(&category)
                         && t.parts
@@ -304,6 +310,7 @@ impl Catalog {
                     Category::Paint | Category::RimPaint => {
                         let paint = super::Paint::of(t, part);
                         catalog.colors.insert(part.name_hash, paint.rgb);
+                        catalog.paint_shades.extend(paint.shades(t).map(|shades| (part.name_hash, shades)));
                         let family = paint.name.split('_').next().unwrap_or("Paint");
                         catalog.paint_families.insert(part.name_hash, family.to_owned());
                         let finish = match family {
@@ -357,6 +364,9 @@ impl Catalog {
                     carbon: t.parts.attribute(part, "CARBONFIBRE").is_some_and(|v| v != 0),
                 });
                 catalog.part_groups.insert(part.name_hash, part.group);
+                if part.upgrade_level > 0 {
+                    catalog.upgrade_levels.insert(part.name_hash, part.upgrade_level);
+                }
             }
         }
         catalog
@@ -367,11 +377,7 @@ impl Catalog {
             self.validate_palette_color(index, hash, selection.vinyl_colors[index])?;
         }
         if selection.rim_color.is_some() || selection.parts[Category::RimPaint as usize].is_some() {
-            ensure!(
-                self.custom_rim_paint
-                    || selection.parts[Category::Wheels as usize].is_some_and(|h| self.paintable_wheels.contains(&h)),
-                "fit aftermarket rims before selecting rim paint"
-            );
+            ensure!(self.takes_rim_paint(selection), "fit aftermarket rims before selecting rim paint");
         }
         for category in Category::ALL {
             if let Some(hash) = selection.parts[category as usize] {
@@ -383,25 +389,9 @@ impl Catalog {
             }
         }
         for zone in DecalZone::ALL {
-            let options = &self.decals[zone as usize];
-            let body = selection.parts[Category::Body as usize].or(self.stock[Category::Body as usize]);
-            let positions =
-                body.and_then(|hash| options.body_positions.get(&hash)).copied().unwrap_or(options.positions);
             for (position, hash) in selection.decals[zone as usize].iter().enumerate() {
                 let Some(hash) = hash else { continue };
-                ensure!(options.supports(body, *hash), "{} bitmap is unavailable for this body kit", zone.label());
-                if matches!(zone, DecalZone::LeftDoor | DecalZone::RightDoor) && position >= 6 {
-                    let number = position - 6;
-                    let supported = body
-                        .and_then(|hash| options.body_number_positions.get(&hash))
-                        .copied()
-                        .unwrap_or(options.number_positions);
-                    ensure!(supported[number], "{} number position is unavailable", zone.label());
-                    ensure!(self.number_choices[number].iter().any(|p| p.hash == *hash), "Door number is unavailable");
-                    continue;
-                }
-                ensure!(position < positions, "{} decal position is unavailable", zone.label());
-                ensure!(options.choices.iter().any(|p| p.hash == *hash), "{} decal is unavailable", zone.label());
+                self.validate_decal(selection.parts[Category::Body as usize], zone, position, *hash)?;
             }
         }
         Ok(())
@@ -424,6 +414,18 @@ impl Catalog {
             .into_iter()
             .any(|c| selection.parts[c as usize].or(self.stock[c as usize]) != self.stock[c as usize])
     }
+}
+
+/// The parts of the slot's search types in the order the original's shop lists them (`docs/specs/garage-part-order.md`):
+/// every part of the first search type, then every part of the second, each in database order (pack by pack, record
+/// by record).
+pub(super) fn search_order<'a>(
+    t: &'a CarTables,
+    types: &'a [u32],
+) -> impl Iterator<Item = &'a blackbox_carparts::Part> + 'a {
+    types.iter().flat_map(move |&type_hash| {
+        t.parts.parts().iter().filter(move |part| t.parts.type_name_hash(part) == type_hash)
+    })
 }
 
 fn rim_label(solid: &str) -> String {

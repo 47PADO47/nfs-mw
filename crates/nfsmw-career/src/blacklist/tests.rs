@@ -192,8 +192,7 @@ fn a_race_outside_the_bin_is_not_counted_for_it() {
 }
 
 #[test]
-fn a_second_place_win_counts_but_does_not_recheck_until_gameplay_is_entered() {
-    // Unconfirmed reading of section 2.6 (first place only); see `race_finished`.
+fn losses_do_not_unlock_a_rival_even_on_reentry() {
     let mut bl = start(16);
     let mut flags = Flags::EMPTY;
     bl.enter_bin(15);
@@ -204,9 +203,12 @@ fn a_second_place_win_counts_but_does_not_recheck_until_gameplay_is_entered() {
     for k in 1..=3 {
         bl.race_finished(&format!("15.w{k}"), false, &mut flags);
     }
-    assert_eq!(bl.bin(15).expect("bin 15").counters().races_won, 3);
-    assert_eq!(state(&bl, 15), Some(BinState::RivalLocked));
     bl.entering_gameplay();
+    assert_eq!(bl.bin(15).expect("bin 15").counters().races_won, 0);
+    assert_eq!(state(&bl, 15), Some(BinState::RivalLocked));
+    for k in 1..=3 {
+        bl.race_finished(&format!("15.w{k}"), true, &mut flags);
+    }
     assert_eq!(state(&bl, 15), Some(BinState::RivalUnlocked));
 }
 

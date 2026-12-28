@@ -37,7 +37,9 @@ pub const NIS_SCENES: [&str; 68] = [
     "IntroNisBL04",
     "IntroNisBL05",
     "IntroNisBL06",
+    "IntroNisBL06End",
     "IntroNisBL07",
+    "IntroNisBL07End",
     "IntroNisBL08",
     "IntroNisBL09",
     "IntroNisBL10",
@@ -47,35 +49,33 @@ pub const NIS_SCENES: [&str; 68] = [
     "IntroNisBL14",
     "IntroNisBL15",
     "IntroNisBL16",
-    "IntroNisBL06End",
-    "IntroNisBL07End",
     "ArrestF02",
-    "ArrestF02b",
     "ArrestF06",
-    "ArrestF06b",
     "ArrestF07",
-    "ArrestF07b",
     "ArrestF14",
-    "ArrestF14b",
     "ArrestF18",
-    "ArrestF18b",
     "ArrestF23",
-    "ArrestF23b",
     "ArrestM01",
-    "ArrestM01b",
     "ArrestM04",
-    "ArrestM04b",
     "ArrestM06",
-    "ArrestM06b",
     "ArrestM07",
-    "ArrestM07b",
     "ArrestM14",
-    "ArrestM14b",
     "ArrestM16",
-    "ArrestM16b",
     "ArrestM19",
-    "ArrestM19b",
     "ArrestM23",
+    "ArrestF02b",
+    "ArrestF06b",
+    "ArrestF07b",
+    "ArrestF14b",
+    "ArrestF18b",
+    "ArrestF23b",
+    "ArrestM01b",
+    "ArrestM04b",
+    "ArrestM06b",
+    "ArrestM07b",
+    "ArrestM14b",
+    "ArrestM16b",
+    "ArrestM19b",
     "ArrestM23b",
     "EndingNis01",
     "EndingNis02",
@@ -110,34 +110,16 @@ impl NisBranch {
         }
     }
 
-    /// The start event is verified by native sample requests. The 32-take start bank and 34-take arrest/end bank
-    /// were previously reversed; the blacklist/end policies retain their separately documented limits.
-    fn event(self) -> u16 {
+    /// Keep the event with its sentence parameter order (docs/specs/nis-handoffs.md).
+    fn request(self, scene: u32, section: u32) -> (u16, Params) {
+        const DEFAULT_TRACK: u32 = 1 << 13;
         match self {
-            Self::Start => 0x4000,
-            Self::Blacklist => 0x4011,
-            Self::End => 0x4014,
+            Self::Blacklist => (0x4014, Params::new().with(1, DEFAULT_TRACK).with(2, section).with(3, scene)),
+            Self::End => (0x4011, Params::new().with(1, scene).with(2, DEFAULT_TRACK).with(3, section)),
+            Self::Start => (0x4000, Params::new().with(1, scene).with(3, section)),
         }
     }
 
-    /// The parameter number of the record's section test. [verified from the records' tests]
-    fn section_param(self) -> u8 {
-        match self {
-            Self::End => 2,
-            Self::Start | Self::Blacklist => 3,
-        }
-    }
-
-    /// The parameter number of the record's scene test. [verified from the records' tests]
-    fn scene_param(self) -> u8 {
-        match self {
-            Self::End => 3,
-            Self::Start | Self::Blacklist => 1,
-        }
-    }
-
-    /// The start selector is an enum bit, not the scene table's row. Verified in the PC selector table.
-    /// The other branches retain their separately documented mapping limit.
     fn scene_bit(self, row: usize) -> Option<u32> {
         match self {
             Self::Start => match row {
@@ -151,14 +133,26 @@ impl NisBranch {
                 17 => Some(15),
                 _ => None,
             },
-            Self::Blacklist | Self::End => None,
+            Self::Blacklist => match row {
+                18..=23 => Some((row - 18) as u32),
+                24..=25 => Some((row - 19) as u32),
+                26..=35 => Some((row - 20) as u32),
+                _ => None,
+            },
+            Self::End => match row {
+                36..=63 => {
+                    const ARREST_BITS: [u32; 14] = [7, 8, 9, 10, 14, 11, 0, 1, 2, 15, 3, 4, 5, 6];
+                    Some(ARREST_BITS[(row - 36) % ARREST_BITS.len()])
+                }
+                64..=67 => Some(17 + (row - 64) as u32),
+                _ => None,
+            },
         }
     }
 }
 
 /// One take of the NIS audio: `bank` is the bank's position in [`SpeechIndex::banks`] and `take` the take in it.
-/// `exact` is false when the scene's own take could not be picked, and the take is the first complete take of the
-/// scene's branch instead.
+/// Only exact matches are returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NisTake {
     pub bank: usize,
@@ -178,16 +172,7 @@ pub fn nis_branch(scene: &str) -> Option<NisBranch> {
     NisBranch::of_row(nis_row(scene)?)
 }
 
-/// The take a NIS scene plays. Spec section 7.3 gives the table and the branch; the take is picked by the branch's
-/// sentence record. The start event and parameter order are verified by native sample requests. The other
-/// branches retain their separately documented limits:
-///
-/// - a start scene asks for its own scene bit and the complete section, and takes the one take that fits;
-/// - a blacklist or end scene has no known scene bit, so it takes the first complete take of its branch, and
-///   [`NisTake::exact`] is false. This is the rule the spec's "cannot pick a single take" case gives;
-/// - a start scene with no take for its bit returns `None`; it must not play another scene's recording.
-///
-/// The section is the complete one, which is normal play. The skip (end) section is not chosen here.
+/// The scene's complete take. A missing selector must never play a different scene's recording.
 pub fn nis_take(index: &SpeechIndex, sentences: &Sentences, scene: &str) -> Option<NisTake> {
     section_take(index, sentences, scene, COMPLETE)
 }
@@ -201,19 +186,9 @@ fn section_take(index: &SpeechIndex, sentences: &Sentences, scene: &str, selecte
     let row = nis_row(scene)?;
     let branch = NisBranch::of_row(row)?;
     let assembler = Assembler::new(sentences, index);
-    let section = Params::new().with(branch.section_param(), selected);
-    let exact = branch.scene_bit(row).and_then(|bit| {
-        let params = section.with(branch.scene_param(), 1 << bit);
-        pick(&assembler, branch.event(), &params)
-    });
-    if let Some(chosen) = exact {
-        return Some(NisTake { bank: chosen.bank, take: chosen.take, exact: true });
-    }
-    if branch == NisBranch::Start {
-        return None;
-    }
-    let chosen = pick(&assembler, branch.event(), &section)?;
-    Some(NisTake { bank: chosen.bank, take: chosen.take, exact: false })
+    let (event, params) = branch.request(1 << branch.scene_bit(row)?, selected);
+    let chosen = pick(&assembler, event, &params)?;
+    Some(NisTake { bank: chosen.bank, take: chosen.take, exact: true })
 }
 
 /// The first take the sentence record of `event` makes for `params`. The record has one block of weight 100, so the
@@ -243,7 +218,7 @@ mod tests {
         assert_eq!(NIS_SCENES[0], "GenericStart");
         assert_eq!(NIS_SCENES[17], "OPMRivalIntro");
         assert_eq!(NIS_SCENES[18], "IntroNisBL01");
-        assert_eq!(NIS_SCENES[35], "IntroNisBL07End");
+        assert_eq!(NIS_SCENES[35], "IntroNisBL16");
         assert_eq!(NIS_SCENES[36], "ArrestF02");
         assert_eq!(NIS_SCENES[67], "EndingNis04");
         let hashes: HashSet<u32> = NIS_SCENES.iter().map(|name| bstring_hash(name)).collect();
@@ -270,12 +245,18 @@ mod tests {
     }
 
     #[test]
-    fn only_the_start_branch_has_a_scene_bit() {
+    fn the_short_endings_and_arrest_variants_share_their_parent_selector() {
         assert_eq!(NisBranch::Start.scene_bit(5), Some(4));
         assert_eq!(NisBranch::Start.scene_bit(4), Some(3), "IntroNis04 is enum flag 8");
         assert_eq!(NisBranch::Start.scene_bit(0), Some(18));
-        assert_eq!(NisBranch::Blacklist.scene_bit(20), None);
-        assert_eq!(NisBranch::End.scene_bit(40), None);
+        let bit = |name| nis_branch(name)?.scene_bit(nis_row(name)?);
+        assert_eq!(bit("IntroNisBL03"), Some(2));
+        assert_eq!(bit("IntroNisBL06End"), bit("IntroNisBL06"));
+        assert_eq!(bit("IntroNisBL07End"), bit("IntroNisBL07"));
+        assert_eq!(bit("IntroNisBL15"), Some(14));
+        assert_eq!(bit("ArrestF18b"), Some(14));
+        assert_eq!(bit("ArrestM07"), bit("ArrestM07b"));
+        assert_eq!(bit("EndingNis04"), Some(20));
     }
 
     #[test]

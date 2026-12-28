@@ -19,7 +19,7 @@ which are expanded into individual emitters. Baked strip normals are not consist
 those combined fixtures use downward illumination as an explicit artistic approximation.
 
 All recognized fixtures in the loaded world are eligible. The fixed test coordinate is gone.
-Up to 128 nearby lights are evaluated, within a configurable 80-600 metres of the main camera (default 160 m). The configurable
+Up to 256 nearby lights are evaluated (default 128), within a configurable 80-1000 metres of the main camera (default 160 m). The configurable
 active-light limit includes player headlights. Lights fade over 32 metres near the distance/budget
 boundary; stable instance identity breaks distance ties. Unrecognized lamp models remain unchanged.
 
@@ -39,8 +39,8 @@ road's glint share each light's cone, attenuation and shadow lookup (taken along
 
 ## Shadow controls
 
-- Active light limit: 8, 16, 32, 64 or 128. Default 128.
-- Shadowed lights: 0, 2, 4, 8 or 16. Default 8; player headlights and up to four nearby traffic beams take priority over tunnel fixtures. Additional traffic beams use remaining shadow slots after tunnel fixtures.
+- Active light limit: 8, 16, 32, 64, 128, 192 or 256. Default 128.
+- Shadowed lights: 0, 2, 4, 8, 16, 24, 32, 48 or 64. Default 8; player headlights and up to four nearby traffic beams take priority over tunnel fixtures. Additional traffic beams use remaining shadow slots after tunnel fixtures.
 - Local shadow resolution: 512, 1024 or 2048. Default 1024.
 - Local shadow softness: comparison filter radius, 0 to 3 texels.
 
@@ -54,7 +54,7 @@ pattern's separate copies. Measured on an RTX 3070 at 2560x1440 (synthetic stree
 against radius 0, from 0.30 ms to 0.22 ms); radius 2 and 3 from 2.01 ms to 1.85 ms. Radius 0.5 and 1 differ from the
 nine taps by at most 3/255 and 1/255; radius 2 and 3 differ visibly on surfaces with shadow acne (by up to 12/255 and
 23/255), and at radius 2 the four taps show less of that acne. With 8 lamps at 1024 no difference was measurable.
-- Local shadow distance: 20 to 240 metres, default 80 m. Lights outside it remain unshadowed.
+- Local shadow distance: 20 to 400 metres, default 80 m. Lights outside it remain unshadowed.
 - Local highlight strength: 0 to 1, default 0.15. Zero skips extra specular shading.
 
 Illumination continues when the shadow budget is zero. Unshadowed lights can illuminate through
@@ -63,17 +63,34 @@ get the remaining shadow slots; their shadow strength fades as they approach the
 This smooths selection changes.
 
 A light that keeps its projection from one frame to the next (a street lamp, a tunnel fixture, a parked car's
-beam) keeps the depth of its resting casters in an image of its own. A frame copies that image into the light's map
-and draws only the moving casters (cars, swaying trees, props in motion) over it; a map with no moving caster in its
-cone is left untouched. The kept image is named by the exact casters, meshes, cutout textures and projection it holds,
-so its pixels are those of a full redraw. A caster that starts or stops moving, or leaves, redraws it once. Moving
-lights (headlights) redraw in full every frame, as do casters without a persistent key.
+beam) keeps the depth of its resting casters in an image of its own, and its map shows that image with the moving
+casters (cars, swaying trees, props in motion) drawn over it. The kept image is named by the exact casters, meshes,
+cutout textures and projection it holds. A caster that starts moving or leaves redraws it once; one that moved is
+taken back in after it stood for 120 frames, so the pauses of a swaying sign do not redraw every map it falls in.
+
+A frame changes as little of a map as it can:
+
+- A caster is drawn again once it moved by a quarter of a map texel since it was last drawn. Trees sway by
+  millimetres a frame where a texel covers centimetres, so most maps under trees stay as they are.
+- Where a caster did move, only the rectangle around its old and its new place is put back from the kept image and
+  drawn again. Past half of the map, the whole image is copied.
+- Three kept images a frame are drawn again, the nearest first. Until its turn, a map shows casters that are new to it
+  at once, drawn over the image, and may show one that is gone for a few frames. The eight nearest lights do not wait
+  for that.
+- A light keeps its layer of the atlas while other lights come, go or change places in the order of distance.
+- Opaque casters are drawn without their textures, so an animated one (the ocean's is in reach of every lamp) changes
+  nothing.
+
+This needs resting casters to keep their exact placement: resting props and cars are not interpolated. From the
+seventeenth shadowed light on, a map redraws its moving casters once in four frames. Moving
+lights (headlights) redraw in full every frame. So do casters without a persistent key, except the parts of a prop
+that stands still.
 `BLACKBOX_LAMP_SHADOW_CACHE=0` disables the kept images for comparison; the "Local lamp shadows" trace counter
-reports `reused_maps` and `kept_mib`.
+reports `reused_maps`, `redrawn_kept`, `redrawn_parts`, `redrawn_maps` and `kept_mib`.
 
 Depth storage is count * resolution squared * 4 bytes for the maps, and up to as much again for the kept images
 of still lights, plus instance buffers and other resources. Default eight 1024 maps use 32 MiB of map storage;
-sixteen 2048 maps use 256 MiB. A disabled shadow budget uses only a tiny placeholder.
+sixteen 2048 maps, or sixty-four 1024 maps, use 256 MiB. A disabled shadow budget uses only a tiny placeholder.
 Raster local shadows reuse material/alpha coverage and dynamic caster poses. They do not require RT.
 
 ## Hardware RT
@@ -106,7 +123,7 @@ the volume; the composite adds it to the scene without applying a second layer o
 The quality options use 64, 96 or 128 depth slices, reducing flicker around small distant lamps when
 the camera moves.
 The covered track zones reduce weather-driven density inside tunnels, with soft portal transitions.
-Selected local shadow maps also shadow the fog. Unshadowed lights can still leak through geometry.
+Every lamp with a shadow map (up to 64) also casts its shadow in the fog. Unshadowed lights can still leak through geometry.
 Reprojected history is rejected on camera cuts, large camera movements and abrupt lighting changes; moving
 lights are not guaranteed to be completely trail-free. Light selection crossfades at its budget boundary.
 F8 controls strength, grid quality, light count and visibility distance up to 600 metres; zero strength
@@ -127,7 +144,7 @@ panorama response uses the same distance transition. Other building families are
 Synthetic GPU tests cover moving blockers, exact off restoration, raised headlight receivers and
 live shadow-budget/resolution changes with more than four lights. Installed checks cover all nine
 recognized model variants, combined-mesh splitting and fixed-view GPU/capture comparisons.
-A conservative 16 x 16 world-space light grid, fitted each frame to the selected light spheres (cells of at
+A conservative 32 x 32 world-space light grid, fitted each frame to the selected light spheres (cells of at
 least 4 metres), restricts per-pixel work to overlapping lights. It covers every light at any selection distance,
 so receivers outside it test none, and surfaces skip local shading entirely when no light is selected. Streaming and the light limit
 can still cause transitions in dense areas; increasing the limit is not a guarantee of zero pop-in.
@@ -136,7 +153,7 @@ At night, opaque unlit world surfaces and architectural glass are dimmed and can
 Blended unlit artwork remains unchanged, but opaque emissive artwork cannot be identified reliably
 and may also be dimmed. No material albedo is reconstructed.
 
-Night is an experimental F8 Environment switch. It reduces and cools existing world lighting,
+Night is an experimental F8 Sky switch. It reduces and cools existing world lighting,
 darkens the enhanced sky (independently adjustable in F8) and suppresses sun glare while reusing the current sun direction. It enables
 the local light options and turns on player headlights; the prior player switch is restored when
 night is disabled. It does not provide a visible moon, stars, full city lights or remove baked daylight.
@@ -146,7 +163,7 @@ Settings round-trip checks cover the persisted local-light controls. Fixed-view 
 
 ## Full day/night cycle
 
-F8 > Environment > Full day/night cycle enables an artistic 24-hour clock-driven cycle. Sun and
+F8 > Sky > Day/night cycle enables an artistic 24-hour clock-driven cycle. Sun and
 moon directions follow separate paths, and a night blend transitions world, car, fog and sky response.
 A simple moon disk and direction-stable stars appear through the enhanced sky; cloud transmittance
 occludes them. The sun and moon are artistic, not an astronomical simulation. Cached reflections
@@ -215,3 +232,23 @@ Tried and not kept, as they did not pay: leaving the walk as soon as a light's c
 shadow lookup when a light's contribution is under 0.002 (0.15 ms, within the noise, and it changes how lights
 outside their shadow frustum are culled). Fog quality 1 instead of 2 changed nothing measurable. No change was made
 to the lamps.
+
+## Helicopter searchlight
+
+F8 > Lighting > Local lights (prototype) > Helicopter searchlight (`heli_searchlight`, on by default; strength
+`heli_searchlight_strength`, 0 to 3). An enhancement: the original's helicopter has no light (`docs/specs/ai-helicopter.md`).
+
+- When: only at night, with the full day/night cycle (fading with its night level) or the experimental night. By day, and
+  with the original's lighting, it does nothing.
+- What it follows: the player's car while the helicopter has it in sight. The beam starts 22 m short, swings onto the
+  car, moves with it and keeps a sway of under a metre. Once sight is lost it searches in widening loops, up to about 20 m,
+  around the chase's last known place. It never aims at a car the helicopter does not see. It goes out as the
+  helicopter leaves, and fades before it would point level.
+- Light: one local light with a shadow map, placed after the player's beams in the budget. The cone narrows with
+  distance so the pool keeps a radius of about 6 m, and its power makes up for the falloff up to 55 m. The beam shows in
+  the air through "Local light fog".
+- `pursuit status` prints where the helicopter is, for cameras and tests.
+- It only reads the helicopter's pose and sight: flight, detection and random numbers are untouched.
+
+The pool goes out while the beam aims at a place under a roof or in a tunnel (a track tunnel zone, or collision within
+22 m overhead), since lamp shadows alone let it through onto the car inside. The lens keeps burning.

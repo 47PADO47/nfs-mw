@@ -1,4 +1,4 @@
-//! Career car selection shares the package with Quick Race, but not its Showcase or sale actions.
+//! Career car selection has separate sale and strike-marker actions.
 
 use super::{Hint, HintLabel as L, legacy};
 use crate::frontend::logic::Footer;
@@ -6,7 +6,7 @@ use crate::input::{Action, Bindings, InputDevice};
 use crate::ui::prompts;
 
 pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) -> Option<Vec<Hint>> {
-    let Footer::CareerCarSelect { accept, marker, back } = footer else { return None };
+    let Footer::CareerCarSelect { accept, marker, sell, back } = footer else { return None };
     let mut hints = Vec::new();
     let action = |a| vec![prompts::for_action(bindings, a, device)];
     if back {
@@ -15,6 +15,13 @@ pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) ->
     hints.push((prompts::pair(bindings, Action::MenuLeft, Action::MenuRight, device), L::Select, None));
     if let Some(label) = accept {
         hints.push((action(Action::MenuAccept), L::Game(label), Some(Action::MenuAccept)));
+    }
+    if sell {
+        hints.push((
+            action(Action::MenuButton1),
+            L::Game(blackbox_text::label_hash("CS_SELL_CAR")),
+            Some(Action::MenuButton1),
+        ));
     }
     if marker {
         hints.push((action(Action::MenuButton2), L::Game(0xf9c7_3cc2), Some(Action::MenuButton2)));

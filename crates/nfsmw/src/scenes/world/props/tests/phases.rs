@@ -44,3 +44,25 @@ fn prop_begin_only_integrates_and_the_shared_pair_pass_resolves_contacts() {
     let velocity = world.colliders[&placed[0].prop_id].body.as_ref().unwrap().rigid.linear_velocity;
     assert!(velocity.x < 3.0, "the deferred pair pass must resolve its approaching contact");
 }
+
+#[test]
+fn resting_prop_clears_its_last_support_impulse_before_the_next_pair_pass() {
+    let mut placed = placement(504, Vec3::Y * 0.5, 100.0, false, 0.0);
+    let mut world = PropWorld::default();
+    world.add_tile(1, std::slice::from_mut(&mut placed));
+    let body = &mut world.colliders.get_mut(&placed.prop_id).unwrap().body.as_mut().unwrap().rigid;
+    let at = body.position;
+    body.wake();
+    body.begin_frame(1.0 / 60.0);
+    body.linear_velocity = Vec3::X * 0.01;
+    body.angular_velocity = Vec3::Z * 0.01;
+    assert_ne!(body.pending_force(), Vec3::ZERO);
+    assert_eq!(body.update_sleep(4), BodyState::Asleep);
+    world.begin_native(1.0 / 60.0);
+    let body = &world.colliders[&placed.prop_id].body.as_ref().unwrap().rigid;
+    assert_eq!(body.position, at);
+    assert_eq!(body.point_velocity(at + Vec3::X), Vec3::ZERO);
+    assert_eq!(body.pending_force(), Vec3::ZERO);
+    assert_eq!(body.state, BodyState::Asleep);
+    assert!(world.active_scratch.is_empty());
+}

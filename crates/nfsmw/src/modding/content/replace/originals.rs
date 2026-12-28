@@ -4,17 +4,19 @@
 //! (where the road strips and most props' textures live) load once, when the world opens. When the player chooses another value of a
 //! kind with the world open, the replacement is shown over the texture that is on the GPU (a texture redirect, `residency/shared_textures.rs`),
 //! and going back to the game's own needs its pixels again: the first time a replacement is made for a texture, the original is kept
-//! here (a few megabytes: only the textures a set replaced, once each).
+//! here (only the textures of the shared sets that a set replaced, once each, and the big ones without their finest levels, which stay in
+//! the game's file).
 
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::RwLock;
 
-use blackbox_tpk::Texture;
+use nfsmw_data::world::Picture;
 
-static ORIGINALS: RwLock<Option<HashMap<u32, Arc<Texture>>>> = RwLock::new(None);
+static ORIGINALS: RwLock<Option<HashMap<u32, Picture>>> = RwLock::new(None);
 
-/// Keep `texture` (the game's, about to be replaced) unless it is kept already.
-pub fn note(texture: &Texture) {
+/// Keep `picture` (the game's, which was replaced) unless one is kept already.
+pub fn note(picture: Picture) {
+    let texture = picture.texture.clone();
     let kept =
         ORIGINALS.read().ok().is_some_and(|map| map.as_ref().is_some_and(|map| map.contains_key(&texture.name_hash)));
     if kept {
@@ -22,7 +24,7 @@ pub fn note(texture: &Texture) {
     }
     let Ok(mut map) = ORIGINALS.write() else { return };
     let map = map.get_or_insert_with(HashMap::new);
-    if map.insert(texture.name_hash, Arc::new(texture.clone())).is_none() {
+    if map.insert(texture.name_hash, picture).is_none() {
         log::debug!(
             "replacements: the texture {} ({:08X}) is replaced as a section loads",
             texture.name,
@@ -32,7 +34,7 @@ pub fn note(texture: &Texture) {
 }
 
 /// The game's own texture of this name hash, when a set has replaced it since the process started.
-pub fn original(hash: u32) -> Option<Arc<Texture>> {
+pub fn original(hash: u32) -> Option<Picture> {
     ORIGINALS.read().ok()?.as_ref()?.get(&hash).cloned()
 }
 

@@ -222,7 +222,8 @@ fn installed_nos_trail_visual_comparisons() {
             let target = pose.transform().transform_point3(Vec3::new(-0.5, 0.0, 0.6));
             let forward = (target - eye).normalize();
             let frame = FrameParams { view: look_at_mat4(eye, target, Vec3::Z), camera_position: eye, ..base };
-            let view = car_light_flares::FlareView { camera: eye, forward, fov_degrees: 55.0, height: size.1 };
+            let view =
+                car_light_flares::FlareView { glare: 0.0, camera: eye, forward, fov_degrees: 55.0, height: size.1 };
             for (variant, width, brightness, glow) in [
                 ("original", 100, 100, 100),
                 ("baseline", 100, 100, 100),

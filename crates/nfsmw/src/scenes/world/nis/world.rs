@@ -46,6 +46,7 @@ impl WorldScene {
     /// The scene uses the queried road cross-section midpoint, facing the player's car. An unavailable road or scene
     /// is answered immediately, so the existing no-scene payment/race outcome can continue.
     pub(in crate::scenes::world) fn update_arrest_nis(&mut self) {
+        self.report_race_bust();
         let Some(name) = self.traffic.as_mut().and_then(|traffic| traffic.take_arrest_request()) else { return };
         if self.coop.is_some() {
             // Co-op has no arrest scene: the pursuit camera's arrest shot shows in the busted player's half instead.
@@ -93,6 +94,14 @@ impl WorldScene {
         played
     }
 
+    /// The map positions the view reaches soon because a scene's camera goes there; empty without a scene.
+    pub(in crate::scenes::world) fn nis_route(&mut self) -> Vec<crate::scenes::world::residency::RoutePlace> {
+        if self.race.is_none() {
+            self.nis.forget_ahead();
+        }
+        self.nis.camera_ahead(self.players.lead().map(crate::scenes::world::focus::car_focus))
+    }
+
     /// Ends the scene that plays. Returns whether one did.
     pub(in crate::scenes::world) fn stop_nis(&mut self) -> bool {
         let stopped = self.nis.stop();
@@ -132,6 +141,7 @@ impl WorldScene {
             crate::audio::nis::note_skip();
         }
         let ending = self.nis.playing_name().map(str::to_owned);
+        self.nis.note_city(self.residency.complete());
         let events = self.nis.advance(self.nis_capture_step(dt));
         self.apply_nis_events(events);
         if let Some(outcome) = self.nis.take_outcome() {
@@ -146,6 +156,10 @@ impl WorldScene {
             // A scene that faded itself to black leaves the screen black until the next race or movie takes it.
             if self.nis.screen_mut().take_held_black() {
                 self.screen_fade.set_black();
+            }
+            self.nis.object_cues.clear();
+            for (group, state) in std::mem::take(&mut self.nis.group_states) {
+                self.switch_scenery_group(group, state);
             }
             self.finish_nis_cars();
             if let Some(name) = ending.filter(|_| crate::parity::nis_capture::enabled()) {

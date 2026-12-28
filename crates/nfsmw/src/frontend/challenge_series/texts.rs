@@ -5,6 +5,7 @@ use blackbox_text::label_hash;
 
 use super::board::Entry;
 use crate::i18n::fmt::grouped;
+use crate::ui::Text;
 
 /// The label of the header of an event (`cFrontendDatabase::GetChallengeHeaderHash`).
 pub fn header_label(tag: i32) -> u32 {
@@ -25,6 +26,23 @@ const UNLOCK_ONE: &str = "CHALLENGE_SERIES_UNLOCK_MSG_02";
 pub struct LockedLine {
     pub label: u32,
     pub numbers: Vec<usize>,
+}
+
+impl LockedLine {
+    /// The line in the player's language.
+    pub fn text(&self) -> String {
+        let template = Text::Game(self.label).resolve().unwrap_or_default();
+        let numbers: Vec<String> = self.numbers.iter().map(usize::to_string).collect();
+        let numbers: Vec<&str> = numbers.iter().map(String::as_str).collect();
+        blackbox_text::printf::fill(&template, &numbers)
+    }
+}
+
+/// What an event asks, with its goal.
+pub fn description(entry: &Entry) -> String {
+    let template = Text::Game(description_label(entry.tag)).resolve().unwrap_or_default();
+    let goal = goal_text(entry);
+    blackbox_text::printf::fill(&template, &[goal.as_str(), goal.as_str()])
 }
 
 /// The line of the locked event at `index` (counted from 0). The original derives it from the position alone, as the

@@ -28,6 +28,8 @@ fn prop_pair_queues_both_owners_with_partner_materials_once() {
         vec![(71, u64::from(ids[0]), 52), (72, u64::from(ids[1]), 51)]
     );
     assert!(contacts.iter().all(|c| c.source == ContactSource::Object && c.delta_v > 0.0));
+    assert_eq!(contacts[0].body_pair, Some([u64::from(ids[0]), u64::from(ids[1])]));
+    assert_eq!(contacts[1].body_pair, contacts[0].body_pair);
     assert_eq!(contacts[0].normal, -contacts[1].normal);
     assert_eq!(contacts[0].velocity, -contacts[1].velocity);
     assert!(world.take_sound_contacts().is_empty());
@@ -55,6 +57,7 @@ fn first_successful_prop_ground_reaction_keeps_owned_profile_and_incoming_veloci
     assert_eq!(contacts.len(), 1, "support corners must not duplicate one ground callback");
     assert_eq!((contacts[0].sound_profile, contacts[0].identity), (73, u64::from(id)));
     assert_eq!(contacts[0].source, ContactSource::Ground);
+    assert_eq!(contacts[0].body_pair, Some([u64::from(id), 0]));
     assert!(contacts[0].velocity.y < -9.0 && contacts[0].delta_v > 0.0);
     assert!(!contacts[0].bottom && !contacts[0].detached);
 }
@@ -66,7 +69,7 @@ fn vehicle_prop_sound_survives_a_discarded_ai_impact_without_duplicating_the_car
     let mut world = PropWorld::default();
     world.add_tile(1, &mut placed);
     let mut impact = Impact::default();
-    world.collide_vehicle(&mut car(20.0), None, &mut impact);
+    world.collide_vehicle_admitted(&mut car(20.0), None, &mut impact, 1 << 63, false, || true);
     assert_eq!(impact.sounds.len(), 1, "only the car endpoint belongs to its local impact feed");
     assert_eq!(impact.sounds[0].sound_profile, 0);
     let car_contact = impact.sounds[0];
@@ -75,6 +78,8 @@ fn vehicle_prop_sound_survives_a_discarded_ai_impact_without_duplicating_the_car
     assert_eq!(contacts.len(), 1);
     let prop_contact = contacts[0];
     assert_eq!(prop_contact.sound_profile, 74);
+    assert_eq!(prop_contact.body_pair, Some([1 << 63, u64::from(placed[0].prop_id)]));
+    assert_eq!(prop_contact.body_pair, car_contact.body_pair);
     assert_eq!(prop_contact.identity, u64::from(placed[0].prop_id));
     assert!(prop_contact.detached && prop_contact.delta_v > 0.0);
     assert_eq!(prop_contact.normal, -car_contact.normal);

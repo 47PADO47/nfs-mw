@@ -30,6 +30,8 @@ pub struct RacerStats {
     pub sixty_at: Option<f32>,
     /// Race seconds when the distance first reached [`QUARTER_MILE`].
     pub quarter_at: Option<f32>,
+    /// Successful shifts in a rated drag transmission.
+    pub perfect_shifts: Option<u32>,
 }
 
 impl RacerStats {

@@ -41,7 +41,8 @@ fn cloud_height(h: f32, kind: f32) -> f32 {
 
 fn density(p: vec3<f32>, amount: f32, footprint: f32) -> f32 {
     let height = (p.z - CLOUD_BOTTOM) / CLOUD_THICKNESS;
-    if height <= 0.0 || height >= 1.0 { return 0.0; }
+    // Even the storm profile ends at 0.95. Skip the weather map above it.
+    if height <= 0.0 || height >= 0.95 { return 0.0; }
     // Scroll is seconds * 0.02. Bound height-dependent shear so long sessions
     // and clock seeks do not stretch clouds into arbitrarily thin streaks.
     let wind = material.options.y * mix(0.65, 0.95, amount);
@@ -63,14 +64,23 @@ fn density(p: vec3<f32>, amount: f32, footprint: f32) -> f32 {
     if profile <= 0.0 { return 0.0; }
     let base = textureSampleLevel(cloud_noise, cloud_sampler, q/25.0, clamp(log2(max(footprint * 128.0 / 25.0, 1.0)), 0.0, 2.0));
     let low_fbm = dot(base.gba, vec3(0.625, 0.25, 0.125));
-    var cloud = remap_cloud(base.r, -(1.0-low_fbm), 1.0);
-    cloud = remap_cloud(cloud, 1.0-coverage, 1.0) * coverage;
-    cloud *= profile;
+    let shape = remap_cloud(base.r, -(1.0-low_fbm), 1.0);
+    // shape <= 1 and coverage > 0.001, so remapping then multiplying by
+    // coverage cancels the division with only the lower clamp left.
+    let cloud = max(shape - (1.0-coverage), 0.0) * profile;
     if cloud <= 0.0 { return 0.0; }
     let detail_position = q + vec3(wind*0.27, -wind*0.16, wind*0.035);
-    let detail = textureSampleLevel(cloud_detail, cloud_sampler, detail_position/1.5, log2(max(footprint * 32.0 / 1.5, 1.0))).rgb;
+    // Let the view resolve small billows. Keep the much wider shadow and light
+    // footprints on their original mip chain so fine detail cannot shimmer there.
+    let resolved = 1.0 - smoothstep(0.08, 0.24, footprint);
+    let lod = max(0.0, log2(footprint * 32.0 / 1.5) - 0.65 * resolved);
+    let detail = textureSampleLevel(cloud_detail, cloud_sampler, detail_position/1.5, lod).rgb;
     let erosion = dot(detail, vec3(0.625, 0.25, 0.125));
-    let result = remap_cloud(cloud, erosion*0.1, 1.0);
+    // Use the cellular field's finer octaves to break up edges around the
+    // original mean threshold. Do not create isolated density in empty air.
+    let edge = dot(detail, vec3(0.35, 0.4, 0.25)) - 0.47;
+    let threshold = clamp(erosion*0.1 + 0.32*resolved*edge, 0.006, 0.22);
+    let result = remap_cloud(cloud, threshold, 1.0);
     return pow(result, mix(1.0, 0.75, amount));
 }
 
@@ -89,13 +99,9 @@ fn cloud_phases(mu: f32) -> vec4<f32> {
     return phases;
 }
 fn cloud_scattering(optical_depth: f32, phases: vec4<f32>) -> f32 {
-    var attenuation = 1.0;
-    var contribution = 1.0;
-    var result = 0.0;
-    for (var i = 0; i < 4; i++) {
-        result += contribution * phases[i] * exp(-10.0 * optical_depth * attenuation);
-        attenuation *= 0.5;
-        contribution *= 0.6;
-    }
-    return result;
+    // The four attenuations have exponents in the ratio 8:4:2:1.
+    let t = exp(-1.25 * optical_depth);
+    let t2 = t*t;
+    let t4 = t2*t2;
+    return dot(phases, vec4(t4*t4, 0.6*t4, 0.36*t2, 0.216*t));
 }

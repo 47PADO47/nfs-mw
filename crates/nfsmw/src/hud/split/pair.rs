@@ -64,7 +64,7 @@ impl Pair {
         }
         self.language.apply(&mut self.runtime);
         self.runtime.update(dt);
-        let _ = self.runtime.take_outgoing();
+        crate::hud::message_card::play_posts(&mut self.runtime);
     }
 
     /// The trees to draw, placed in the window: the first player's, then the second's.

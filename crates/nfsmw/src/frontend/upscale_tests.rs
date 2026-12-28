@@ -7,20 +7,11 @@ fn defaults() -> Settings {
 }
 
 #[test]
-fn the_video_screen_groups_spatial_upscaling_after_the_profile_controls() {
+fn the_video_page_keeps_the_scale_and_its_sharpening_together() {
     let rows = rows(Category::Video, &crate::settings::test_caps::native());
     let titles: Vec<_> = rows.iter().map(|r| r.title).collect();
     let first = titles.iter().position(|t| *t == Title::Key("options-render-scale")).expect("render scale row");
-    assert_eq!(
-        titles[first - 1..first + 3],
-        [
-            Title::Key("options-advanced-graphics"),
-            Title::Key("options-render-scale"),
-            Title::Key("options-upscaler"),
-            Title::Key("options-sharpening")
-        ],
-        "resolution controls sit together before scene effects"
-    );
+    assert_eq!(titles[first + 1], Title::Key("options-sharpening"), "the fine controls sit together");
 }
 
 #[test]
@@ -55,19 +46,16 @@ fn a_scale_between_presets_moves_to_the_next_preset_in_that_direction() {
 fn the_upscaler_row_cycles_both_ways_and_records_only_itself() {
     let (mut s, mut c) = (defaults(), Partial::default());
     assert_eq!(Setting::Upscaler.data(&s), Data::Text("FSR 1".into()));
-    for name in ["FSR 3", "FSR 4", "DLSS", "Off", "Bilinear"] {
+    for name in ["FSR 3", "FSR 4", "DLSS", "Auto", "Off", "Bilinear"] {
         Setting::Upscaler.step(&mut s, &mut c, true);
         assert_eq!(Setting::Upscaler.data(&s), shown(name));
     }
     assert_eq!(s.upscaler, UpscaleMode::Bilinear, "right from the last wraps to the first");
     assert_eq!(c, Partial { upscaler: Some(UpscaleMode::Bilinear), ..Partial::default() });
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    assert_eq!(s.upscaler, UpscaleMode::Bilinear, "six values make a full turn");
+    for _ in 0..7 {
+        Setting::Upscaler.step(&mut s, &mut c, false);
+    }
+    assert_eq!(s.upscaler, UpscaleMode::Bilinear, "seven values make a full turn");
     Setting::Upscaler.step(&mut s, &mut c, false);
     assert_eq!(s.upscaler, UpscaleMode::Off);
 }

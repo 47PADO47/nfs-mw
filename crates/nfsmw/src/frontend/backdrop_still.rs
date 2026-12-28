@@ -26,10 +26,6 @@ pub(super) struct StillKey {
 impl MenuScene {
     /// Whether the casters and the floor capture would come out as they did at the last call; remembers this call's
     /// inputs for the next.
-    pub(super) fn still_unchanged(&mut self, renderer: &dyn RenderBackend) -> bool {
-        self.still_unchanged_from(renderer, None)
-    }
-
     pub(super) fn still_unchanged_from(&mut self, renderer: &dyn RenderBackend, camera: Option<CameraPose>) -> bool {
         let key = self.still_key(renderer, camera);
         let same = self.still.as_ref() == Some(&key);
@@ -46,7 +42,7 @@ impl MenuScene {
             hash.params(&frame);
             hash.instances(parts);
         }
-        if let Some(pose) = camera.or_else(|| self.rig.pose().filter(|_| self.look.camera_intro().is_some())) {
+        if let Some(pose) = camera.or_else(|| self.rig.pose_in(aspect).filter(|_| self.look.camera_intro().is_some())) {
             let lens = pose.lens(aspect);
             hash.mat4(&lens.view);
             hash.projection(&lens.projection);

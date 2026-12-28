@@ -5,7 +5,7 @@ use blackbox_race::{Course, RaceConfig};
 use nfsmw_data::gameplay::{GameplayData, Race, RaceStory, RaceType};
 
 use super::grid;
-use super::heat::{self, HeatChase, Police};
+use super::heat::{self, Police};
 use super::setup::{self, RaceOptions};
 use super::startable;
 use super::wrong_way;
@@ -131,10 +131,14 @@ impl WorldScene {
             (Some(setup), false) => vec![setup.second_player()],
             (None, _) => setup::opponents_of(&data, &race, &options, &resolve_preset),
         };
-        let opponents: Vec<_> = people.iter().map(|seat| seat.opponent()).chain(race_opponents).collect();
+        let mut opponents: Vec<_> = people.iter().map(|seat| seat.opponent()).chain(race_opponents).collect();
         let pool = stock_pool(&self.dir);
+        self.assign_opponent_cars(&mut opponents);
         let has_road = self.traffic.is_some();
         let mut plan = plan_racers(&race, &start, &opponents, &pool, has_road);
+        if split.is_none() && people.is_empty() && !race.params.rolling_start {
+            grid::road_slots(self.traffic.as_ref(), &start, &opponents, &mut plan);
+        }
         if !options.career
             && split.is_none()
             && people.is_empty()
@@ -146,7 +150,8 @@ impl WorldScene {
             let slot = traffic.race_grid_slot(plan.len(), seed);
             grid::move_player(&mut plan, slot);
         }
-        super::names::name_opponents(&mut plan, &self.dir, race.key ^ self.rules.name_seed());
+        let seed = race.key ^ self.rules.name_seed();
+        super::names::name_opponents(&mut plan, &self.dir, seed);
         if let Some(setup) = &split {
             if plan.len() < 2 {
                 return Err("a split-screen race needs the road network of the track".into());
@@ -157,25 +162,31 @@ impl WorldScene {
         if !people.is_empty() {
             self.seat_race_people(&mut plan, &people)?;
         }
+        let mut looks = blackbox_roads::SplitMix(u64::from(seed));
+        for racer in plan.iter_mut().skip(1) {
+            racer.appearance = racer
+                .model
+                .as_deref()
+                .and_then(|model| super::super::racer_appearance::key(model, racer.person.is_some(), &mut looks));
+        }
         self.stand_on_intro_grid(&race, &start, options.career, &mut plan);
+        for racer in &mut plan {
+            racer.spawn = grid::at_road_height(self.traffic.as_ref(), racer.spawn);
+        }
         let p = &race.params;
         let prepared = Prepared {
             course,
-            config: setup::config_of(&race),
+            config: if people.is_empty() { setup::config_of(&race) } else { setup::net_config_of(&race) },
             rolling: p.rolling_start,
             initial_speed: p.initial_speed.max(0.0),
             // Nothing slows the leader between two people.
-            catch_up: options.catch_up.unwrap_or(p.catch_up) && split.is_none(),
+            catch_up: (options.career || options.catch_up.unwrap_or(p.catch_up)) && split.is_none(),
         };
         let prepared_catch_up = prepared.catch_up;
         let held = !prepared.rolling || plan[0].rolling_speed.is_some();
         let speed = if held { 0.0 } else { prepared.initial_speed };
         let player_spawn = plan[0].spawn;
-        if let Some(drive) = self.players.lead_mut() {
-            drive.set_launch_mode(race.race_type == Some(RaceType::Drag));
-            drive.place_exactly(player_spawn, speed);
-            drive.hold_on_grid(held);
-        }
+        self.ready_race_start(player_spawn, speed, held, race.race_type == Some(RaceType::Drag));
         self.view = View::Chase;
         let previous_traffic = self.traffic_manual;
         let drag = race.race_type == Some(RaceType::Drag);
@@ -185,26 +196,15 @@ impl WorldScene {
             false => previous_traffic.unwrap_or(self.traffic_setting.cars as usize),
         };
         self.traffic_manual = Some(cars);
-        // A Heat Level above None starts a chase at the green light (`heat.rs`) and the car carries its heat into any later
-        // chase; None calls off a chase unless the race is a pursuit race (`docs/specs/custom-race.md` section 4). A split-screen
+        // The police stay out at the start and may join later; none do in a race without them (`heat.rs`). A split-screen
         // race has no police (`docs/specs/split-screen.md`).
         let police = match split.is_some() && coop.is_none() {
             true => Police::CallOff,
             false => heat::police_of(options.heat, p.pursuit_race, p.cops_in_race),
         };
         if let Some(traffic) = self.traffic.as_mut() {
-            match police {
-                Police::Chase(heat) => traffic.set_carried_heat(heat as f32),
-                Police::CallOff => traffic.stop_pursuit(),
-                Police::Keep => {
-                    if p.force_heat_level > 0 {
-                        let carried = traffic.heat_value().max(p.force_heat_level as f32);
-                        traffic.set_carried_heat(carried);
-                    }
-                }
-            }
+            police.ready(traffic, p, options.heat, options.from_menu);
         }
-        let heat_chase = police.chase().map(HeatChase::Waiting);
         log::info!(
             "race: {} ({:?}), {} lap(s), {} opponent(s), traffic {} car(s)",
             race.name,
@@ -222,8 +222,9 @@ impl WorldScene {
         self.lift_region_gates();
         let walls = self.raise_race_walls(&race.barriers);
         // The route and its shortcuts are searched with the walls up (they read them); an intro scene plays with them down.
-        let route = self.build_race_route(&prepared.course, player_spawn);
-        let shortcuts = self.race_shortcuts(&race, route.as_deref());
+        let mut route = self.build_race_route(&prepared.course, player_spawn);
+        let shortcuts = self.race_shortcuts(&race, &mut route);
+        self.start_race_traffic(&prepared.course, route.as_deref(), &shortcuts, p);
         let intro_nis = super::intro::has_intro_nis(&race.story, options.career);
         let deferred_walls = if intro_nis { race.barriers.clone() } else { Vec::new() };
         let walls = if intro_nis { self.lower_race_walls(walls) } else { walls };
@@ -234,13 +235,11 @@ impl WorldScene {
             Some(_) => self.finish_flares.clear(),
             None => self.show_finish_flares(&data, &race),
         }
-        crate::scenes::world::ai::configure_pursuit_context(
-            self,
-            super::police_context::context_of(&race, options.career),
-        )?;
+        crate::scenes::world::ai::configure_pursuit_context(self, super::police_context::context_of(&race, &options))?;
         if options.career {
             self.apply_career_environment(&race.story);
         }
+        self.wear_race_sky(options.time, options.weather);
         self.race = Some(RaceSession {
             event: crate::career::race_event_id(&race),
             map: crate::hud::MapSource::of_race(
@@ -257,6 +256,7 @@ impl WorldScene {
             setup: Some(prepared),
             previous_traffic,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: prepared_catch_up,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,
@@ -264,6 +264,7 @@ impl WorldScene {
             log_clock: 0.0,
             banner: Banner::default(),
             launch_banner: Banner::default(),
+            next_toll: Default::default(),
             lap_mark: 0.0,
             result: None,
             report: None,
@@ -274,7 +275,6 @@ impl WorldScene {
             cash_value: options.cash.unwrap_or_else(|| race.win_cash_value()),
             pool,
             challenge: None,
-            heat_chase,
             walls,
             deferred_walls,
             collisions: 0,
@@ -282,6 +282,7 @@ impl WorldScene {
             route,
             map_route,
             shortcuts,
+            shortcut_seed: 0,
             restarted: false,
         });
         Ok(format!("{}: {} racer(s), getting to the grid", race.name, racers))
@@ -318,7 +319,7 @@ fn player_name() -> String {
     alias.unwrap_or_else(|| crate::i18n::t!("race-player-fallback"))
 }
 
-fn plan_racers(
+pub(super) fn plan_racers(
     race: &Race,
     start: &nfsmw_data::gameplay::Placement,
     opponents: &[setup::Opponent],
@@ -331,12 +332,14 @@ fn plan_racers(
         name_label: None,
         model: None,
         spawn: slot(start),
+        road_alternate: None,
         rolling_speed: None,
         grid_slot: 0,
         skill: 1.0,
         bias: 1.0,
         tried: Vec::new(),
         person: None,
+        appearance: None,
     }];
     if !has_road {
         return plan;
@@ -350,12 +353,14 @@ fn plan_racers(
             name_label: opponent.name_label.clone(),
             model: Some(model),
             spawn: slot(&placement),
+            road_alternate: None,
             rolling_speed: None,
             grid_slot: i + 1,
             skill: opponent.skill,
             bias: opponent.bias,
             tried: Vec::new(),
             person: None,
+            appearance: None,
         });
     }
     plan

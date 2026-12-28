@@ -54,6 +54,9 @@ pub struct CareerData {
     pub ranks: Option<RankThresholds>,
     /// The gameplay data the bins, milestones and traps came from (races, triggers, markers, types).
     pub gameplay: GameplayData,
+    /// The garage awards each Blacklist bin grants when it is entered (`docs/specs/garage-part-order.md`, "Unlock
+    /// progress"). Empty when the install has none or [`CareerData::from_parts`] built the tables.
+    pub shop_awards: Vec<nfsmw_data::car::shop_unlocks::Unlock>,
 }
 
 impl CareerData {
@@ -66,13 +69,35 @@ impl CareerData {
         let gameplay = gameplay::load(dir)?;
         let attributes = shared::attributes(dir)?;
         let frontend = frontend_database(dir, &attributes)?;
-        let cars = career_cars::in_stable_order(
-            career_cars::catalogue(&frontend),
-            &career_cars::vehicle_walk_order(&frontend),
-        );
+        let cars = stable_catalogue(&frontend);
         let heat = pursuit::career_heat(&attributes);
         let ranks = rank_thresholds::rank_thresholds(&frontend);
-        Ok(CareerData::from_parts(gameplay, &cars, heat, ranks))
+        let mut data = CareerData::from_parts(gameplay, &cars, heat, ranks);
+        match nfsmw_data::car::shop_unlocks::load(dir) {
+            Ok(awards) => data.shop_awards = awards.to_vec(),
+            Err(e) => log::warn!("career: no garage awards for the Blacklist bins: {e:#}"),
+        }
+        // Pink slips refer to installed preset rides, not saleable car-lot collections.
+        if let Ok(tables) = nfsmw_data::car::CarTables::load(dir) {
+            let rivals = (2..=15).map(|rank| format!("BL{rank}"));
+            for name in rivals.chain([super::FINAL_PRESET.to_owned()]) {
+                let Some(ride) = tables.preset(&name) else { continue };
+                let Some(mut car) = data
+                    .cars
+                    .iter()
+                    .find(|c| c.frontend_key == ride.fe_key as u32)
+                    .or_else(|| data.cars.iter().find(|c| c.vehicle_key == ride.vehicle_key as u32))
+                    .cloned()
+                else {
+                    continue;
+                };
+                car.handle = blackbox_hash::bstring_hash(&ride.preset_name);
+                car.for_sale = false;
+                car.name = name;
+                data.cars.push(car);
+            }
+        }
+        Ok(data)
     }
 
     /// The career tables of the install, read once per session: the same `Arc` while the files they come from are
@@ -92,7 +117,7 @@ impl CareerData {
         let milestones = gameplay.milestones.iter().filter_map(milestone_def).collect();
         let traps = gameplay.speed_traps.iter().filter_map(trap_def).collect();
         let cars: Vec<LotCar> = cars.iter().filter_map(lot_car).collect();
-        CareerData { bins, milestones, traps, cars, heat, ranks, gameplay }
+        CareerData { bins, milestones, traps, cars, heat, ranks, gameplay, shop_awards: Vec::new() }
     }
 }
 
@@ -109,6 +134,17 @@ pub fn car_stats(dir: &GameDir, physics: &PhysicsData, name: &str) -> Option<Car
     })?;
     let time_to_100 = time_to_speed(SPEED_100_MPH, performance.top_speed, |speed| performance.acceleration_at(speed));
     Some(CarStats { top_speed: performance.top_speed, handling: performance.start_grip, time_to_100 })
+}
+
+/// The same stable order as the career, without loading its events or profile.
+pub(crate) fn stock_catalogue(dir: &GameDir) -> Result<Vec<CatalogueCar>> {
+    let attributes = shared::attributes(dir)?;
+    let frontend = frontend_database(dir, &attributes)?;
+    Ok(stable_catalogue(&frontend))
+}
+
+fn stable_catalogue(frontend: &Database) -> Vec<CatalogueCar> {
+    career_cars::in_stable_order(career_cars::catalogue(frontend), &career_cars::vehicle_walk_order(frontend))
 }
 
 /// The attribute database with `GLOBAL/FE_ATTRIB.bin` added: the `frontend` collections of the car lot and the rap

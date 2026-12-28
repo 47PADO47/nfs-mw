@@ -82,9 +82,17 @@ pub fn run(cli: Cli) -> Result<()> {
     // The seed and the stock rules are set before the settings, the mods or any random source is read.
     if let Some(view) = command.view_args() {
         crate::parity::init(view.parity_options());
+        // The mods and a world may be read before there is a renderer to ask, which then has its say.
+        crate::scenes::world::texture_stream::set_enabled(true);
+        if let Some(dir) = game_install::cache_dir(&nfsmw_data::game::SPEC) {
+            crate::modding::content::replace::prepared::keep_in(dir.join("pictures"));
+        }
     }
     if let Some(race_run) = command.race_run() {
         crate::parity::race_run::init(race_run.options(|name| std::env::var(name).ok()));
+    }
+    if let Command::ViewWorld { skip_cinematics: true, .. } = &command {
+        crate::parity::career_trace::set_run_options(false, true, false);
     }
     if let Command::Play { career_run, .. } = &command {
         let path =
@@ -166,27 +174,46 @@ pub fn run(cli: Cli) -> Result<()> {
             crate::app::run(Box::new(scene), &Settings::load(view.settings_layer()), run_options)
         }
         Command::Play { skip_boot, drive, aliases, ui_script, boot_flow, career_run, view, .. } => {
+            // Before the install and the mods are read: that takes seconds, and the shaders of a new version far more.
+            let hidden = view.screenshot.is_some() || view.offscreen || view.bench_seconds.is_some();
+            crate::app::start_screen::open(&Settings::load(view.settings_layer()), hidden);
             let (dir, mods) = crate::modding::open_install(game_dir, &view)?;
             let settings = Settings::load(view.settings_layer());
-            let scripted = skip_boot || (ui_script.is_some() && !boot_flow);
+            let scripted = skip_boot || ((ui_script.is_some() || settings.boot_to_menu) && !boot_flow);
             let start = match career_run.new_career {
                 Some(alias) => crate::frontend::Start::NewCareer(alias),
                 None => start::of(drive || session_starts(&launch), aliases, scripted, settings.skip_intro),
             };
             run_front_end(&dir, &settings, mods, (start, &launch), ui_script.as_deref(), None, &view, false)
         }
-        Command::ViewScreen { name, pause, options, safehouse, sms, category, ui_script, look, car, view } => {
+        Command::ViewScreen {
+            name,
+            pause,
+            options,
+            safehouse,
+            sequence,
+            sms,
+            category,
+            ui_script,
+            look,
+            car,
+            view,
+        } => {
             let (dir, mods) = crate::modding::open_install(game_dir, &view)?;
             let category = match category.to_ascii_lowercase().as_str() {
                 "audio" => crate::frontend::Category::Audio,
                 "video" => crate::frontend::Category::Video,
+                "video-advanced" => crate::frontend::Category::VideoAdvanced,
                 "gameplay" => crate::frontend::Category::Gameplay,
                 "player" => crate::frontend::Category::Player,
                 "hud" => crate::frontend::Category::Hud,
                 "controls" => crate::frontend::Category::Controls,
                 "discord" => crate::frontend::Category::Discord,
+                "mods" => crate::frontend::Category::Mods,
                 other => {
-                    anyhow::bail!("unknown category {other:?} (audio, video, gameplay, player, hud, controls, discord)")
+                    anyhow::bail!(
+                        "unknown category {other:?} (audio, video, video-advanced, gameplay, player, hud, controls, discord, mods)"
+                    )
                 }
             };
             if crate::ui::Catalog::load(&dir, &crate::ui::SCREEN_FILES).find(&name).is_none() {
@@ -198,11 +225,14 @@ pub fn run(cli: Cli) -> Result<()> {
                 for id in &sms {
                     anyhow::ensure!(career.settings.sms.deliver(*id), "there is no text message {id}");
                 }
+                if safehouse {
+                    crate::frontend::preview::prepare(&name, &mut career);
+                }
                 crate::career::CareerHandle::shared().set(career);
             }
             let start = crate::frontend::Start::Screen(
                 name,
-                crate::frontend::Args { pause, options, safehouse, category, ..Default::default() },
+                crate::frontend::Args { pause, options, safehouse, sequence, category, ..Default::default() },
             );
             let settle = view.screenshot.is_some().then_some("wait 2");
             let look = look.map(|kind| crate::frontend::Look::from_cli(&kind, car.as_deref())).transpose()?;

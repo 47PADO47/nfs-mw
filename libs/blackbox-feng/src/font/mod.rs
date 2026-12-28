@@ -49,6 +49,8 @@ pub struct Font {
     pub flags: i32,
     pub ascent: u8,
     pub descent: u8,
+    /// Font chunks include a border on every side. Host-built cells include only an extra column.
+    bordered: bool,
     glyphs: Vec<Glyph>,
     kerns: Vec<Kern>,
 }
@@ -124,9 +126,28 @@ impl Font {
             flags,
             ascent,
             descent,
+            bordered: true,
             glyphs,
             kerns,
         })
+    }
+
+    /// A font made by the host rather than read from a chunk: `glyphs` sorted by unicode, without kerning, and the line as
+    /// its ascent and descent.
+    pub fn from_glyphs(name: &str, texture_name: &str, (ascent, descent): (u8, u8), glyphs: Vec<Glyph>) -> Self {
+        Self {
+            hash: fe_hash_upper(name),
+            texture_hash: fe_hash_upper(texture_name),
+            name: name.to_owned(),
+            texture_name: texture_name.to_owned(),
+            version: 0,
+            flags: 0,
+            ascent,
+            descent,
+            bordered: false,
+            glyphs,
+            kerns: Vec::new(),
+        }
     }
 
     /// The glyph for a UTF-16 unit, found by binary search (the table is sorted by unicode).

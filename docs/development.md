@@ -6,10 +6,11 @@ Everything you need to build, run and contribute to the project.
 
 | Tool | Version | What it's for |
 |---|---|---|
-| **Rust** (stable) | latest stable | Building the project. Install via [rustup](https://rustup.rs/). |
-| **NFS: Most Wanted** | PC v1.3 or Black Edition | The game install — all data is read at runtime. |
+| **Rust** | [Repository toolchain](../rust-toolchain.toml) | Install via [rustup](https://rustup.rs/) to pick up the nightly compiler and components. |
+| **NFS: Most Wanted** | PC v1.3 or Black Edition | Required for play, viewers and install tests. You can build and run synthetic tests without it. |
 
-That's it for building and running the viewers.
+On Ubuntu, install `libudev-dev`, `libasound2-dev` and `pkg-config`. The Linux launcher uses X11 and
+the desktop portal for file dialogs. See the [build command](../README.md#build-and-check) for the native game and launcher.
 
 ## Recommended
 
@@ -75,11 +76,9 @@ written from the manifest and have not been run.
 
 ## Developer tools
 
-The game has developer panels: **F12** the console (`help` lists its commands), **F8** the [graphics lab](graphics-lab.md), **F5** the
-[extra options](extra-options.md), **F6** the [garage overlay](garage-overlay.md), **F9 / F10** the performance trace and **F11** the vehicle
-panel. Every panel can be reached and closed with a controller: L3 + R3 open the devtools menu. The vehicle panel, the `vehicle` and
-`gear` commands (the options of the vehicle on show, read from its components or its categories, and the rider's gear) and the controller
-navigation are in [devtools-vehicle.md](devtools-vehicle.md). Panels can be opened in a screenshot run with `--exec "devtools vehicle"`.
+**F7** (or L3 + R3), **F5**, **F6**, **F8**, **F11** and **F12** open the developer panels: home, world, cars, graphics, vehicle and console. They share one
+frame, one set of keys and the controller; [devtools.md](devtools.md) describes them, the overlays, and the shot line that lets a picture be
+taken again from a screenshot. Panels can be opened in a screenshot run with `--exec "devtools vehicle parts"`.
 
 ## Editor setup
 

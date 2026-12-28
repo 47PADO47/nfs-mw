@@ -53,17 +53,31 @@ impl WorldScene {
         let pose = self.players.lead()?.render_pose();
         let rev = self.nis.player_rev();
         let mut state = self.players.lead_mut()?.car_sound()?;
-        if let Some(rev) = rev {
-            let apply = |input: &mut blackbox_carsound::CarInput| {
+        let motion = self.nis.car_motion(super::nis::Target::Player).map(|(motion, _)| motion);
+        let road_off = self.nis.screen().road_noise_off();
+        let apply = |input: &mut blackbox_carsound::CarInput| {
+            if road_off {
+                for wheel in &mut input.wheels {
+                    wheel.road_noise_loop = blackbox_carsound::NO_ROAD_NOISE;
+                }
+            }
+            if let Some(motion) = motion {
+                input.nos_active = motion.nitro;
+                if let Some((rpm, throttle)) = motion.rev_input() {
+                    input.rpm_pct = rpm;
+                    input.throttle = throttle;
+                }
+            }
+            if let Some(rev) = rev {
                 input.rpm_pct = ((rev.rpm - 1000.0) / 9000.0).clamp(0.0, 1.0);
                 input.scripted_rpm = Some(rev.rpm);
                 input.throttle = rev.torque / 100.0;
                 input.pre_race = true;
-            };
-            apply(&mut state.input);
-            for tick in &mut state.ticks {
-                apply(&mut tick.input);
             }
+        };
+        apply(&mut state.input);
+        for tick in &mut state.ticks {
+            apply(&mut tick.input);
         }
         Some(self.listened_car_state(state, pose))
     }
@@ -101,13 +115,17 @@ impl WorldScene {
         set_pre_race(&mut state, before_go);
         let lens = self.gameplay_lens(1.0);
         let (camera_state, view_value) = match self.camera_mode {
+            _ if self.moment.hides_hud() => (4, 32767),
+            _ if self.moment_shots.cams.car_shot() && !self.moment_shots.cams.totalled() => (3, 32767),
             CameraMode::Bumper => (1, 0),
             CameraMode::Hood => (2, 4000),
             _ => (0, 32767),
         };
         state.view = crate::audio::AudioView {
+            lightning: self.storm.thunder(self.rain.visible_intensity()),
             rain_intensity: self.rain.intensity(),
             weather_streaming: !self.residency.complete(),
+            car_identity: state.view.car_identity,
             car_position: pose.position,
             car_forward: pose.rotation * glam::Vec3::X,
             camera_position: lens.position,
@@ -116,6 +134,8 @@ impl WorldScene {
             view_value,
             speedbreaker: self.sound_speedbreaker_active,
             speedbreaker_mix: None,
+            stream_mix: None,
+            options: Default::default(),
             environment: self
                 .audio_environment
                 .as_ref()

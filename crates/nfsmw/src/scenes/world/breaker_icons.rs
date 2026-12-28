@@ -48,6 +48,11 @@ impl BreakerIcons {
         self.fired(fired);
     }
 
+    /// Every prop was restored (a race is entered or restarted): every icon is back.
+    pub fn show_all(&mut self) {
+        self.hidden.clear();
+    }
+
     /// Breakers opened zones here: the icons within [`HIDE_RADIUS`] go.
     pub fn fired(&mut self, fired: &[Fired]) {
         for (index, icon) in self.places.iter().enumerate() {
@@ -58,7 +63,12 @@ impl BreakerIcons {
     }
 
     fn shown(&self) -> impl Iterator<Item = Vec3> + '_ {
-        self.places.iter().enumerate().filter(|(index, _)| !self.hidden.contains_key(index)).map(|(_, at)| *at)
+        self.visible_markers().map(|(_, at)| at)
+    }
+
+    /// Keep the track index stable when an earlier breaker disappears.
+    pub(super) fn visible_markers(&self) -> impl Iterator<Item = (usize, Vec3)> + '_ {
+        self.places.iter().copied().enumerate().filter(|(index, _)| !self.hidden.contains_key(index))
     }
 
     /// The icons for the minimap, while a chase is on. Nearest first is the style's business.

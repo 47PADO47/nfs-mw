@@ -62,7 +62,7 @@ fn q15(value: f32) -> i32 {
 }
 
 pub fn publish(m: &mut Mixer, f: &Frame<'_>, view: &crate::audio::AudioView) {
-    crate::audio::speedbreaker::publish(m, view);
+    view.publish_mix(m);
     let (input, engine) = (f.input, f.engine);
     physics(m, input, engine, view);
     set(m, controller::ENGINE, 0, ENGINE_UPGRADE_LEVEL);

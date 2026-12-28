@@ -2,7 +2,7 @@
 //! and the bounty the wreck added (`Civic Cruiser` over `Combo Bounty: 2,500`). Which label each cop car takes, what the
 //! number is and how the line plays are in `docs/specs/hud-pursuit-takedown.md`.
 
-use super::race::Message;
+use super::race::{Message, Wreck};
 use crate::i18n::{self, fmt::grouped};
 
 /// The language label of each cop car's takedown line, by vehicle name **[exe]**. Both of Cross's cars take his line; a
@@ -31,11 +31,17 @@ pub fn fill(label_text: &str, bounty: u32) -> String {
     label_text.replace('^', "\n").replace("%$d", &grouped(i64::from(bounty)))
 }
 
-/// The takedown line of the chase's `count`th wreck, a `car` that added `bounty`; `None` for a car with no line or a
-/// label the language does not have.
-pub fn message(count: u32, car: &str, bounty: u32) -> Option<Message> {
+/// The car's name as the label gives it: its first line.
+pub fn name_in(label_text: &str) -> &str {
+    label_text.split('^').next().unwrap_or_default().trim()
+}
+
+/// The takedown line of a `car` that added `bounty` at the destruction multiplier `combo`; `None` for a car with no line or
+/// a label the language does not have.
+pub fn message(serial: u32, car: &str, bounty: u32, combo: u32) -> Option<Message> {
     let text = i18n::game(label_of(car)?)?;
-    Some(Message::takedown(count, fill(&text, bounty)))
+    let wreck = Wreck { car: name_in(&text).to_owned(), bounty, combo };
+    Some(Message::takedown(serial, fill(&text, bounty), wreck))
 }
 
 #[cfg(test)]
@@ -56,5 +62,6 @@ mod tests {
     fn the_label_breaks_at_its_caret_and_takes_the_grouped_bounty() {
         assert_eq!(fill("Civic Cruiser^Combo Bounty: %$d", 2500), "Civic Cruiser\nCombo Bounty: 2,500");
         assert_eq!(fill("SUV Heavy^Combo Bounty: %$d", 750), "SUV Heavy\nCombo Bounty: 750");
+        assert_eq!(name_in("SUV Heavy^Combo Bounty: %$d"), "SUV Heavy");
     }
 }

@@ -116,7 +116,8 @@ fn the_ground_contacts_of_the_double_are_those_of_the_step_and_not_of_the_last_f
         ride.begin_body(&mut vehicle, FIXED_STEP);
         ride.finish_body(&mut vehicle, FIXED_STEP, &ground);
         met |= !vehicle.body_contacts().is_empty();
-        let step = StepStart { input: InputState::default(), weight: 0.0, air: None, delta: FIXED_STEP, terrain: None };
+        let step =
+            StepStart { input: InputState::default(), weight: 0.0, air: None, delta: FIXED_STEP, has_world: false };
         ride.respond(&mut vehicle, &step, &ground);
     }
     assert!(met, "a bike on its side meets the ground");
@@ -227,7 +228,7 @@ fn a_throttle_held_open_with_the_steering_flicked_from_side_to_side_does_not_thr
                 weight: input.weight,
                 air: None,
                 delta: FIXED_STEP,
-                terrain: None,
+                has_world: false,
             };
             ride.begin_body(&mut vehicle, FIXED_STEP);
             ride.finish_body(&mut vehicle, FIXED_STEP, &ground);
@@ -265,8 +266,13 @@ fn wheelie_then(
     let (mut from, mut up) = (0.0, 0.0_f32);
     for step in 0..settle + held {
         let input = if step < settle { before(step) } else { during(step - settle) };
-        let step_start =
-            StepStart { input: input.to_vehicle(), weight: input.weight, air: None, delta: FIXED_STEP, terrain: None };
+        let step_start = StepStart {
+            input: input.to_vehicle(),
+            weight: input.weight,
+            air: None,
+            delta: FIXED_STEP,
+            has_world: false,
+        };
         ride.begin_body(&mut vehicle, FIXED_STEP);
         ride.finish_body(&mut vehicle, FIXED_STEP, &ground);
         ride.respond(&mut vehicle, &step_start, &ground);

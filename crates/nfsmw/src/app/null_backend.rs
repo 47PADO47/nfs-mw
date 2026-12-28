@@ -12,6 +12,7 @@ use blackbox_gfx::{
 #[derive(Default)]
 pub struct ResourceCounts {
     pub focus_filter: blackbox_gfx::FocusFilter,
+    pub motion_blur: Option<blackbox_gfx::MotionBlur>,
     pub meshes: usize,
     pub textures: usize,
     pub texture_destructions: usize,
@@ -40,6 +41,22 @@ pub struct PlanarSnapshot {
     pub receivers: Vec<TextureHandle>,
 }
 
+/// The light, weather and look of the scene, as last set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Surroundings {
+    pub water: blackbox_gfx::SurfaceWater,
+    pub night: Option<f32>,
+    pub sky: blackbox_gfx::SkyState,
+    pub sun_glare: bool,
+    pub look: blackbox_gfx::ColourLook,
+    pub graded: bool,
+    pub focus: blackbox_gfx::FocusFilter,
+    pub lamps: usize,
+    /// The drops on the lens and the particles in the last effect layer.
+    pub lens_drops: usize,
+    pub particles: usize,
+}
+
 pub struct NullBackend {
     pub reflection: Option<ReflectionSnapshot>,
     pub planar: Option<PlanarSnapshot>,
@@ -47,6 +64,7 @@ pub struct NullBackend {
     pub shadow_updates: usize,
     track_reflections: bool,
     size: [u32; 2],
+    pub surroundings: Surroundings,
     pub projected: Option<(FrameParams, [u32; 2], bool, Vec<Instance>)>,
     info: BackendInfo,
     caps: Capabilities,
@@ -61,6 +79,8 @@ pub struct NullBackend {
     /// The live textures of a tracking backend, by handle, with their labels.
     pub texture_labels: std::collections::HashMap<TextureHandle, String>,
     pub texture_sizes: std::collections::HashMap<TextureHandle, [u32; 3]>,
+    /// How many times a live texture got another picture (`replace_texture`).
+    pub texture_replacements: usize,
     pub mesh_draws: std::collections::HashMap<MeshHandle, Vec<blackbox_gfx::DrawRange>>,
     pub mesh_tangents: std::collections::HashMap<MeshHandle, Vec<[f32; 4]>>,
     pub normal_descriptors:
@@ -104,6 +124,7 @@ impl NullBackend {
             track_reflections: false,
             size: [1280, 720],
             projected: None,
+            surroundings: Default::default(),
             info,
             caps,
             settings: GraphicsSettings::default(),
@@ -116,6 +137,7 @@ impl NullBackend {
             mesh_labels: Default::default(),
             texture_labels: Default::default(),
             texture_sizes: Default::default(),
+            texture_replacements: 0,
             mesh_draws: Default::default(),
             mesh_tangents: Default::default(),
             normal_descriptors: Default::default(),
@@ -191,6 +213,28 @@ impl NullBackend {
 impl RenderBackend for NullBackend {
     fn set_focus_filter(&mut self, filter: blackbox_gfx::FocusFilter) {
         self.resources.lock().unwrap().focus_filter = filter;
+        self.surroundings.focus = filter;
+    }
+    fn set_motion_blur(&mut self, blur: Option<blackbox_gfx::MotionBlur>) {
+        self.resources.lock().unwrap().motion_blur = blur;
+    }
+    fn set_night_blend(&mut self, blend: Option<f32>) {
+        self.surroundings.night = blend;
+    }
+    fn set_sky_state(&mut self, state: blackbox_gfx::SkyState) {
+        self.surroundings.sky = state;
+    }
+    fn set_sun_glare(&mut self, glare: Option<blackbox_gfx::SunGlare>) {
+        self.surroundings.sun_glare = glare.is_some();
+    }
+    fn set_colour_look(&mut self, look: blackbox_gfx::ColourLook) {
+        self.surroundings.look = look;
+    }
+    fn set_colour_grade(&mut self, grade: Option<&blackbox_gfx::ColourGrade>) {
+        self.surroundings.graded = grade.is_some();
+    }
+    fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
+        self.surroundings.lamps = lights.len();
     }
     fn info(&self) -> &BackendInfo {
         &self.info
@@ -277,6 +321,15 @@ impl RenderBackend for NullBackend {
             counts.textures -= 1;
             counts.texture_destructions += 1;
         }
+    }
+    fn replace_texture(&mut self, handle: TextureHandle, [width, height]: [u32; 2], _rgba: &[u8]) -> bool {
+        let replaced = self.texture_sizes.get(&handle) == Some(&[width, height, 1]);
+        self.texture_replacements += usize::from(replaced);
+        replaced
+    }
+    /// Nothing is drawn, so a texture without its finest levels is as good as a whole one.
+    fn resizes_textures(&self) -> bool {
+        true
     }
     fn redirect_texture(&mut self, from: TextureHandle, to: Option<TextureHandle>) {
         match to {
@@ -388,7 +441,13 @@ impl RenderBackend for NullBackend {
         self.lighting_updates += 1;
     }
     fn set_environment(&mut self, _environment: Environment<'_>) {}
-    fn set_effects(&mut self, _layer: &EffectLayer) {}
+    fn set_effects(&mut self, layer: &EffectLayer) {
+        self.surroundings.lens_drops = layer.distortion.as_ref().map_or(0, |d| d.regions.len());
+        self.surroundings.particles = layer.particles.len();
+    }
+    fn set_surface_water(&mut self, water: blackbox_gfx::SurfaceWater) {
+        self.surroundings.water = water;
+    }
     fn update_ui_texture(&mut self, patch: &UiTexturePatch<'_>) {
         if patch.offset.is_some() {
             return;

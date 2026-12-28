@@ -38,6 +38,11 @@ impl Streaming {
         }
         section.hidden
     }
+
+    /// Drops what was remembered of every unloaded section: each comes back as placed.
+    pub(super) fn forget(&mut self) {
+        self.sections.clear();
+    }
 }
 
 impl PropWorld {

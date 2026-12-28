@@ -40,6 +40,12 @@ fn batch12_my_cars_initial_slot_uploads_once_and_invalid_slot_falls_back() {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let (mut stock, mut renderer) = loaded(&dir);
     assert!(stock.model.message.is_none(), "{:?}", stock.model.message);
+    assert!(stock.rendered.is_none(), "Add New Car must leave the room empty");
+    assert_eq!(stock.model.add_cars().count(), 32);
+    assert_eq!(stock.model.draft.car, "IS300", "the first stock candidate follows the lot order");
+    stock.begin_garage(&mut renderer).unwrap();
+    stock.preview_garage(&mut renderer, stock.model.draft.clone()).unwrap();
+    super::tests::settled(&mut stock, &mut renderer);
     assert!(stock.model.selected().unwrap().paintable);
     let saved = Selection { color: Some([25, 70, 180]), ..stock.model.draft.clone() };
     let stock_meshes = renderer.mesh_labels.len();
@@ -60,8 +66,8 @@ fn batch12_my_cars_initial_slot_uploads_once_and_invalid_slot_falls_back() {
     assert!(fallback.model.message.as_ref().unwrap().as_ref().unwrap_err().contains("could not be loaded"));
     assert!(fallback.rendered.is_some());
     assert!(fallback.model.custom_slot.is_none());
-    assert_ne!(fallback.model.draft.car, "MISSING_TEST_CAR");
-    assert_eq!(renderer.mesh_labels.len(), stock_meshes);
+    assert_eq!(fallback.model.draft.car, crate::frontend::look::DEFAULT_CAR);
+    assert!(fallback.model.custom_slot_cars.is_empty());
     assert_eq!(renderer.resources.lock().unwrap().mesh_destructions, 0);
     fallback.begin_garage(&mut renderer).unwrap();
     fallback.close(&mut renderer);

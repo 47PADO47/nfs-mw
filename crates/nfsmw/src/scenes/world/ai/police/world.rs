@@ -5,6 +5,8 @@ use super::*;
 use crate::hud::PursuitEndCard;
 use blackbox_pursuit::busted::BustInput;
 use blackbox_pursuit::rules;
+use blackbox_roads::{HeightField, HeliSheet};
+use std::sync::Arc;
 
 impl super::super::TrafficWorld {
     /// Advances the police one frame: heat, infractions, the helicopter and the speed effects. The cops' sight comes
@@ -42,14 +44,17 @@ impl super::super::TrafficWorld {
     }
 
     /// Gives the helicopter the track's height sheet (read once when the track opens).
-    pub fn set_heli_sheet(&mut self, sheet: HeliSheet) {
-        self.police.set_heli_sheet(sheet);
+    /// `joined` is the floor over another game's city.
+    pub fn set_heli_sheet(&mut self, sheet: Option<HeliSheet>, joined: Option<Arc<HeightField>>) {
+        self.police.set_heli_sheet(HeliFloor::new(sheet, joined));
     }
 
     /// [`Self::update_police_with`] with the formation's drive test made from `clear`, lifted 1 m (the tests' callers).
     #[cfg(test)]
     pub fn update_police(&mut self, dt: f32, player: &PlayerView, clear: &dyn Fn(Vec3, Vec3) -> bool) {
-        self.update_police_with(dt, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y));
+        for step in super::fixture_steps(dt) {
+            self.update_police_with(step, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y), &|_| None);
+        }
     }
 
     /// Advances the police one frame. `clear` is the line test of the helicopter's sight; `drivable` is the formation's
@@ -60,6 +65,7 @@ impl super::super::TrafficWorld {
         player: &PlayerView,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
         drivable: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) {
         self.apply_mod_requests();
         self.note_speech_view(player);
@@ -78,7 +84,7 @@ impl super::super::TrafficWorld {
             unit_random: self.rng.police.next_f32(),
             on_road: self.near_road(at),
             nearest_cop: self.nearest_cop(at),
-            hit_traffic: self.sighting(level).recent_hit,
+            hit_traffic: strikes.traffic,
             struck_cop: strikes.cop,
             struck_property: strikes.property,
             hidden: self.police.hiding.latch.hidden(),
@@ -103,7 +109,7 @@ impl super::super::TrafficWorld {
         self.police.note_cops_damaged(self.cops_damaged());
         // Busted first: a busted frame does not tick the escape. `is_busted` stays set until the next chase.
         let busted = !self.shared_bust_held && self.police.tick_busted(dt, pursuing, bust);
-        let evaded = self.police.update_in_world(dt, pursuing, player, sensed, clear);
+        let evaded = self.police.update_in_world(dt, pursuing, player, sensed, clear, heli_section);
         self.publish_to_mods();
         if busted {
             log::info!("the player is busted: the pursuit ends");
@@ -160,6 +166,12 @@ impl super::super::TrafficWorld {
     /// The heat the car carries into the next chase (see `Police::set_carried_heat`).
     pub fn set_carried_heat(&mut self, heat: f32) {
         self.police.set_carried_heat(heat);
+    }
+
+    /// Sets the live heat of the player's car (`Game.SetWorldHeat`): of a running chase and of what the car carries on.
+    pub fn set_live_heat(&mut self, heat: f32) {
+        self.police.set_carried_heat(heat);
+        self.police.set_heat(heat);
     }
 
     /// The infraction log of the chase; kept after it ends until the next chase begins.
@@ -228,7 +240,7 @@ impl super::super::TrafficWorld {
     fn nearest_cop(&self, at: Vec3) -> f32 {
         self.cars
             .iter()
-            .filter(|car| car.is_live_police())
+            .filter(|car| car.is_live_police() && !car.rival_unit)
             .filter(|car| rules::on_level(car.avoidable().position.y - at.y))
             .map(|car| horizontal(car.avoidable().position - at).length())
             .fold(f32::INFINITY, f32::min)
@@ -239,13 +251,13 @@ impl super::super::TrafficWorld {
         self.police.effects().fov_kick_deg
     }
 
-    /// The helicopter's minimap blips, while it flies: its sight cone (active while it sees the player) and its icon.
+    /// The helicopter's minimap blips, while it flies: its sight cone (active during recent contact) and its icon.
     /// The caller shows them only during the pursuit.
     pub(in crate::scenes::world::ai) fn helicopter_blips(&self, out: &mut Vec<crate::hud::MapBlip>) {
         let Some((position, heading)) = self.police.helicopter_blip() else { return };
-        let sees = self.police.helicopter_status().is_some_and(|status| status.in_sight);
+        let tracking = self.police.helicopter_tracking();
         let heading = Some(heading);
-        out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER_CONE, position, active: sees, heading });
+        out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER_CONE, position, active: tracking, heading });
         out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER, position, active: true, heading });
     }
 }

@@ -1,6 +1,6 @@
 // Surface-aware reconstruction of full- or half-resolution sun visibility.
 // Output: visibility, coverage, then the local visibility range (min, max) the history clamp uses.
-struct Params { inverse:mat4x4<f32>, view_proj:mat4x4<f32>, camera:vec4<f32>, sun:vec4<f32>, screen:vec4<f32>, tuning:vec4<f32>, soft:vec4<f32> };
+struct Params { inverse:mat4x4<f32>, view_proj:mat4x4<f32>, camera:vec4<f32>, sun:vec4<f32>, screen:vec4<f32>, tuning:vec4<f32>, soft:vec4<f32>, cycle:vec4<f32> };
 @group(0) @binding(0) var<uniform> params:Params;
 @group(0) @binding(1) var depth:texture_depth_2d;
 @group(0) @binding(2) var normals:texture_2d<f32>;
@@ -83,7 +83,7 @@ fn reconstruct(p:vec2<i32>,relative:vec3<f32>,n:vec3<f32>,tolerance:f32)->vec4<f
     let anchor=select(vec3(0.0,1.0,0.0),vec3(1.0,0.0,0.0),abs(n.y)>0.98);
     let tangent=normalize(cross(anchor,n));let bitangent=cross(n,tangent);
     // Continuous world-space rotation avoids screen-locked noise when the camera moves.
-    let rotation=6.28318531*fract(dot(world,vec3(0.75487766,0.56984029,0.438579)));
+    let rotation=6.28318531*fract(dot(world,vec3(0.75487766,0.56984029,0.438579))+params.cycle.y/params.cycle.x);
     var sum=center.r;var total=1.0;
     for(var i=0;i<24;i++) {
         let radius=sqrt((f32(i)+0.5)/24.0);let angle=f32(i)*2.39996323+rotation;

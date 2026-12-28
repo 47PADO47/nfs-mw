@@ -410,6 +410,8 @@ mod tests {
             specular: texture,
             roughness: None,
             uv_offset: [0.0; 2],
+            surface: Default::default(),
+            road: Default::default(),
         };
         let before = lock(&backend.shared).ops.len();
         assert!(backend.create_normal_material(&material).is_none());

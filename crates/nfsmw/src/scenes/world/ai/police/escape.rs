@@ -20,7 +20,8 @@ impl Police {
             return false;
         }
         let observed_age = self.observation.ground_sight_age.map(|age| {
-            match self.helicopter_sees() || self.observation.secondary_seen || self.final_pursuit() {
+            let age = age.min(self.helicopter_sight_age());
+            match self.observation.secondary_seen || self.final_pursuit() {
                 true => age.min(0.0),
                 false => age,
             }

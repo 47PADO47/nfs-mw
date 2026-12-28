@@ -243,6 +243,15 @@ fn a_positive_glue_is_scaled_down_for_a_weak_driver_and_a_negative_one_for_a_str
 }
 
 #[test]
+fn speed_trap_scaling_replaces_both_skill_tables() {
+    for base in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        assert_eq!(scale_glue(-0.75, base, true), -0.375);
+        assert_eq!(scale_glue(0.5, base, true), 0.25);
+        assert_eq!(scale_glue(0.0, base, true), 0.0);
+    }
+}
+
+#[test]
 fn only_the_types_the_world_can_run_are_runnable() {
     assert!(runnable(Some(RaceType::Drag)));
     assert!(!runnable(Some(RaceType::CashGrab)));
@@ -278,21 +287,28 @@ fn every_race_of_the_side_bins_can_be_started() {
     }
 }
 
-/// Walks a straight line through every gate of every race of the install and checks that the race ends with the
-/// walker first, with the laps counted.
+/// Walk every racing course to first place. A story-only event ends at its outro without crossing a gate.
 #[test]
 #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
 fn every_install_course_can_be_finished_by_walking_through_its_gates() {
+    use super::super::intro::{IntroEnd, intro_end};
+
     let root = std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR");
     let dir = game_install::GameDir::open(std::path::PathBuf::from(root)).unwrap();
     let data = nfsmw_data::gameplay::load(&dir).unwrap();
-    let (mut ran, mut skipped) = (0, 0);
+    let (mut ran, mut shells, mut skipped) = (0, 0, 0);
     for race in data.races.iter().filter(|r| runnable(r.race_type)) {
         let options = RaceOptions::default();
         let Ok(course) = course_of(&data, race, &options) else {
             skipped += 1;
             continue;
         };
+        if race.story.nis_shell {
+            assert!(course.checkpoints.is_empty() && course.finish.is_none(), "{}", race.name);
+            assert_eq!(intro_end(race.story.nis_shell), IntroEnd::Outro, "{}", race.name);
+            shells += 1;
+            continue;
+        }
         let start = course.start;
         let mut engine = blackbox_race::Race::new(course.clone(), config_of(race), &[(true, start), (false, start)]);
         engine.start_now();
@@ -315,6 +331,28 @@ fn every_install_course_can_be_finished_by_walking_through_its_gates() {
         assert_eq!(engine.places()[0], 1, "{}", race.name);
         ran += 1;
     }
-    eprintln!("{ran} courses finished, {skipped} races without a course");
+    eprintln!("{ran} courses finished, {shells} story-only events, {skipped} races without a course");
     assert!(ran > 200, "{ran}");
+}
+
+#[test]
+fn repeating_a_character_does_not_stack_extra_cars_on_its_start_marker() {
+    let mut d = data();
+    let marker = Placement { position: Vec3::Z * 109.0, heading_deg: 3.0 };
+    d.characters[0].force_start = Some(marker);
+    let options = RaceOptions { opponents: Some(6), ..Default::default() };
+    let opponents = opponents_of(&d, &race(vec![20]), &options, &|_| None);
+    assert_eq!(opponents.len(), 6);
+    assert_eq!(opponents[0].start, Some(marker));
+    assert!(opponents[1..].iter().all(|other| other.start.is_none()));
+}
+
+#[test]
+fn drivers_with_a_skill_of_their_own_do_not_follow_the_difficulty() {
+    let drivers = crate::palmont::drivers::Drivers { skill: 0.73, adaptive: 0.5 };
+    let options = RaceOptions { opponents: Some(2), difficulty: Some(100), ..Default::default() };
+    let own = RaceOptions { drivers: Some(drivers), ..options };
+    let skills = |options| opponents_of(&data(), &race(Vec::new()), options, &|_| None).into_iter().map(|o| o.skill);
+    assert!(skills(&own).eq([0.73; 2]));
+    assert!(skills(&options).eq([1.0; 2]), "a custom race keeps its difficulty");
 }

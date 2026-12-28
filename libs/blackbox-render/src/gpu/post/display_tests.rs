@@ -10,7 +10,7 @@ fn display_shader_validates_and_has_explicit_float_output() {
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
         .validate(&module)
         .unwrap();
-    assert_eq!(module.entry_points.len(), 2);
+    assert_eq!(module.entry_points.len(), 3);
 }
 
 #[test]

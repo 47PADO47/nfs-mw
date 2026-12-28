@@ -1,6 +1,6 @@
 //! The entry prompts of the world: driving into an auto shop, a safe house or a race start offers its prompt on the HUD,
 //! and the Interact button enters it. Auto shops request the normal garage; other destinations follow the career
-//! entry flow or display their placeholder card. Spec: `docs/specs/world-markers.md`.
+//! entry flow when that destination is available. Spec: `docs/specs/world-markers.md`.
 //!
 //! A mod's interior (`docs/specs/mod-world-content.md`, section 3) is entered the same way. Its entry runs the steps of
 //! `modding::content::interior::machine`: the fade, the wait for its pack, the teleport, and the traffic and clock changes,
@@ -43,6 +43,13 @@ impl WorldScene {
     /// and Interact enters the zone when its card is up. Interact is read only while the card is up, so a press on
     /// another control (the pad's South also handbrakes) does nothing here unless a prompt is on screen.
     pub(super) fn update_entry(&mut self, input: &ActionState, dt: f32) {
+        self.step_entry(input, dt);
+        if self.entry.popup.take_entered() {
+            crate::audio::menu::request_engage();
+        }
+    }
+
+    fn step_entry(&mut self, input: &ActionState, dt: f32) {
         // A race holds every other entry: the card, the zones and the interiors wait for the result.
         if self.race.is_some() {
             return self.hold_card(dt);
@@ -62,12 +69,13 @@ impl WorldScene {
     /// A race zone was entered: the race starts. An open career race counts in the career; a race outside the career
     /// (or one the Blacklist does not list) is a free run. A race that cannot start flashes why on the card.
     fn enter_race_zone(&mut self, name: &str, career: bool) {
-        let options = super::race::RaceOptions { career, ..Default::default() };
+        let career = super::race::RaceOptions { career, ..Default::default() };
+        let options = self.palmont_race_options(name).unwrap_or(career);
         match self.start_race(name, options) {
             Ok(line) => log::info!("race: {line}"),
             Err(why) => {
                 log::warn!("race {name}: {why}");
-                let card = Prompt { title: t!("hud-entry-race"), line: why };
+                let card = Prompt::text(t!("hud-entry-race"), why);
                 self.entry.popup.flash(card, PLACEHOLDER_SECS);
             }
         }
@@ -84,9 +92,20 @@ impl WorldScene {
     fn update_outside(&mut self, input: &ActionState, dt: f32) {
         let points = self.entry_points();
         self.refresh_race_locks();
+        let permissions = nfsmw_career::safehouse::EntryPermissions::compute(false, self.safe_house_phase());
+        let bin = self.career.handle.with(|career| career.blacklist.current_bin());
         let Some((id, hit)) = first_holder(&points, |point| {
             zone_hit(&self.entry.zones, point, |zone| {
-                zone.kind != ZoneKind::Race || !self.career_race_locked(&zone.name)
+                let threshold = self.entry.zones.unlock_bins.get(&zone.name).copied();
+                if !super::effects::entry_marks::unlocked(threshold, bin) {
+                    return false;
+                }
+                match zone.kind {
+                    ZoneKind::Race => permissions.menu_gates && !self.career_race_locked(&zone.name),
+                    ZoneKind::SafeHouse => permissions.safe_house && self.career.handle.is_active(),
+                    ZoneKind::CarLot => permissions.menu_gates && self.career.handle.is_active(),
+                    ZoneKind::AutoShop => permissions.menu_gates,
+                }
             })
         }) else {
             self.entry.popup.set_target(None);
@@ -96,7 +115,7 @@ impl WorldScene {
         let pressed = self.actions_of(id, input).is_some_and(|actions| enter_wanted(actions, &self.entry.popup, true));
         match hit {
             Hit::Interior(index) => self.update_interior_zone(index, pressed, dt),
-            Hit::Zone { kind, name } => self.update_stock_zone(kind, &name, pressed, dt),
+            Hit::Zone { kind, name, icon } => self.update_stock_zone(kind, &name, icon, pressed, dt),
         }
     }
 
@@ -111,22 +130,20 @@ impl WorldScene {
         self.entry.popup.update(dt);
     }
 
-    /// A stock zone holds the car: Interact enters it (a race, or the career's entry, or the stub), and its card is
-    /// offered either way.
-    fn update_stock_zone(&mut self, kind: ZoneKind, name: &str, pressed: bool, dt: f32) {
-        if kind == ZoneKind::AutoShop && !self.garage_entry_allowed() {
-            return self.hold_card(dt);
-        }
-        if pressed {
+    /// An available stock zone owns the event badge and the Interact action.
+    fn update_stock_zone(&mut self, kind: ZoneKind, name: &str, icon: u32, pressed: bool, dt: f32) {
+        if pressed && !(kind == ZoneKind::Race && self.offer_road_event(name)) {
             self.enter_stock_zone(kind, name);
         }
-        self.entry.popup.set_target(Some(prompt_for(kind)));
+        self.entry.popup.set_target(Some(Prompt { icon: Some(icon), ..prompt_for(kind) }));
         self.entry.popup.update(dt);
     }
 
-    /// Interact in a stock zone: a locked race flashes its card; a race starts; any other zone goes to the career, or to
-    /// the stub when the career does not take it.
-    fn enter_stock_zone(&mut self, kind: ZoneKind, name: &str) {
+    /// Route an accepted prompt to the race, garage or career.
+    pub(super) fn enter_stock_zone(&mut self, kind: ZoneKind, name: &str) {
+        if kind == ZoneKind::Race && self.career_show_rival(name) {
+            return;
+        }
         let race = match kind {
             ZoneKind::Race => self.career_enter_race(name),
             ZoneKind::AutoShop | ZoneKind::SafeHouse | ZoneKind::CarLot => RaceEntry::NotCareer,
@@ -151,10 +168,9 @@ impl WorldScene {
             self.garage.open_requested = true;
             return;
         }
-        if self.career_enter_zone(kind, name) {
-            return;
+        if !self.career_enter_zone(kind, name) {
+            log::debug!("entry: {} {name} is unavailable", kind.label());
         }
-        enter_stub(&mut self.entry.popup, kind, name);
     }
 
     /// Inside a mod interior: its exit zone offers the exit card, and Interact leaves.
@@ -234,9 +250,7 @@ impl WorldScene {
                 Command::SetClock(time) => self.set_interior_clock(time),
                 Command::Restore(saved) => self.restore_from(saved),
                 Command::Notice(line) => {
-                    self.entry
-                        .popup
-                        .flash(Prompt { title: t!("hud-entry-interior"), line: line.to_string() }, PLACEHOLDER_SECS);
+                    self.entry.popup.flash(Prompt::text(t!("hud-entry-interior"), line.to_string()), PLACEHOLDER_SECS);
                 }
             }
         }
@@ -312,20 +326,20 @@ impl WorldScene {
 /// The entry card of a mod interior: its label, and its line (the manifest's, or the game's).
 fn interior_prompt(interior: &ModInterior) -> Prompt {
     let line = interior.prompt.clone().unwrap_or_else(|| t!("hud-entry-go-in"));
-    Prompt { title: interior.label.clone(), line }
+    Prompt::text(interior.label.clone(), line)
 }
 
 /// The exit card of a mod interior.
 fn exit_prompt(exit: &Exit, label: &str) -> Prompt {
     let line = exit.prompt.clone().unwrap_or_else(|| t!("hud-entry-leave"));
-    Prompt { title: label.to_string(), line }
+    Prompt::text(label.to_string(), line)
 }
 
 /// What the entry zones hold at a point: a mod interior (its index in `zones.interiors`), or a stock zone.
 #[derive(Debug, Clone, PartialEq)]
 enum Hit {
     Interior(usize),
-    Zone { kind: ZoneKind, name: String },
+    Zone { kind: ZoneKind, name: String, icon: u32 },
 }
 
 /// What the entry zones hold at `point`: a mod interior's zone first, then the stock zones.
@@ -334,7 +348,13 @@ fn zone_hit(zones: &EntryZones, point: Vec3, allowed: impl Fn(&Zone) -> bool) ->
         return Some(Hit::Interior(index));
     }
     let zone = zones.entered_where(point, allowed)?;
-    Some(Hit::Zone { kind: zone.kind, name: zone.name.clone() })
+    let icon = match zone.kind {
+        ZoneKind::CarLot => 0x4EAE_E18B,
+        ZoneKind::SafeHouse => 0x0ED3_9F69,
+        ZoneKind::AutoShop => 0x0CF0_7089,
+        ZoneKind::Race => crate::frontend::mode_icon(zone.race_type.unwrap_or(nfsmw_data::gameplay::RaceType::Sprint)),
+    };
+    Some(Hit::Zone { kind: zone.kind, name: zone.name.clone(), icon })
 }
 
 /// The first player, in `points` order, whose point the test holds, with what the test gave. `points` lists the lead
@@ -357,7 +377,7 @@ fn enter_wanted(input: &ActionState, popup: &InteractPopup, in_zone: bool) -> bo
 
 /// The card's text for a zone.
 fn prompt_for(kind: ZoneKind) -> Prompt {
-    Prompt { title: place_name(kind), line: t!("hud-entry-go-in") }
+    Prompt::text(place_name(kind), t!("hud-entry-go-in"))
 }
 
 /// The name of a kind of place, as a card's heading.
@@ -370,25 +390,11 @@ fn place_name(kind: ZoneKind) -> String {
     }
 }
 
-/// The stub destination: log the entry and flash the placeholder. Replace with the real entry (a race, the safe house
-/// or the auto shop) when those exist.
-fn enter_stub(popup: &mut InteractPopup, kind: ZoneKind, name: &str) {
-    log::info!("entering {} {name} (stub: the destination is not built yet)", kind.label());
-    let title = match kind {
-        ZoneKind::AutoShop => t!("hud-entry-entering-auto-shop"),
-        ZoneKind::SafeHouse => t!("hud-entry-entering-safe-house"),
-        ZoneKind::CarLot => t!("hud-entry-entering-car-lot"),
-        ZoneKind::Race => t!("hud-entry-entering-race"),
-    };
-    let placeholder = Prompt { title, line: t!("hud-entry-not-built") };
-    popup.flash(placeholder, PLACEHOLDER_SECS);
-}
-
 /// The card for a race the career has not opened yet. The Blacklist has not reached its bin, or its rival is still
 /// locked (`career-blacklist.md` section 2). The original's label is not in the spec; this one is a stand-in.
 fn flash_locked(popup: &mut InteractPopup, name: &str) {
     log::info!("career: race {name} is locked");
-    let card = Prompt { title: t!("hud-entry-race-locked"), line: t!("hud-entry-not-open") };
+    let card = Prompt::text(t!("hud-entry-race-locked"), t!("hud-entry-not-open"));
     popup.flash(card, PLACEHOLDER_SECS);
 }
 
@@ -437,15 +443,15 @@ mod tests {
     }
 
     #[test]
-    fn the_stub_flashes_a_placeholder_for_the_entry() {
+    fn stock_badges_do_not_draw_the_old_text_card_during_entry_or_exit() {
         let mut popup = InteractPopup::default();
-        popup.set_target(Some(prompt_for(ZoneKind::SafeHouse)));
+        popup.set_target(Some(Prompt { icon: Some(0x0ed3_9f69), ..prompt_for(ZoneKind::SafeHouse) }));
         popup.update(1.0);
-        assert!(popup.is_up());
-        enter_stub(&mut popup, ZoneKind::SafeHouse, "menu_gate_safehouse/zone_safehouse_1");
-        assert!(popup.is_flashing(), "the placeholder holds the card for its time");
-        popup.update(1.0);
-        assert_eq!(popup.drawn().map(|p| p.title.as_str()), Some("Entering safe house"));
+        assert!(popup.is_up() && !popup.text_visible());
+        assert_eq!(popup.engage_texture(), Some(0x0ed3_9f69));
+        popup.set_target(None);
+        popup.update(0.01);
+        assert!(popup.engage_texture().is_none() && !popup.text_visible());
     }
 
     /// A zone test: a 6 m sphere at the origin.

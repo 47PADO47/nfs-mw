@@ -1,3 +1,4 @@
+use super::graphics_preset::BLOOM;
 use super::*;
 use crate::cli::{Cli, Command};
 use clap::Parser;
@@ -40,15 +41,16 @@ fn low_is_the_cheap_set_and_high_the_pretty_one() {
     let low = Settings::from(preset(GraphicsPreset::Low));
     assert_eq!(low.graphics_preset, GraphicsPreset::Low);
     assert_eq!(low.car_shading, CarShading::Simple);
-    assert_eq!((low.post_tonemap, low.post_bloom, low.post_aa), (PostTonemap::Off, PostBloom::Off, PostAa::Off));
+    let bloom = |s: &Settings| s.appearance.optics.physical_bloom;
+    assert_eq!((low.post_tonemap, bloom(&low), low.post_aa), (PostTonemap::Off, 0.0, PostAa::Off));
     assert_eq!((low.render_scale.percent(), low.upscaler), (75, UpscaleMode::Bilinear));
     assert_eq!(low.smoke_quality, SmokeQuality::Standard);
     assert!(!low.collision_sparks && !low.speed_trails);
     let high = Settings::from(preset(GraphicsPreset::High));
-    assert_eq!((high.car_shading, high.post_bloom, high.post_aa), (CarShading::Glossy, PostBloom::Low, PostAa::Fxaa));
+    assert_eq!((high.car_shading, bloom(&high), high.post_aa), (CarShading::Glossy, BLOOM, PostAa::Fxaa));
     assert_eq!((high.smoke_quality, high.collision_sparks, high.speed_trails), (SmokeQuality::High, true, false));
     let medium = Settings::from(preset(GraphicsPreset::Medium));
-    assert_eq!((medium.post_aa, medium.post_bloom, medium.render_scale.percent()), (PostAa::Fxaa, PostBloom::Off, 100));
+    assert_eq!((medium.post_aa, bloom(&medium), medium.render_scale.percent()), (PostAa::Fxaa, 0.0, 100));
 }
 
 #[test]
@@ -58,7 +60,6 @@ fn every_preset_sets_the_same_keys() {
         [
             l.car_shading.is_some(),
             l.post_tonemap.is_some(),
-            l.post_bloom.is_some(),
             l.post_aa.is_some(),
             l.render_scale.is_some(),
             l.upscaler.is_some(),
@@ -87,7 +88,6 @@ fn explicit_settings_beat_the_preset_in_every_layer() {
     assert_eq!(s.render_scale.percent(), 90, "file over a command line preset");
     assert_eq!(s.post_aa, PostAa::Fxaa);
     assert_eq!(s.upscaler, UpscaleMode::Bilinear, "keys nobody set come from the preset");
-    assert_eq!(s.post_bloom, PostBloom::Off);
     assert_eq!(s.graphics_preset, GraphicsPreset::Custom, "overridden, so no longer the preset");
 }
 
@@ -120,14 +120,28 @@ fn applying_a_preset_replaces_its_keys_and_changing_one_makes_it_custom() {
     let mut s = Settings::from(Partial::default());
     s.speed_trails = true;
     s.apply_preset(GraphicsPreset::High);
-    assert_eq!((s.graphics_preset, s.post_bloom, s.speed_trails), (GraphicsPreset::High, PostBloom::Low, false));
-    assert!(!s.settle_preset());
-    s.post_bloom = PostBloom::High;
+    assert_eq!((s.graphics_preset, s.appearance.optics.physical_bloom), (GraphicsPreset::High, BLOOM));
+    assert!(!s.speed_trails && !s.settle_preset());
+    s.appearance.optics.physical_bloom = 0.6;
+    assert!(!s.settle_preset(), "how much bloom is a matter of taste");
+    s.apply_preset(GraphicsPreset::Ultra);
+    assert_eq!(s.appearance.optics.physical_bloom, 0.6);
+    s.appearance.optics.physical_bloom = 0.0;
     assert!(s.settle_preset());
     assert_eq!(s.graphics_preset, GraphicsPreset::Custom);
     assert!(!s.settle_preset(), "already custom");
     s.apply_preset(GraphicsPreset::Custom);
-    assert_eq!(s.post_bloom, PostBloom::High, "custom changes nothing");
+    assert_eq!(s.appearance.optics.physical_bloom, 0.0, "custom changes nothing");
+}
+
+#[test]
+fn a_preset_over_the_standard_look_leaves_its_bloom_alone() {
+    let standard = crate::settings::look::standard();
+    assert_eq!(standard.appearance.optics.physical_bloom, BLOOM);
+    for p in GraphicsPreset::ALL {
+        let s = crate::settings::look::resolve(preset(p), crate::settings::look::layer());
+        assert_eq!((s.graphics_preset, s.appearance), (p, standard.appearance));
+    }
 }
 
 #[test]
@@ -161,7 +175,7 @@ fn ultra_is_high_plus_temporal_anti_aliasing_and_ray_tracing() {
     assert_eq!(ultra.graphics_preset, GraphicsPreset::Ultra);
     assert_eq!((ultra.post_aa, ultra.ray_tracing), (PostAa::Taa, RayTracingLevel::Medium));
     assert_eq!((high.post_aa, high.ray_tracing), (PostAa::Fxaa, RayTracingLevel::Off));
-    let same = |s: &Settings| (s.car_shading, s.post_bloom, s.post_tonemap, s.smoke_quality, s.collision_sparks);
+    let same = |s: &Settings| (s.car_shading, s.appearance.optics, s.post_tonemap, s.smoke_quality, s.collision_sparks);
     assert_eq!(same(&high), same(&ultra));
     assert_eq!((ultra.upscaler, ultra.render_scale.percent()), (UpscaleMode::Fsr1, 100), "no temporal upscaler");
 }

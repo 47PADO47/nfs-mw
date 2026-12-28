@@ -121,6 +121,35 @@ pub fn global_level(category: PerformanceCategory, car_maximum: u8, selected: u8
     Ok(u32::from(maximum - car_maximum + selected))
 }
 
+/// The language label that says how `level` of `entity` is unlocked, `CUSTOMIZATION_<category>_<level>`
+/// (`docs/specs/garage-part-order.md`, "Unlock progress"). `None` for level 0 and for an entity without such texts;
+/// `turbo` picks the induction text of a turbocharged car over the supercharger one.
+pub fn unlock_label(entity: u32, level: u32, turbo: bool) -> Option<u32> {
+    let category = match entity {
+        4 => "PERF_TIRES",
+        5 => "PERF_BRAKES",
+        6 => "PERF_SUSPENSION",
+        7 => "PERF_TRANSMISSION",
+        8 => "PERF_ENGINE",
+        9 if turbo => "PERF_TURBO",
+        9 => "PERF_SUPERCHARGER",
+        10 => "PERF_NITROUS",
+        11 => "PARTS_BODYKITS",
+        12 => "PARTS_SPOILERS",
+        13 => "PARTS_RIMS",
+        14 => "PARTS_HOODS",
+        15 => "PARTS_ROOFSCOOPS",
+        17 => "VISUAL_HUDS",
+        18 => "VISUAL_WINDOWTINT",
+        23 => "VISUAL_PAINT",
+        40 => "VISUAL_VINYLS",
+        43 => "VISUAL_NUMBERS",
+        44 | 46 | 48 => "VISUAL_DECALS",
+        _ => return None,
+    };
+    (level != 0).then(|| blackbox_text::label_hash(&format!("CUSTOMIZATION_{category}_{level}")))
+}
+
 #[cfg(test)]
 #[path = "shop_tests.rs"]
 mod tests;

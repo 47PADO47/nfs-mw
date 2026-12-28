@@ -5,6 +5,12 @@
 pub enum Footer {
     #[default]
     Standard,
+    PauseMap,
+    WorldMap {
+        route: bool,
+        target: bool,
+        editor: Option<(&'static str, bool)>,
+    },
     ControlsPages,
     ChallengeSeries {
         can_accept: bool,
@@ -23,11 +29,35 @@ pub enum Footer {
     BackAccept,
     /// The one Continue button during the career rival introduction.
     RivalBioContinue,
+    /// A loading screen a look draws itself: nothing, or Continue when it `waits` for the player.
+    Loading {
+        waits: bool,
+    },
+    /// The current rival is available from the reputation overview.
+    RivalReady,
+    /// The defeated rival's read-only result.
+    RivalResult,
+    /// Pick one of the reward cards, then continue.
+    RewardCards {
+        /// Whether the cards are up yet: no hints before that.
+        shown: bool,
+        vertical: bool,
+        complete: bool,
+    },
     RacePhoto {
         race: bool,
     },
     RaceResults {
         back: bool,
+        page: u32,
+    },
+    /// Continue alone, or Accept alone: a theme's own list of what a chase paid, and of a bust's ticket.
+    Continue,
+    Ticket,
+    /// Start goes on, Back leaves: the notice of a lost controller as a theme's own dialog.
+    Unplugged,
+    /// Continue, and the page the second button turns to: a pursuit's results as a theme's own list.
+    PursuitResults {
         page: u32,
     },
     /// Back, Accept and `2 View Tutorial`: the mode select on a mode that has a tutorial movie.
@@ -38,10 +68,16 @@ pub enum Footer {
     CarSelect,
     /// Back only, on the custom race's car select: the car shown is locked.
     CarSelectLocked,
+    /// The lot where a career buys its first car: there is no way back from it, so
+    /// Accept and Showcase, and nothing on a car that is not `offered`.
+    FirstCar {
+        offered: bool,
+    },
     /// Owned career cars: only supported actions, with the selected car's release label.
     CareerCarSelect {
         accept: Option<u32>,
         marker: bool,
+        sell: bool,
         back: bool,
     },
     /// Back, `9 0 Zoom` and the arrows `View Car`: the Showcase.
@@ -65,6 +101,8 @@ pub enum Footer {
         active: bool,
     },
     GarageTuning,
+    /// The tuning page of a look that shows its help beside the sliders.
+    GarageTuningPage,
     GarageTuningHelp,
     GarageNumbers,
     /// The SMS inbox (`SMS_MailBoxes.fng`): Back, and Read and Delete while the tab lists a message; nothing while a
@@ -91,6 +129,7 @@ impl Footer {
                 | Self::GarageSelect
                 | Self::GarageCart { .. }
                 | Self::GarageTuning
+                | Self::GarageTuningPage
                 | Self::GarageTuningHelp
                 | Self::GarageNumbers
         )

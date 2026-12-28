@@ -6,18 +6,27 @@ use crate::garage::{Model, menu_rows::Row};
 use crate::ui::Text;
 use nfsmw_data::car::customization::Category as Part;
 
-pub(super) fn refresh(cx: &mut Cx, page: Page, item: &Item, model: &Model) {
+/// The name of `item`, or `None` for a performance package, which its description names (`details::package`).
+pub(super) fn label(page: Page, item: &Item, model: &Model) -> Option<String> {
     // The original's package names are the 2005 cars'; a vehicle's own component keeps its name.
     let own = item.row.is_some_and(|row| crate::garage::menu_slots::label(model, row).is_some());
     if matches!(item.row, Some(Row::Performance(_) | Row::Junkman(_))) && !own {
-        return;
+        return None;
     }
-    let label = match item.row.zip(item.option) {
+    Some(match item.row.zip(item.option) {
         Some((row, option)) => part(model, row, option, &item.label),
         // A vehicle's component slot keeps its own name: the original category's would call an exhaust a spoiler.
         None if component_slot(item.next, model) => item.label.clone(),
         None => category(page, item.next, model).unwrap_or_else(|| item.label.clone()),
-    };
+    })
+}
+
+pub(super) fn refresh(cx: &mut Cx, page: Page, item: &Item, model: &Model) {
+    let Some(label) = label(page, item, model) else { return };
+    if matches!(page, Page::Vinyls { .. }) && crate::modding::finish_lab() {
+        let finish = model.draft.parts.finishes.vinyl.map_or("Auto", |f| f.label());
+        cx.text_object(0x7800_8599, finish);
+    }
     for hash in [ids::ICON_TITLE, ids::ICON_TITLE_SHADOW] {
         cx.text_object(hash, &label);
     }
@@ -97,8 +106,7 @@ fn category(page: Page, next: Option<Page>, model: &Model) -> Option<String> {
     let label = match (page, next) {
         (Page::RimBrands { .. }, _) => return None,
         (Page::VinylGroups { .. }, Page::Vinyls { group, .. }) => {
-            *[0xd922_8fc6, 0x1e8d_885f, 0x1c61_9fd8, 0x9c1b_8935, 0x7956_f7b0, 0x2d5b_ff0f, 0x209a_9158, 0xcd05_7d21]
-                .get(group as usize)?
+            *super::super::pages::VINYL_STYLES.get(usize::from(group))?
         }
         (Page::DecalZones { .. }, Page::DecalSlots { zone, .. } | Page::Choices { row: Row::Decal(zone, _), .. }) => {
             *[0x301d_edd3, 0x48e6_ca49, 0x3436_7c86, 0xddf8_0259, 0x8a76_97d6, 0xb1f9_b0c9].get(zone)?

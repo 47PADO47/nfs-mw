@@ -2,11 +2,17 @@
 //!
 //! The grid is fitted to the horizontal bounds of the selected light spheres, so it always covers every light
 //! whatever the selection distance. A receiver outside it is beyond the reach of every light.
-use blackbox_gfx::LocalLight;
+use blackbox_gfx::{LocalLight, MAX_LOCAL_LIGHTS};
 use glam::Vec2;
 
 /// Cells per side; must match `local_light_mask` in `local_lights.wgsl`.
-const SIDE: i32 = 16;
+const SIDE: i32 = 32;
+/// Cells of the grid.
+const CELLS: usize = (SIDE * SIDE) as usize;
+/// Vectors of 128 light bits per cell.
+const WORDS: usize = MAX_LOCAL_LIGHTS / 128;
+/// The light bits of every cell: all cells' first 128 lights, then their next 128.
+pub(super) type Masks = [[u32; 4]; CELLS * WORDS];
 /// Smallest cell edge in metres, so clustered lights do not produce needlessly tiny cells.
 const MIN_CELL: f32 = 4.0;
 
@@ -18,8 +24,8 @@ pub(super) struct GridFrame {
 }
 
 /// Fill `grid` with one bit per light per overlapped cell, and return where the grid lies.
-pub(super) fn populate(grid: &mut [[u32; 4]; 256], lights: &[LocalLight]) -> GridFrame {
-    let lights = &lights[..lights.len().min(128)];
+pub(super) fn populate(grid: &mut Masks, lights: &[LocalLight]) -> GridFrame {
+    let lights = &lights[..lights.len().min(MAX_LOCAL_LIGHTS)];
     let mut lo = Vec2::splat(f32::INFINITY);
     let mut hi = Vec2::splat(f32::NEG_INFINITY);
     for light in lights {
@@ -37,9 +43,16 @@ pub(super) fn populate(grid: &mut [[u32; 4]; 256], lights: &[LocalLight]) -> Gri
         let position = Vec2::new(light.position[0], light.position[1]);
         let first = ((position - light.range - lo) / cell).floor().as_ivec2();
         let last = ((position + light.range - lo) / cell).floor().as_ivec2();
+        // The bounding square's corner cells lie outside the circle. The margin covers the shader's rounding.
+        let reach = (light.range + 0.01 * cell).powi(2);
         for y in first.y.max(0)..=last.y.min(SIDE - 1) {
             for x in first.x.max(0)..=last.x.min(SIDE - 1) {
-                grid[(y * SIDE + x) as usize][index / 32] |= 1 << (index % 32);
+                let near = lo + Vec2::new(x as f32, y as f32) * cell;
+                if position.clamp(near, near + cell).distance_squared(position) > reach {
+                    continue;
+                }
+                let cell = (y * SIDE + x) as usize + index / 128 * CELLS;
+                grid[cell][index / 32 % 4] |= 1 << (index % 32);
             }
         }
     }
@@ -74,16 +87,19 @@ mod tests {
     }
 
     #[test]
-    fn bins_cover_spheres_across_cells_and_all_four_masks() {
-        let mut grid = [[0; 4]; 256];
-        let mut lights = vec![light(0.0, 0.0, 1.0); 128];
-        lights[127] = light(256.0, 256.0, 1.0);
+    fn bins_cover_spheres_across_cells_and_every_mask() {
+        let mut grid = [[0; 4]; CELLS * WORDS];
+        let mut lights = vec![light(0.0, 0.0, 1.0); 256];
+        lights[255] = light(256.0, 256.0, 1.0);
         let frame = populate(&mut grid, &lights);
         assert_eq!(frame.origin, Vec2::splat(-1.0));
-        let near = grid[cell_of(frame, Vec2::ZERO).unwrap()];
-        assert_eq!(near, [u32::MAX, u32::MAX, u32::MAX, u32::MAX >> 1]);
-        assert_eq!(grid[cell_of(frame, Vec2::splat(256.0)).unwrap()], [0, 0, 0, 1 << 31]);
-        assert_eq!(grid[cell_of(frame, Vec2::new(128.0, 0.0)).unwrap()], [0; 4]);
+        let masks = |at: Vec2| {
+            let cell = cell_of(frame, at).unwrap();
+            [grid[cell], grid[cell + CELLS]]
+        };
+        assert_eq!(masks(Vec2::ZERO), [[u32::MAX; 4], [u32::MAX, u32::MAX, u32::MAX, u32::MAX >> 1]]);
+        assert_eq!(masks(Vec2::splat(256.0)), [[0; 4], [0, 0, 0, 1 << 31]]);
+        assert_eq!(masks(Vec2::new(128.0, 0.0)), [[0; 4]; 2]);
     }
 
     #[test]
@@ -94,7 +110,7 @@ mod tests {
             .into_iter()
             .map(|(x, y)| light(camera.x + x, camera.y + y, 35.0))
             .collect();
-        let mut grid = [[0; 4]; 256];
+        let mut grid = [[0; 4]; CELLS * WORDS];
         let frame = populate(&mut grid, &lights);
         for (index, l) in lights.iter().enumerate() {
             let at = Vec2::new(l.position[0], l.position[1]);
@@ -110,7 +126,7 @@ mod tests {
 
     #[test]
     fn no_lights_leave_an_empty_grid() {
-        let mut grid = [[0; 4]; 256];
+        let mut grid = [[0; 4]; CELLS * WORDS];
         let frame = populate(&mut grid, &[]);
         assert!(frame.cell > 0.0);
         assert!(grid.iter().all(|cell| *cell == [0; 4]));

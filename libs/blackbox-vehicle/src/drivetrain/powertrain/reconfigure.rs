@@ -23,6 +23,7 @@ impl Powertrain {
             false => 0.0,
         };
         let mut next = Self::new(engine, trans, induction, nos, radius);
+        next.drag = self.drag;
         next.gear = self.gear.min(next.top_gear());
         next.omega = self.omega.clamp(next.engine.idle_rad(), next.engine.rev_limit_rad());
         next.rpm_display = self.rpm_display.clamp(next.engine.idle, next.engine.rev_limit());

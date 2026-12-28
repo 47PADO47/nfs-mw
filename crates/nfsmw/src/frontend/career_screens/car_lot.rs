@@ -1,29 +1,27 @@
-//! The career car lot (`Car_Select.fng`, `docs/specs/career-car-lot.md`): the cars for sale at the career's stage (Lot
-//! tab) and the player's own cars to sell (Owned tab), with the purchase and sale rules of `nfsmw_career::carlot`.
-//!
-//! Opened from the safe house menu (My Cars) or from a car lot zone in the world: both arrive with `Args::safehouse`.
-//! Back returns to the safe house menu (`MainMenu_Sub.fng`) in both cases, since the screen cannot tell them apart.
-//!
-//! The screen shows one car at a time, as the original's carousel does: the car's name and price, the player's cash,
-//! the locked notice for a greyed car, the tab title and the Accept label. Left and Right step through the tab's cars
-//! (the package plays the arrow animations itself), Up and Down switch between the Lot and Owned tabs, Accept asks about
-//! the shown car, Back leaves for the safe house menu. A purchase or sale is asked with a confirmation whose yes answer
-//! is a [`CarLotAction`]; the front end passes it to [`apply`] when the player says yes.
+//! Career car lot (see docs/specs/career-car-lot.md). A road visit offers purchases and
+//! returns to the lot exit. The first car starts the scripted drive to the safe house.
+//! Owned-car sales are also available through safe-house Car Select.
 
+use super::car_lot_card::{Place, lot_page};
 use super::car_lot_first::pick_first_car;
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
 use blackbox_text::label_hash;
 use nfsmw_career::carlot::sale::MAX_SALE_STAGE;
-use nfsmw_career::carlot::{self, Delivery, Limits, LotCar, LotState, PurchaseError, PurchasePrompt, SaleError};
-use nfsmw_career::settings::CareerSettings;
+use nfsmw_career::carlot::{self, Delivery, Limits, LotCar, LotState, PurchasePrompt};
 use nfsmw_career::stable::Stable;
 
 use crate::career::{Career, CareerHandle, coop_players};
+use crate::frontend::car_card::{Press, press};
 use crate::frontend::confirm::{Alert, Confirm};
 use crate::frontend::ids::screen;
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::frontend::look::Look;
-use crate::ui::Text;
+use crate::ui::theme::MenuList;
+use crate::ui::{Text, UiAssets};
+pub use refusal::buy_refusal;
+use refusal::{buy_text, sell_text};
+
+use crate::modding::content::career_mods::garage_limits;
 
 /// The objects of `Car_Select.fng` the screen fills (guids from `nfsmw dump-screen Car_Select.fng`): the car card's
 /// Sell button, the Accept button's label and the header's title text.
@@ -167,42 +165,30 @@ pub fn start_first_at(career: &Career, tab: Tab, cursor: usize) -> Start {
     }
 }
 
-/// The question for buying the lot car `key`: at stage 16 a plain confirm (delivered); at 15 or lower Drive Now.
+/// Prologue confirmation or the three-way purchase question after the first visit.
 fn buy_start(career: &Career, key: u32, first_drive: bool) -> Start {
     let Some(car) = carlot::by_frontend_key(&career.data.cars, key) else { return Start::Nothing };
     if car.state_at(career.settings.stage) != LotState::Buyable {
         return Start::Nothing;
     }
-    let limits = Limits::for_players(coop_players());
+    let limits = garage_limits(coop_players(), crate::modding::content::career_mods::active().expanded_garage);
     if let Some(text) = buy_refusal(&career.settings, &career.stable, car, &limits) {
         return Start::Refused(text);
     }
-    let (message, delivery) = match carlot::prompt_for(career.settings.stage) {
-        PurchasePrompt::Confirm => (label("CAR_PURCHASE_CONFIRM"), Delivery::Deliver),
-        PurchasePrompt::DriveOrDeliver => (label("CARLOT_BUYMSG"), Delivery::DriveNow),
+    let buy = |delivery| Command::CarLot(CarLotAction::Buy { frontend_key: key, delivery, first_drive });
+    let question = match carlot::prompt_for(career.settings.stage) {
+        PurchasePrompt::Confirm => Confirm::new(
+            label("CAR_PURCHASE_CONFIRM"),
+            buy(if first_drive { Delivery::DriveNow } else { Delivery::Deliver }),
+        ),
+        PurchasePrompt::DriveOrDeliver => Confirm::choice(
+            Text::Game(0x8c45_1eba),
+            (Text::Game(0x5b9d_89d0), buy(Delivery::DriveNow)),
+            (Text::Game(0x889d_822e), buy(Delivery::Deliver)),
+        )
+        .with_cancel(),
     };
-    // The first car is the one the drive to the first safe house starts in, so it becomes the current car.
-    let delivery = match first_drive {
-        true => Delivery::DriveNow,
-        false => delivery,
-    };
-    let action = CarLotAction::Buy { frontend_key: key, delivery, first_drive };
-    Start::Ask(Confirm::new(message, Command::CarLot(action)))
-}
-
-/// The notice that refuses a purchase before the question: not enough cash, or no room in the Safe House (the owned
-/// cars at the limit, or no free career record). `None` when the purchase may be asked. The limits come from the caller:
-/// [`Limits::for_players`] for the players sharing the career.
-pub fn buy_refusal(settings: &CareerSettings, stable: &Stable, car: &LotCar, limits: &Limits) -> Option<Text> {
-    if car.price > settings.cash {
-        return Some(label("CAR_LOT_NO_CASH"));
-    }
-    let owned_full = carlot::owned_count(stable) >= limits.owned_cars;
-    let no_record = stable.careers.iter().all(|record| !record.is_unused());
-    if owned_full || no_record {
-        return Some(label("CAR_LOT_NO_ROOM"));
-    }
-    None
+    Start::Ask(question)
 }
 
 /// The question for selling the owned car `handle`, or the notice that refuses it (`docs/specs/career-car-lot.md`
@@ -220,7 +206,10 @@ pub(super) fn sell_start(career: &Career, handle: u32) -> Start {
         return Start::Refused(label("CL_LAST_CAR"));
     }
     let action = CarLotAction::Sell { handle };
-    Start::Ask(Confirm::new(label("CS_SELL_CAR"), Command::CarLot(action)))
+    let Some(message) = super::car_select_view::sale_question(super::car_select::cost_of(career, handle)) else {
+        return Start::Refused(Text::key("career-car-no-sale-here"));
+    };
+    Start::Ask(Confirm::new(message, Command::CarLot(action)))
 }
 
 /// Carries out a confirmed action on the career (the front end calls this on yes). Refusals change nothing and come
@@ -229,7 +218,7 @@ pub fn apply(career: &mut Career, action: &CarLotAction) -> Result<(), Text> {
     let data = career.data.clone();
     match *action {
         CarLotAction::Buy { frontend_key, delivery, .. } => {
-            let limits = Limits::for_players(coop_players());
+            let limits = garage_limits(coop_players(), crate::modding::content::career_mods::active().expanded_garage);
             buy_car(career, &data.cars, frontend_key, delivery, &limits)
         }
         CarLotAction::Sell { handle } => sell_car(career, &data.cars, handle),
@@ -248,28 +237,6 @@ fn buy_car(career: &mut Career, cars: &[LotCar], key: u32, delivery: Delivery, l
 fn sell_car(career: &mut Career, cars: &[LotCar], handle: u32) -> Result<(), Text> {
     let sold = carlot::sell(&mut career.settings, &mut career.stable, cars, handle, true);
     sold.map(|_| ()).map_err(sell_text)
-}
-
-/// The notice for a refused purchase (`docs/specs/career-car-lot.md` section 3).
-fn buy_text(error: PurchaseError) -> Text {
-    match error {
-        PurchaseError::NotEnoughCash => label("CAR_LOT_NO_CASH"),
-        PurchaseError::GarageFull | PurchaseError::NoCareerSlot | PurchaseError::NoCarSlot => label("CAR_LOT_NO_ROOM"),
-        PurchaseError::NotOffered => Text::key("career-car-not-for-sale"),
-        PurchaseError::Locked => Text::key("career-car-not-available"),
-        // The lot offers no car the player owns; only a preset car from a reward can be a duplicate.
-        PurchaseError::AlreadyOwned => Text::key("career-car-already-owned"),
-    }
-}
-
-/// The notice for a refused sale (`docs/specs/career-car-lot.md` section 4).
-fn sell_text(error: SaleError) -> Text {
-    match error {
-        SaleError::NotAllowed => Text::key("career-car-no-sale-here"),
-        SaleError::NoCareerRecord | SaleError::NoPrice => Text::key("career-car-not-in-safehouse"),
-        SaleError::Impounded => label("CS_NO_DELETE_IMPOUNDED_CAR"),
-        SaleError::LastCar => label("CL_LAST_CAR"),
-    }
 }
 
 /// The first customization record no car uses (`[unconfirmed]`: the spec takes a free record; which one is the port's
@@ -300,11 +267,13 @@ pub struct CarLotLogic {
     first_car: bool,
     /// Entered from a zone in free roam: Back returns to the world at the zone.
     from_world: bool,
+    /// Whether the look in use draws the screen itself (`ListScreen::Cars`).
+    listed: bool,
 }
 
 impl CarLotLogic {
     fn new() -> Self {
-        Self { tab: Tab::Lot, cursor: 0, first_car: false, from_world: false }
+        Self { tab: Tab::Lot, cursor: 0, first_car: false, from_world: false, listed: false }
     }
 
     /// The rows of the current tab, or none outside career mode.
@@ -335,6 +304,7 @@ impl CarLotLogic {
             Tab::Owned => ACCEPT_LABEL,
         };
         set_label(cx, ACCEPT, accept);
+        set_label(cx, 0x0010_6571, accept);
     }
 
     /// Moves the shown car one step through the tab's list (`forward` is the next car).
@@ -358,8 +328,12 @@ impl CarLotLogic {
         crate::parity::career_trace::record("car_lot_list", line);
     }
 
-    /// Switches between the Lot and Owned tabs, starting at the tab's first car.
+    /// Switches between the Lot and Owned tabs, starting at the tab's first car. A look that draws the lot itself has the
+    /// cars for sale alone, as the original has.
     fn switch_tab(&mut self, cx: &mut Cx) {
+        if self.from_world || self.listed {
+            return;
+        }
         self.tab = self.tab.other();
         self.cursor = 0;
         self.fill(cx);
@@ -426,13 +400,12 @@ impl ScreenLogic for CarLotLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
-        cx.rt.post_to_package(cx.package, super::car_lot_look::LOT_MODE);
-        if self.first_car {
-            super::car_lot_first::position_footer(cx);
-        }
+        self.listed = cx.screen_list_look(ListScreen::Cars);
+        super::car_lot_first::open_package(cx, self.first_car);
         // The lot opens on its first row (`career-car-lot.md` section 1.2: the original opens on 1/32, a car it lets the player
         // buy, since the buyable cars come first); back from the Showcase it stands where it was left.
         match super::car_lot_look::take_return() {
+            Some((Tab::Owned, _)) if self.listed => self.cursor = 0,
             Some((tab, cursor)) => (self.tab, self.cursor) = (tab, cursor),
             None => self.cursor = 0,
         }
@@ -446,12 +419,29 @@ impl ScreenLogic for CarLotLogic {
         self.fill(cx);
     }
 
-    /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back alone.
-    fn footer(&self) -> Footer {
-        match self.rows().get(self.cursor) {
-            Some(row) if !row.locked => Footer::CarSelect,
-            _ => Footer::CarSelectLocked,
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
         }
+        let place = Place { cursor: self.cursor, first_car: self.first_car };
+        CareerHandle::shared().with(|career| lot_page(career, place))
+    }
+
+    fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if let Some(Press::Step(forward)) = press(row, pick) {
+            self.move_car(cx, forward);
+        }
+    }
+
+    /// The hints at the foot of the screen, which a click presses: Back, Accept and Showcase; a greyed car offers Back
+    /// alone. The first purchase offers no way back on either device.
+    fn footer(&self) -> Footer {
+        let offered = self.rows().get(self.cursor).is_some_and(|row| !row.locked);
+        super::car_lot_first::footer(self.first_car, offered)
     }
 
     /// The car under the cursor stands in the lot's room.
@@ -490,6 +480,13 @@ pub fn make(name: &str, args: Args) -> Option<Box<dyn ScreenLogic>> {
     Some(Box::new(logic))
 }
 
+#[path = "car_lot_refusal.rs"]
+mod refusal;
+
 #[cfg(test)]
 #[path = "car_lot_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "car_lot_playtest.rs"]
+mod playtest;

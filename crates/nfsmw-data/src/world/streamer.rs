@@ -1,13 +1,16 @@
 //! Background loading of sections: a few worker threads read and parse
 //! sections on request; the caller polls for results each frame.
 
-use std::path::PathBuf;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use blackbox_streaming::StreamingSection;
 
+use super::carbon::CarbonSections;
+use super::coarse::{self, MayCoarsen};
 use super::{SectionData, load_section, parse_section};
 
 pub enum StreamerEvent {
@@ -21,6 +24,16 @@ enum Request {
     Collision(usize),
 }
 
+impl Request {
+    /// The answer to a request that could not be met.
+    fn failed(&self, error: &str) -> StreamerEvent {
+        match *self {
+            Request::Full(index) => StreamerEvent::Failed { index, error: error.to_owned() },
+            Request::Collision(index) => StreamerEvent::Collision { index, result: Err(error.to_owned()) },
+        }
+    }
+}
+
 /// Work a worker does on a section it has parsed, beyond reading it: whatever the caller can compute without a
 /// renderer (it stores the result in [`SectionData::prepared`]). Installed once ([`Streamer::set_prepare`]).
 pub type Prepare = dyn Fn(&mut SectionData) + Send + Sync;
@@ -32,8 +45,9 @@ pub type SectionReader = dyn Fn(usize) -> Result<Vec<u8>, String> + Send + Sync;
 
 /// Where the workers get a section's bytes.
 enum Source {
-    /// A stream file, opened once by each worker, the section read at its offset.
-    File(PathBuf),
+    /// A stream file, opened once by each worker, the section read at its offset. The sections of a joined city are read
+    /// from its own files.
+    File(PathBuf, Option<Arc<CarbonSections>>),
     /// A function that makes the whole section.
     Made(Arc<SectionReader>),
 }
@@ -45,6 +59,7 @@ struct Control {
     cancelled: Vec<AtomicBool>,
     prepare: OnceLock<Box<Prepare>>,
     rewrite: OnceLock<Box<Prepare>>,
+    may_coarsen: OnceLock<Box<MayCoarsen>>,
 }
 
 impl Control {
@@ -54,6 +69,7 @@ impl Control {
             cancelled: (0..sections).map(|_| AtomicBool::new(false)).collect(),
             prepare: OnceLock::new(),
             rewrite: OnceLock::new(),
+            may_coarsen: OnceLock::new(),
         }
     }
 
@@ -84,7 +100,17 @@ impl Streamer {
     /// Start `threads` workers reading from `stream_path`. Until [`Streamer::set_bc_supported`] says otherwise,
     /// the workers assume block-compressed textures can be drawn as they are.
     pub fn spawn(stream_path: PathBuf, sections: Vec<StreamingSection>, threads: usize) -> Self {
-        Self::spawn_from(Source::File(stream_path), sections, threads)
+        Self::spawn_joined(stream_path, None, sections, threads)
+    }
+
+    /// [`Streamer::spawn`] for a world with Carbon's city in it: `joined` reads the sections it holds.
+    pub fn spawn_joined(
+        stream_path: PathBuf,
+        joined: Option<Arc<CarbonSections>>,
+        sections: Vec<StreamingSection>,
+        threads: usize,
+    ) -> Self {
+        Self::spawn_from(Source::File(stream_path, joined), sections, threads)
     }
 
     /// Start `threads` workers that get each section's bytes from `reader` instead of a stream file: `reader(index)` is the
@@ -141,6 +167,12 @@ impl Streamer {
         let _ = self.control.rewrite.set(rewrite);
     }
 
+    /// Have the workers read the shared sets from now on without the finest levels of the big textures `may` accepts
+    /// ([`SectionData::finer`]). Only the first call counts.
+    pub fn set_coarse(&self, may: Box<MayCoarsen>) {
+        let _ = self.control.may_coarsen.set(may);
+    }
+
     pub fn request(&self, index: usize) {
         let Some(tx) = &self.requests else { return };
         self.control.set_cancelled(index, false);
@@ -178,15 +210,37 @@ impl Drop for Streamer {
 
 /// What a worker reads a section from: its own handle of the stream file, or the function that makes the section.
 enum Reader<'a> {
-    File(std::fs::File),
+    File(std::fs::File, Arc<Path>, Option<&'a CarbonSections>),
     Made(&'a SectionReader),
 }
 
 impl Reader<'_> {
     /// The whole section `index`, parsed.
-    fn load(&mut self, index: usize, section: &StreamingSection) -> anyhow::Result<SectionData> {
+    fn load(
+        &mut self,
+        index: usize,
+        section: &StreamingSection,
+        may_coarsen: Option<&MayCoarsen>,
+    ) -> anyhow::Result<SectionData> {
         match self {
-            Reader::File(file) => load_section(file, index, section),
+            Reader::File(_, _, Some(joined)) if joined.holds(index) => joined.load(index),
+            Reader::File(file, path, joined) => {
+                let coarse = match may_coarsen.filter(|_| !section.is_spatial()) {
+                    Some(may) => {
+                        let may = |name: &str, hash| may(name, hash) && !crate::texture_packs::names(hash);
+                        coarse::load(file, path, index, section, &may)?
+                    }
+                    None => None,
+                };
+                let mut data = match coarse {
+                    Some(data) => data,
+                    None => load_section(file, index, section)?,
+                };
+                if let Some(joined) = joined {
+                    joined.clear_rockport(&mut data);
+                }
+                Ok(data)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 parse_section(index, &bytes)
@@ -201,7 +255,14 @@ impl Reader<'_> {
         section: &StreamingSection,
     ) -> anyhow::Result<Vec<blackbox_collision::CollisionPack>> {
         match self {
-            Reader::File(file) => super::section::load_collision(file, section),
+            Reader::File(_, _, Some(joined)) if joined.holds(index) => joined.collision(index),
+            Reader::File(file, _, joined) => {
+                let mut packs = super::section::load_collision(file, section)?;
+                if let Some(joined) = joined {
+                    joined.clear_collision(&mut packs);
+                }
+                Ok(packs)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 blackbox_collision::read_collision_packs(&bytes).map_err(anyhow::Error::from)
@@ -219,8 +280,8 @@ fn worker(
     control: &Control,
 ) {
     let mut file = match source {
-        Source::File(path) => match std::fs::File::open(path) {
-            Ok(f) => Reader::File(f),
+        Source::File(path, joined) => match std::fs::File::open(path) {
+            Ok(f) => Reader::File(f, path.as_path().into(), joined.as_deref()),
             Err(e) => {
                 log::error!("cannot open {}: {e}", path.display());
                 return;
@@ -239,45 +300,54 @@ fn worker(
         }
         // Idle channel waiting is excluded; scopes measure each requested read/parse/decode job.
         let _trace = blackbox_trace::scope("Streaming worker: section job");
-        let index = match request {
-            Request::Collision(index) => {
-                let result = sections
-                    .get(index)
-                    .ok_or_else(|| "no such collision section".to_owned())
-                    .and_then(|s| file.collision(index, s).map_err(|e| format!("{e:#}")));
-                if results.send(StreamerEvent::Collision { index, result }).is_err() {
-                    return;
-                }
-                continue;
-            }
-            Request::Full(index) => index,
-        };
-        let event = match sections.get(index).map(|s| file.load(index, s)) {
-            Some(Ok(mut data)) => {
-                // Replacement textures are read here, where the file's place in the layers is known. A world built in
-                // memory has no file, and its maker chooses its textures.
-                if let Source::File(path) = source {
-                    crate::texture_packs::apply(path, &mut data.textures);
-                }
-                if let Some(rewrite) = control.rewrite.get() {
-                    let _rewrite = blackbox_trace::scope("Streaming worker: section rewrite");
-                    rewrite(&mut data);
-                }
-                let _decode = blackbox_trace::scope("Streaming worker: texture decode");
-                data.decode_for_upload(bc_supported.load(Ordering::Relaxed));
-                if let Some(prepare) = control.prepare.get() {
-                    let _prepare = blackbox_trace::scope("Streaming worker: placement prep");
-                    prepare(&mut data);
-                }
-                StreamerEvent::Loaded(Box::new(data))
-            }
-            Some(Err(e)) => StreamerEvent::Failed { index, error: format!("{e:#}") },
-            None => StreamerEvent::Failed { index, error: "no such section".into() },
-        };
+        // A panic in the readers or in a hook fails that section only: the caller hears of it, and the worker goes on.
+        let work = || read_section(&mut file, source, sections, &request, bc_supported, control);
+        let event = catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| request.failed("its loader panicked"));
         if results.send(event).is_err() {
             return;
         }
     }
+}
+
+/// Do the work `request` asks for.
+fn read_section(
+    file: &mut Reader,
+    source: &Source,
+    sections: &[StreamingSection],
+    request: &Request,
+    bc_supported: &AtomicBool,
+    control: &Control,
+) -> StreamerEvent {
+    let (Request::Full(index) | Request::Collision(index)) = *request;
+    let Some(section) = sections.get(index) else { return request.failed("no such section") };
+    if let Request::Collision(_) = request {
+        let result = file.collision(index, section).map_err(|e| format!("{e:#}"));
+        return StreamerEvent::Collision { index, result };
+    }
+    let may_coarsen = control.may_coarsen.get().map(Box::as_ref);
+    let mut data = match file.load(index, section, may_coarsen) {
+        Ok(data) => data,
+        Err(e) => return request.failed(&format!("{e:#}")),
+    };
+    data.shared = !section.is_spatial();
+    // Replacement textures are read here, where the file's place in the layers is known. A world built in memory has no
+    // file, and its maker chooses its textures.
+    if let Source::File(path, joined) = source
+        && !joined.as_ref().is_some_and(|joined| joined.holds(index))
+    {
+        crate::texture_packs::apply(path, &mut data.textures);
+    }
+    if let Some(rewrite) = control.rewrite.get() {
+        let _rewrite = blackbox_trace::scope("Streaming worker: section rewrite");
+        rewrite(&mut data);
+    }
+    let _decode = blackbox_trace::scope("Streaming worker: texture decode");
+    data.decode_for_upload(bc_supported.load(Ordering::Relaxed));
+    if let Some(prepare) = control.prepare.get() {
+        let _prepare = blackbox_trace::scope("Streaming worker: placement prep");
+        prepare(&mut data);
+    }
+    StreamerEvent::Loaded(Box::new(data))
 }
 
 #[cfg(test)]
@@ -311,9 +381,11 @@ mod tests {
         streamer.set_rewrite(Box::new(|data| data.index = 9));
         let mut data = SectionData {
             index: 0,
+            shared: false,
             solids: Vec::new(),
             textures: Vec::new(),
             decoded: Vec::new(),
+            finer: Vec::new(),
             anims: Vec::new(),
             scrolls: Vec::new(),
             scenery: Vec::new(),
@@ -351,6 +423,40 @@ mod tests {
             radius: 1.0,
             checksum: 0,
         }
+    }
+
+    /// The next `count` answers of `streamer`, in the order they came. Panics when they take longer than ten seconds.
+    fn answers(streamer: &Streamer, count: usize) -> Vec<StreamerEvent> {
+        let wait = std::time::Duration::from_secs(10);
+        (0..count).map(|_| streamer.results.recv_timeout(wait).expect("an answer to every request")).collect()
+    }
+
+    #[test]
+    fn a_reader_that_panics_fails_its_section_and_the_worker_goes_on() {
+        let reader: Arc<SectionReader> = Arc::new(|index| match index {
+            0 => panic!("a broken piece"),
+            _ => Ok(Vec::new()),
+        });
+        let streamer = Streamer::spawn_made(reader, vec![section(1), section(2)], 1);
+        streamer.request(0);
+        streamer.request_collision(0);
+        streamer.request(1);
+        let answers = answers(&streamer, 3);
+        assert!(matches!(answers[0], StreamerEvent::Failed { index: 0, .. }));
+        assert!(matches!(answers[1], StreamerEvent::Collision { index: 0, result: Err(_) }));
+        assert!(matches!(&answers[2], StreamerEvent::Loaded(data) if data.index == 1));
+    }
+
+    #[test]
+    fn a_rewrite_that_panics_fails_its_section_only() {
+        let reader: Arc<SectionReader> = Arc::new(|_| Ok(Vec::new()));
+        let streamer = Streamer::spawn_made(reader, vec![section(1), section(2)], 1);
+        streamer.set_rewrite(Box::new(|data| assert_ne!(data.index, 0, "a broken replacement")));
+        streamer.request(0);
+        streamer.request(1);
+        let answers = answers(&streamer, 2);
+        assert!(matches!(answers[0], StreamerEvent::Failed { index: 0, .. }));
+        assert!(matches!(&answers[1], StreamerEvent::Loaded(data) if data.index == 1));
     }
 
     #[test]

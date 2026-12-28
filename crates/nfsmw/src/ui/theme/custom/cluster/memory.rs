@@ -1,6 +1,6 @@
 //! What the cluster remembers between frames. The theme builds a new cluster component every frame, so the state that
 //! animates over time lives here, in a cell the [`CustomFeedCell`](super::super::CustomFeedCell) carries and every clone
-//! of it shares: the speed scale's spring, the nitrous charge's spring, the nitrous and shift-cue pulses, and how long
+//! of it shares: the rev bar's spring, the nitrous charge's spring, the nitrous and shift-cue pulses, and how long
 //! the speedbreaker has rested full.
 //!
 //! The memory is stepped once per frame: a second layout in the same frame (the same `elapsed_s`) reads it without
@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::super::feed::CustomFeed;
 use super::super::tokens::{Motion, ramp};
+use super::revs::rev_fraction;
 
 /// The angular frequency times the 2% settling time of a critically damped spring: `(1 + x) e^-x = 0.02` at
 /// `x = 5.834`. A spring that settles in `t` seconds has an angular frequency of `SETTLE_2PC / t`.
@@ -18,6 +19,16 @@ pub const SETTLE_2PC: f32 = 5.834;
 pub const SPEEDBREAKER_HIDE_S: f32 = 3.0;
 /// The speedbreaker counts as full from this charge.
 const SPEEDBREAKER_FULL: f32 = 0.999;
+/// A charge is full again after it has been under the first, and spent once it is under the second.
+const USED: f32 = 0.97;
+const SPENT: f32 = 0.005;
+/// How long the moment a charge is full again or spent takes, seconds.
+const MOMENT_S: f32 = 0.50;
+/// How long what was just spent stays behind, seconds: the settling time of the trail.
+const TRAIL_S: f32 = 0.90;
+
+/// How fast a charge has to rise, in charges a second, to count as refilling.
+const REFILLS: f32 = 0.004;
 
 /// A critically damped spring following a target: it reaches it as fast as it can without passing it. Integrated with
 /// the exact solution, so any frame time is stable and a step from rest never overshoots.
@@ -52,6 +63,11 @@ impl Spring {
     /// Where the spring is, or `None` before its first step.
     pub fn value(&self) -> Option<f32> {
         self.value
+    }
+
+    /// Whether the spring is on its way up faster than a charge at rest moves.
+    pub fn rising(&self) -> bool {
+        self.velocity > REFILLS
     }
 
     fn snap(&mut self, target: f32) -> f32 {
@@ -95,15 +111,72 @@ impl Pulse {
     }
 }
 
+/// Something that happens to a charge once and is soon over.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Moment {
+    #[default]
+    Past,
+    /// How far it is, 0 to 1.
+    Running(f32),
+    /// It is on, with nothing moving (motion reduction).
+    Held,
+}
+
+/// How a charge got to where it is: what it had a moment ago, and when it was last full again or spent.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spending {
+    before: Option<f32>,
+    trail: Spring,
+    used: bool,
+    ready: Option<f32>,
+    spent: Option<f32>,
+}
+
+impl Spending {
+    /// Follows `charge` (0 to 1) to the frame at `now`, `dt` seconds after the last.
+    fn follow(&mut self, charge: f32, now: f32, dt: f32) {
+        let before = self.before.replace(charge).unwrap_or(charge);
+        // A trail stays behind only what goes down.
+        match self.trail.value().is_some_and(|trail| trail > charge) {
+            true => self.trail.step(charge, dt, TRAIL_S),
+            false => self.trail.snap(charge),
+        };
+        self.used |= charge < USED;
+        if charge >= SPEEDBREAKER_FULL && std::mem::take(&mut self.used) {
+            self.ready = Some(now);
+        }
+        if charge <= SPENT && before > SPENT {
+            self.spent = Some(now);
+        }
+    }
+
+    fn trail(&self) -> f32 {
+        self.trail.value().unwrap_or_default()
+    }
+
+    fn moment(at: Option<f32>, now: f32, motion: &Motion) -> Moment {
+        let Some(age) = at.map(|at| now - at).filter(|age| (0.0..MOMENT_S).contains(age)) else { return Moment::Past };
+        match motion.pulse_moves {
+            true => Moment::Running(age / MOMENT_S),
+            false => Moment::Held,
+        }
+    }
+}
+
 /// The cluster's state between frames.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Memory {
     /// The frame clock of the last step; `None` before the first.
     frame: Option<f32>,
-    /// The speed the scale shows, in metres per second.
-    pub speed: Spring,
+    /// The share of the rev bar that is lit, 0 to 1.
+    pub revs: Spring,
     /// The nitrous charge the bar shows, 0 to 1.
     pub nos: Spring,
+    /// The speedbreaker's charge, followed only to tell whether it refills.
+    pub speedbreaker: Spring,
+    /// What is spent of both, and when they are full again.
+    nos_spending: Spending,
+    speedbreaker_spending: Spending,
     /// The nitrous activation, on the rising edge of the burn.
     pub nos_pulse: Pulse,
     /// The start of a shift cue.
@@ -115,12 +188,23 @@ pub struct Memory {
 /// What the memory shows this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Presented {
-    /// The smoothed speed, in metres per second.
-    pub speed: f32,
+    /// The smoothed share of the rev bar, 0 to 1.
+    pub revs: f32,
     /// The smoothed nitrous charge, 0 to 1.
     pub nos: f32,
+    /// The nitrous and the speedbreaker are filling up again.
+    pub nos_refilling: bool,
+    pub speedbreaker_refilling: bool,
     /// The nitrous activation pulse, 0 to 1 ([`Pulse::level`]).
     pub nos_pulse: f32,
+    /// What the charges had a moment ago, 0 to 1.
+    pub nos_trail: f32,
+    pub speedbreaker_trail: f32,
+    /// A charge that is full again, and one that has run out.
+    pub nos_ready: Moment,
+    pub nos_spent: Moment,
+    pub speedbreaker_ready: Moment,
+    pub speedbreaker_spent: Moment,
     /// The shift cue's start pulse, 0 to 1.
     pub cue_pulse: f32,
     /// The speedbreaker has rested full in free roam long enough to hide.
@@ -143,8 +227,16 @@ impl Memory {
         let hud = &feed.hud;
         let now = feed.elapsed_s;
         let settle = Motion::for_settings(&feed.settings).speed_spring;
-        self.speed.step(hud.speed.max(0.0), feed.delta_s, settle);
+        // The perfect start is judged on the revs of the frame, so on the line the row does not trail them.
+        let revs_settle = match hud.telemetry.launch_band {
+            Some(_) => 0.0,
+            None => settle,
+        };
+        self.revs.step(rev_fraction(hud), feed.delta_s, revs_settle);
         self.nos.step(hud.nos.clamp(0.0, 1.0), feed.delta_s, settle);
+        self.speedbreaker.step(hud.speedbreaker.clamp(0.0, 1.0), feed.delta_s, settle);
+        self.nos_spending.follow(hud.nos.clamp(0.0, 1.0), now, feed.delta_s);
+        self.speedbreaker_spending.follow(hud.speedbreaker.clamp(0.0, 1.0), now, feed.delta_s);
         self.nos_pulse.follow(hud.has_nos && hud.telemetry.nos_burning, now);
         self.cue_pulse.follow(cue, now);
         let free_roam = hud.race.is_none() && hud.pursuit.is_none();
@@ -158,9 +250,18 @@ impl Memory {
     fn presented(&self, feed: &CustomFeed) -> Presented {
         let now = feed.elapsed_s;
         let motion = Motion::for_settings(&feed.settings);
+        let moment = |at| Spending::moment(at, now, &motion);
         Presented {
-            speed: self.speed.value().unwrap_or(feed.hud.speed.max(0.0)),
+            nos_trail: self.nos_spending.trail(),
+            speedbreaker_trail: self.speedbreaker_spending.trail(),
+            nos_ready: moment(self.nos_spending.ready),
+            nos_spent: moment(self.nos_spending.spent),
+            speedbreaker_ready: moment(self.speedbreaker_spending.ready),
+            speedbreaker_spent: moment(self.speedbreaker_spending.spent),
+            revs: self.revs.value().unwrap_or_else(|| rev_fraction(&feed.hud)),
             nos: self.nos.value().unwrap_or(feed.hud.nos.clamp(0.0, 1.0)),
+            nos_refilling: self.nos.rising(),
+            speedbreaker_refilling: self.speedbreaker.rising(),
             nos_pulse: self.nos_pulse.level(now, &motion),
             cue_pulse: self.cue_pulse.level(now, &motion),
             speedbreaker_hidden: self.speedbreaker_full_since.is_some_and(|since| now - since >= SPEEDBREAKER_HIDE_S),

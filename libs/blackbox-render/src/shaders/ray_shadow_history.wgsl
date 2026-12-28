@@ -22,6 +22,10 @@ struct Out{@location(0) mask:vec4<f32>,@location(1) next:vec4<f32>};
     if d<=0.0 || encoded.a<0.5 {return out;}
     let n=normalize(encoded.xyz*2.0-1.0);let z=params.screen.z/d;
     out.next=vec4(value.r,z,encode(n));
+    // The RT spatial pass already supplied the clamp range. A uniform umbra or
+    // fully lit region rejects history regardless of motion. Still publish this
+    // frame's unblended sample above for newly exposed edges on the next frame.
+    if params.control.w>=0.5 && (min(value.b,value.r)>=0.999 || max(value.a,value.r)<=0.001) {return out;}
     let m=textureLoad(motion,p,0);
     if params.control.x<0.5 || m.w<0.5 || m.z<=0.0 {return out;}
     let uv=pixel.xy/params.screen.xy+m.xy*vec2(0.5,-0.5)+params.jitter.xy;

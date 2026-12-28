@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// The level of the scene readout (bottom left of the window).
+/// The level of the scene readout (top left of the window, under the performance card).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShowReadout {
     /// Nothing.

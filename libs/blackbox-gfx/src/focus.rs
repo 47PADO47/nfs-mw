@@ -43,6 +43,51 @@ impl ScreenGrade {
     }
 }
 
+/// Axial distances in world units. The sharp interval is [near, far].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DepthOfField {
+    pub near: f32,
+    pub far: f32,
+    /// The near plane used to draw the reverse-Z depth buffer.
+    pub clip: f32,
+}
+
+/// The velocity motion blur of one frame: every pixel smeared along its own movement while a shutter is open. The
+/// scene gives it anew each frame, since the times and the car change.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MotionBlur {
+    /// How long the shutter is open, in seconds. It does not depend on the frame rate; 0 blurs nothing this frame.
+    pub exposure: f32,
+    /// The time between the last drawn frame and this one, in seconds.
+    pub frame_time: f32,
+    /// How much a turning camera blurs, 0 to 1. Travel always counts in full.
+    pub camera_turns: f32,
+    /// The car that stays sharp.
+    pub car: Option<SharpCar>,
+}
+
+/// The box around the player's car. What moves along with it stays sharp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SharpCar {
+    /// The box's own axes to the world.
+    pub to_world: glam::Mat4,
+    /// Half its size along those axes, metres.
+    pub half: glam::Vec3,
+}
+
+impl MotionBlur {
+    /// The values in their ranges; `None` when one of them is not a number.
+    pub fn sanitized(self) -> Option<Self> {
+        let finite = self.exposure.is_finite() && self.frame_time.is_finite() && self.camera_turns.is_finite();
+        finite.then(|| Self {
+            exposure: self.exposure.clamp(0.0, 0.1),
+            frame_time: self.frame_time.max(0.0),
+            camera_turns: self.camera_turns.clamp(0.0, 1.0),
+            car: self.car.filter(|car| car.to_world.is_finite() && car.half.is_finite()),
+        })
+    }
+}
+
 /// The screen effects a scene asks for. The default asks for none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FocusFilter {
@@ -55,11 +100,18 @@ pub struct FocusFilter {
     pub radial_centre: [f32; 2],
     /// The scene's colour grade and darkening vignette; the neutral default draws nothing.
     pub grade: ScreenGrade,
+    pub depth_of_field: Option<DepthOfField>,
 }
 
 impl Default for FocusFilter {
     fn default() -> Self {
-        Self { vignette: 0.0, radial_blur: 0.0, radial_centre: [0.5, 0.5], grade: ScreenGrade::default() }
+        Self {
+            vignette: 0.0,
+            radial_blur: 0.0,
+            radial_centre: [0.5, 0.5],
+            grade: ScreenGrade::default(),
+            depth_of_field: None,
+        }
     }
 }
 
@@ -75,6 +127,9 @@ impl FocusFilter {
             radial_blur: pick(self.radial_blur, 0.0, 1.0),
             radial_centre: [centre(self.radial_centre[0]), centre(self.radial_centre[1])],
             grade: self.grade.sanitized(),
+            depth_of_field: self
+                .depth_of_field
+                .filter(|d| d.near >= 0.0 && d.far.is_finite() && d.far > d.near && d.clip.is_finite() && d.clip > 0.0),
         }
     }
 }
@@ -82,6 +137,14 @@ impl FocusFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_focus_planes_disable_the_effect() {
+        for (near, far, clip) in [(1.0, 0.0, 1.0), (1.0, 1.0, 0.5), (0.0, f32::NAN, 1.0), (1.0, 5.0, 0.0)] {
+            let filter = FocusFilter { depth_of_field: Some(DepthOfField { near, far, clip }), ..Default::default() };
+            assert_eq!(filter.sanitized(), FocusFilter::default());
+        }
+    }
 
     #[test]
     fn the_default_asks_for_nothing_and_centres_the_blur() {

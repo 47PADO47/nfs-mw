@@ -4,7 +4,10 @@
 //! The caller owns geometry, sorting, lifetime and budgets; buffers are reused across frames.
 
 mod exclude;
+mod marker_ring;
 mod ribbon;
+
+pub use marker_ring::MarkerRing;
 
 use glam::{Mat4, Vec3, Vec4};
 
@@ -26,11 +29,18 @@ pub struct FlameVolume {
     pub to_world: Mat4,
     pub time: f32,
     pub seed: f32,
-    /// Blue ignition root, heating through white into a warm yellow tail.
+    /// Sustained nitrous jet or its displaced gas, as opposed to a warm flash.
     pub blue: bool,
     /// Emission multiplier, independent of coverage.
     pub intensity: f32,
     pub appearance: FlameAppearance,
+}
+
+/// A detached pocket of gas that expands and rolls away from its source.
+#[derive(Debug, Clone, Copy)]
+pub struct FlameBillow {
+    pub origin: Vec3,
+    pub phase: f32,
 }
 
 /// Per-volume tint, optical density and tip displacement in normalized local space.
@@ -42,6 +52,10 @@ pub struct FlameAppearance {
     pub turbulence: f32,
     /// Warm flash shading with a luminous core; zero retains the reference lookup.
     pub hot_core: f32,
+    /// Absent for continuous jets and backfires.
+    pub billow: Option<FlameBillow>,
+    /// Present for a rolling fireball on a curved path, which takes its shape from here instead of from `bend`.
+    pub fireball: Option<crate::Fireball>,
     /// Combined tip displacement. The first 35% stays straight; the rest bends quadratically.
     pub bend: Vec3,
     /// Optional contact plane in local coordinates, with signed distance in world metres.
@@ -62,6 +76,8 @@ impl Default for FlameAppearance {
             density: 1.0,
             turbulence: 1.0,
             hot_core: 0.0,
+            billow: None,
+            fireball: None,
             bend: Vec3::ZERO,
             contact_plane: Vec4::ZERO,
             radial_scale: 1.0,
@@ -80,7 +96,8 @@ pub struct EffectVertex {
     /// Procedural particles: age in seconds and stable variation seed. A negative seed selects a liquid wake strip.
     /// Textured particles: positive RGBA brightness multiplier in X (zero defaults to one), unused Y.
     /// Streaks and glows: positive emission multiplier in X (zero defaults to one).
-    /// Streaks and glows: a Y of one takes the sun's shadow. A negative Y selects a rounded lens mask.
+    /// Streaks and glows: a Y of one takes the sun's shadow. A negative Y selects a rounded lens mask for a glow, and for
+    /// a streak an even glowing line that shines through the fog.
     pub detail: [f32; 2],
 }
 
@@ -104,16 +121,31 @@ pub struct FogShelter {
     pub polygon: Vec<[f32; 2]>,
 }
 
+/// A luminous point in the world. The main view resolves occlusion and lens artifacts.
+#[derive(Clone, Copy, Debug)]
+pub struct FlareSource {
+    pub position: Vec3,
+    pub colour: Vec3,
+    pub gain: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct EffectLayer {
     /// Bounded emissive volumes, rendered against the completed scene depth.
     pub flames: Vec<FlameVolume>,
     /// Local light scattering approximations; independent of surface illumination.
     pub light_haze: Vec<LightHaze>,
+    /// Glowing ground-standing marker cylinders, drawn against the completed scene depth.
+    pub marker_rings: Vec<MarkerRing>,
     /// Strength and weather density of the shared view-space light fog; zero disables it.
     pub light_fog: [f32; 2],
+    /// Blend from normal fog to distance-weighted night scattering (0 to 1).
+    pub night_optics: f32,
+    pub flares: Vec<FlareSource>,
     /// Covered regions near the current view, in world XY coordinates.
     pub fog_shelters: Vec<FogShelter>,
+    /// Rain drawn drop by drop over the finished picture, but not under `fog_shelters`.
+    pub rainfall: Option<crate::Rainfall>,
     /// Main-view optical distortion. Never drawn in world captures.
     pub distortion: Option<crate::ScreenDistortion>,
     /// Surface overlays with feathered edges and a subtle longitudinal pattern.
@@ -128,6 +160,9 @@ pub struct EffectLayer {
     /// World-space luminous lamp lenses that can also appear in reflection captures.
     pub light_lenses: Vec<EffectVertex>,
     pub textured: Vec<TexturedEffect>,
+    /// Textured particles that fade where they meet the scene, over the distance in world units in each vertex's
+    /// `detail[1]`. Drawn after `textured`, against the completed scene depth, whatever `detailed_particles` says.
+    pub soft_textured: Vec<TexturedEffect>,
     /// Enable evolving procedural density and depth-softened intersections for particles.
     pub detailed_particles: bool,
     /// Distance in world units over which an intersecting particle fades.
@@ -139,8 +174,12 @@ impl Default for EffectLayer {
         Self {
             flames: Vec::new(),
             light_haze: Vec::new(),
+            marker_rings: Vec::new(),
             light_fog: [0.0; 2],
+            night_optics: 0.0,
+            flares: Vec::new(),
             fog_shelters: Vec::new(),
+            rainfall: None,
             distortion: None,
             surfaces: Vec::new(),
             particles: Vec::new(),
@@ -148,6 +187,7 @@ impl Default for EffectLayer {
             glows: Vec::new(),
             light_lenses: Vec::new(),
             textured: Vec::new(),
+            soft_textured: Vec::new(),
             detailed_particles: false,
             soft_distance: DEFAULT_SOFT_DISTANCE,
         }
@@ -158,8 +198,12 @@ impl EffectLayer {
     pub fn clear(&mut self) {
         self.flames.clear();
         self.light_haze.clear();
+        self.marker_rings.clear();
         self.light_fog = [0.0; 2];
+        self.night_optics = 0.0;
+        self.flares.clear();
         self.fog_shelters.clear();
+        self.rainfall = None;
         self.distortion = None;
         self.surfaces.clear();
         self.particles.clear();
@@ -167,6 +211,7 @@ impl EffectLayer {
         self.glows.clear();
         self.light_lenses.clear();
         self.textured.clear();
+        self.soft_textured.clear();
     }
 
     /// Append a quad, with corners in perimeter order and UVs from (0,0) to (1,1).

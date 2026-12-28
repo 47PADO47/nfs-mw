@@ -89,8 +89,8 @@ if staging (drag or race grid):               tb = 0.8
 elif not reversing_speed and steering_behind: tb = 1;  handbrake = 1          # handbrake turn
 else:
     reversing = gearbox in reverse
-    cur = signed forward speed;  want = drive_speed
-    err = |body velocity| - want                      # GetSpeed: the velocity's length [PC capture]
+    cur = signed speed;  want = drive_speed           # |body velocity|, negative when moving backwards
+    err = cur - want                                  # the same value as the rules below [PC capture]
     speed_error.record(err, dT)                       # PidError(4, 4, 30)
     if want < 0.5:                 tb = -1            # stop
     elif reversing:                tb = (cur > 1) ? -1 : +1
@@ -104,16 +104,25 @@ gas = clamp(tb, 0, 1);  brake = clamp(-tb, 0, 1)
 ```
 
 Gains `P = 0.4`, `I = 0.01`, `D = 0.1`; limits for the integral +-5 and derivative +-10; max gas 1, max brake 1,
-staging gas 0.8 [decomp]. The speed error is measured on the length of the body's velocity, the reference's `RigidBody::GetSpeed`: replaying
-this controller on a stock 60 Hz recording of the original's cops (speed above 20 m/s) reproduces their logged pedals
-with a mean difference of 0.001 on that speed and 0.019 on the forward speed [PC capture]. The reverse rules keep the
-signed forward speed [ours]. Because the formula *adds* the PID value each tick, the real controller is
+staging gas 0.8 [decomp]. The controller reads one speed for the error and for every rule: the length of the
+body's velocity, given the sign of the velocity's component along the body's forward axis (the vehicle's
+`get speed`; negative when the car travels backwards, whatever its heading) [decomp, PC code]. Replaying this
+controller on a stock 60 Hz recording of the original's cops (speed above 20 m/s) reproduces their logged pedals
+with a mean difference of 0.001 on that speed and 0.019 on the forward component alone [PC capture]. So a car
+sliding sideways and drifting backwards counts by its full speed: it brakes as "rolling backwards" as soon as that
+signed speed is below -1 m/s, even when its forward component is small. Because the formula *adds* the PID value each tick, the real controller is
 integrating: a speed error of 1 m/s moves `tb` by 0.4 per tick (24 per second), so the pedal swings between
 full gas and full brake within a few ticks when the error is a few m/s, and settles with a small ripple;
 `tb` never accumulates beyond +-1. The brake and gas are never both non-zero. The adaptive throttle controller
 (`AdaptivePIDControllerSimple`, with its error-model table of `(-20 -> 100, -10 -> 10, -5 -> 7, -2 -> 3,
 0 -> 0, 2 -> 0, 10 -> -3, 20 -> -10, 30 -> -100)` and coefficient limits) is constructed but switched off by
 a constant, and its update is empty; do not implement it. [decomp]
+
+**[PC capture]** Police pedals use the signed speed of the current physics
+tick. Keep the vehicle decision on the previous pose, advance the body once
+and supply the resulting view to the police driver before applying this
+tick's controls. Patrols use the same police controller. The controller can
+briefly brake below the request because it retains its previous output.
 
 Differences from the simple controller (traffic): continuous pedals instead of 0/1, no 2.5 m/s coast band,
 the stop test is `want < 0.5` only, and the full-lock handbrake turn sets gas to the stored state.

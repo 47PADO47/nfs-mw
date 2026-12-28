@@ -39,6 +39,9 @@ pub enum Display {
 pub struct BoardSlot {
     /// The icon's texture key; 0 keeps the package's own picture.
     pub icon: u32,
+    /// The language label of the milestone's short name (`BLACKLIST_PURSUIT_MILESTONES_<NN>_SHORT`), when its kind has one.
+    /// The package's board does not show it.
+    pub label: Option<u32>,
     pub display: Display,
     /// The statistic's current value and the milestone's goal.
     pub value: f32,
@@ -253,7 +256,7 @@ mod tests {
     use super::*;
 
     fn slot(display: Display, value: f32, goal: f32) -> BoardSlot {
-        BoardSlot { icon: 0, display, value, goal, done: false }
+        BoardSlot { icon: 0, label: None, display, value, goal, done: false }
     }
 
     #[test]

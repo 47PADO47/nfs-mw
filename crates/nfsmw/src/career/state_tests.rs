@@ -30,6 +30,7 @@ fn data() -> Arc<CareerData> {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     })
 }
 
@@ -49,6 +50,7 @@ fn data_with_progress() -> Arc<CareerData> {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     })
 }
 
@@ -330,4 +332,56 @@ fn speed_camera_photo_statistic_survives_legacy_and_keyed_save_layouts() {
     let node = block.stats().unwrap().into_iter().find(|node| node.key == speed.key()).unwrap();
     assert_eq!(node.best, Some(185.18));
     assert_eq!(restored.milestones.stat(speed).best, node.best);
+}
+
+#[test]
+fn a_failed_autosave_is_told_and_the_next_one_saves_with_the_option_still_on() {
+    use crate::career::autosave::{AutosaveInputs, autosave};
+    use nfsmw_career::{safehouse::FrontEndContext, savefile::Trigger};
+
+    let root = autosave_test_folder();
+    std::fs::write(&root, b"in the way of the folder").unwrap();
+    let profiles = crate::career::ProfileDir::new(&root);
+    let mut career = Career::new("RETRY", data(), &NewCareer::default()).unwrap();
+    let facts = AutosaveInputs {
+        context: FrontEndContext::CAREER,
+        node_id: None,
+        boss_race: false,
+        gameplay_idle: true,
+        profile_loaded: true,
+    };
+    assert!(autosave(&mut career, &profiles, Trigger::RoamingStart, facts.clone()).is_err());
+    assert!(career.autosave_failed && career.autosave.option_on);
+    let manual_save = ProfileSave::parse(&career.profile_bytes()).unwrap();
+    assert!(manual_save.autosave_enabled(), "no other save stores an off the player did not choose");
+    std::fs::remove_file(&root).unwrap();
+    assert!(autosave(&mut career, &profiles, Trigger::RoamingStart, facts).unwrap());
+    assert!(ProfileSave::parse(&profiles.read("RETRY").unwrap()).unwrap().autosave_enabled());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_message_that_still_waits_is_saved_and_waits_again_after_a_load() {
+    let mut career = Career::new("mwo", data_with_progress(), &NewCareer::default()).unwrap();
+    let before = career.profile_bytes();
+    career.settings.sms.add_sms(126);
+    career.settings.sms.add_sms(29);
+    let bytes = career.profile_bytes();
+    let mut back = Career::from_profile_bytes("mwo", &bytes, data_with_progress()).unwrap();
+    assert_eq!(back.settings.sms.pending(), [126, 29]);
+    assert_eq!(back.profile_bytes(), bytes);
+    let _ = back.settings.sms.flush(&nfsmw_career::phone::FlushContext::ALL_CLEAR).unwrap();
+    let mut back = Career::from_profile_bytes("mwo", &back.profile_bytes(), data_with_progress()).unwrap();
+    assert!(back.settings.sms.pending().is_empty(), "delivered once");
+    assert_eq!(back.profile_bytes().len(), before.len());
+}
+
+#[test]
+fn a_tutorial_that_played_is_remembered_by_the_save() {
+    let mut career = Career::new("mwo", data(), &NewCareer::default()).unwrap();
+    let seen = nfsmw_career::settings::Flags(0x40 | 0x100);
+    career.settings.flags = career.settings.flags.with(seen);
+    let back = Career::from_profile_bytes("mwo", &career.profile_bytes(), data()).unwrap();
+    assert!(back.settings.flags.contains(seen), "the drag and tollbooth movies do not play again");
+    assert!(!back.settings.flags.intersects(nfsmw_career::settings::Flags(0x80)), "the speed trap movie still may");
 }

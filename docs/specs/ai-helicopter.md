@@ -41,7 +41,7 @@ them. [verified], checked by the install test `the_helicopter_record_has_no_car_
 `load_helicopter_model` (`crates/nfsmw/src/scenes/world/ai/models.rs`) uploads its rig, and no `CarPhysics` is built for it.
 The helicopter's flight is `SimpleChopper` (section 5), not the car physics.
 
-The AI is `AIVehicleHelicopter` (derived from the cop pursuit driver). It thinks every 0.125 s like the cop cars.
+The AI is `AIVehicleHelicopter` (derived from the cop pursuit driver). It thinks every eight ticks like the cop cars.
 There is at most **one** helicopter at a time (`gHeliVehicle`, `HeliVehicleActive()`).
 
 ## 2. When it appears and leaves
@@ -55,7 +55,7 @@ The cop manager asks the pursuit for the next cop type (`CopRequest`). The pursu
 is negative and the `pursuitsupport` of the target's level has `MinimumSupportDelay` smaller than the pursuit time. Rules,
 all [decomp]:
 
-- The heli timer starts at 10 s when a pursuit is created, counts down with the pursuit's 0.25 s task, and is reset to
+- The heli timer starts at 10 s when a pursuit is created, counts down with the pursuit's four-tick task, and is reset to
   `TimeBetweenHeliActive` when a helicopter leaves the pursuit.
 - The normal wave pick (`cops` record list, [ai-pursuit-heat.md](ai-pursuit-heat.md)) lists `copheli` with count 1 and a
   chance weight; its weight is forced to 0 unless allowed above. The type is picked with probability proportional to the
@@ -83,7 +83,7 @@ state 2000). [decomp]
 
 ### 2.3 Fuel and leaving
 
-`mHeliFuelTimeRemaining` counts down by `dT` every think (fuel is real time, not pursuit time). At 0 the goal switches
+`mHeliFuelTimeRemaining` counts down by the fixed vehicle task delta every think, including in search. At 0 the goal switches
 to `AIGoalHeliExit`. Other ways to the exit goal: the pursuit ends or is bailed (the cop manager calls `StartFlee`; for a
 chopper it picks `AIGoalHeliExit`). When the exit action reports finished the goal un-spawns the helicopter
 (`UnSpawn` clears `gHeliVehicle`); the manager's active-heli count drops and the next helicopter is delayed by
@@ -144,7 +144,7 @@ dest   = P + (Vd.x, 0, Vd.z) * 0.45
 AvoidCamera(dest)                       # section 4.1
 CheckHeliSheet(...)                     # section 4.2  (may raise dest.y, produce smoothing_vel, set body velocity)
 move   = dest - work ; len = |move| ; yd = move.y ; move.y = 0
-closing = dot(V - (Vd.x, 0, Vd.z), unit(move))
+closing = dot(current body velocity - (Vd.x, 0, Vd.z), unit(move))
 MaxDeceleration = false
 if closing > 3:
     avail = min(80, speed * 0.2 + 30) ; used = min(closing * 2, avail)
@@ -187,25 +187,25 @@ world `(x, z)` (sheet coordinates `(z, -x)`, section 5) and a flag whether any t
 ```
 FilterHeliAltitude(dest): if sheet covers dest.xz: dest.y = max(dest.y, elev) , else leave
 third = elev(ahead.xz) with normal n3:  if covered and third > ahead.y:
-        ahead.y = third ; dir = unit(ahead - pos) ; n2 = (-n3.y, 0, n3.x) * (0.4 * |n2 x dir|)
-        smoothing_vel = dir + n2                    # steer around a rising roof rather than into it
+        ahead.y = third ; dir = unit(ahead - pos) ; lateral = (-n3.y, 0, n3.x)
+        smoothing_vel = dir + lateral * (0.4 * abs(lateral.x * dir.z - lateral.z * dir.x))
 second = elev(work.xz) with normal n: if covered and second > work.y:
-        work.y = second ; scale work-pos vector so |work - pos| equals |dest - pos| when it is longer than 0.2 m
-        dest.y = max(dest.y, work.y) ; dir = unit(work - pos)
-        n2 = (-n.y, 0, n.x) * (0.3 * |n2 x dir|) ; dir += n2
-        body velocity = dir * current speed          # hard-steers the velocity up and around the surface
-return whether the secondary coordinate was covered
+        raised = (work.x, second, work.z) ; dir = unit(raised - pos)
+        if distance(raised, pos) > 0.2: raised = pos + dir * distance(dest, pos)
+        dest.y = max(dest.y, raised.y)
+        lateral = (-n.y, 0, n.x)
+        body velocity = (dir + lateral * (0.3 * abs(lateral.x * dir.z - lateral.z * dir.x))) * current speed
 ```
 
-**Axes of `n2`.** `n2 = (-n.y, 0, n.x)` takes `n` in sheet axes, so in world axes it is `(n.x, 0, n.z)`: no push over a
-level roof. Applied to a world normal it pushed sideways by 0.3 of the speed each step (the helicopter stalled, was dropped).
+**[PC binary]** Both pushes use only the horizontal cross product. Climbing vertically
+produces no sideways movement. The direction to the raised point is projected over
+the distance to the destination even when the destination is farther away. Only
+the destination height and body velocity change. The steering error is measured
+from the original work point. Multiply the sum by the incoming speed directly.
+A cross-slope correction can therefore slow or speed the body. The far steer alone is normalised for the blend.
 
-**[ours]** The lead-point rule's `dir + n2` is made a unit vector again before it is scaled by the speed. Unscaled, the
-push lengthens the vector, and applied every physics step it raised the speed by its share each step (130 m/s over a roof
-in a play trace, against the 100 m/s top speed).
-
-If no sheet triangle covers the point (outside the drivable sections) nothing is changed. A debug flag `bIgnoreHeliSheet`
-(always false in shipped play, because `NeverIgnoreHeliSheet` is true) would also disable it. [decomp]
+Each terrain probe reuses its last triangle while inside it. On leaving it, only the loaded drivable section
+at the new point can supply a replacement. A miss clears that probe and applies no correction. **[PC capture]**
 
 ## 5. The flight model (`SimpleChopper`)
 
@@ -260,9 +260,9 @@ back to straight line. The helicopter's own line being blocked does not change i
 ```
 lead = min(45, 30 + 0.4 * player_speed) ; if SkidHitEnabled and cooldown over: lead *= 0.75
 seek = player_pos + player_forward * lead
-seek.y = player.y + (skid_timer > 0 ? 2 : (dist_to_player > 55 or skid_timer > -5) ? 12 : 6)     # height above the player
+seek.y += skid_timer > 0 ? 2 : (3D distance to player > 55 or skid_timer > -5) ? 12 : 6
 d = horizontal distance to seek
-along = dot(unit(seek - heli), player_velocity) ; if along < 0: along *= 0.5
+along = dot(unit(horizontal(seek - heli)), player_velocity) ; if along < 0: along *= 0.5
 close = d > 15 ? (d > 300 ? 50 : 30) : (d > 3 ? 20 : d)
 drive_speed = close + along ; dest_velocity = player_velocity ; look_at = seek (or the player if d < 5 and player_speed < 15)
 ```
@@ -442,14 +442,14 @@ and up). Sight uses the world's ray cast on faces only (the line from the helico
 `drive::sight::heli_clear`, passed to `ai/police.rs` as `clear`). The heli sheet's chunk parser and its lookup are in `libs/blackbox-roads/src/heli_sheet.rs`
 (section 1 of `docs/formats/pursuit-data.md`). The sheet is read from `STREAML2RA.BUN` when the track opens
 (`crates/nfsmw-data/src/world/heli_sheet.rs`, a header walk: the 532 MB file is not read whole) and is the helicopter's
-floor (`SheetFloor` in `ai/police.rs`; a flat floor when the sheet is missing). On the install the walk gives the
-documented 51 504 triangles (`tests/real_install/heli_sheet.rs`). Not yet seen in a running game. Rotor sound: `audio/heli` plays it, fed by the scene's `rotor_frame`.
-Not yet heard in a running game. What changed since (spawn rules, search, status, the rotor's real heading) is in the parity pass at the end. The shipped numbers are the spec's; the controller is the spec's, not the decompilation's code.
-Pass 3 (D15): `control.rs` now has the `CheckHeliSheet` steering (look-ahead point, rising-roof and lead-point rules, body
-velocity kick, section 4.2) and the destination lift follows the spec (the old lift raised the destination to the floor
-under the work point even when that floor was lower). The two rules' side push and the lead shortening are [unconfirmed]
-readings. The sheet gives elevation only, so the side push is zero in play until the sheet lookup returns normals (a
-`Heights::floor` override in `ai/police/helpers.rs`). Constants carry tags and pool addresses in the source.
+floor (`FlightTerrain` in `ai/police/helpers.rs`, with a flat fallback when the sheet is missing). The walk gives the
+documented 51 504 triangles (`tests/real_install/heli_sheet.rs`). Rotor sound uses `audio/heli`, fed by the scene's
+`rotor_frame`. The parity pass below covers spawn rules, search, status and the rotor's real heading.
+
+The section 4.2 flight checks use the track's surface normals. The destination and each lead point keep
+separate triangles for the duration of a flight. The host checks a new triangle's owner against the
+resident near tile. Search still reads the full sheet. A joined city's height field remains available
+where it is higher. The streamed sections can differ between machines at a given moment.
 
 ## Verified in `speed.exe`
 

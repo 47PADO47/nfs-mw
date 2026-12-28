@@ -5,8 +5,8 @@ use blackbox_mixmap::{InputKey, MixMap, Mixer, ObjectRef};
 use glam::Vec3;
 
 use super::params::SLOTS;
+use crate::audio::AudioView;
 use crate::audio::traffic::mixer::Motion;
-use crate::audio::{AudioView, speedbreaker};
 
 /// The cop car's state of the map (state 4 of the thirteen, `docs/formats/mixmap.md`). [decomp]
 const STATE: u8 = 4;
@@ -45,6 +45,8 @@ impl SirenMixer {
     pub fn new(map: Arc<MixMap>) -> Self {
         let mut counts = [0; 13];
         counts[0] = 1;
+        // State 1 event 4 raises siren volume during pursuit music.
+        counts[1] = 1;
         counts[usize::from(STATE)] = SLOTS as u8;
         let mixer = Mixer::new(map, &counts);
         Self { mixer, motion: Default::default() }
@@ -69,7 +71,7 @@ impl SirenMixer {
     /// Runs the map for `dt` seconds with the listener's view.
     pub fn process(&mut self, dt: f32, view: AudioView) {
         self.mixer.set_camera(view.camera_state);
-        speedbreaker::publish(&mut self.mixer, &view);
+        view.publish_mix(&mut self.mixer);
         self.mixer.process(dt);
     }
 

@@ -71,6 +71,10 @@ pub trait BlipStyle: Send + Sync {
     fn fallback_colour(&self) -> Option<[u8; 4]> {
         None
     }
+    /// Whether the object's fade is the package's own, as a script of it animates it. Default: the placement's fade.
+    fn keeps_package_alpha(&self) -> bool {
+        false
+    }
     /// The look at `tick` (the binding's frame counter). Default: the package's colour, not turned.
     fn look(&self, _blip: &MapBlip, _tick: u32) -> BlipLook {
         BlipLook::PLAIN

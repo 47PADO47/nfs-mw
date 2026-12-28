@@ -1,44 +1,55 @@
-//! A custom race's Heat Level: the police the race starts with (`docs/specs/custom-race.md` section 4). Above None a chase
-//! starts at the green light at the level's heat and runs the race through; a bust ends the race as a loss. The chase is
-//! the one the world runs (`ai::pursuit_command`), as a pursuit challenge starts it. **[ours]**
+//! The police of a race, and what a custom race's Heat Level asks of them (`docs/specs/custom-race.md` section 4). A race with
+//! police runs by one set of rules, whoever started it: the cops are locked out at the start, patrols come out later and a
+//! chase begins when one of them notices a racer (`docs/specs/ai-pursuit-context.md`). Heat Level lets them into any track and
+//! sets how heavy they are.
 
-use blackbox_pursuit::EndReason;
-use blackbox_race::Phase;
+use nfsmw_data::gameplay::RaceParams;
 
-use super::finish::RACE_OVER_SECS;
-use super::{Banner, RaceResult, RaceSession, Stage};
-use crate::scenes::world::WorldScene;
+use crate::scenes::world::ai::{RaceReset, TrafficWorld};
 
-/// Where a race's chase stands: waiting for the green light, or begun (a bust then ends the race).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::scenes::world) enum HeatChase {
-    Waiting(u32),
-    Begun,
-}
-
-/// What a race's Heat Level asks of the police when the race starts.
+/// What a race does with the police when it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Police {
-    /// None: any chase still on is called off.
+    /// No police: any chase still on is called off and no cop comes out.
     CallOff,
-    /// A pursuit race keeps the police its data gives it.
-    Keep,
-    /// A chase starts at the green light at this heat, and the car carries it into a later chase.
-    Chase(u32),
+    /// The police may join by the race rules. A pursuit race has the police its data gives it.
+    Allow,
 }
 
 impl Police {
-    /// The heat of the chase this asks for, if any.
-    pub(super) fn chase(self) -> Option<u32> {
-        match self {
-            Police::Chase(heat) => Some(heat),
-            Police::CallOff | Police::Keep => None,
+    /// Readies the world's police for the start, the first as much as a restart. A race with police starts clear of them:
+    /// a chase that is on, its roadblocks and every cop go, and the cops stay out for the lockout, as the original resets
+    /// them before every start (`docs/specs/ai-pursuit-context.md`, "Start"). The car keeps its heat, at least the race's
+    /// forced level; a chosen Heat Level sets it. A pursuit race's police are its own.
+    pub(super) fn ready(self, traffic: &mut TrafficWorld, params: &RaceParams, level: Option<u8>, from_menu: bool) {
+        if self == Police::CallOff {
+            return traffic.stop_pursuit();
+        }
+        let heat = traffic.heat_value();
+        if !params.pursuit_race {
+            traffic.reset_race_police(match from_menu {
+                true => RaceReset::Menu,
+                false => RaceReset::World,
+            });
+        }
+        if let Some(heat) = start_heat(level, params, heat) {
+            traffic.set_carried_heat(heat);
         }
     }
 }
 
-/// The pursuit heat of a Heat Level: Minimum 1, Moderate 3, Maximum 5 (`0` is None, which has no chase). **[ours]**
-pub(super) fn chase_heat(level: Option<u8>) -> Option<u32> {
+/// The heat the player's car starts with, when the race says one: the chosen level's, else the car's own `heat` raised to
+/// the race's forced level.
+fn start_heat(level: Option<u8>, params: &RaceParams, heat: f32) -> Option<f32> {
+    let forced = params.force_heat_level.max(0) as f32;
+    match level_heat(level) {
+        Some(chosen) => Some(forced.max(chosen as f32)),
+        None => (forced > 0.0).then(|| heat.max(forced)),
+    }
+}
+
+/// The pursuit heat of a Heat Level: Minimum 1, Moderate 3, Maximum 5 (`0` is None, which has no police). **[ours]**
+pub(super) fn level_heat(level: Option<u8>) -> Option<u32> {
     match level? {
         1 => Some(1),
         2 => Some(3),
@@ -47,63 +58,15 @@ pub(super) fn chase_heat(level: Option<u8>) -> Option<u32> {
     }
 }
 
-/// A chosen level overrides a track's ambient cops. Pursuit events still keep their required police.
+/// A chosen level decides over a track's own flag. Pursuit events always keep their required police.
 pub(super) fn police_of(level: Option<u8>, pursuit_race: bool, cops_in_race: bool) -> Police {
-    if let Some(heat) = chase_heat(level) {
-        return Police::Chase(heat);
-    }
-    match pursuit_race || (level.is_none() && cops_in_race) {
-        true => Police::Keep,
+    let asked = match level {
+        Some(_) => level_heat(level).is_some(),
+        None => cops_in_race,
+    };
+    match pursuit_race || asked {
+        true => Police::Allow,
         false => Police::CallOff,
-    }
-}
-
-impl WorldScene {
-    /// One frame of a race with a chase. The chase starts once the GO is given and the car stands on the road; a bust
-    /// after that ends the race as the player's last place, with no time (a loss, as a pursuit challenge's bust is).
-    pub(super) fn heat_chase_frame(
-        &mut self,
-        renderer: &mut dyn blackbox_gfx::RenderBackend,
-        session: &mut RaceSession,
-    ) -> bool {
-        let Some(chase) = session.heat_chase else { return true };
-        match chase {
-            HeatChase::Waiting(heat) => self.begin_heat_chase(renderer, session, heat),
-            HeatChase::Begun => self.heat_bust_check(session),
-        }
-        true
-    }
-
-    fn begin_heat_chase(
-        &mut self,
-        renderer: &mut dyn blackbox_gfx::RenderBackend,
-        session: &mut RaceSession,
-        heat: u32,
-    ) {
-        let green = session.engine.as_ref().is_some_and(|e| e.phase() == Phase::Racing);
-        let standing = self.players.lead().is_some_and(|d| d.has_sim() && d.waiting_for_road().is_none());
-        if !green || !standing {
-            return;
-        }
-        session.heat_chase = Some(HeatChase::Begun);
-        match crate::scenes::world::ai::start_event_pursuit(self, renderer, heat) {
-            Ok(line) => log::info!("race {}: {line}", session.name),
-            Err(why) => log::warn!("race {}: the chase did not start: {why}", session.name),
-        }
-    }
-
-    fn heat_bust_check(&mut self, session: &mut RaceSession) {
-        let busted = self.traffic.as_ref().is_some_and(|t| t.end_reason() == EndReason::Busted);
-        if !busted {
-            return;
-        }
-        // The bust has ended the chase and holds the car for the arrest, so the cops are not called off here.
-        let racers = session.engine.as_ref().map_or(1, |e| e.racers().len());
-        session.result = Some(RaceResult { place: racers as u32, racers, time: None });
-        session.stage = Stage::Results { left: RACE_OVER_SECS };
-        self.note_race_outcome(session);
-        session.banner = Banner::default();
-        log::info!("race: {} lost to a bust", session.name);
     }
 }
 
@@ -112,45 +75,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_heat_level_starts_its_own_chase() {
-        assert_eq!(chase_heat(Some(1)), Some(1), "Minimum");
-        assert_eq!(chase_heat(Some(2)), Some(3), "Moderate");
-        assert_eq!(chase_heat(Some(3)), Some(5), "Maximum");
-    }
-
-    #[test]
-    fn none_and_no_level_start_no_chase() {
-        assert_eq!(chase_heat(Some(0)), None);
-        assert_eq!(chase_heat(None), None);
-        assert_eq!(chase_heat(Some(9)), None, "a level the screens do not offer");
-    }
-
-    #[test]
-    fn only_none_calls_off_a_chase() {
+    fn a_chosen_level_lets_the_police_into_any_track_and_none_keeps_them_out() {
+        for level in 1..=3 {
+            assert_eq!(police_of(Some(level), false, false), Police::Allow);
+        }
         assert_eq!(police_of(Some(0), false, false), Police::CallOff);
+        assert_eq!(police_of(Some(0), false, true), Police::CallOff, "None decides over the track's flag");
+        assert_eq!(police_of(Some(9), false, true), Police::CallOff, "a level the screens do not offer");
+    }
+
+    #[test]
+    fn a_race_with_no_level_follows_its_data() {
+        assert_eq!(police_of(None, false, true), Police::Allow, "career keeps the authored setting");
         assert_eq!(police_of(None, false, false), Police::CallOff);
-        assert_eq!(police_of(Some(1), false, false), Police::Chase(1));
-        assert_eq!(police_of(Some(3), false, false), Police::Chase(5));
+        assert_eq!(police_of(None, true, false), Police::Allow);
+        assert_eq!(police_of(Some(0), true, false), Police::Allow, "a pursuit race needs its police");
     }
 
     #[test]
-    fn a_pursuit_race_keeps_its_police_when_none_is_chosen() {
-        assert_eq!(police_of(None, true, false), Police::Keep);
-        assert_eq!(police_of(Some(0), true, false), Police::Keep);
-        assert_eq!(police_of(Some(2), true, false), Police::Chase(3), "a chosen level still starts its chase");
-    }
-
-    #[test]
-    fn explicit_none_overrides_a_tracks_ambient_police_flag() {
-        assert_eq!(police_of(None, false, true), Police::Keep, "career keeps the authored setting");
-        assert_eq!(police_of(Some(0), false, true), Police::CallOff, "custom race disables police");
-        assert_eq!(police_of(Some(1), false, true), Police::Chase(1));
-    }
-
-    #[test]
-    fn the_chase_heat_is_the_carried_heat() {
-        assert_eq!(Police::Chase(3).chase(), Some(3));
-        assert_eq!(Police::CallOff.chase(), None);
-        assert_eq!(Police::Keep.chase(), None);
+    fn the_level_sets_the_heat_of_the_car_whatever_it_had() {
+        let plain = RaceParams::default();
+        let forced = RaceParams { force_heat_level: 4, ..RaceParams::default() };
+        assert_eq!([1, 2, 3].map(|level| start_heat(Some(level), &plain, 4.5)), [Some(1.0), Some(3.0), Some(5.0)]);
+        assert_eq!(start_heat(Some(1), &forced, 1.0), Some(4.0), "never below the race's forced level");
+        assert_eq!(start_heat(None, &forced, 4.5), Some(4.5), "a career car keeps a higher heat");
+        assert_eq!(start_heat(None, &plain, 2.5), None);
     }
 }

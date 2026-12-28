@@ -7,13 +7,21 @@
 //! which plays the total's flourish. The sounds are the package's own events (`audio/menu.rs`). Continue leaves through
 //! the package's own script; its end opens the chase's statistics page when the report has one, else goes back to the
 //! game (`docs/specs/pursuit-escape-results.md` section 2).
+//!
+//! A look that draws the results itself (`Cx::screen_list_look`) counts the page out in about two seconds instead **[ours]**:
+//! the package plays nothing of its rows, so the logic asks for the original's sounds as each row lands and as the total is
+//! hit ([`Tally`]). A press ends the count, and the next one is the package's Continue.
 
 use blackbox_feng::fe_hash_upper;
 
 use super::ids;
-use super::logic::{Command, Cx, ScreenLogic};
-use crate::i18n::{self, fmt::grouped};
-use crate::viewer::RewardsReport;
+use super::logic::{Command, Cx, Footer, ListScreen, ScreenLogic};
+use super::post_race::lap_time;
+use super::pursuit_pages::{self, Line, Mark};
+use crate::i18n::{self, fmt::grouped, t};
+use crate::ui::UiAssets;
+use crate::ui::theme::{Beat, Count, Headline, MenuEntry, MenuIcon, MenuList, Tally};
+use crate::viewer::{RewardLine, RewardsReport};
 
 /// The milestone's line and its bounty line, and the total at the foot, by name hash.
 const MILESTONE_LINE: u32 = 0xE526_D0D2;
@@ -63,6 +71,19 @@ const PANELS: [u32; 2] = [0x962B_9C62, 0xEC85_C7E4];
 /// `POS2`, the panels' slide.
 const PANEL_SLIDE: u32 = 0x001B_20C3;
 
+/// The original's sounds of a milestone's symbol, by trigger: it appears, and it goes to its slot.
+const SYMBOL_ON: i32 = 17;
+const SYMBOL_MOVE: i32 = 18;
+
+/// The sounds of a beat of the count. The total's flourish has the symbol's sound in the original too; a row's amount goes into
+/// the total as its symbol goes to its slot there.
+fn play(beat: Beat, milestone: bool) {
+    crate::audio::menu::request_trigger(SYMBOL_ON);
+    if beat == Beat::Total || milestone {
+        crate::audio::menu::request_trigger(SYMBOL_MOVE);
+    }
+}
+
 /// Shows a [`RewardsReport`].
 pub struct RewardsLogic {
     report: RewardsReport,
@@ -71,11 +92,66 @@ pub struct RewardsLogic {
     total: u32,
     /// Seconds since the row came up; `None` once its icon has gone to its slot (or the rows have run out).
     row_age: Option<f32>,
+    /// Whether the package's entrance is over, and whether the look in use draws the rows itself.
+    entered: bool,
+    listed: bool,
+    /// The count of a look that draws the rows itself.
+    tally: Tally,
 }
 
 impl RewardsLogic {
     pub fn new(report: RewardsReport) -> Self {
-        Self { report, shown: 0, total: 0, row_age: None }
+        let tally = Tally::new(report.lines.iter().map(|line| line.milestone));
+        Self { report, shown: 0, total: 0, row_age: None, entered: false, listed: false, tally }
+    }
+
+    /// The first row, once the entrance is over and unless the look draws the rows itself.
+    fn begin(&mut self, cx: &mut Cx) {
+        let untouched = self.row_age.is_none() && self.shown == 0 && self.total == 0;
+        if self.entered && !self.listed && untouched {
+            self.fill(cx);
+        }
+    }
+
+    /// The total of the rows, how long the chase took and what it cost.
+    fn headline(&self) -> Headline {
+        let total = self.report.lines.iter().fold(0u32, |sum, line| sum.saturating_add(line.bounty));
+        let chase = self.report.pursuit.as_ref();
+        let facts = chase.map(|chase| {
+            let cost = grouped(i64::from(chase.cost_to_state));
+            vec![(t!("results-chase-time"), lap_time(chase.secs)), (t!("results-chase-cost"), cost)]
+        });
+        let counted = self.tally.counted(self.report.lines.iter().map(|line| line.bounty));
+        Headline {
+            figure: grouped(i64::from(total)),
+            won: true,
+            facts: facts.unwrap_or_default(),
+            count: Some(Count { figure: grouped(i64::from(counted)), tally: self.tally.clone() }),
+            ..Headline::default()
+        }
+    }
+
+    /// The count goes on by `dt` seconds. It is not counted out with motion reduced.
+    fn count(&mut self, cx: &Cx, dt: f32) {
+        if !self.entered {
+            return;
+        }
+        if cx.settings.hud_options.motion_reduction && !self.tally.done() {
+            self.tally.settle();
+            play(Beat::Total, false);
+        }
+        for beat in self.tally.advance(dt) {
+            let milestone = matches!(beat, Beat::Row(i) if self.report.lines.get(i).is_some_and(|line| line.milestone));
+            play(beat, milestone);
+        }
+    }
+
+    /// A row as a line of the page: its picture, what it is and what it paid. A milestone stands out.
+    fn entry(line: &RewardLine) -> MenuEntry {
+        let value = (line.bounty > 0).then(|| grouped(i64::from(line.bounty)));
+        let icon = MenuIcon { texture: fe_hash_upper(line.icon), uv: [0.0, 0.0, 1.0, 1.0] };
+        let text = Line { label: line.text.clone(), value, mark: Mark::None };
+        MenuEntry { icon: Some(icon), ..text.entry(line.milestone) }
     }
 
     fn fill(&mut self, cx: &mut Cx) {
@@ -135,9 +211,35 @@ impl RewardsLogic {
 
 impl ScreenLogic for RewardsLogic {
     // The first row waits for the package's entrance: `INIT_COMPLETE`, below.
-    fn start(&mut self, _cx: &mut Cx) {}
+    fn start(&mut self, cx: &mut Cx) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
+    }
+
+    fn vertical(&self) -> bool {
+        self.listed
+    }
+
+    fn footer(&self) -> Footer {
+        match self.listed {
+            true => Footer::Continue,
+            false => Footer::Standard,
+        }
+    }
+
+    fn list(&self, _assets: &UiAssets) -> Option<MenuList> {
+        if !self.listed {
+            return None;
+        }
+        let entries = self.report.lines.iter().map(Self::entry);
+        Some(pursuit_pages::list_of(t!("results-bounty-earned"), self.headline(), entries))
+    }
 
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
+        self.listed = cx.screen_list_look(ListScreen::Results);
+        self.begin(cx);
+        if self.listed {
+            self.count(cx, dt);
+        }
         let Some(age) = self.row_age.as_mut() else { return };
         *age += dt;
         let waited = match self.report.lines.get(self.shown).and_then(|line| slot_of(line.icon)) {
@@ -149,9 +251,20 @@ impl ScreenLogic for RewardsLogic {
         }
     }
 
+    fn hurry(&mut self) -> bool {
+        let ended = self.listed && self.entered && self.tally.finish();
+        if ended {
+            play(Beat::Total, false);
+        }
+        ended
+    }
+
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            ids::INIT_COMPLETE if self.row_age.is_none() && self.shown == 0 => self.fill(cx),
+            ids::INIT_COMPLETE => {
+                self.entered = true;
+                self.begin(cx);
+            }
             ROW_DONE => self.next(cx),
             // The package's own leave animation runs on accept; its end is the way out.
             ids::EXIT_COMPLETE => match self.report.pursuit {
@@ -175,6 +288,44 @@ mod tests {
         assert_eq!(slot_of("Milestone_Main"), None);
         assert_eq!(PANEL_SLIDE, fe_hash_upper("POS2"));
         assert_eq!(HIDE, fe_hash_upper("HIDE"));
+    }
+
+    #[test]
+    fn a_look_that_draws_the_rows_itself_gets_them_all_under_their_total() {
+        let mut logic = RewardsLogic::new(RewardsReport::sample());
+        let headline = logic.headline();
+        assert_eq!((headline.figure.as_str(), headline.facts.len()), ("9,000", 2), "with the time and the cost");
+        logic.report.pursuit = None;
+        assert!(logic.headline().facts.is_empty(), "a race's chase has no page of its own");
+    }
+
+    #[test]
+    fn a_page_is_counted_out_once_with_the_originals_sounds_and_a_press_ends_it() {
+        let sounds = crate::audio::menu::take;
+        let mut logic = RewardsLogic::new(RewardsReport::sample());
+        (logic.listed, logic.entered) = (true, true);
+        sounds();
+        let beats = logic.tally.advance(0.3);
+        assert_eq!(beats, [Beat::Row(0)]);
+        play(beats[0], false);
+        assert_eq!(sounds(), [SYMBOL_ON]);
+        assert_ne!(logic.headline().count.unwrap().figure, "9,000", "still counting");
+        assert!(logic.hurry());
+        assert_eq!(sounds(), [SYMBOL_ON, SYMBOL_MOVE]);
+        assert_eq!(logic.headline().count.unwrap().figure, "9,000");
+        assert!(!logic.hurry(), "the second press is Continue's");
+        assert!(sounds().is_empty(), "and nothing is played again");
+        let mut packaged = RewardsLogic::new(RewardsReport::sample());
+        packaged.entered = true;
+        assert!(!packaged.hurry(), "the package's own rows are left alone");
+    }
+
+    #[test]
+    fn every_row_has_its_picture_and_a_milestone_stands_out() {
+        let entries: Vec<MenuEntry> = RewardsReport::sample().lines.iter().map(RewardsLogic::entry).collect();
+        assert!(entries.iter().all(|entry| entry.icon.is_some_and(|icon| icon.texture != 0)));
+        let mine = |entry: &MenuEntry| matches!(&entry.value, crate::ui::theme::MenuValue::Result(line) if line.mine);
+        assert_eq!(entries.iter().map(mine).collect::<Vec<_>>(), [false, false, true]);
     }
 
     #[test]

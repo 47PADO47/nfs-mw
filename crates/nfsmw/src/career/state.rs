@@ -24,6 +24,7 @@ use nfsmw_career::settings::{CareerSettings, FIRST_RIVAL_STAGE, NewCareer, new_c
 use nfsmw_career::stable::Stable;
 
 use super::CareerData;
+use crate::scenes::world::BinSnapshot;
 
 /// The career being played.
 pub struct Career {
@@ -52,6 +53,11 @@ pub struct Career {
     pub rival_beaten: Option<u8>,
     /// Whether the autosave was possible when the arrival sequence started: step 3 of the sequence reads it. Not saved.
     pub arrival_autosave: bool,
+    /// The last autosave could not be written and the player has not been told yet.
+    pub autosave_failed: bool,
+    /// The Blacklist as the phone last saw it, to send the messages of what changed. `None` until the first frame: that
+    /// frame only records the state. Not saved.
+    pub phone_bins: Option<BinSnapshot>,
     /// The autosave gate.
     pub autosave: AutosaveManager,
     /// The career tables read from the install.
@@ -69,6 +75,19 @@ impl Career {
     /// Record the completed career in the profile-wide unlock state.
     pub fn mark_career_completed(&mut self) {
         self.profile.mark_career_completed();
+    }
+
+    /// Grants the garage awards of the Blacklist bins just entered, in the order entered (as
+    /// `EventOutcome::bins_entered` lists them): each bin first clears every NEW mark, then sets its awards' levels
+    /// (`docs/specs/garage-part-order.md`, "Unlock progress").
+    pub fn award_bins(&mut self, bins: &[u8]) {
+        for &bin in bins {
+            let awards = self.data.shop_awards.iter().filter(|award| award.bin == bin);
+            nfsmw_career::economy::unlocks::enter_bin(
+                &mut self.settings,
+                awards.map(|award| (award.entity, award.level)),
+            );
+        }
     }
 
     /// A new career named `alias`: the settings of `opts` ([`new_career_with`]), an empty stable and history, a
@@ -94,6 +113,8 @@ impl Career {
             popups: PopupQueue::new(),
             rival_beaten: None,
             arrival_autosave: false,
+            phone_bins: None,
+            autosave_failed: false,
             autosave: AutosaveManager::default(),
             data,
             profile,
@@ -105,7 +126,7 @@ impl Career {
     /// and built fresh from `data` when it cannot.
     pub fn from_profile_bytes(alias: &str, bytes: &[u8], data: Arc<CareerData>) -> Result<Career> {
         let profile = ProfileSave::parse(bytes).context("reading the profile file")?;
-        let settings = profile.settings().context("reading the career settings")?;
+        let mut settings = profile.settings().context("reading the career settings")?;
         let stable = profile.stable().context("reading the car stable")?;
         let history = profile.history().context("reading the pursuit history")?;
         let mut blacklist = Blacklist::new(data.bins.clone(), settings.stage).context("building the Blacklist")?;
@@ -120,6 +141,10 @@ impl Career {
             |event| nodes.get(event).is_some_and(|state| state.won_in_career()),
             |bin| passed_challenges(&milestones, &traps, bin),
         );
+        if let Ok(block) = MilestoneBlock::from_bytes(&settings.gameplay_blob[..]) {
+            settings.sms.restore_waiting(&block.waiting_messages());
+        }
+        settings.sms.settle_owed(&blacklist);
         let markers = MarkerInventory::from_table(&settings.inventory[..]).context("reading the marker inventory")?;
         Ok(Career {
             alias: alias.to_string(),
@@ -133,6 +158,8 @@ impl Career {
             popups: PopupQueue::new(),
             rival_beaten: None,
             arrival_autosave: false,
+            phone_bins: None,
+            autosave_failed: false,
             autosave: AutosaveManager { option_on: profile.autosave_enabled(), ..Default::default() },
             data,
             profile,
@@ -178,6 +205,16 @@ impl Career {
             }
         }
         self.settings.set_nodes(&nodes);
+    }
+
+    /// The imported profile's selected car for this race type (docs/formats/career-save.md).
+    pub(crate) fn quick_race_handle(&self, race: nfsmw_data::gameplay::RaceType) -> Option<u32> {
+        let start = 0xF466 + 4 * race as usize;
+        let handle = u32::from_le_bytes(self.profile.raw().get(start..start + 4)?.try_into().ok()?);
+        match handle {
+            0 | u32::MAX | 0x1234_5678 | nfsmw_career::settings::STARTER_CAR_HANDLE => None,
+            _ => Some(handle),
+        }
     }
 
     /// The Blacklist's current bin, the stage the career is at (16 for the prologue, 1 for the last rival).
@@ -237,6 +274,7 @@ impl Career {
         block.set_speed_traps(&trap_entries)?;
         block.set_bin_counters(&counters)?;
         block.set_stats(&nodes)?;
+        block.set_waiting_messages(self.settings.sms.pending())?;
         block.refresh_digest();
         block.write_into(&mut self.settings.gameplay_blob[..])?;
         Ok(())

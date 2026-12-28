@@ -27,6 +27,12 @@ pub struct SwayFrame {
     pub phase: f32,
     /// The wind vector the view hands on, any length. A zero vector stands for the engine's `(1, 0, 0)`.
     pub axis: [f32; 3],
+    /// Multiplies the largest angle; the engine's own is 1.
+    pub strength: f32,
+    /// A wind of the remake's own that trees lean with: its direction in the world, as long as it is strong, 0 to 1.
+    pub wind: [f32; 2],
+    /// How far its gusts have come, metres.
+    pub blown: [f32; 2],
 }
 
 impl SwayRules {
@@ -49,7 +55,7 @@ impl SwayRules {
     /// swayed instance matrix is `S * M`.
     pub fn rotation(&self, frame: &SwayFrame, rotation: [[f32; 3]; 3], x: f32) -> [[f32; 3]; 3] {
         let seed = (x * self.seed_scale) as i32 % 360;
-        let angle = binary_angle(self.amplitude * binary_angle(seed as f32 + frame.phase).sin());
+        let angle = binary_angle(self.amplitude * frame.strength * binary_angle(seed as f32 + frame.phase).sin());
         let wind = normalize_or_x(frame.axis);
         // The inverse of a pure yaw: the engine negates the two off-diagonal xy terms rather than inverting.
         let mut inverse = rotation;
@@ -59,6 +65,27 @@ impl SwayRules {
         multiply(axis_rotation(local, angle), z_rotation(angle))
     }
 }
+
+/// How far one leans with the wind of `frame` at a place in the world: a level axis with the angle in radians as its length.
+/// Gusts pass over with the wind, so neighbours lean one after the other.
+pub fn lean(frame: &SwayFrame, at: [f32; 2]) -> Option<[f32; 2]> {
+    let strength = frame.wind[0].hypot(frame.wind[1]);
+    if strength <= 1e-3 {
+        return None;
+    }
+    let [x, y] = frame.wind.map(|part| part / strength);
+    // The pattern lies still in the air that comes over. Its axes are the map's: with the wind's own, a slow turn of the wind
+    // would swing it past at the far end of the map.
+    let (px, py) = (at[0] - frame.blown[0], at[1] - frame.blown[1]);
+    let gust = 0.5 + 0.32 * (px * 0.085 + py * 0.062).sin() + 0.18 * (px * -0.12 + py * 0.24 + 1.7).sin();
+    // Most of it comes at the height of a gust: a tree stands, bows and comes up again.
+    let angle = (LEAN[0] + LEAN[1] * gust * gust).to_radians() * strength;
+    // Turned about the level axis to the left of the wind, up goes with the wind.
+    Some([-y * angle, x * angle])
+}
+
+/// Degrees in a steady wind, and what a gust adds.
+const LEAN: [f32; 2] = [0.8, 6.0];
 
 /// `degrees` through the engine's 16-bit binary angle, in radians.
 fn binary_angle(degrees: f32) -> f32 {
@@ -124,21 +151,31 @@ mod tests {
 
     #[test]
     fn zero_phase_at_the_origin_is_at_rest() {
-        let frame = SwayFrame { phase: 0.0, axis: [0.3, 0.4, 0.0] };
+        let frame = SwayFrame { phase: 0.0, axis: [0.3, 0.4, 0.0], strength: 1.0, wind: [0.0; 2], blown: [0.0; 2] };
         assert!(close(MOST_WANTED.sway.rotation(&frame, IDENTITY, 0.0), IDENTITY));
     }
 
     #[test]
     fn the_angle_peaks_at_the_amplitude() {
         let rules = &MOST_WANTED.sway;
-        let frame = SwayFrame { phase: 90.0, axis: [0.0, 0.0, 0.0] };
+        let frame = SwayFrame { phase: 90.0, axis: [0.0, 0.0, 0.0], strength: 1.0, wind: [0.0; 2], blown: [0.0; 2] };
         let peak = binary_angle(rules.amplitude);
         let s = rules.rotation(&frame, IDENTITY, 0.0);
         // Two turns of the same angle about x and then z.
         let expected = multiply(axis_rotation([1.0, 0.0, 0.0], peak), z_rotation(peak));
         assert!(close(s, expected));
         for phase in (0..360).step_by(5) {
-            let s = rules.rotation(&SwayFrame { phase: phase as f32, axis: [0.0, 1.0, 0.0] }, IDENTITY, 0.0);
+            let s = rules.rotation(
+                &SwayFrame {
+                    phase: phase as f32,
+                    axis: [0.0, 1.0, 0.0],
+                    strength: 1.0,
+                    wind: [0.0; 2],
+                    blown: [0.0; 2],
+                },
+                IDENTITY,
+                0.0,
+            );
             assert!(angle_of(s) <= 2.0 * rules.amplitude.to_radians() + 1e-4);
         }
     }
@@ -146,7 +183,7 @@ mod tests {
     #[test]
     fn neighbours_are_spread_by_their_x() {
         let rules = &MOST_WANTED.sway;
-        let frame = SwayFrame { phase: 0.0, axis: [1.0, 0.0, 0.0] };
+        let frame = SwayFrame { phase: 0.0, axis: [1.0, 0.0, 0.0], strength: 1.0, wind: [0.0; 2], blown: [0.0; 2] };
         // x = 1.5 seeds 90 degrees (the peak), x = -1.5 seeds -90 (the trough): opposite turns about x.
         let peak = rules.rotation(&frame, IDENTITY, 1.5);
         let trough = rules.rotation(&frame, IDENTITY, -1.5);
@@ -159,7 +196,11 @@ mod tests {
     fn a_yawed_instance_gets_a_proper_rotation() {
         let rules = &MOST_WANTED.sway;
         for (degrees, x) in [(30.0, 12.0), (135.0, -40.0), (270.0, 3.3)] {
-            let s = rules.rotation(&SwayFrame { phase: 77.0, axis: [0.6, -0.8, 0.0] }, yaw(degrees), x);
+            let s = rules.rotation(
+                &SwayFrame { phase: 77.0, axis: [0.6, -0.8, 0.0], strength: 1.0, wind: [0.0; 2], blown: [0.0; 2] },
+                yaw(degrees),
+                x,
+            );
             let t: [[f32; 3]; 3] = std::array::from_fn(|i| std::array::from_fn(|j| s[j][i]));
             assert!(close(multiply(s, t), IDENTITY), "orthonormal at {degrees}");
             let det = s[0][0] * (s[1][1] * s[2][2] - s[1][2] * s[2][1])
@@ -167,6 +208,22 @@ mod tests {
                 + s[0][2] * (s[1][0] * s[2][1] - s[1][1] * s[2][0]);
             assert!((det - 1.0).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn a_wind_leans_trees_its_own_way_and_no_wind_leaves_them() {
+        let still = SwayFrame { phase: 0.0, axis: [1.0, 0.0, 0.0], strength: 1.0, wind: [0.0; 2], blown: [0.0; 2] };
+        assert_eq!(lean(&still, [10.0, 20.0]), None);
+        let mut least = f32::MAX;
+        let mut most = 0.0f32;
+        for step in 0..200 {
+            let frame = SwayFrame { wind: [1.0, 0.0], blown: [step as f32, 0.0], ..still };
+            let [x, y] = lean(&frame, [10.0, 20.0]).unwrap();
+            // Up, turned about +y, goes to +x.
+            assert!(x.abs() < 1e-6 && y > 0.0);
+            (least, most) = (least.min(y), most.max(y));
+        }
+        assert!(most > least + 0.02 && most < 7.0_f32.to_radians(), "{least} {most}");
     }
 
     #[test]

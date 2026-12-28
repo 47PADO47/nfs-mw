@@ -22,6 +22,7 @@ pub fn create(
         pipeline_cache_dir: game_install::cache_dir(&nfsmw_data::game::SPEC).map(|dir| dir.join("pipelines")),
         ..RendererOptions::default()
     };
+    blackbox_render::want_rays(settings.ray_tracing != crate::settings::RayTracingLevel::Off);
     // SAFETY: this runs in a system that takes `NonSendMut`, so it is on the main thread, which is
     // what `get_handle` requires.
     let handle = unsafe { raw.get_handle() };
@@ -30,5 +31,6 @@ pub fn create(
     renderer.set_max_frame_latency(settings.swapchain.frame_latency);
     // Without vsync the surface starts in the platform's own mode (Immediate where offered); Mailbox is opt-in.
     renderer.set_mailbox(settings.swapchain.present_mode == crate::settings::PresentMode::Mailbox);
+    crate::scenes::world::texture_stream::set_enabled(renderer.resizes_textures());
     Ok(Box::new(renderer))
 }

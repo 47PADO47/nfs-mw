@@ -2,6 +2,8 @@
 //! seek-ahead point, the active-car budget with its queued requests and priority removal, and each cop's own sight
 //! (`docs/specs/ai-pursuit-cops.md` sections 1, 3 and 5, `docs/provenance/ai-pursuit-cop-fleet.md`).
 
+mod challenge;
+
 use super::free_roam::{patrol, renderer};
 use super::*;
 use crate::scenes::world::ai::PatrolPlan;
@@ -159,6 +161,7 @@ fn a_spawn_request_waits_out_the_lockout_and_is_placed_where_it_was_asked() {
     let car = &world.cars[0];
     assert!(car.is_patrol());
     assert!(horizontal(car.physics_position(), Vec3::new(2.0, 0.0, 120.0)) < 0.5);
+    assert!(car.avoidable().velocity.length() < 0.01, "a requested patrol starts at rest on its marker");
 }
 
 #[test]
@@ -227,6 +230,20 @@ fn a_request_over_the_budget_takes_the_cop_behind_the_player_off_the_road_first(
     assert!(world.cars.iter().all(|car| car.physics_position().z > 0.0), "the cop behind the player went");
     assert_eq!(world.active_cop_cars(), 8, "and the requested one stands in its place");
     assert_eq!(world.cop_requests_waiting(), 0);
+}
+
+#[test]
+fn an_authored_patrol_stands_even_where_no_traffic_may_start() {
+    let mut roads = straight_road(1000.0);
+    roads.segments[0].flags = blackbox_roads::flags::NO_TRAFFIC;
+    let mut world = TrafficWorld::new(roads);
+    world.add_cop_model(cop_model(&mut renderer(), "copx", player()));
+    world.set_patrol(PatrolPlan::new(vec!["copx".into()], 50.0, 71.0));
+    world.configure(0, 5);
+    queue_patrol(&mut world, 120.0);
+    world.service_spawn_requests(player_at(0.0, 0.0), &floor(), &SurfaceTable::default());
+    assert_eq!(world.cop_requests_waiting(), 0, "a request that waits forever would also keep every new patrol away");
+    assert!(world.cars[0].is_patrol());
 }
 
 #[test]

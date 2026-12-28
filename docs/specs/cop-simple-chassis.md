@@ -82,8 +82,9 @@ wheel inertia times the step.
 
 `blackbox_vehicle` has the rule as `Tire::update_simple` and `update_simple_free` (`tires/simple.rs`) and runs it, with
 the per-step rules of section 1 (`vehicle/simple_tires.rs`), when the simple chassis is selected with `simple_tires` on;
-the tire's wheel speed is then its own (the gearbox reads it and does not write it back, as for the rolling chassis of
-traffic). Unit and whole-car tests cover the slip-angle ramp, the friction circle, the locked rear skid, the walking-pace
+the gearbox reads the simple tire's angular velocity directly. A differential write during launch or at
+the rev limiter updates that same wheel speed before tire response. Ground contact for a simple tire uses
+compression. The rolling chassis of ambient traffic keeps its separate wheel rules. [PC binary] Unit and whole-car tests cover the slip-angle ramp, the friction circle, the locked rear skid, the walking-pace
 fade, braking to a stop and a steering pulse settling at speed.
 
 **On for race opponents.** `CarSim::configure_racer` gives computer race opponents the same simple chassis and tire.

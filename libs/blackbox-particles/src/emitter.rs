@@ -179,6 +179,14 @@ impl Emitter {
         self.advance(dt);
     }
 
+    /// World velocity and remaining fraction of the authored lifetime for motion-aware rendering.
+    pub fn moving_sprites(&self) -> impl Iterator<Item = (Sprite, Vec3, f32)> + '_ {
+        let life = self.spec.life.max(f32::EPSILON);
+        self.sprites()
+            .zip(self.particles.iter())
+            .map(move |(sprite, p)| (sprite, p.velocity, (p.life / life).clamp(0.0, 1.0)))
+    }
+
     pub fn sprites(&self) -> impl Iterator<Item = Sprite> + '_ {
         self.particles.iter().map(|p| Sprite {
             uv: self.spec.animation.uv(p.animation_cell),

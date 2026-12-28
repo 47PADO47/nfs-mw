@@ -97,9 +97,9 @@ Status of these vehicle effects [built; partly verified]:
   aero `drag_pct = 1 - 0.75 * weight`, front grip `weight * abs(steer) * 0.75 + 1` on the front tires, and steering
   `Lerp(newsteer, steer * 60, weight)`. At full weight these match the built values. The built
   gravity uses the PC `GRAVITY` 9.8128, which the reference rounds to 9.81.
-- Not matched: the reference ramps the weight down after exit at 1/3 per physics second, so every effect above
-  fades over about 0.33 s. The remake switches them off at once. The collision mass is binary in the PC
-  path as far as the spec shows, so only the other effects would need the fade.
+- No fade after exit (checked in the PC executable on 2026-12-25). The routine contains a branch that would lower the
+  weight by 1/3 per physics second, but it clears the weight at the start of every tick, so that branch never runs. Every
+  effect stops on the tick after the breaker ends, as in the remake. The collision mass is binary as well.
 - PC Ghidra (`speed.exe`): the constants are present in the PC data (`0.25`, `0.75`, `25.0`, `60.0`, `2.0`), and
   `60.0` at `0x8905F8` has code references; the one routine read (`0x4120CF`) is not the steering or event code,
   as far as it was read. The event function was not located, so the per-effect PC mapping is verified only against the reference.

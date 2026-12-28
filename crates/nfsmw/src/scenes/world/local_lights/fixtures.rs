@@ -4,11 +4,14 @@ use blackbox_gfx::MeshHandle;
 use glam::Vec3;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::scenes::world) struct Fixture {
+    pub style: super::city::Style,
     pub position: Vec3,
     pub direction: Vec3,
     pub street: bool,
+    /// Local triangle list of the verified lens group, shared across placements.
+    pub lens: Option<Arc<[Vec3]>>,
     pub lens_half: glam::Vec2,
     pub glow_position: Vec3,
     pub lantern_half_height: f32,
@@ -19,6 +22,9 @@ impl Fixture {
     pub(in crate::scenes::world) fn read(solid: &blackbox_solid::Solid) -> Vec<Self> {
         let name = solid.name.to_ascii_uppercase();
         // Only catalogued models with independently inspected mesh groups are eligible.
+        if let Some(lights) = super::carbon::fixtures(&name, solid) {
+            return lights;
+        }
         let lens_indices = super::catalog::lens_indices(&name);
         let street = lens_indices != 0;
         let lantern = name.starts_with("XO_IRONLAMP") || name.starts_with("XO_PARKLAMPA_");
@@ -26,6 +32,12 @@ impl Fixture {
         let strip = name.starts_with("XO_TUNNEL_LIGHT_LONG_") || name.starts_with("XO_TUNNEL_LIGHT_RUNNING_");
         let combined = name.contains("_DEINST");
         if !round && !strip && !street {
+            if name.starts_with("XO_") || name.starts_with("XS_") || name.starts_with("TRN_NEON") {
+                if let Some(lights) = super::roadside::fixtures(&name, solid) {
+                    return lights;
+                }
+                return super::city::fixtures(&name, solid);
+            }
             return Vec::new();
         }
         // The catalogued group must be the only candidate; an ambiguous layout is not guessed.
@@ -98,13 +110,42 @@ impl Fixture {
                 };
                 let position = (min + max) * 0.5 + direction * ((max - min).dot(direction.abs()) * 0.5 + 0.08);
                 let lens_half = ((max - min).truncate() * 0.5).clamp(glam::Vec2::splat(0.08), glam::Vec2::splat(0.7));
-                let glow_position = if lantern { (min + max) * 0.5 } else { position };
+                // Only the spotlight origin needs clearance for shadow casting.
+                let mut glow_position = (min + max) * 0.5;
+                let lens = match (street, lantern) {
+                    (true, false) => {
+                        glow_position.z = min.z;
+                        let mut points = Vec::with_capacity(indices.len());
+                        for &index in indices {
+                            points.push(Vec3::from_array(vertex(index)?.position));
+                        }
+                        Some(Arc::from(points))
+                    }
+                    (false, _) => super::city::tube(solid, base, indices, group.diffuse_texture(solid)?),
+                    _ => None,
+                };
                 let lantern_half_height = if lantern { (max.z - min.z) * 0.30 } else { 0.0 };
-                Some(Self { position, direction, street, lens_half, glow_position, lantern_half_height, glass: false })
+                Some(Self {
+                    style: match street {
+                        true => super::city::Style::Road,
+                        false => super::city::Style::Tube,
+                    },
+                    position,
+                    direction,
+                    street,
+                    lens,
+                    lens_half,
+                    glow_position,
+                    lantern_half_height,
+                    glass: false,
+                })
             })
             .collect()
     }
 }
+
+/// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`): it gives no light either.
+const HIDDEN: u32 = 0x10;
 
 /// A placed object whose model carries fixtures: its place in its tile's list and the fixtures of its most
 /// detailed fixture-bearing LOD.
@@ -123,7 +164,7 @@ impl FixturePlace {
         fixtures: impl Fn(MeshHandle) -> Option<Arc<[Fixture]>>,
     ) -> Vec<Self> {
         let mut index = Vec::new();
-        for (place, p) in placed.iter().enumerate() {
+        for (place, p) in placed.iter().enumerate().filter(|(_, p)| p.flags & HIDDEN == 0) {
             let Some(found) = p.lods.iter().flatten().find_map(|&mesh| fixtures(mesh)) else { continue };
             let Ok(place) = u32::try_from(place) else { break };
             let mut glass_lods = 0;
@@ -185,7 +226,7 @@ mod catalog_tests {
                 }
                 let fixtures = Fixture::read(solid);
                 assert_eq!(fixtures.len(), 1, "{name} must have one light");
-                let light = fixtures[0];
+                let light = &fixtures[0];
                 assert!(light.street && light.position.is_finite() && light.direction == glam::Vec3::NEG_Z, "{name}");
                 assert!(
                     (4.0..8.1).contains(&light.position.z),

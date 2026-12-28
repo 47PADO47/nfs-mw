@@ -55,12 +55,12 @@ fn installed_garage_gauge_samples_are_visible_after_native_entrance_and_resume()
 
 #[test]
 #[ignore = "requires installed original garage packages"]
-fn installed_garage_category_status_is_empty_and_unset_numbers_only_show_installed() {
+fn installed_garage_stock_vinyl_entry_and_unset_numbers_only_show_installed() {
     let h = Harness::open(Page::VinylGroups { backroom: false }, model());
-    for hash in [0xd058_2feb, 0xcffb_7033] {
-        let tree = shown(&h);
-        assert!(!tree.nodes.iter().find(|node| node.name_hash == hash).unwrap().visible);
-    }
+    let tree = shown(&h);
+    let fitted = tree.nodes.iter().find(|node| node.name_hash == 0xd058_2feb).unwrap();
+    assert!(fitted.visible && matches!(fitted.kind, NodeKind::Image { texture: 0x696a_e039, .. }));
+    assert!(!tree.nodes.iter().find(|node| node.name_hash == 0xcffb_7033).unwrap().visible);
     let h = Harness::open(Page::Numbers, model());
     let tree = shown(&h);
     let installed = tree.nodes.iter().find(|node| node.name_hash == 0xd058_2feb).unwrap();
@@ -103,4 +103,60 @@ fn batch12_garage_status_markers_are_drawable_for_installed_cart_and_locked_item
         assert!(node.visible && node.world_colour[3] > 0);
         assert!(matches!(node.kind, NodeKind::Image { texture: 0x1a77_7e25, .. }));
     }
+}
+
+#[test]
+#[ignore = "requires installed garage notice scripts and language"]
+fn installed_garage_reveals_the_unlock_notice_and_fades_it_after_leaving_the_choice() {
+    let page = Page::Choices { row: Row::Part(super::Part::Body), backroom: false };
+    let mut h = Harness::open(page, model());
+    let label = nfsmw_data::car::shop::unlock_label(11, 3, true).unwrap();
+    let expected = crate::i18n::game(label).unwrap();
+    h.press(pad::RIGHT);
+    h.model.selection_locked = true;
+    h.model.lock_blurb = Some(label);
+    h.model.shop_error = Some("locked".to_owned());
+    h.ui.sync(&h.model);
+    h.run(0, 60);
+    let tree = shown(&h);
+    let text = tree.nodes.iter().find(|node| node.name_hash == 0xa629_8e25).unwrap();
+    assert_eq!(text.text.as_deref(), Some(expected.as_str()));
+    assert!(tree.draw_order.contains(&text.index) && text.world_colour[3] > 0);
+    h.model.selection_locked = false;
+    h.model.shop_error = None;
+    h.ui.sync(&h.model);
+    h.press(pad::LEFT);
+    h.run(0, 60);
+    let tree = shown(&h);
+    let text = tree.nodes.iter().find(|node| node.name_hash == 0xa629_8e25).unwrap();
+    assert!(!tree.draw_order.contains(&text.index) || text.world_colour[3] == 0);
+}
+
+#[test]
+#[ignore = "requires installed garage marker scripts"]
+fn installed_garage_restores_new_when_backing_out_of_the_part_list() {
+    use nfsmw_career::economy::unlocks::{Filter, View, enter_bin};
+    let mut model = model();
+    let mut settings = nfsmw_career::settings::CareerSettings::new_career();
+    enter_bin(&mut settings, [(11, 1)]);
+    model.unlocks = Some(View::new(&settings, Filter::Career { backroom: false }, false));
+    let mut h = Harness::open(Page::Main, model);
+    let new = |h: &Harness| {
+        let tree = shown(h);
+        tree.nodes.iter().any(|node| {
+            node.name_hash == 0xcffb_7033
+                && tree.draw_order.contains(&node.index)
+                && node.world_colour[3] > 0
+                && matches!(node.kind, NodeKind::Image { texture: 0xcffb_7033, .. })
+        })
+    };
+    assert!(new(&h));
+    h.press(pad::ACCEPT);
+    assert!(new(&h));
+    h.press(pad::ACCEPT);
+    assert!(!new(&h));
+    h.press(pad::BACK);
+    assert!(new(&h));
+    h.press(pad::BACK);
+    assert!(new(&h));
 }

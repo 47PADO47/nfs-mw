@@ -6,6 +6,7 @@ struct Globals {
     light_dir: vec4<f32>,
     fog_color: vec4<f32>,
     fog_range: vec4<f32>,
+    scatter_rayleigh: vec4<f32>,
 };
 struct Parameters {
     inverse_view_proj: mat4x4<f32>,
@@ -56,7 +57,8 @@ fn density(p: vec2<f32>, age: f32, seed: f32) -> f32 {
     let detail = smoothstep(0.08, 0.9, low * 0.55 + mid * 0.3 + fine * 0.15);
     return edge * edge * (0.2 + 0.8 * detail);
 }
-fn intersection(in: VsOut) -> f32 {
+fn intersection(in: VsOut) -> f32 { return intersection_over(in, parameters.fade.x); }
+fn intersection_over(in: VsOut, fade: f32) -> f32 {
     let pixel = vec2<i32>(in.clip.xy);
     let depth = textureLoad(scene_depth, pixel, 0);
     if depth > in.clip.z { return 0.0; }
@@ -67,20 +69,43 @@ fn intersection(in: VsOut) -> f32 {
     let scene_point = homogeneous.xyz / homogeneous.w;
     let scene_distance = length(scene_point - globals.camera_pos.xyz);
     let particle_distance = length(in.world - globals.camera_pos.xyz);
-    return smoothstep(0.0, parameters.fade.x, scene_distance - particle_distance);
+    return smoothstep(0.0, fade, scene_distance - particle_distance);
+}
+// Smoke in the distance takes the colour of the haze. In weather fog, which is dark at night, it goes out of sight instead.
+fn hazed(rgb: vec3<f32>, alpha: f32, fog: f32) -> vec4<f32> {
+    let weather = clamp(globals.scatter_rayleigh.w - 1.0, 0.0, 1.0);
+    return vec4<f32>(mix(rgb, globals.fog_color.rgb, fog * (1.0 - weather)), alpha * (1.0 - fog * weather));
+}
+fn far_fog(in: VsOut) -> f32 {
+    let distance = length(in.world - globals.camera_pos.xyz);
+    return clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
 }
 fn particle_color(in: VsOut) -> vec4<f32> {
+    if in.detail.y <= -LEAF_SEED {
+        let leaf = windblown(in.uv, in.detail.x, -in.detail.y, in.color);
+        return hazed(leaf.rgb, leaf.a * intersection_over(in, 0.02), far_fog(in));
+    }
+    if in.detail.y <= -BODY_RAIN_SEED {
+        // These live within centimetres of the body: the usual fade would hide them.
+        let water = body_rain(in.uv, in.detail.x, -in.detail.y, in.color);
+        let sheet = -in.detail.y >= RAIN_SHEET_SEED;
+        var shown = intersection_over(in, select(0.015, 4.0, sheet));
+        if textureLoad(scene_depth, vec2<i32>(in.clip.xy), 0) <= 0.0 {
+            shown *= rain_before_sky(in.detail.x, -in.detail.y);
+        }
+        return vec4<f32>(water.rgb, water.a * shown);
+    }
     if in.detail.y < 0.0 {
         let spray = liquid_wake(in.uv, in.detail.x, -in.detail.y, in.world, in.color.a);
         return vec4<f32>(spray.rgb, spray.a * intersection(in));
     }
     let p = in.uv * 2.0 - 1.0;
     let mask = density(p, in.detail.x, in.detail.y);
-    let distance = length(in.world - globals.camera_pos.xyz);
-    let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
+    let fog = far_fog(in);
+    // Old, wide puffs meet the scene over a longer distance, so no hard line shows there.
+    let fade = parameters.fade.x * mix(1.0, 2.33, smoothstep(0.0, 0.8, in.detail.x));
     let shade = 0.88 + 0.12 * noise(p * 3.0 + vec2<f32>(in.detail.y));
-    let color = mix(in.color.rgb * shade, globals.fog_color.rgb, fog);
-    return vec4<f32>(color, in.color.a * mask * intersection(in));
+    return hazed(in.color.rgb * shade, in.color.a * mask * intersection_over(in, fade), fog);
 }
 
 @fragment

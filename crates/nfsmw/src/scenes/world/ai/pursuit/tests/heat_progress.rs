@@ -18,7 +18,6 @@ fn natural_heat_growth_changes_the_world_wave_after_one_configured_level() {
         forward: Vec3::X,
         speed: 25.0,
         nitrous: 0.0,
-        throttle: 0.5,
     };
     let sensed = Sensed {
         seen: true,

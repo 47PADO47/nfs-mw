@@ -109,3 +109,43 @@ fn installed_garage_spoiler_pointer_arrows_wrap_groups_and_restore_each_group_cu
     assert_eq!(h.model.draft.parts.parts[Part::Spoiler as usize], Some(4001));
     assert!(h.saved.is_empty());
 }
+
+#[test]
+#[ignore = "requires installed original garage packages"]
+fn finish_lab_vinyl_selector_keeps_the_design_title_and_returns_from_showcase() {
+    use crate::frontend::ids::ICON_TITLE;
+    use crate::input::{Bindings, InputDevice};
+
+    let mut model = model();
+    let catalog = model.cars[0].parts.as_mut().unwrap();
+    catalog.choices[Part::Vinyl as usize] = vec![choice(4500), choice(4501)];
+    let check = |h: &Harness, expected: &str| {
+        let shown = h.screens.presented(&Bindings::default(), InputDevice::Keyboard);
+        let tree = &shown.last().unwrap().tree;
+        let caption = tree.nodes.iter().find(|n| n.name_hash == 0x7800_8599).unwrap();
+        assert!(caption.visible && caption.world_colour[3] > 0);
+        assert_eq!(caption.text.as_deref(), Some(expected));
+        let title = tree.nodes.iter().find(|n| n.name_hash == ICON_TITLE).unwrap();
+        assert_eq!(title.text.as_deref(), Some("Part 4500"));
+        assert_eq!(h.model.draft.parts.parts[Part::Vinyl as usize], Some(4500));
+    };
+    crate::modding::TEST_FINISH_LAB.set(true);
+    for backroom in [false, true] {
+        let mut h = Harness::open(Page::Vinyls { group: 0, backroom }, model.clone());
+        check(&h, "Auto");
+        h.click_named(0x6b36_4f8b);
+        check(&h, "Chrome");
+        h.click_named(0x7935_4351);
+        check(&h, "Auto");
+        h.press(pad::RTRIGGER);
+        check(&h, "Gloss");
+        h.press(pad::BUTTON0);
+        h.press(pad::BACK);
+        filter_art(&h, &[0x5363_9a10]);
+        check(&h, "Gloss");
+        h.press(pad::LTRIGGER);
+        check(&h, "Auto");
+    }
+    crate::modding::TEST_FINISH_LAB.set(false);
+    assert_eq!(Page::Vinyls { group: 0, backroom: false }.package(), "CustomizeParts.fng");
+}

@@ -90,11 +90,29 @@ does not prove that original traffic never overtakes. Loaded mods and
 unexamined indirect paths remain possible influences.
 
 Mid-road overtaking triggers still require matched original-game observation.
-Native instance reuse, full vehicle-budget accounting, task timing, powertrain
-behavior and full route comparisons remain open. The remake's minimum cruise
-request and pedal thresholds must be assessed together before removing its
-restart workaround.
+Native instance reuse is in [traffic-race-population.md](traffic-race-population.md).
+Full vehicle-budget accounting, task timing, powertrain
+behavior and full route comparisons remain open. The minimum cruise request is
+gone: a stopped car stays stopped, as recorded
+([traffic-race-driving.md](traffic-race-driving.md) section 3).
 
 The [traffic queue correction](traffic-queue-parity.md) establishes native
-blocker eligibility through slow closing motion. It keeps restart behavior and
-physics-mode selection as separate parity questions.
+blocker eligibility through slow closing motion. Physics-mode selection stays a
+separate parity question.
+
+## Lane control in patrol mode (2026-12-23)
+
+**[PC static and live]** A police car on patrol uses the traffic action for
+its lane, curvature and following distance. Its controller and task cadence
+belong to the police car. Run steering and pedal feedback through the police
+PID controllers, with reverse selection off. Refresh the lane target on the
+police decision clock (one in eight fixed steps). Only a civilian refreshes
+the traffic steering point between decisions. Both read the magnitude of
+the body velocity for look-ahead and braking, even when sliding across
+the lane. A civilian retains the simple
+controller and the existing ten-step decision adapter.
+
+The host uses the same [police steering gains](cop-simple-chassis.md) on
+patrol as in pursuit. This choice is an approximation. The evidence below
+establishes dispatch and timing, not the precise shape of a turn in rain.
+See [the patrol recording](../provenance/traffic-driving-parity.md#patrol-control).

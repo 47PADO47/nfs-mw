@@ -61,7 +61,7 @@ them). The game and `blackbox-scene` only use the trait; `nfsmw`'s `app/render/n
 that names this crate.
 
 - `capabilities()` is fixed for the renderer: anti-aliasing `{Off, Fxaa, Smaa}` on Vulkan/DX12 (`{Off, Fxaa}` on GL), upscalers `{Off, Bilinear, Fsr1}` plus `Fsr3` on a Vulkan or DX12 device with the storage limits it needs,
-  every tone map, bloom, no ray tracing, a render scale of 0.25 to 2.0 and nothing that needs a restart.
+  every tone map, bloom, ray tracing where the GPU has it, a render scale of 0.25 to 2.0 and nothing that needs a restart.
   `compressed_bc` and `hdr_targets` come from the adapter, and so does FSR 3 (the device is created asking for the
   compute limits it runs within, as far as the adapter has them).
 - Session-only raster shadows, contact detail, diffuse environment lighting, baked-light calibration and clearcoat are described in
@@ -180,8 +180,9 @@ conversion/reference tests. No original-game files are required for this mapper.
 
 On Windows, distribute the official DirectX Shader Compiler `dxcompiler.dll` and
 `dxil.dll` with the executable, along with their license notices. wgpu Auto then
-selects modern DXC. Its legacy FXC fallback can recurse until stack overflow when
-optimizing this renderer's release shaders, including the SDR path. Debug GPU
+selects modern DXC. Its legacy FXC fallback recurses until stack overflow when
+optimizing this renderer's release shaders, including the SDR path, so without
+DXC a window opens on Vulkan instead (`gpu/dx12_compiler.rs`). Debug GPU
 tests alone do not cover that failure because FXC optimization is disabled there.
 The HDR runtime bundle was tested with official DXC v1.9.2609 (2026-09-29), from
 [Microsoft's releases](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.9.2609).

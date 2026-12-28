@@ -2,7 +2,7 @@
 
 use glam::Vec3;
 
-use crate::{Road, RoadNetwork, RoadNode, RoadProfile, RoadSegment, Zone, zone};
+use crate::{Road, RoadNetwork, RoadNode, RoadProfile, RoadSegment, Zone, flags, zone};
 
 pub fn lane(kind: u8, offset: f32) -> Zone {
     Zone { kind, width: 4.0, offset }
@@ -25,7 +25,15 @@ pub fn two_way_profile() -> RoadProfile {
 }
 
 pub fn segment(nodes: [u16; 2], length: f32, flags: u16) -> RoadSegment {
-    RoadSegment { nodes, length, road: Some(0), flags, start_handle: Vec3::ZERO, end_handle: Vec3::ZERO }
+    RoadSegment {
+        packed_xz: None,
+        nodes,
+        length,
+        road: Some(0),
+        flags,
+        start_handle: Vec3::ZERO,
+        end_handle: Vec3::ZERO,
+    }
 }
 
 /// A straight 100 m road along +z from the origin, one segment, `two_way_profile` at both ends.
@@ -62,6 +70,64 @@ pub fn stacked_roads() -> RoadNetwork {
         nodes: vec![node(0.0, 0.0, 0), node(0.0, 100.0, 0), node(10.0, 0.0, 1), node(10.0, 100.0, 1)],
         segments: vec![segment([0, 1], 100.0, 0), segment([2, 3], 100.0, 0)],
         profiles: vec![two_way_profile()],
+        roads: vec![Road { scale: 1.0, speech_id: 0 }],
+    }
+}
+
+/// One lane each way between two shoulders.
+pub fn one_lane_profile() -> RoadProfile {
+    RoadProfile {
+        middle: 2,
+        zones: vec![
+            lane(zone::SHOULDER, 6.0),
+            lane(zone::TRAFFIC, 2.0),
+            lane(zone::TRAFFIC, 2.0),
+            lane(zone::SHOULDER, 6.0),
+        ],
+    }
+}
+
+/// The nodes of `crossing` where an arm meets the junction.
+pub const SOUTH: u16 = 1;
+pub const NORTH: u16 = 2;
+pub const EAST: u16 = 4;
+pub const WEST: u16 = 6;
+
+/// A four-way crossing at the origin. Segment 0 is the south arm, stored towards the junction; segments 1, 2 and 3
+/// are the north, east and west arms, stored away from it. Connectors: 4 south to north, 5 south to east (the right
+/// turn of a car heading north, +x being its right), 6 south to west, 7 north to east, 8 north to west, 9 east to
+/// west. Every node has profile 0 (`two_way_profile`); profile 1 is `one_lane_profile`.
+pub fn crossing() -> RoadNetwork {
+    let node = |x: f32, z: f32, segments: &[u16]| RoadNode {
+        position: Vec3::new(x, 0.0, z),
+        profile: 0,
+        segments: segments.to_vec(),
+    };
+    let connector = |nodes: [u16; 2], length: f32| segment(nodes, length, flags::DECISION);
+    RoadNetwork {
+        nodes: vec![
+            node(0.0, -120.0, &[0]),
+            node(0.0, -20.0, &[0, 4, 5, 6]),
+            node(0.0, 20.0, &[1, 4, 7, 8]),
+            node(0.0, 120.0, &[1]),
+            node(20.0, 0.0, &[2, 5, 7, 9]),
+            node(120.0, 0.0, &[2]),
+            node(-20.0, 0.0, &[3, 6, 8, 9]),
+            node(-120.0, 0.0, &[3]),
+        ],
+        segments: vec![
+            segment([0, SOUTH], 100.0, 0),
+            segment([NORTH, 3], 100.0, 0),
+            segment([EAST, 5], 100.0, 0),
+            segment([WEST, 7], 100.0, 0),
+            connector([SOUTH, NORTH], 40.0),
+            connector([SOUTH, EAST], 28.3),
+            connector([SOUTH, WEST], 28.3),
+            connector([NORTH, EAST], 28.3),
+            connector([NORTH, WEST], 28.3),
+            connector([EAST, WEST], 40.0),
+        ],
+        profiles: vec![two_way_profile(), one_lane_profile()],
         roads: vec![Road { scale: 1.0, speech_id: 0 }],
     }
 }

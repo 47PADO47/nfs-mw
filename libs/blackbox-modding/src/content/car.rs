@@ -81,6 +81,10 @@ pub struct CarManifest {
     /// What the car is (`[stats]`): its mass, engine, gearbox, tyres and brakes, in absolute units. The engine's generic
     /// car when the table is left out, and for a bike, which is described by `bike`.
     pub stats: Stats,
+    /// The installed car whose vehicle data the car drives with (`handling`), in place of `[stats]`.
+    pub handling: Option<String>,
+    /// The installed car whose sounds it has (`sound`), in place of `[engine_sound]` and `[car_sound]`.
+    pub sound: Option<String>,
     /// What the bike is (`[bike]`): the data of the two-wheel dynamics. `Some` exactly when `kind` is [`Kind::Bike`].
     pub bike: Option<Bike>,
     /// The car's own engine loops (`[engine_sound]`), `None` for a car with no loops of its own.
@@ -127,6 +131,10 @@ struct Raw {
     manufacturer: Option<String>,
     #[serde(default)]
     stats: Option<stats::Raw>,
+    #[serde(default)]
+    handling: Option<String>,
+    #[serde(default)]
+    sound: Option<String>,
     #[serde(default)]
     bike: Option<Bike>,
     #[serde(default)]
@@ -209,6 +217,8 @@ fn validate(stem: &str, raw: Raw) -> Result<CarManifest, ContentError> {
         (Kind::Bike, false) => return Err(ContentError::BikeWithoutTable),
         _ => {}
     }
+    let handling = installed_car("handling", raw.handling, raw.stats.is_some(), kind)?;
+    let sound = installed_car("sound", raw.sound, raw.engine_sound.is_some() || raw.car_sound.is_some(), kind)?;
     // A bike is described by `[bike]`; a `[stats]` table next to it is not read.
     let stats = match kind {
         Kind::Car => stats::check(raw.stats)?,
@@ -242,6 +252,8 @@ fn validate(stem: &str, raw: Raw) -> Result<CarManifest, ContentError> {
         name,
         manufacturer,
         stats,
+        handling,
+        sound,
         bike,
         engine_sound,
         customization,
@@ -254,6 +266,24 @@ fn validate(stem: &str, raw: Raw) -> Result<CarManifest, ContentError> {
         traffic,
         components,
     })
+}
+
+/// The installed car a `key` names, in upper case. It takes the place of the car's own tables, so it is refused next to them
+/// (`own`), and a bike has no use for one.
+fn installed_car(
+    key: &'static str,
+    name: Option<String>,
+    own: bool,
+    kind: Kind,
+) -> Result<Option<String>, ContentError> {
+    let Some(name) = name else { return Ok(None) };
+    if !is_id(&name) {
+        return Err(ContentError::InvalidInstalledCar(key, name));
+    }
+    if own || kind == Kind::Bike {
+        return Err(ContentError::InstalledCarConflict(key));
+    }
+    Ok(Some(name.to_ascii_uppercase()))
 }
 
 /// The heat levels. A list left out is no list (empty). A list needs a cop role, names only levels from 1, and has no

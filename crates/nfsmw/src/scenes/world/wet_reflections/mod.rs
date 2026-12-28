@@ -10,6 +10,7 @@ mod pop_in_tests;
 #[cfg(test)]
 mod rain_drive_tests;
 mod ray_scene;
+mod roofs;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -18,12 +19,14 @@ pub(super) use state::WetRoad;
 
 use super::{WorldScene, visibility};
 use crate::settings::RoadReflections;
-use blackbox_gfx::{Fog, FrameParams, ProjectedReflectionScene, RenderBackend};
+use blackbox_gfx::{FrameParams, ProjectedReflectionScene, RenderBackend};
 
 impl WorldScene {
     pub(super) fn update_wet_reflections(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         self.update_ray_scene(renderer, aspect);
-        renderer.set_surface_water(self.wet_road.water());
+        renderer.set_surface_water(self.surface_water());
+        renderer.set_sheltered_roads(&self.wet_road.roofs_near(self.gameplay_lens(aspect).position));
+        renderer.set_road_looks(&crate::modding::content::roads::looks());
         let options = renderer.render_experiments();
         let active = renderer.capabilities().projected_reflections
             && options.original_world_materials
@@ -42,7 +45,7 @@ impl WorldScene {
             camera_position: lens.position,
             light_dir: self.sun.direction(),
             clear_color: self.fog_colour(),
-            fog: Some(Fog { start: self.fog_distance * 0.5, end: self.fog_distance }),
+            fog: Some(self.city_weather.distance_fog(self.fog_distance)),
             scattering: self.scattering(),
             surface_light: self.surface_light(),
             camera_cut: true,

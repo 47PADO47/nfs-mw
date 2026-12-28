@@ -80,7 +80,12 @@ fn engine(audio: &mut Audio, args: &[&str]) -> Result<String, String> {
             let frequency = engine.sound.engine.ginsu_frequency(sound_rpm);
             let mix = EngineMix::shared(frequency, 1.0, 1.0, 0.0);
             let name = engine.sound.engine.name.clone();
-            let handle = audio.start_engine(super::EngineVoice { start: mix, ..engine.voice })?;
+            let handle = audio
+                .output()?
+                .plain
+                .engine
+                .play(super::EngineVoice { start: mix, ..engine.voice })
+                .map_err(|e| e.to_string())?;
             handle.set(mix);
             audio.test_engine = Some((handle, engine.sound));
             Ok(format!("engine {name} at {percent:.0}% of its range ({:.0}); engine off stops it", frequency))

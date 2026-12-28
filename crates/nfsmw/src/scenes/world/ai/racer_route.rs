@@ -12,6 +12,23 @@ const JOIN_RISE: f32 = 3.0;
 /// How far along the route past its nearest point a racer off the route aims to join it again.
 const REJOIN_AHEAD: f32 = 80.0;
 
+/// An off-path search put the car on another road. If that road also leads
+/// through this gate, take it to the merge instead of trying to cross back.
+pub(super) fn recover_branch(
+    net: &RoadNetwork,
+    route: &Route,
+    leg: usize,
+    alternatives: &[(usize, blackbox_roads::LegPath)],
+    segment: u16,
+) -> Option<Route> {
+    let current = route.legs.get(leg)?;
+    if route.steps[current.steps.clone()].iter().any(|step| step.segment == segment) {
+        return None;
+    }
+    let branch = alternatives.iter().find(|(index, path)| *index == leg && path.segments.contains(&segment))?;
+    Some(route.spliced(net, std::slice::from_ref(branch)))
+}
+
 /// How a racer took up its route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Follow {
@@ -31,6 +48,7 @@ pub fn follow_route(
     leg: usize,
     nav: &mut RoadNav,
     position: Vec3,
+    grid: bool,
 ) -> Option<Follow> {
     let current = route.legs.get(leg).filter(|l| !l.missing())?;
     let window = route.window(leg);
@@ -51,12 +69,15 @@ pub fn follow_route(
         return Some(Follow::Window);
     }
     let nearest = route.locate(net, position, leg..leg + 2);
-    if let Some(point) = nearest.filter(|p| p.gap <= JOIN_GAP && p.rise.abs() <= JOIN_RISE) {
+    // A refresh may plan a return. Only the off-path check may move a running cursor to another road.
+    if grid && let Some(point) = nearest.filter(|p| p.gap <= JOIN_GAP && p.rise.abs() <= JOIN_RISE) {
         let step = route.steps[point.step];
         let along = (point.distance - step.start) / net.segment(step.segment).length.max(1e-3) + step.from_t;
         let stored = if step.node_ind == 1 { along } else { 1.0 - along };
         let trail = nav.trail().is_some();
         nav.init_at_segment(net, step.segment, stored.clamp(0.0, 1.0), position, point.forward, false);
+        // Seated in a valid lane, keeping the car's lateral position (`ai-road-network.md` §3).
+        let _ = nav.snap_offset_at(net, position);
         if trail {
             nav.enable_trail(net);
         }
@@ -85,6 +106,29 @@ mod tests {
     }
 
     #[test]
+    fn a_car_on_the_other_branch_continues_to_the_merge_and_keeps_the_next_leg() {
+        let mut net = network();
+        let other = net.segments.len() as u16;
+        net.segments.push(net.segments[0].clone());
+        net.nodes[0].segments.push(other);
+        net.nodes[1].segments.push(other);
+        let mut builder = RouteBuilder::new(&net);
+        let mut path = LegPath { segments: vec![0, 1], from_t: 0.1, goal: (1, 0.4) };
+        builder.push(goal(10.0), goal(140.0), Some(&path));
+        builder.push(goal(140.0), goal(190.0), Some(&LegPath { segments: vec![1], from_t: 0.4, goal: (1, 0.9) }));
+        let route = builder.finish();
+        path.segments[0] = other;
+        let ways = [(0, path)];
+        let recovered = recover_branch(&net, &route, 0, &ways, other).unwrap();
+        assert_eq!(recovered.leg_path(0).unwrap().segments, [other, 1]);
+        assert_eq!(recovered.leg_path(1).unwrap().segments, [1]);
+        assert_eq!(route.leg_path(0).unwrap().segments, [0, 1]);
+        assert!(recover_branch(&net, &route, 0, &ways, 1).is_none());
+        assert!(recover_branch(&net, &route, 0, &ways, 2).is_none());
+        assert!(recover_branch(&net, &route, 1, &ways, other).is_none());
+    }
+
+    #[test]
     fn a_path_that_revisits_a_road_advances_to_its_later_successor() {
         let net = network();
         let mut nav = nav_on(&net, 0, 0.2, Vec3::Z);
@@ -103,12 +147,12 @@ mod tests {
         builder.push(goal(20.0), goal(100.0), Some(&path));
         let route = builder.finish();
         let mut nav = nav_on(&net, 0, 0.2, Vec3::Z);
-        follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(0.0, 0.0, 20.0));
+        follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(0.0, 0.0, 20.0), false);
         nav.advance(&net, 360.0, Vec3::Z, &mut blackbox_roads::SplitMix(1));
         assert_eq!(nav.segment, 0, "the cursor has returned to the first road");
         assert_eq!(nav.path, [0, 2]);
         let position = nav.position;
-        follow_route((&net, &index), &route, 0, &mut nav, position);
+        follow_route((&net, &index), &route, 0, &mut nav, position, false);
         assert_eq!(nav.path, [0, 2], "refresh keeps the later exit");
     }
 
@@ -118,12 +162,12 @@ mod tests {
         let index = SegmentIndex::build(&net);
         let route = route(&net, &index);
         let mut nav = nav_on(&net, 0, 0.5, Vec3::Z);
-        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(1.0, 0.0, 40.0));
+        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(1.0, 0.0, 40.0), false);
         assert_eq!(follow, Some(Follow::Window));
         assert_eq!(nav.path, vec![0, 1]);
         assert_eq!(nav.path_type, PathType::RaceRoute);
         let mut later = nav_on(&net, 1, 0.6, Vec3::Z);
-        follow_route((&net, &index), &route, 1, &mut later, Vec3::new(1.0, 0.0, 160.0));
+        follow_route((&net, &index), &route, 1, &mut later, Vec3::new(1.0, 0.0, 160.0), false);
         assert_eq!(later.path, vec![1], "the last leg's window");
     }
 
@@ -134,21 +178,35 @@ mod tests {
         let route = route(&net, &index);
         let mut nav = nav_on(&net, 0, 0.5, Vec3::NEG_Z);
         assert_eq!(nav.node_ind, 0);
-        follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(1.0, 0.0, 50.0));
+        follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(1.0, 0.0, 50.0), false);
         assert_eq!(nav.node_ind, 1, "it heads along the route again");
     }
 
     #[test]
-    fn a_racer_beside_the_route_joins_it_where_it_is() {
+    fn a_racer_beside_the_route_joins_it_on_the_grid() {
         let net = network();
         let index = SegmentIndex::build(&net);
         let route = route(&net, &index);
         // The navigator looks down the side street; the car is still on the main road, 8 m beside its centre.
         let mut nav = nav_on(&net, 2, 0.1, Vec3::X);
-        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(8.0, 0.0, 90.0));
+        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(8.0, 0.0, 90.0), true);
         assert_eq!(follow, Some(Follow::Located));
         assert_eq!((nav.segment, nav.node_ind), (0, 1));
         assert_eq!(nav.path, vec![0, 1]);
+    }
+
+    #[test]
+    fn a_refresh_beside_the_route_keeps_the_current_road_and_trail() {
+        let net = network();
+        let index = SegmentIndex::build(&net);
+        let route = route(&net, &index);
+        let mut nav = nav_on(&net, 2, 0.1, Vec3::X);
+        nav.enable_trail(&net);
+        let at = Vec3::new(8.0, 0.0, 90.0);
+        let follow = follow_route((&net, &index), &route, 0, &mut nav, at, false);
+        assert_eq!(follow, Some(Follow::Rejoin));
+        assert_eq!(nav.segment, 2);
+        assert!(nav.trail().is_some());
     }
 
     #[test]
@@ -157,7 +215,7 @@ mod tests {
         let index = SegmentIndex::build(&net);
         let route = route(&net, &index);
         let mut nav = nav_on(&net, 2, 0.6, Vec3::X);
-        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(60.0, 0.0, 100.0));
+        let follow = follow_route((&net, &index), &route, 0, &mut nav, Vec3::new(60.0, 0.0, 100.0), false);
         assert_eq!(follow, Some(Follow::Rejoin));
         assert_eq!(nav.path.last(), Some(&1), "a path back to the route ahead");
         assert_eq!(nav.path_type, PathType::Racer);
@@ -171,7 +229,7 @@ mod tests {
         builder.push(goal(5.0), goal(150.0), None);
         let route = builder.finish();
         let mut nav = nav_on(&net, 0, 0.5, Vec3::Z);
-        assert_eq!(follow_route((&net, &index), &route, 0, &mut nav, Vec3::ZERO), None);
-        assert_eq!(follow_route((&net, &index), &route, 5, &mut nav, Vec3::ZERO), None, "no such leg");
+        assert_eq!(follow_route((&net, &index), &route, 0, &mut nav, Vec3::ZERO, false), None);
+        assert_eq!(follow_route((&net, &index), &route, 5, &mut nav, Vec3::ZERO, false), None, "no such leg");
     }
 }

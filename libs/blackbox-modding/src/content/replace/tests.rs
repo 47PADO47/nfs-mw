@@ -36,6 +36,8 @@ model = "MW12_OTHER"
 target = "ROAD_ASPHALT_01"
 file = "TEXTURES/ROAD.png"
 max_size = 1024
+alpha = "paint"
+shine = "ROAD_SHINE"
 
 [[texture]]
 name = "MW12_SIGN"
@@ -63,6 +65,10 @@ fn a_set_parses_with_its_models_textures_and_objects() {
     assert_eq!(set.texture_entries.len(), 2);
     assert_eq!(set.texture_entries[0].replaces, Some(Target::Name("ROAD_ASPHALT_01".into())));
     assert_eq!(set.texture_entries[0].max_size, Some(1024));
+    assert_eq!(set.texture_entries[0].alpha, super::AlphaUse::Paint, "a road texture's paint mask contract");
+    assert_eq!(set.texture_entries[1].alpha, super::AlphaUse::Authored, "the default");
+    assert_eq!(set.texture_entries[0].shine.as_deref(), Some("ROAD_SHINE"));
+    assert!(set.texture_entries[1].shine.is_none());
     assert!(set.texture_entries[1].replaces.is_none(), "a name adds");
     assert_eq!(set.adds.len(), 1);
 }
@@ -92,6 +98,8 @@ fn bad_sets_are_refused_with_a_reason() {
         ("two kinds of target", with("target = \"XT_ROW_1B\"", "target = \"XT_ROW_1B\"\ntargets = [\"X\"]")),
         ("a texture file that is not a picture", with("TEXTURES/ROAD.png", "TEXTURES/ROAD.exe")),
         ("a texture size out of range", with("max_size = 1024", "max_size = 2")),
+        ("a shine map that is not a texture name", with("shine = \"ROAD_SHINE\"", "shine = \"a b\"")),
+        ("an alpha use the schema does not know", with("alpha = \"paint\"", "alpha = \"oil\"")),
         ("a key the schema does not know", with("priority = 5", "priority = 5\nspeed = 1")),
         ("a texture that is neither replaced nor added", with("target = \"ROAD_ASPHALT_01\"\n", "")),
     ] {
@@ -126,4 +134,16 @@ fn the_old_trees_profile_is_the_same_set() {
     assert_eq!(set.models[1].fit, SwapFit::Row);
     assert_eq!(set.models[0].targets, [Target::Name("S1".into())]);
     assert_eq!(set.limits, profile.limits);
+}
+
+#[test]
+fn a_set_for_one_city_replaces_no_texture_of_the_game() {
+    let set = |entries: &str| {
+        let text =
+            format!("format = 1\n[set]\nalways = true\ncity = \"west\"\n[files]\ngeometry = \"A.BIN\"\n{entries}");
+        parse("one", &text)
+    };
+    let model = "[[model]]\ntarget = \"XT_A\"\nmodel = \"B\"\n[[texture]]\nname = \"NEW\"\nfile = \"NEW.dds\"\n";
+    assert_eq!(set(model).unwrap().city.as_deref(), Some("west"));
+    assert!(set("[[texture]]\ntarget = \"ROAD\"\nfile = \"NEW.dds\"\n").is_err());
 }

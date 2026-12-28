@@ -18,13 +18,16 @@ const CUT_JUMP: f32 = 5.0;
 struct Rolling {
     target: Target,
     at: Vec3,
+    forward: Vec3,
     spin: [f32; 4],
 }
 
 /// The playing scene's memory of its cars.
 #[derive(Debug, Default)]
 pub struct CarMemory {
-    grounds: Vec<(Target, Vec3)>,
+    pub(super) support: Support,
+    pub(super) tick_alpha: f32,
+    pub(super) ticks: Vec<super::opening_crash::Tick>,
     rolling: Vec<Rolling>,
     /// The scene time of the last frame.
     clock: Option<f32>,
@@ -33,9 +36,27 @@ pub struct CarMemory {
     pub(super) crash: super::opening_crash::OpeningCrash,
     /// The repairs the scene asked for that the world has made, per car.
     repairs: Vec<(Target, u32)>,
+    /// The placed car the camera's car-space keys follow (`docs/specs/nis-player-2.md` section 10.3).
+    pub(super) camera_car: Option<super::cars::CarSpot>,
+    pub(super) camera_motion: super::camera_motion::Motion,
+    /// The camera's shot now (its first key) and that car's rotation as the shot began.
+    pub(super) shot_car: Option<(usize, glam::Quat)>,
 }
 
 impl CarMemory {
+    /// The velocity on the active shot, before roll records the new position. A cut cannot skid.
+    pub(super) fn velocity(&self, target: Target, spot: super::cars::CarSpot, dt: f32) -> Option<(Vec3, f32)> {
+        let last = self.rolling.iter().find(|r| r.target == target)?;
+        let delta = spot.position - last.at;
+        if dt <= 0.0 || delta.length() > CUT_JUMP {
+            return None;
+        }
+        let forward = (spot.rotation * Vec3::X).truncate();
+        let old = last.forward.truncate();
+        let turn = old.perp_dot(forward).atan2(old.dot(forward));
+        Some((delta / dt, turn / dt))
+    }
+
     /// Adds only the authored burnout travel to driven wheels, keeping it across frames.
     pub fn burnout(&mut self, target: Target, travel: f32, radii: [f32; 4], driven: [bool; 4]) -> Option<[f32; 4]> {
         let rolling = self.rolling.iter_mut().find(|r| r.target == target)?;
@@ -46,7 +67,17 @@ impl CarMemory {
         }
         Some(rolling.spin)
     }
+}
 
+/// The display and the fixed physics clock follow the same road independently.
+#[derive(Debug, Default)]
+pub(super) struct Support {
+    grounds: Vec<(Target, Vec3)>,
+    pub(super) flights: super::flight::Flights,
+    pub(super) sprung: super::sprung::Sprung,
+}
+
+impl Support {
     /// The ground `target` last stood on in this scene.
     pub fn ground(&self, target: Target, at: Vec3) -> Option<f32> {
         self.grounds
@@ -78,9 +109,10 @@ impl CarMemory {
         held: [bool; 4],
     ) -> [f32; 4] {
         let Some(rolling) = self.rolling.iter_mut().find(|r| r.target == target) else {
-            self.rolling.push(Rolling { target, at, spin: start });
+            self.rolling.push(Rolling { target, at, forward, spin: start });
             return start;
         };
+        rolling.forward = forward;
         let moved = at - std::mem::replace(&mut rolling.at, at);
         if moved.length() > CUT_JUMP {
             return rolling.spin;
@@ -194,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_memory_keeps_one_ground_per_car() {
-        let mut memory = CarMemory::default();
+        let mut memory = Support::default();
         memory.set_ground(Target::Player, Vec3::Z * 1.0);
         memory.set_ground(Target::Traffic(3), Vec3::Z * 2.0);
         memory.set_ground(Target::Player, Vec3::Z * 4.0);

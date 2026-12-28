@@ -144,7 +144,7 @@ impl super::TrafficWorld {
                 true => previous.limit,
                 false => forward_speed,
             },
-            dt: car.next_think_delta(self.step_delta),
+            dt: super::cop::think_delta(self.step_delta),
         };
         let performance = self.pursuit.as_ref()?.performance();
         let mut target = goal_aims::target_state(player, &performance, forward_speed);

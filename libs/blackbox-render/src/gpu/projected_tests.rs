@@ -82,6 +82,8 @@ fn material(r: &mut Renderer, textures: [TextureHandle; 3], reflection: Option<T
         reflection,
         roughness: None,
         uv_offset: [0.0; 2],
+        surface: Default::default(),
+        road: Default::default(),
     })
     .unwrap()
 }
@@ -197,6 +199,8 @@ fn projected_capture_normal_family_uses_verified_fixed_function_colour() {
                 reflection: None,
                 roughness: None,
                 uv_offset: [0.0; 2],
+                surface: Default::default(),
+                road: Default::default(),
             })
             .unwrap();
         for alpha in [0, 102, 255] {
@@ -309,7 +313,8 @@ fn material_stage_image(r: &mut Renderer, mesh: MeshHandle) -> RgbaImage {
     r.instances.upload_instances(&r.device, &r.queue, &instances);
     let mut encoder = r.device.create_command_encoder(&Default::default());
     r.encode_scene_mode(&mut encoder, None, &output, &frame(), &instances, false, None);
-    r.queue.submit([encoder.finish()]);
+    // The main view may have closed a part of the encoder, which waits with the queued captures.
+    r.submit_after_captures(encoder.finish());
     r.read_output().expect("headless output").unwrap()
 }
 
@@ -419,3 +424,38 @@ fn projected_capture_goes_out_with_the_next_submission() {
 
 #[path = "enhanced_wet_tests.rs"]
 mod enhanced;
+#[path = "wet_glint_tests.rs"]
+mod wet_glints;
+
+/// The ray path uses the sky's face-centre colours when the car has its own probe.
+/// Make those colours (blue) different from both the captured scene (green) and most
+/// of the static sky (red), so a stale sky binding or the wrong fallback is visible.
+fn check_rt_film_probe(r: &mut Renderer, f: &FrameParams, road: Instance, options: RenderExperiments) {
+    let mut sky = [255, 0, 0, 255].repeat(16);
+    sky[40..44].copy_from_slice(&[0, 0, 255, 255]);
+    r.set_environment_faces(4, [&sky; 6]);
+    r.set_reflection_scene(Some(ReflectionScene {
+        sun_shadows: false,
+        fade_distance: None,
+        origin: Vec3::ZERO,
+        frame: FrameParams { clear_color: [0.0, 1.0, 0.0], ..*f },
+        faces: [&[]; 6],
+        refresh: blackbox_gfx::reflection::ALL_FACES,
+        quality: ReflectionQuality::Low,
+    }));
+    r.set_surface_water(SurfaceWater { dampness: 1.0, ..Default::default() });
+    let full = RenderExperiments { puddle_ripples: false, ray_road_blend: 0.0, ..options };
+    r.set_render_experiments(full);
+    assert!(r.road_reflections_active(f, false));
+    r.render(f, &[road]).unwrap();
+    let reference = r.read_output().unwrap().unwrap();
+    assert!(reference.rgba.as_chunks::<4>().0.iter().any(|p| p[2] > 16 && p[0] == 0 && p[1] == 0));
+    r.set_render_experiments(RenderExperiments { puddle_ripples: true, ..full });
+    assert!(!r.road_reflections_active(f, false));
+    r.render(f, &[road]).unwrap();
+    let base = r.read_output().unwrap().unwrap();
+    assert!(reference.rgba.iter().zip(&base.rgba).all(|(a, b)| a.abs_diff(*b) <= 1), "film keeps the RT sky");
+    r.set_reflection_scene(None);
+    r.render(f, &[road]).unwrap();
+    assert_ne!(base, r.read_output().unwrap().unwrap(), "static skies retain their directional texels");
+}

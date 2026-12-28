@@ -88,14 +88,21 @@ Runs after every cursor advance for every AI car with a trail (`update occluded 
 trail, the cursor position. Outputs: current cookie (interpolated), `out_of_bounds`, `occluded` flags,
 `apex position`, `occluded position`.
 
-1. **Reset** occlusion, apex and trail speed. Nothing to do without a car body or an empty trail.
+1. **Reset** the occlusion flags and trail speed. With no occlusion the driver reads
+   the cursor, regardless of earlier apex or target values.
 2. **Locate the car.** Constants: `look_min = 2`, `look_max = 4` (traffic) or `8` m, `out_scale = 2`,
    `out_bounds = 1.5` (traffic) or `1.0`. Walk from the stored index: for each cookie with `dot ≥ 0` store it
    as current and widen the look-ahead by `out_scale × max(0, out_of_bounds)` where `out_of_bounds = out_bounds
    + max(lateral − RightOffset, LeftOffset − lateral)` (capped at `look_max`); stop at the first cookie with
-   `dot < −look_ahead`. `n` is that stop index.
+   `dot < −look_ahead`. `n` is that stop index. Keep the current index across
+   steering refreshes, even if a slide carries the car behind that section.
+   Reset it on a fresh trail and decrement it when the oldest section drops
+   out of the ring. If no section clears the look distance, skip both cutting
+   and sweeping. [PC observations](../provenance/traffic-driving-parity.md#traffic-trail-progress).
 3. **Current cookie.** Blend the current and the next cookie with `blend = 1 − dot_current / (dot_current +
-   |dot_next|)`: Left, Right, Forward (renormalised), Centre, offsets, and the segment parameter (choosing the
+   |dot_next|)`: this is the current section's weight for the left and right
+   points, forward (renormalised) and centre. For the two scalar offsets the
+   PC uses this weight on the **next** section. Interpolate the segment parameter (choosing the
    segment of whichever cookie the interpolated distance falls on). Without a next cookie extrapolate along
    Forward. `out_of_bounds (final) = half_width + max(lateral − RightOffset, LeftOffset − lateral)` against
    the current cookie, where `lateral = cross(car − centre, Forward)`. The driver uses it to decide to reset
@@ -109,7 +116,9 @@ trail, the cursor position. Outputs: current cookie (interpolated), `out_of_boun
    outside the left limit remember "occluded on the left" with that limit as the occluder, outside the right
    limit "occluded on the right", else it is `last visible`. Stop if the limits cross
    (`cross(left_limit, right_limit) > 0`). This is the classic "string pulling" through the corridor.
-6. **Result.** If everything up to the cursor is visible the occluded position is the cursor position itself.
+6. **Result.** When the sweep reaches a visible cursor, clear any earlier obstruction even
+   if an intermediate centre lay outside the limits. When the limits cross, finish at that section
+   without evaluating the cursor again. [PC binary]
    Otherwise the apex is the occluder bound point (at the apex cookie's height); `road occlusion` = ±1
    (left/right) when the apex cookie was not cut by an avoidable, `avoidable occlusion` = ±1 when it was
    (cookie flag bit 0), and `occluded from behind` when also flag bit 1. The aim point is reflected through
@@ -119,7 +128,8 @@ trail, the cursor position. Outputs: current cookie (interpolated), `out_of_boun
    final displacement. See [reinforcement prediction and steering](ai-pursuit-reinforcement-prediction.md).
    For avoidable occlusion the projection is scaled by `2 × ratio`, `ratio = clamp(closing_speed / (2 ×
    own_speed_along), 0, 1)` where `closing_speed` is the car's speed along the car→apex direction minus the
-   occluder's speed along the trail ("occluding trail speed"); then limited again to the width. The result is
+   occluder's speed along the trail ("occluding trail speed"). A nonpositive or tiny ramp span
+   (at most 1e-6) gives zero. Apply the width cap before and after the speed scaling. [PC binary] The result is
    the **occluded position**, the point the driver steers at; a car that is not occluded steers at the cursor.
 
 ## 5. Hole punching around other cars **[decomp]**
@@ -145,7 +155,9 @@ the first, since the car is behind it); when none is found nothing is cut. For a
   more than `my_extent + his_extent` behind, and those whose front is behind the car (`dist_ahead + his_extent <
   0`) while `dist_side < extent_side`.
 - Time to closest approach of the two **nose points** (own nose `min(my_extent, gap)` ahead, his nose the same
-  amount back, `gap = max(dist_ahead − my_extent − his_extent, 0)`) from the relative position and velocity;
+  amount back, `gap = max(dist_ahead − my_extent − his_extent, 0)`) from the relative position and velocity
+  in **three dimensions**. The nose shifts use the horizontal road direction, preserving the two
+  heights. Vertical velocity contributes to closing and to squared relative speed. [PC binary] It
   returns 3 s when relative speed squared is below 1e-4. **[PC binary]** The time is signed (negative once
   the noses separate) and is not clamped here. An inside car is cut only when the time is below 3 s. A closing
   car is cut by traffic at any time, by other drivers only below 3 s. A car that is not closing is ignored when
@@ -207,12 +219,15 @@ After all avoidables, cookies cut this way have their centres moved to the middl
   when the directions have a negative dot product);
   `apex = sina × sin(min(sina, pi/2)) / a`, clamped to [0, pi] before dividing; for avoidable occlusion
   multiplied by `ratio²`, `ratio = ramp(closing_speed / own_speed_along, 0, 1)`.
+  For this calculation find the closest forward crossing at the apex in the **unmodified** trail,
+  using its full width. With no crossing omit this term. Project the velocity onto the direction
+  **to the steering target**, subtract the blocking vehicle's trail speed for the closing speed
+  and use zero for a ramp span at most 1e-6. [PC binary]
 
 The driver uses this to limit corner speed ([ai-driver-control.md](ai-driver-control.md)). The PC executable
 confirms the signed trapezoidal road average and the absolute angle before the opposite-facing correction.
 It also initializes the apex clamp's upper bound to the single-precision value of pi. See
-[curvature provenance](../provenance/ai-road-nav-curvature.md). The rewrite's apex-cookie selection and
-avoidable-speed projection remain separate parity boundaries; these arithmetic checks do not validate them.
+[curvature provenance](../provenance/ai-road-nav-curvature.md). The apex lookup and velocity projection are separate from the signed road average.
 
 ## 7. Schedule at the call sites **[decomp]**
 

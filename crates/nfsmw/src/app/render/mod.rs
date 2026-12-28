@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use bevy_app::AppExit;
 use bevy_ecs::prelude::*;
-use bevy_time::Time;
+use bevy_time::{Real, Time};
 use bevy_window::{PrimaryWindow, RawHandleWrapper, Window};
 use bevy_winit::DisplayHandleWrapper;
 use blackbox_gfx::RenderBackend;
@@ -78,7 +78,10 @@ fn start(
     display: &DisplayHandleWrapper,
     settings: &Settings,
 ) -> anyhow::Result<()> {
-    let renderer = native::create(raw, size, display, settings)?;
+    let renderer = {
+        let _trace = blackbox_trace::scope("Start: create the renderer");
+        native::create(raw, size, display, settings)?
+    };
     finish(host, renderer, size, settings)
 }
 
@@ -92,7 +95,10 @@ fn finish(
     let info = renderer.info();
     log::info!("renderer: {} on {} (requested backend: {})", info.renderer, info.summary(), settings.backend);
     host.graphics.apply(renderer.as_mut(), settings, host.scene.world_camera_optics());
-    host.scene.init(renderer.as_mut())?;
+    {
+        let _trace = blackbox_trace::scope("Start: first scene");
+        host.scene.init(renderer.as_mut())?;
+    }
     host.scene.set_transmission(host.transmission);
     host.scene.set_traffic(host.traffic);
     host.scene.set_camera_mode(host.camera_mode);
@@ -123,6 +129,7 @@ pub fn update_scene(
     actions: Res<ActionState>,
     split: Res<crate::input::SplitInput>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     mut settings: ResMut<Settings>,
     garage: Res<crate::garage::Overlay>,
 ) {
@@ -145,6 +152,7 @@ pub fn update_scene(
     host.scene.set_traffic(host.traffic);
     host.scene.set_camera_mode(settings.camera_mode);
     host.scene.set_detail(settings.detail);
+    crate::scenes::world::car_damage::set(settings.player_rows.car_damage);
     host.scene.set_road_reflections(settings.road_reflections, settings.road_reflection_resolution);
     host.rear_view_mirror = settings.rear_view_mirror;
     host.wheel = settings.wheel_options();
@@ -155,7 +163,13 @@ pub fn update_scene(
     }
     host.scene.set_garage_open(garage.open || garage.menu);
     host.scene.set_second_input(&split.second);
-    host.scene.update(renderer.as_mut(), &actions, time.delta_secs().min(MAX_STEP));
+    let step = time.delta_secs().min(MAX_STEP);
+    // Only a frame that met the limit stalled: a scripted clock runs at its own pace.
+    crate::scenes::world::moment_cams_world::set_stall(match step < MAX_STEP {
+        true => 0.0,
+        false => (real.delta_secs() - step).max(0.0),
+    });
+    host.scene.update(renderer.as_mut(), &actions, step);
 }
 
 /// Draw the scene and the UI over it, or (screenshot runs) capture it once the UI has settled.
@@ -212,12 +226,16 @@ pub fn draw(
     }
 
     if ui_hidden {
-        renderer.set_ui_layer(blackbox_render::UiLayer::default());
+        renderer.set_ui_layer(ui.kept.clone().unwrap_or_default());
     }
     let aspect = renderer.aspect_ratio();
     if !settled {
         host.scene.prepare_frame(renderer.as_mut(), aspect);
     }
+    let note = match host.picture.is_some() || host.screenshot.is_some() {
+        true => crate::devtools::shot_line(host.scene.as_mut()),
+        false => String::new(),
+    };
     let blank = super::split::blank_frame();
     let (params, instances) = match split_on {
         true => (blank, &[][..]),
@@ -225,9 +243,13 @@ pub fn draw(
     };
     let result = if let Some(plan) = host.screenshot.as_mut() {
         host.frames += 1;
-        if host.pending_capture.is_none()
-            && (host.frames < SCREENSHOT_SETTLE_FRAMES || host.hold_capture || host.ui_loading)
-        {
+        let unsettled = host.frames < SCREENSHOT_SETTLE_FRAMES || host.hold_capture || host.ui_loading;
+        if host.pending_capture.is_none() && unsettled {
+            return;
+        }
+        // A picture a script asks for goes before those of the run itself.
+        if host.pending_capture.is_none() && host.picture.is_some() {
+            screenshot::service(&mut host.picture, renderer.as_mut(), &params, instances, host.size, &note);
             return;
         }
         let started = match host.pending_capture.take() {
@@ -242,7 +264,7 @@ pub fn draw(
         };
         // A renderer that works on the capture for a few frames is asked again every frame until it is done.
         let written = started.and_then(|(id, path, last)| {
-            if screenshot::poll(renderer.as_mut(), id, &path)? {
+            if screenshot::poll(renderer.as_mut(), id, &path, &note)? {
                 return Ok(Some(last));
             }
             host.pending_capture = Some((id, path, last));
@@ -265,6 +287,7 @@ pub fn draw(
         renderer.set_scene_reuse(reuse);
         let rendered: anyhow::Result<()> =
             renderer.render(&params, instances).map(|_| host.frames += 1).map_err(Into::into);
+        screenshot::service(&mut host.picture, renderer.as_mut(), &params, instances, host.size, &note);
         rendered.and_then(|()| service_nis_capture(renderer.as_mut(), &params, instances))
     };
     if let Err(e) = result {
@@ -291,7 +314,7 @@ fn service_nis_capture(
         }
     }
     let Some((id, path)) = nis_capture::in_flight() else { return Ok(()) };
-    match screenshot::poll(renderer, id, &path) {
+    match screenshot::poll(renderer, id, &path, "") {
         Ok(false) => {}
         Ok(true) => nis_capture::finished(),
         Err(e) => {

@@ -11,6 +11,8 @@ use crate::audio::{
 use blackbox_carsound::CarInput;
 use nfsmw_data::sound::{ImpactSound, Stitch};
 
+mod admission;
+
 const BANK: &str = crate::audio::refs::COLLISION_BANK;
 
 struct Piece {
@@ -21,6 +23,8 @@ struct Piece {
 }
 
 struct Impact {
+    age: f64,
+    queued: bool,
     pieces: Vec<Piece>,
     source: Source,
 }
@@ -84,15 +88,21 @@ impl ImpactPlayback {
         if pieces.is_empty() {
             return;
         }
-        self.active.push(Impact { pieces, source });
+        self.active.push(Impact { pieces, source, age: 0.0, queued: true });
         while self.active.iter().map(|i| i.pieces.len()).sum::<usize>() > 25 {
             let lowest = self
                 .active
                 .iter()
                 .enumerate()
-                .flat_map(|(i, impact)| impact.pieces.iter().enumerate().map(move |(p, piece)| (piece.priority, i, p)))
+                .flat_map(|(i, impact)| {
+                    impact
+                        .pieces
+                        .iter()
+                        .enumerate()
+                        .map(move |(p, piece)| (piece.priority, !impact.queued, i, std::cmp::Reverse(p)))
+                })
                 .min();
-            let Some((_, group, piece)) = lowest else { break };
+            let Some((_, _, group, std::cmp::Reverse(piece))) = lowest else { break };
             self.active[group].pieces.remove(piece);
         }
         self.active.retain(|i| !i.pieces.is_empty());
@@ -163,6 +173,7 @@ impl ImpactPlayback {
         landing_level: (f32, u16),
     ) {
         self.active.retain_mut(|impact| {
+            impact.queued = false;
             let (volume, azimuth, wet) = match &mut impact.source {
                 Source::Collision { mixer, sound, event, volume, initial_azimuth } => {
                     let levels = mixer.as_mut().map(|m| {

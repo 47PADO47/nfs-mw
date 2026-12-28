@@ -4,6 +4,8 @@ use super::Vehicle;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ForceScales {
     pub positive_drive_torque: f32,
+    /// Racer catch-up input for nitrous consumption and refill. Zero for humans.
+    pub nos_catch_up: f32,
     pub drag: f32,
     pub downforce: f32,
     /// Per-frame tire override; absent retains the normal tire policy.
@@ -12,7 +14,7 @@ pub struct ForceScales {
 
 impl Default for ForceScales {
     fn default() -> Self {
-        Self { positive_drive_torque: 1.0, drag: 1.0, downforce: 1.0, tire_steering_drag: None }
+        Self { positive_drive_torque: 1.0, nos_catch_up: 0.0, drag: 1.0, downforce: 1.0, tire_steering_drag: None }
     }
 }
 
@@ -20,6 +22,10 @@ impl Vehicle {
     pub fn set_force_scales(&mut self, scales: ForceScales) {
         self.force_scales = ForceScales {
             positive_drive_torque: valid(scales.positive_drive_torque),
+            nos_catch_up: match scales.nos_catch_up.is_finite() {
+                true => scales.nos_catch_up.clamp(0.0, 0.5),
+                false => 0.0,
+            },
             drag: valid(scales.drag),
             downforce: valid(scales.downforce),
             tire_steering_drag: scales.tire_steering_drag.map(valid),
@@ -54,6 +60,7 @@ mod tests {
         assert!((scaled.body.pending_force().y / base.body.pending_force().y - 1.1875).abs() < 1e-5);
         scaled.set_force_scales(ForceScales {
             positive_drive_torque: f32::NAN,
+            nos_catch_up: f32::NAN,
             drag: -1.0,
             downforce: f32::INFINITY,
             ..Default::default()

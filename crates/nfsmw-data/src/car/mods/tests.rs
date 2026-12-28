@@ -40,6 +40,7 @@ fn spec(folder: &str) -> CarSpec {
         traffic: None,
         geometry_in_mod: true,
         stats: CarStats::default(),
+        original: Original::default(),
         engine_sound: None,
         car_effects: None,
     }
@@ -169,6 +170,14 @@ fn published_cars_accumulate_and_a_folder_is_added_once() {
     assert_eq!(published()[1], second[0]);
     publish(Vec::new());
     assert_eq!(published().len(), 2);
+
+    // A car that drives like an installed car has that car's record and no stats, and its sound is still its own.
+    let original = Original { handling: Some("BMWM3GTR".to_owned()), sound: None };
+    publish(register(&table(), &[CarSpec { original, ..spec("RECORDCAR") }]).0);
+    assert_eq!((stats("recordcar"), handling_record("recordcar")), (None, "BMWM3GTR"));
+    assert!(stats("PUBTEST").is_some());
+    assert_eq!((handling_record("PUBTEST"), handling_record("CAMARO")), ("PUBTEST", "CAMARO"));
+    assert!(has_own_sound("RECORDCAR") && !has_own_sound("CAMARO"));
 }
 
 #[test]
@@ -250,4 +259,23 @@ fn a_mod_car_is_titled_by_its_mod_and_any_other_car_by_the_game() {
     // A car of the game is titled by the game.
     let (name, brand) = game();
     assert_eq!(titled_in(&cars, "BMWM3GTR", name, brand), game());
+}
+
+#[test]
+fn a_car_may_drive_and_sound_like_an_installed_car_only() {
+    let like = |handling: &str, sound: &str| CarSpec {
+        original: Original { handling: Some(handling.to_owned()), sound: Some(sound.to_owned()) },
+        ..spec("LIKECAR")
+    };
+    let (cars, rejected) = register(&table(), &[like("bmwm3gtr", "CAMARO")]);
+    assert!(rejected.is_empty());
+    assert_eq!(cars[0].original.handling.as_deref(), Some("bmwm3gtr"));
+    for (handling, sound, missing) in [("NOCAR", "CAMARO", "NOCAR"), ("CAMARO", "NOCAR", "NOCAR")] {
+        let (cars, rejected) = register(&table(), &[like(handling, sound)]);
+        assert!(cars.is_empty());
+        assert_eq!(rejected[0].reason, Reason::NoSuchOriginal(missing.to_owned()));
+    }
+    // Another mod's car is not an installed car.
+    let (cars, rejected) = register(&table(), &[spec("FIRSTCAR"), like("FIRSTCAR", "CAMARO")]);
+    assert_eq!((cars.len(), rejected.len()), (1, 1));
 }

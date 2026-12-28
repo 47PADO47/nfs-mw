@@ -55,7 +55,7 @@ fn installed_broken_brake_swaps_preserve_individual_sides_and_head_textures() {
 }
 
 fn draw(rig: &CarRig, actor: u32, glass: u16, broken: u32, lamps: [bool; 2]) -> Vec<Instance> {
-    let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [Default::default(); 4] };
+    let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
     let mut out = Vec::new();
     rig.instances_detail(
         &pose,
@@ -119,6 +119,44 @@ fn assert_materials(
 fn counts(backend: &NullBackend) -> (usize, usize, usize) {
     let resources = backend.resources.lock().unwrap();
     (resources.meshes, resources.textures, backend.glossy_materials.len())
+}
+
+#[test]
+#[ignore = "requires installed car art"]
+fn rear_lamp_materials_keep_running_and_stop_variants_distinct() {
+    use blackbox_gfx::SurfaceKind::{EmissiveRed, LitPanel, RunningRed};
+    for traffic in [false, true] {
+        let mut backend = NullBackend::new(crate::settings::test_caps::native())
+            .with_mesh_tracking()
+            .with_glossy_tracking()
+            .with_normal_tracking();
+        let upload = match traffic {
+            true => CarRig::upload_traffic,
+            false => CarRig::upload,
+        };
+        let rig = upload(&mut backend, keys::next_car(), model(), CarShading::GlossyLamps, Vec3::Z);
+        for (lamps, expected) in [
+            ([false, false], None),
+            ([true, false], Some(RunningRed)),
+            ([false, true], Some(EmissiveRed)),
+            ([true, true], Some(EmissiveRed)),
+        ] {
+            let instances = draw(&rig, 7, 0, 0, lamps);
+            let surfaces: Vec<_> = instances
+                .iter()
+                .flat_map(|i| &backend.mesh_draws[&i.mesh])
+                .filter_map(|group| {
+                    let Shading::Glossy(handle) = group.shading else { return None };
+                    backend.glossy_materials[&handle].surface.map(|s| s.kind)
+                })
+                .collect();
+            assert!(surfaces.contains(&LitPanel));
+            for kind in [RunningRed, EmissiveRed] {
+                assert_eq!(surfaces.contains(&kind), expected == Some(kind), "{lamps:?} {kind:?}");
+            }
+        }
+        rig.release(&mut backend);
+    }
 }
 
 #[test]

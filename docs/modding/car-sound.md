@@ -5,6 +5,13 @@ game's sound database (`pvehicle`, `engineaudio`, `ShiftSND`, `TurboSND` all bel
 nothing of any other car. Its stats are in [car-stats.md](car-stats.md), its shop in
 [car-customization.md](car-customization.md).
 
+## Sounding like an installed car: `sound`
+
+`sound = "BMWM3GTR"` at the top of the manifest gives the car every sound of that car of the install: its engine, shifts, turbo
+and collisions at the installed upgrade levels, as if that car were driven. Nothing is copied into the mod. It takes the place
+of `[engine_sound]` and `[car_sound]`, which next to it refuse the car, as does a name that is not an installed car. How the
+car drives is a key of its own, `handling` ([car-stats.md](car-stats.md#driving-like-an-installed-car)).
+
 ## Sound: `[engine_sound]` and `[car_sound]` in the car manifest
 
 What a mod car sounds like is made of four things, and the manifest can replace the first three:

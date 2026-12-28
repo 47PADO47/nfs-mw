@@ -100,6 +100,9 @@ impl AiCar {
         detail: Option<&crate::scenes::world::drive::DetailView>,
         out: &mut Vec<Instance>,
     ) {
+        if self.reset_hidden() {
+            return;
+        }
         let revealed = self.sim.events.as_ref().map(|e| e.revealed_slots()).unwrap_or_default();
         let first = out.len();
         self.rig.instances_detail(
@@ -108,8 +111,8 @@ impl AiCar {
             &revealed,
             crate::scenes::world::drive::DrawOptions {
                 car: self.render_id,
-                nos_lamps: false,
-                lamps: [true, self.lamp_state().brake_surfaces_on()],
+                nos_lamps: self.nos_glow() > 0.0,
+                lamps: [self.shows_headlights(), self.lamp_state().brake_surfaces_on()],
                 reverse: self.lamp_state().reverse,
                 detail,
                 glass: self.glass_mask(),

@@ -20,12 +20,20 @@ pub struct MapInput {
     pub cursor: Option<[f32; 2]>,
     /// The pan this frame, in view units (a drag moves the picture with the pointer).
     pub drag: [f32; 2],
+    /// A pad owns the pointer until the mouse moves. Delta is in view widths.
+    pub pad_delta: Option<[f32; 2]>,
+    /// Step through this tab's icons in list order.
+    pub jump: i8,
+    pub clear: bool,
+    pub visibility: bool,
     /// Scroll lines this frame: positive zooms in.
     pub zoom_lines: f32,
     /// "Zoom All" was pressed: back to the whole picture.
     pub zoom_all: bool,
     pub next_filter: bool,
     pub previous_filter: bool,
+    /// A tab that was clicked, by its place among [`Filter::ALL`].
+    pub filter: Option<usize>,
     /// A left click: asks for GPS on the blip the cursor is on (the hovered/attached blip).
     pub click: bool,
     /// Enter: asks for GPS on the attached blip.
@@ -42,7 +50,7 @@ pub struct MapInput {
 }
 
 /// What the map does after a frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Outcome {
     /// Keep the map open.
     Stay,
@@ -51,6 +59,10 @@ pub enum Outcome {
     /// The player asked for GPS on the focused blip at this index into the slice given to [`WorldMap::frame`]. The
     /// caller opens the game's `Dialog.fng` Yes/No confirm; Yes closes the map (setting the route is a later step).
     AskGps(usize),
+    AskClear,
+    /// A click on the picture away from every blip, in a world with Carbon's city joined (`free_pick`): asks for GPS to that
+    /// place, in picture units.
+    AskGpsAt([f32; 2]),
 }
 
 /// The state of an open map. A new one is [`WorldMap::new`]: the Locations tab, the whole picture, nothing attached.
@@ -69,6 +81,14 @@ pub struct WorldMap {
     pub list_scroll: usize,
     /// Whether the themed full-screen map shows its legend of icons.
     pub legend_open: bool,
+    /// A click away from the blips asks for GPS to that place (a joined world, whose other city has no blips).
+    pub free_pick: bool,
+    /// Do not immediately reattach after Back, or lose a chosen icon in a stack.
+    pub(super) hold_focus: bool,
+    /// Physical pointer before a keyboard jump moved the map cursor onto a blip.
+    pointer: Option<[f32; 2]>,
+    pub editing: Option<usize>,
+    pub hidden: Vec<&'static str>,
 }
 
 impl Default for WorldMap {
@@ -86,40 +106,96 @@ impl WorldMap {
             cursor: None,
             list_scroll: 0,
             legend_open: true,
+            free_pick: false,
+            hold_focus: false,
+            pointer: None,
+            editing: None,
+            hidden: Vec::new(),
         }
     }
 
     /// The indices of the blips the current filter shows, in the order given. This is the right-side list.
     pub fn listed(&self, blips: &[PlacedBlip]) -> Vec<usize> {
-        blips.iter().enumerate().filter(|(_, b)| self.filter.contains(b.style)).map(|(i, _)| i).collect()
+        blips
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| self.filter.contains(b.style) && !self.hidden.contains(&b.style))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// One frame: zoom/pan or scroll the list, switch the tab, focus the blip under the cursor, and handle the GPS
     /// press and back. Hovering the picture over a blip of the filter focuses it (the cursor snaps onto it); a left
     /// click, Enter or a right click on the focused blip asks for GPS (the caller opens the Yes/No dialog).
     pub fn frame(&mut self, input: &MapInput, blips: &[PlacedBlip]) -> Outcome {
-        self.cursor = input.cursor;
-        let on_map = match input.full_screen {
+        if self.visibility_input(input, blips) {
+            return Outcome::Stay;
+        }
+        let previous = (self.cursor, self.camera, self.filter);
+        let mut on_map = match input.full_screen {
             true => input.cursor.is_some(),
             false => input.cursor.is_some_and(on_picture),
         };
         if input.toggle_legend {
             self.legend_open = !self.legend_open;
         }
-        self.move_or_scroll(input, on_map, blips);
         self.switch_filter(input);
+        match input.pad_delta {
+            Some(delta) => {
+                if input.zoom_lines != 0.0
+                    && let Some(blip) = self.attached.and_then(|i| blips.get(i))
+                {
+                    self.cursor = Some(self.camera.to_view(blip.map));
+                }
+                self.move_stick(delta, input);
+                on_map = true;
+            }
+            None => {
+                let moved = self.pointer != input.cursor || input.click || input.secondary;
+                let zoom = input.zoom_lines != 0.0 || input.zoom_all;
+                if !self.hold_focus || moved || zoom || self.filter != previous.2 {
+                    self.cursor = input.cursor;
+                    self.hold_focus = false;
+                }
+                self.move_or_scroll(input, on_map, blips);
+            }
+        }
+        self.pointer = input.cursor;
+        if previous != (self.cursor, self.camera, self.filter) || input.click || input.secondary {
+            self.hold_focus = false;
+        }
+        if input.jump != 0 {
+            self.jump(input.jump, blips);
+        }
         // Hovering the picture focuses the nearest blip of the filter; moving off a blip (still on the picture)
         // unfocuses. Off the picture (over the legend) the focus is left as it was.
-        if let (true, Some(cursor)) = (on_map, input.cursor) {
+        if let (true, Some(cursor)) = (on_map, self.cursor)
+            && !self.hold_focus
+        {
             self.attached = self.pick(cursor, blips);
         }
         if input.back {
+            if input.pad_delta.is_some() {
+                return Outcome::Close;
+            }
+            self.hold_focus = true;
             return self.back();
+        }
+        if input.clear {
+            return Outcome::AskClear;
         }
         if (input.click || input.accept || input.secondary)
             && let Some(index) = self.attached
         {
             return Outcome::AskGps(index);
+        }
+        if (input.click || input.accept)
+            && self.free_pick
+            && on_map
+            && self.attached.is_none()
+            && let Some(cursor) = self.cursor
+        {
+            return Outcome::AskGpsAt(self.camera.to_picture(cursor));
         }
         Outcome::Stay
     }
@@ -128,7 +204,7 @@ impl WorldMap {
     /// it is off it. A drag pans the picture. Zoom All (the Z key) always resets the camera.
     fn move_or_scroll(&mut self, input: &MapInput, on_map: bool, blips: &[PlacedBlip]) {
         if input.zoom_all {
-            self.camera = Camera::zoom_all();
+            self.camera = self.camera.go_home();
             return;
         }
         if on_map {
@@ -151,7 +227,10 @@ impl WorldMap {
 
     /// A new tab unfocuses (it named a blip the tab may no longer show) and resets the list scroll.
     fn switch_filter(&mut self, input: &MapInput) {
-        let next = if input.next_filter {
+        let clicked = input.filter.and_then(|at| Filter::ALL.get(at)).filter(|filter| **filter != self.filter);
+        let next = if let Some(filter) = clicked {
+            *filter
+        } else if input.next_filter {
             self.filter.next()
         } else if input.previous_filter {
             self.filter.previous()

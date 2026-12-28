@@ -30,6 +30,13 @@ pub struct Surface {
 }
 
 impl Triangle {
+    fn surface_at(&self, p: Vec2) -> Option<Surface> {
+        let height = self.height_at(p)?;
+        let points = [0, 1, 2].map(|n| self.plane[n].extend(self.height[n]));
+        let normal = (points[1] - points[0]).cross(points[2] - points[0]).try_normalize()?;
+        Some(Surface { height, normal: normal * normal.z.signum() })
+    }
+
     /// The height of this triangle's plane above `p`, or `None` when `p` is outside the triangle.
     fn height_at(&self, p: Vec2) -> Option<f32> {
         let [a, b, c] = self.plane;
@@ -52,6 +59,8 @@ impl Triangle {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HeliSheet {
     triangles: Vec<Triangle>,
+    /// Owning drivable section for each triangle. Empty for an unpartitioned sheet.
+    sections: Vec<u32>,
     /// Triangle indices per grid cell.
     cells: HashMap<(i32, i32), Vec<u32>>,
 }
@@ -69,7 +78,20 @@ impl HeliSheet {
                 }
             }
         }
-        Self { triangles, cells }
+        Self { triangles, sections: Vec::new(), cells }
+    }
+
+    /// Index a track's sections together, retaining the owner of overlapping triangles.
+    pub fn from_sections(sections: impl IntoIterator<Item = (u32, Vec<Triangle>)>) -> Self {
+        let mut triangles = Vec::new();
+        let mut owners = Vec::new();
+        for (number, part) in sections {
+            owners.extend(std::iter::repeat_n(number, part.len()));
+            triangles.extend(part);
+        }
+        let mut sheet = Self::new(triangles);
+        sheet.sections = owners;
+        sheet
     }
 
     /// Parses one `HeliSheet` chunk payload (one drivable section). Returns the section number and its triangles.
@@ -107,15 +129,36 @@ impl HeliSheet {
 
     /// Height and upward normal of the same first triangle used by [`Self::elevation`].
     pub fn surface(&self, p: Vec2) -> Option<Surface> {
-        let candidates = self.cells.get(&(cell(p.x), cell(p.y)))?;
-        candidates.iter().find_map(|&i| {
-            let triangle = &self.triangles[i as usize];
-            let height = triangle.height_at(p)?;
-            let points = [0, 1, 2].map(|n| triangle.plane[n].extend(triangle.height[n]));
-            let normal = (points[1] - points[0]).cross(points[2] - points[0]).try_normalize()?;
-            let normal = normal * normal.z.signum();
-            Some(Surface { height, normal })
+        self.find(p, None).map(|(_, surface)| surface)
+    }
+
+    fn find(&self, p: Vec2, section: Option<u32>) -> Option<(Triangle, Surface)> {
+        self.cells.get(&(cell(p.x), cell(p.y)))?.iter().find_map(|&i| {
+            let index = i as usize;
+            if section.is_some_and(|s| self.sections[index] != s) {
+                return None;
+            }
+            let triangle = self.triangles[index];
+            Some((triangle, triangle.surface_at(p)?))
         })
+    }
+
+    /// Sample a moving point. Reuse its last triangle until the point leaves it, then ask
+    /// which drivable section is resident at the new point. A miss forgets the old surface.
+    pub fn probe(
+        &self,
+        p: Vec2,
+        previous: &mut Option<Triangle>,
+        resident: impl FnOnce() -> Option<u32>,
+    ) -> Option<Surface> {
+        if let Some(surface) = previous.as_ref().and_then(|triangle| triangle.surface_at(p)) {
+            return Some(surface);
+        }
+        *previous = None;
+        let section = if self.sections.is_empty() { None } else { Some(resident()?) };
+        let (triangle, surface) = self.find(p, section)?;
+        *previous = Some(triangle);
+        Some(surface)
     }
 
     /// How many triangles the sheet has.
@@ -135,6 +178,20 @@ fn cell(v: f32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heli_probe_reuses_its_triangle_until_it_leaves_then_requires_a_loaded_owner() {
+        let triangle = |height| Triangle { plane: [Vec2::ZERO, Vec2::X, Vec2::Y], height: [height; 3] };
+        let sheet = HeliSheet::from_sections([(7, vec![triangle(40.0)]), (8, vec![triangle(12.0)])]);
+        let mut last = None;
+        let at = Vec2::splat(0.25);
+        assert_eq!(sheet.probe(at, &mut last, || Some(8)).unwrap().height, 12.0);
+        assert_eq!(sheet.probe(at * 0.5, &mut last, || unreachable!()).unwrap().height, 12.0);
+        assert!(sheet.probe(Vec2::ONE, &mut last, || None).is_none());
+        assert!(sheet.probe(at, &mut last, || None).is_none());
+        assert!(sheet.probe(at, &mut last, || Some(9)).is_none());
+        assert_eq!(sheet.probe(at, &mut last, || Some(7)).unwrap().height, 40.0);
+    }
 
     /// A section payload: the fill, the header and one triangle per entry, with plane words in quarter metres and
     /// height words in sixteenths.

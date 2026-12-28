@@ -5,22 +5,31 @@ use bevy_input::gamepad::{Gamepad, GamepadAxis, GamepadButton};
 use bevy_time::{Real, Time};
 
 use super::state::{Button, Direction, Nav, PadInput, PadNav};
+use crate::devtools::kit::{self, keys};
 use crate::devtools::panels::{Panels, Request};
 use crate::gui::Gui;
 
 /// The controller buttons the panels read, as `Gamepad` reports them.
-const BUTTONS: [(GamepadButton, Button); 10] = [
+const BUTTONS: [(GamepadButton, Button); 14] = [
     (GamepadButton::DPadUp, Button::Up),
     (GamepadButton::DPadDown, Button::Down),
     (GamepadButton::DPadLeft, Button::Left),
     (GamepadButton::DPadRight, Button::Right),
     (GamepadButton::South, Button::A),
     (GamepadButton::East, Button::B),
+    (GamepadButton::West, Button::X),
+    (GamepadButton::North, Button::Y),
+    (GamepadButton::LeftTrigger2, Button::LeftTrigger),
+    (GamepadButton::RightTrigger2, Button::RightTrigger),
     (GamepadButton::LeftTrigger, Button::LeftBumper),
     (GamepadButton::RightTrigger, Button::RightBumper),
     (GamepadButton::LeftThumb, Button::LeftStick),
     (GamepadButton::RightThumb, Button::RightStick),
 ];
+
+/// The right stick scrolls from this push on, and this many points a second at its end.
+const SCROLL_FROM: f32 = 0.2;
+const SCROLL_SPEED: f32 = 1400.0;
 
 /// What every connected controller is doing: a button is held when any of them holds it, the stick is the largest push.
 fn read(pads: &Query<&Gamepad>) -> PadInput {
@@ -38,6 +47,10 @@ fn read(pads: &Query<&Gamepad>) -> PadInput {
         }
         if y.abs() > input.stick.1.abs() {
             input.stick.1 = y;
+        }
+        let scroll = axis(GamepadAxis::RightStickY);
+        if scroll.abs() > input.scroll.abs() {
+            input.scroll = scroll;
         }
     }
     input
@@ -58,16 +71,25 @@ fn arrow(direction: Direction) -> egui::Key {
     }
 }
 
+/// Whether an open list or a text field takes Escape before the panel does.
+pub(in crate::devtools) fn holds_escape(ctx: &egui::Context) -> bool {
+    egui::Popup::is_any_open(ctx) || ctx.text_edit_focused()
+}
+
 /// The egui events that make `nav` and what it asks of the panels. `focused`: some widget has the keyboard focus; without one
-/// the arrows cannot start a move (egui moves a focus, it does not give one), so they hand the focus to the first widget (down,
-/// right) or the last (up, left). `escape`: a popup is open or a text field has the keyboard, which B leaves before it closes a panel.
+/// every arrow is a down, which hands the focus to the first row (`kit::shell`). `escape`: a list is open or a text field has the
+/// keyboard, which B leaves before it closes a panel.
 pub(super) fn translate(nav: Nav, focused: bool, escape: bool, events: &mut Vec<egui::Event>) -> Option<Request> {
     match nav {
         Nav::Chord => return Some(Request::Toggle),
         Nav::Back if escape => events.extend(key_events(egui::Key::Escape, false)),
         Nav::Back => return Some(Request::Back),
         Nav::Activate => events.extend(key_events(egui::Key::Enter, false)),
-        Nav::Tab(forward) => events.extend(key_events(egui::Key::Tab, !forward)),
+        Nav::Page(true) => events.extend(key_events(keys::NEXT_SECTION, false)),
+        Nav::Page(false) => events.extend(key_events(keys::PREVIOUS_SECTION, false)),
+        Nav::Panel(true) => events.extend(key_events(keys::NEXT_PANEL, false)),
+        Nav::Panel(false) => events.extend(key_events(keys::PREVIOUS_PANEL, false)),
+        Nav::Reset => events.extend(key_events(keys::RESET, false)),
         Nav::Jump(forward) => {
             let key = match forward {
                 true => egui::Key::PageDown,
@@ -76,10 +98,7 @@ pub(super) fn translate(nav: Nav, focused: bool, escape: bool, events: &mut Vec<
             events.extend(key_events(key, false));
         }
         Nav::Arrow(direction) if focused => events.extend(key_events(arrow(direction), false)),
-        Nav::Arrow(direction) => {
-            let forward = matches!(direction, Direction::Down | Direction::Right);
-            events.extend(key_events(egui::Key::Tab, !forward));
-        }
+        Nav::Arrow(_) => events.extend(key_events(egui::Key::ArrowDown, false)),
     }
     None
 }
@@ -97,13 +116,22 @@ pub(in crate::devtools) fn collect(
     let input = read(&pads);
     panels.state.pad = pads.iter().next().is_some() || panels.state.simulated;
     let up = panels.which().is_some() || panels.state.any();
+    let scroll = match input.scroll.abs() > SCROLL_FROM {
+        true => input.scroll * SCROLL_SPEED * time.delta_secs(),
+        false => 0.0,
+    };
+    kit::with(&gui.ctx, |state| {
+        state.peek = input.held.contains(&Button::Y);
+        state.scroll += scroll;
+    });
     let mut navs = nav.step(&input, time.delta_secs(), up);
     navs.extend(std::mem::take(&mut panels.state.pressed).into_iter().filter_map(super::state::press));
     if navs.is_empty() {
         return;
     }
     let focused = gui.ctx.memory(|memory| memory.focused().is_some());
-    let escape = egui::Popup::is_any_open(&gui.ctx) || gui.ctx.egui_wants_keyboard_input();
+    // The console's own line always has the keyboard: there B closes the console.
+    let escape = holds_escape(&gui.ctx) && !panels.console.open;
     for nav in navs {
         let mut events = Vec::new();
         let request = translate(nav, focused, escape, &mut events);

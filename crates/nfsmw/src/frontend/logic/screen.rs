@@ -12,6 +12,11 @@ pub trait ScreenLogic: Send + Sync {
         true
     }
 
+    /// Whether the screen waits for a key it takes itself, whatever that key does in the menus.
+    fn takes_raw_input(&self) -> bool {
+        false
+    }
+
     /// Filters or replaces a package sound's candidate trigger.
     fn sound_trigger(
         &mut self,
@@ -53,6 +58,18 @@ pub trait ScreenLogic: Send + Sync {
     /// answers them with a game message (the post-race pages' second button has no game response).
     fn pad_pressed(&mut self, _cx: &mut Cx, _bits: u32) {}
 
+    /// The player pressed on (anything but a direction) under a look that draws the page itself. A page that still counts
+    /// something out ends that at once and returns `true`, which uses the press; the next one goes on.
+    fn hurry(&mut self) -> bool {
+        false
+    }
+
+    /// Whether the page moves in its own time now, under a look that draws it itself: its package is not run ahead then,
+    /// and every press goes to [`Self::hurry`] first.
+    fn keeps_time(&self) -> bool {
+        false
+    }
+
     /// The device whose Start or accept key went down this frame (the split-screen Press Start screens seat a player with it).
     fn start_pressed(&mut self, _cx: &mut Cx, _device: crate::input::PlayerDevice) {}
 
@@ -76,6 +93,12 @@ pub trait ScreenLogic: Send + Sync {
         None
     }
 
+    /// The views the page is divided into, for a page whose list does not say so itself (`ui/theme/tabs.rs`). The menu's
+    /// two shoulder buttons go through them, and a press on one is a [`ScreenLogic::pick_row`] from `FIRST_TAB` on.
+    fn tabs(&self) -> Option<crate::ui::theme::Tabs> {
+        None
+    }
+
     /// Whether the screen is laid out as a vertical list now. Up and Down then move the selection, and a click or the
     /// pointer picks a row ([`ScreenLogic::pick_row`]) instead of an icon of the package.
     fn vertical(&self) -> bool {
@@ -84,6 +107,12 @@ pub trait ScreenLogic: Send + Sync {
 
     /// Whether Up and Down are turned into Left and Right for the package: the icon row's package knows no Up and Down.
     fn rotate_pad(&self) -> bool {
+        false
+    }
+
+    /// Whether Left and Right of a menu whose pad is rotated do what the triggers do: step through what the page filters
+    /// its rows by.
+    fn sideways_filters(&self) -> bool {
         false
     }
 
@@ -106,9 +135,19 @@ pub trait ScreenLogic: Send + Sync {
         None
     }
 
+    /// The backdrops one press away from the current one, nearest first: the cars before and after the shown one.
+    fn nearby_looks(&self) -> Vec<crate::frontend::look::Look> {
+        Vec::new()
+    }
+
     /// Override the package's camera collection when this logic selects its context.
     fn pose(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether the camera shows the Blacklist's board on the safe house's wall (`camera_board.rs`).
+    fn faces_board(&self) -> bool {
+        false
     }
 
     /// The pointer is over, or pressed, the entry `row` of the vertical list.

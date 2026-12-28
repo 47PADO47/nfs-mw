@@ -1,6 +1,7 @@
 //! Capability-aware values shown by menu rows. Stored requests stay intact.
 use super::*;
 use crate::i18n::t;
+use crate::settings::UpscaleQuality;
 use blackbox_gfx::Capabilities;
 
 impl Setting {
@@ -9,6 +10,10 @@ impl Setting {
     pub fn data_in(self, s: &Settings, caps: &Capabilities) -> Data {
         if self == Setting::Graphics(GraphicsSetting::WorldDetail) {
             return Data::Text(t!("options-world-detail-value", level = s.detail.world.menu_label()));
+        }
+        // These name what is asked for: a choice of several values, or one that waits for a restart.
+        if let Setting::Page(setting) = self {
+            return setting.data(s);
         }
         if self == Setting::Renderer(RendererSetting::RayTracing) && !caps.ray_tracing.is_available() {
             return message("options-unavailable");
@@ -34,6 +39,13 @@ impl Setting {
             return message("options-car-shading-fallback");
         }
         let mut shown = s.effective(caps);
+        if self == Setting::Upscaler && s.upscaler == UpscaleMode::Auto {
+            return Data::Text(super::super::renderer_options::upscaler_choice(s.upscaler, &shown));
+        }
+        if self == Setting::Renderer(RendererSetting::UpscaleQuality) && s.upscale_quality == UpscaleQuality::Auto {
+            let output = crate::settings::picture_size();
+            return Data::Text(super::super::renderer_options::quality_choice(s.upscale_quality, &shown, output));
+        }
         if self == Setting::Graphics(GraphicsSetting::TextureFiltering) {
             let filtering = super::super::graphics_options::filtering_name(shown.texture_filtering);
             return Data::Text(match caps.restart_required.contains(blackbox_gfx::Setting::TextureFiltering) {

@@ -73,3 +73,63 @@ Raw executable bytes, decompiler output, instrumentation and recordings remain
 private. The user supplied every gameplay input. No installed files were
 modified. No matched live original/remake driving comparison has been completed
 for this contribution. Tests and final validation are separate from these facts.
+
+## Patrol control
+
+2026-12-23. [Lane control](../specs/traffic-driving-parity.md#lane-control-in-patrol-mode-2026-12-23).
+Same proprietary PC image as above. The police and civilian service tables
+at 0x892560 and 0x891cf8 select different steering and pedal handlers at
+offsets 0x3c and 0x40. Police use 0x42a390 and 0x42a0b0. Civilians use
+0x415290 and 0x408430. The police steering fallback is for a reverse override.
+The CC0 reference listed above supplies class names and task registration
+(AIVehicleCopCar.h, AIVehiclePursuit.h and Common/AIVehiclePursuit.cpp).
+
+One unattended free-roam run matched a traffic navigator to the same
+police driver by address and interface table. With drive flags 3, 796
+steering calls and 796 pedal calls entered the PID handlers, none the
+civilian handlers. There were 103 lane updates. Fourteen samples taken
+every seventh update were spaced 0.9333 simulation seconds apart, consistent
+with eight fixed steps per decision at 60 Hz. No weather or handling
+parameters were changed. This records a patrol, not a roadblock encounter.
+
+A second run with traffic enabled and density 100 recorded 1,260 paired
+police PID calls and 6,841 paired simple calls from six civilian drivers.
+The traffic action at 0x411cf0 reads rigid body speed through slot 0x2c
+before the look-ahead and passes it to 0x411820 for either driver class.
+The patrol retains its distinct cornering and acceleration rules.
+
+## Traffic trail progress
+
+2026-12-23. [Trail update](../specs/ai-road-nav-trail.md#4-the-occlusion-update-steering-target-decomp).
+The same PC image's 0x776600 starts at the saved section. The current
+section advances on a nonnegative projection. With no section beyond the
+look distance it bypasses the obstacle pass. The point getter at 0x4106d0
+returns the cursor if both flags are clear. The offset interpolation and
+last-section extrapolation were checked in the PC routine. See also the
+CC0 source World/Common/WRoadNetwork.cpp for ring eviction and reset.
+
+In the two free-roam recordings, 14 and 1,159 sampled traffic navigator
+updates included the previous index, the ordered trail and the resulting
+section. Starting at zero selected an earlier section in 32 samples from
+one vehicle. Replaying from the saved index reproduced all current indices.
+No sample ran out of trail. These recordings do not establish the rate of
+collisions with roadblocks or debris.
+
+In 60 isolated executions of the original PC update and hole-punch routines
+(0x776600 and 0x775be0), a synthetic lane ran from 0 to 30 m in 1 m steps,
+with edges at ±0.45 m. The car's half width and length were 0.9 and 2.2 m.
+The supplied neighbour was stationary, broadside, half width 1 m, half
+length 2.35 m. The fixture supplied body getters and neighbour membership.
+It did not simulate the spatial manager, prop contacts or braking physics.
+Offsets of ±5 m left the lane clear. At −1.5, 0 and +1.5 m, the obstacle
+at 14, 22 or 28 m cut the lane at 8, 16 or 22 m respectively, subject to
+the first eligible section. At 4 m with section 9 already reached, the
+nearest cut remained at 9 m. At 28 m no section qualified. The regression
+`traffic_parity_broadside_blocker_matches_the_pc_lane_sweep` covers the grid.
+
+An instrumented Rust test replayed all 1,173 samples from those two runs
+with the recorded incoming index and lane geometry. Each resulting index
+matched, with section centre error below 1 mm. In the 1,084 samples without
+vehicle cuts the steering target was within 5 mm. The remaining 89 samples
+only check section selection, since the recordings do not include every
+neighbour body. The separate synthetic grid checks the obstacle response.

@@ -87,3 +87,19 @@ belongs to a pursuit decision, not every physics step. The original variable
 task's dependence on presentation frame grouping is intentionally replaced with
 deterministic simulation ticks; this is not a measured comparison at other frame
 rates.
+
+### Changes of simulation speed
+
+**[PC binary, isolated execution]** Count four positive simulation updates even
+when the time scale changes. Pass their sum to heat growth, formation and
+support timers, the helicopter request delay and the pursuit sight decision.
+Use that same elapsed time for target smoothing. The position and distance
+blend by 0.1 times elapsed seconds and speed uses half that weight. A pause
+advances neither the phase nor elapsed time.
+
+Patrol, pursuit car and helicopter decisions use the fixed vehicle task. On
+their eighth tick they receive eight times the current simulation step, even
+if earlier ticks ran at a different speed. Use the same interval for goal
+prediction and driving. Preserve the existing car stagger and the helicopter's
+first command on joining as a deterministic approximation of spawn phase.
+The flight controller continues to integrate every physics tick.

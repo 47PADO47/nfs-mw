@@ -1,5 +1,4 @@
-//! What the contextual layouts remember from frame to frame: the mode clock, the discovery chips, the condition chip's
-//! last warning, and the moments a value of the race or the chase changed (a place, a heat level, a countdown step, a
+//! What the contextual layouts remember from frame to frame: the mode clock, the discovery chips, and the moments a value of the race or the chase changed (a place, a heat level, a countdown step, a
 //! banner line), for one-shot pulses and fades.
 //!
 //! The components are rebuilt every frame (`hud_component`), so the memory lives in a cell the feed cell carries
@@ -9,10 +8,18 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::condition::{ChipState, ConditionMemory};
+use super::calls::{self, Calls as TopCalls};
+use super::camera_card::{self, Shot};
+use super::drag::calls::Calls;
 use super::feed::CustomFeed;
 use super::free_roam::discovery::{Chip, Discovery};
 use super::mode::{HudMode, ModeClock, resolve};
+use super::pursuit::backup::Backup;
+use super::pursuit::goal_track::Goals;
+use super::pursuit::parting::Parting;
+use super::pursuit::takedown::{self, Hit};
+use super::radar::{Detector, arcs_of};
+use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
 
@@ -44,21 +51,58 @@ pub struct Marks {
     pub place: Option<Mark<u32>>,
     /// The chase's heat level, while a chase runs.
     pub heat: Option<Mark<u32>>,
+    /// The running chase's cost to the state.
+    pub cost: Option<Mark<u32>>,
     /// The countdown step.
     pub count: Option<Mark<Count>>,
-    /// The serial of the race's banner line.
-    pub message: Option<Mark<u32>>,
+    /// When the `GO` went, elapsed seconds.
+    pub go_gone: Option<f32>,
     /// The bounty the last chase earned, as last seen while it ran: kept after it ends for the escape card (the world
     /// banks it then), replaced by the next chase's.
     pub chase_bounty: Option<u32>,
+    /// The milestones the running chase counts for.
+    pub goals: Goals,
+    /// The shifts of a drag race.
+    pub calls: Calls,
+    /// Whether the chase shows its cooldown bar, while one runs.
+    pub cooling: Option<Mark<bool>>,
+    /// The backup the police called.
+    pub backup: Backup,
+    /// The takedown whose card is up.
+    pub takedown: Option<Hit>,
+    /// The last speed camera the player drove past.
+    pub shot: Option<Shot>,
+    /// The cop cars wrecked in the running chase.
+    pub wrecked: Option<Mark<u32>>,
+    /// Whether the phone tells of a message that has just arrived.
+    pub letter: Option<Mark<bool>>,
+    /// What the police detector does.
+    pub radar: Option<Mark<Detector>>,
+    /// How many arcs it shows; `None` while it sees nothing.
+    pub radar_arcs: Option<Mark<u8>>,
 }
 
 impl Marks {
     fn update(&mut self, hud: &HudState, now: f32) {
         self.place = mark(self.place, hud.race.map(|race| race.place), now);
         self.heat = mark(self.heat, heat_level(hud), now);
-        self.count = mark(self.count, hud.race.and_then(|race| race.count), now);
-        self.message = mark(self.message, hud.message.as_ref().map(|message| message.serial), now);
+        let cost = heat_level(hud).filter(|_| !hud.score_hidden).map(|_| hud.police_intel.cost_to_state);
+        self.cost = mark(self.cost, cost, now);
+        let count = hud.race.and_then(|race| race.count);
+        if count.is_none() && self.count.is_some_and(|mark| mark.value == Count::Go) {
+            self.go_gone = Some(now);
+        }
+        self.count = mark(self.count, count, now);
+        self.calls.update(hud, now);
+        self.cooling = mark(self.cooling, hud.pursuit.map(|chase| chase.cooldown_shown()), now);
+        self.backup.update(hud, now);
+        self.takedown = takedown::hit(self.takedown, hud.message.as_ref(), now);
+        self.shot = camera_card::shot(self.shot, hud, now);
+        self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
+        self.letter = mark(self.letter, Some(hud.context.message_arrived), now);
+        self.radar = mark(self.radar, Some(Detector::of(hud)), now);
+        self.radar_arcs = mark(self.radar_arcs, arcs_of(hud), now);
+        self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }
 }
@@ -80,8 +124,9 @@ pub struct Frame {
     pub clock: ModeClock,
     /// The discovery chips up, staying or leaving.
     pub chips: Vec<Chip>,
-    pub condition: ChipState,
     pub marks: Marks,
+    /// How far the Speedbreaker's bar has taken the HUD's place, 0 to 1.
+    pub breaker: f32,
 }
 
 impl Frame {
@@ -107,20 +152,20 @@ pub struct Memory {
     stamp: Option<f32>,
     clock: ModeClock,
     discovery: Discovery,
-    condition: ConditionMemory,
-    chip: ChipState,
     marks: Marks,
+    breaker: f32,
 }
 
 impl Memory {
-    /// Moves on to the frame `feed`, once per frame clock.
-    pub fn advance(&mut self, feed: &CustomFeed) {
+    /// Moves on to the frame `feed`, once per frame clock; `false` when it is there already.
+    pub fn advance(&mut self, feed: &CustomFeed) -> bool {
         let now = feed.elapsed_s;
         if self.stamp == Some(now) {
-            return;
+            return false;
         }
         self.stamp = Some(now);
         let hud = &*feed.hud;
+        self.breaker = speedbreaker::step(self.breaker, hud.visible && hud.speedbreaker_active, feed.delta_s);
         let mode = resolve(hud);
         // Back in free roam nothing of a race or a chase is kept: a restarted race starts its strip afresh.
         if self.clock.update(mode, now) && mode == HudMode::FreeRoam {
@@ -134,18 +179,13 @@ impl Memory {
         let reached = hud.context.entry.is_some();
         let fade_out = Motion::for_settings(&feed.settings).fade_out;
         self.discovery.update(markers, hud.context.player, reached, now, fade_out);
-        self.chip = self.condition.update(hud.condition.as_ref(), now);
+        true
     }
 
     /// What the layouts read on the frame it last advanced to, `now`.
     pub fn frame(&self, now: f32) -> Frame {
-        Frame {
-            now,
-            clock: self.clock,
-            chips: self.discovery.chips().to_vec(),
-            condition: self.chip,
-            marks: self.marks,
-        }
+        let chips = self.discovery.chips().to_vec();
+        Frame { now, clock: self.clock, chips, marks: self.marks, breaker: self.breaker }
     }
 }
 
@@ -153,14 +193,28 @@ impl Memory {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutMemory {
     memory: Arc<Mutex<Memory>>,
+    parting: Arc<Mutex<Parting>>,
+    calls: Arc<Mutex<TopCalls>>,
 }
 
 impl LayoutMemory {
     /// The layouts' frame for `feed`, advancing the memory if this is a new frame.
     pub fn frame(&self, feed: &CustomFeed) -> Frame {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
-        memory.advance(feed);
+        if memory.advance(feed) {
+            self.calls(|top| top.follow(calls::lines(feed), feed.elapsed_s));
+        }
         memory.frame(feed.elapsed_s)
+    }
+
+    /// The calls at the top centre, for `use_it`.
+    pub fn calls<T>(&self, use_it: impl FnOnce(&mut TopCalls) -> T) -> T {
+        use_it(&mut self.calls.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// What the pursuit panel left behind, for `use_it`.
+    pub fn parting<T>(&self, use_it: impl FnOnce(&mut Parting) -> T) -> T {
+        use_it(&mut self.parting.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 

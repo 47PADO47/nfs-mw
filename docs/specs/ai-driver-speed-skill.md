@@ -40,6 +40,35 @@ Each think (30 Hz for racers) the race action does, in this order [decomp]:
 10 do_driving(7)
 ```
 
+Before a held grid car receives its first race goal, keep its navigator at the grid.
+The initial race navigator advances **60 m** along its road at race setup (**30 m** in drag), in the
+car's forward direction with ordinary trail spacing. The next update keeps the existing cursor until its
+forward ray reaches the look-ahead circle again. On the observed standing start a racer was targeting
+about 60 m ahead at GO and still targeted that same spot two seconds later. [verified]
+
+For each subsequent race update, normalize the cursor's 3D tangent and take its horizontal components
+`d`. Let `r` be the horizontal vector from the car to the cursor. Solve `|r + d t|² = look_ahead²`.
+Advance by the larger positive root with the usual look-ahead spacing. Skip the advance if both roots
+are nonpositive, the discriminant is negative or `2 dot(d,d) <= 0.00001`. A road above the car
+therefore uses the same horizontal circle as a level road. Refresh occlusion even when stopped.
+Off-path reacquisition advances by the entire look-ahead using the magnitude of the current
+velocity, including sideways and reverse motion, and ordinary trail spacing. [exe]
+
+**Off the path [decomp].** Every fourth tick, a racer more than 2 m outside the corridor of its road looks for the
+nearest road within 32 m. In a race only the race's own roads count: the route and every way through its forks, never a
+side street. The new cursor heads the way the race runs there, whatever way the car faces. The racer takes it when that
+road is not a junction connector, is not on its path or on the part of its trail from the car on, and the car is less far
+outside it than outside its present one. Otherwise it keeps its cursor and steers back.
+
+**Speed samples [verified PC].** The race action reads cached vehicle speed, the magnitude of the
+three-dimensional body velocity with the sign of its projection along the vehicle. During the measured
+60 Hz races the action sees the sample from the previous physics step. The throttle controller later
+in the same step sees the refreshed value. In the remake the body advances using accumulated forces
+at the start of the physics tick. Sample action speed before that advance. Run the race driver's pedal
+and steering controller after the advance, using the updated body. Keep the previous *action* sample
+separately for acceleration. Seed the governor on a rolling start. This ordering avoids a second delay
+between the speed measurement and torque correction.
+
 Staging (the grid before a race or drag start): `speed_limit = lerp(2.5, 3.0, skill)` mph and the drive target
 is the plain nav position, no avoidance. `unstage timer` is set to 2.5 s while staging and counts down once the
 car passes 24 m/s (the timer is not otherwise used). Also a separate task of the action (schedule `Physics`,
@@ -96,6 +125,10 @@ g = 9.8
 speed_limit_for(kappa, f0, f1, top) = n / max(n / max(0.1, top), 2 * |kappa|)       # = min(top, n / (2 |kappa|))
         n = g*f1 + sqrt((g*f1)^2 + 4 * |kappa| * g * f0)
 ```
+
+At exactly zero curvature the remake returns the top-speed cap directly. [ours]
+This is the straight-road limit of the expression and avoids a zero denominator with flat
+or falling grip. The PC formula itself has no explicit guard in this degenerate case.
 
 For a racer (not pursuit): `f0 = start_grip`; `scale = lerp(0.36, 0.90, skill)` (the table `[0.36, 0.9]` over
 skill 0..1); `f1 = (lerp(start_grip, end_grip, scale) - start_grip) / top_speed`. So low-skill drivers use
@@ -154,6 +187,13 @@ potential_accel = max(a0 * mult * nos_scale * accel_scale * catchup + grade, 0)
 ```
 
 `speed` for the table is `max(actual speed, speed_limit)`. [decomp]
+
+**[PC binary]** For a cop in the road action, actual speed is the length
+of the three-dimensional velocity, negative when its forward component is
+negative. Use it at road entry and on subsequent decisions for acceleration
+feedback and the nitrous speed gap. Take the maximum with the request before
+looking up the acceleration curve. A car sliding backwards cannot raise the
+lookup speed above its nonnegative request.
 
 ## 5. The speed governor
 
@@ -230,15 +270,22 @@ The timer counts seconds *on* (positive) or *off* (negative), so a car must have
 seconds (20 s at skill 0, 4 s at skill 1) before starting, and starts the race with the timer at 0, i.e. it
 waits `off_time` first. Speed-trap races: if a speed-trap trigger is enabled within `speed * lerp(1, 3, skill)`
 metres ahead, in front (dot > 0.5), and reachable within the nitrous time on offer (or nitrous is already on),
-`sc` gets `+1`. The check only runs in a speed-trap race while racing, above 10 m/s, and when the car is already
-burning or within 5 m/s of its `speed_limit`. [decomp]
+`sc` gets `+1`. The check only runs in a speed-trap race while racing, at 10 m/s or more, and when the car is already
+burning or at least 5 m/s **below** its `speed_limit`. The start threshold includes exactly
+5 m/s and the minimum speed includes 10 m/s. The dot and time comparisons are strict. Road or
+vehicle occlusion inhibits *starting* a burst. Once burning, the offer, timer and gap rules still
+apply as the racer steers around an obstruction. [PC binary]
 
 The PC 1.3 executable has the same rule and constants; its timer counts the off time from the moment the race action
 begins (the hand-over from the intro scene, about three seconds before the green light), and race opponents of a quick
 race burn several times a lap (usable share 0.375 in `16.1.1`) **[PC binary, observed]**
-([provenance](../provenance/ai-racers-composition.md)). The rewrite: `blackbox_driver::NitrousLimits` (section 2's
-boost, share and full-tank seconds) and `NitrousTimer` (this section), used by `ai/racer.rs` for race opponents; the
-speed-trap term is not implemented.
+([provenance](../provenance/ai-racers-composition.md)). The remake's race opponents use `blackbox_driver::NitrousLimits` and `NitrousTimer`.
+Six PC starts put the off-time at 3.067 to 3.100 seconds by the green light, independent of how long the
+intro held the cars. **[PC observed]** The remake waits for the first route goal before counting that time.
+Test a standing start at GO against the three-second countdown, allowing for the decision interval.
+During an active speed-trap race, the course's resolved speed-trap zones supply the candidate
+centres. They remain available for repeat passes as in the race's scoring model. Dynamically
+switching individual triggers off is outside this model. [ours]
 
 ### 7.2 Pursuit (off-road action) uses `DoNOS`
 
@@ -291,6 +338,10 @@ Maximum 0.5. Used by [decomp]:
 | nitrous drain / recharge | drain `x lerp(1, 0.5, c)`, recharge `x lerp(1, 2, c)` |
 | simple chassis aerodynamics | drag `x (1 - c)`, downforce factor `lerp(1, 1.5, c)` |
 | simple chassis (racer, racing style) | steering drag reduction `lerp(0.23, 0.5, c)` |
+
+The PC engine applies the drain and recharge factors after tuning and the
+speed-dependent recharge lookup. They do not change boost or shorten the
+disengagement delay. A driver without a human player may recharge. **[exe]**
 
 The last two rows live in the simple chassis. The stored `pvehicle` names are not the final PC choice:
 the PC behavior selector overrides suspension to Simple for racer driver class 3 **[exe]**.

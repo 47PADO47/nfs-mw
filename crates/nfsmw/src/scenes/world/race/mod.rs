@@ -3,13 +3,16 @@
 //! computer-driven racers, the minimap, the card and the career. Specs: `docs/specs/race-mode.md`,
 //! `docs/specs/ai-racers.md`, `docs/specs/ai-racers-route.md`, `docs/specs/ai-racers-catchup.md`.
 
+mod adaptive;
 mod autopilot;
 mod barriers;
 #[cfg(test)]
 mod blacklist_tests;
 mod blips;
+mod candidates;
 mod card;
 mod career_car;
+pub(in crate::scenes::world) use career_car::story_car;
 mod catch_up;
 mod challenge;
 pub(in crate::scenes::world) mod chase_fade;
@@ -22,11 +25,13 @@ mod final_race_events;
 mod finish;
 mod flares;
 mod flow;
+mod gate_contact;
 mod grid;
 mod heat;
 mod hold;
 mod hud_info;
 mod intro;
+mod lines;
 mod load;
 pub(super) mod mods;
 mod names;
@@ -36,6 +41,8 @@ mod police_context;
 mod report;
 pub(in crate::scenes::world) mod reset;
 mod restart;
+mod rival;
+mod road_progress;
 pub(in crate::scenes::world) mod route;
 pub(in crate::scenes::world) mod scene_report;
 pub(in crate::scenes::world) mod scripted_chase;
@@ -43,6 +50,7 @@ mod setup;
 #[cfg(test)]
 mod setup_course_tests;
 pub(in crate::scenes::world) mod shortcuts;
+pub(in crate::scenes::world) mod sky;
 mod split;
 pub(in crate::scenes::world) mod sprint_police;
 mod start;
@@ -51,9 +59,12 @@ mod startable;
 pub(in crate::scenes::world) mod test_roads;
 mod trace_rows;
 mod traffic;
+#[cfg(test)]
+pub(in crate::scenes::world) use traffic::installed_tests::installed_race_traffic;
 mod unattended;
 mod wrong_way;
 
+pub(crate) use adaptive::base_skill;
 pub(super) use command::race_command;
 pub use grid::MAX_RACERS;
 pub(super) use restart::Kit as RestartKit;
@@ -136,7 +147,11 @@ pub(super) struct RacerPlan {
     pub name_label: Option<String>,
     /// The `pvehicle` name of the car; `None` for the player.
     pub model: Option<String>,
+    /// A separate cached appearance for a generic AI car. Physics and race reports still use model.
+    pub appearance: Option<String>,
     pub spawn: Spawn,
+    /// The other side of a generated road slot, only until the grid reaches loaded collision.
+    pub road_alternate: Option<glam::Vec3>,
     /// The authored rolling speed to apply when the opening NIS hands the car back.
     pub rolling_speed: Option<f32>,
     /// Physical grid position; racer ID zero remains the player.
@@ -149,9 +164,17 @@ pub(super) struct RacerPlan {
     pub person: Option<bool>,
 }
 
+/// Distinguish the two drag eliminations after physics releases the car.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DragLoss {
+    Totalled,
+    BlownEngine,
+}
+
 /// How the player's race ended.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct RaceResult {
+    pub drag_loss: Option<DragLoss>,
     /// 1 for first.
     pub place: u32,
     pub racers: usize,
@@ -159,7 +182,7 @@ pub(super) struct RaceResult {
     pub time: Option<f32>,
 }
 
-/// A line the card flashes for a moment (GO, a checkpoint, a knockout).
+/// A line the card flashes for a moment (GO, a lap time, a knockout).
 #[derive(Debug, Clone, Default)]
 pub(super) struct Banner {
     /// The line in the language it was raised in.
@@ -169,6 +192,7 @@ pub(super) struct Banner {
     pub serial: u32,
     /// The countdown step the line is (3, 2, 1, GO), which the countdown group shows; `None` for every other line.
     pub count: Option<crate::hud::Count>,
+    pub kind: crate::hud::MessageKind,
 }
 
 pub(super) struct RaceSession {
@@ -189,9 +213,11 @@ pub(super) struct RaceSession {
     /// The traffic count a console command had set before the race, to give back.
     pub previous_traffic: Option<usize>,
     pub glue: Vec<catch_up::Glue>,
+    /// The first decisive result sets this before subsequent finish or restart events.
+    pub adaptive_decided: bool,
     /// The rubber band is on (`CatchUp`).
     pub catch_up: bool,
-    /// Native normalized top-speed rating of the human build, for quick-race catch-up error.
+    /// Native normalized top-speed rating of the human build, for catch-up error.
     pub player_top_speed_rating: f32,
     /// Seconds since the demo run's last jump.
     pub demo_clock: f32,
@@ -202,6 +228,8 @@ pub(super) struct RaceSession {
     pub banner: Banner,
     /// The launch notice can play alongside the GO countdown.
     pub launch_banner: Banner,
+    /// The time left to the next tollbooth, said after a time bonus (`lines.rs`).
+    next_toll: lines::NextToll,
     /// The race clock at the start of the lap the player is on, for the best lap (`custom_race/records.rs`).
     pub lap_mark: f32,
     pub result: Option<RaceResult>,
@@ -215,8 +243,6 @@ pub(super) struct RaceSession {
     pub pool: Vec<String>,
     /// The pursuit challenge being run, for a `challenge` race: it has no engine (`challenge.rs`).
     pub challenge: Option<challenge::Challenge>,
-    /// The chase of a Heat Level above None, until it is begun at the green light (`heat.rs`).
-    pub heat_chase: Option<heat::HeatChase>,
     /// The scenery groups the race's `Barriers` list switched on, put back when the race ends (`barriers.rs`).
     pub walls: barriers::RaceWalls,
     /// The `Barriers` list of a race whose intro plays a NIS: switched on when the intro ends, as the original's
@@ -232,6 +258,8 @@ pub(super) struct RaceSession {
     pub map_route: Option<crate::hud::RaceRouteHandle>,
     /// The route's shortcuts, found at the start with the walls up (`shortcuts.rs`).
     pub shortcuts: Vec<shortcuts::Shortcut>,
+    /// The seed of the opponents' shortcut decisions, new for every start of the race.
+    pub shortcut_seed: u32,
     /// The session is a restart of a race that ran: the race goes back to its grid and counts down, without its intro
     /// (the restart path of the original enters the pre-race state, `docs/specs/race-wrongway.md` section 3).
     pub restarted: bool,

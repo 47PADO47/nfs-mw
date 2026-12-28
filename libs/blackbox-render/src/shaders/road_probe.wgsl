@@ -14,6 +14,15 @@ fn road_sky_at(ray: vec3<f32>) -> vec3<f32> {
         + road_sky.faces[select(5, 4, ray.z >= 0.0)].rgb * weight.z;
 }
 
+// A road ray already tested the geometry from the receiver. Sampling the car cube again
+// would let an overpass above the car mask open sky on a distant road. The sky colours
+// are independent of capture depth and position, and follow the renderer's night scale.
+// A static environment has no vehicle origin and may contain a custom directional sky.
+fn road_ray_background(ray: vec3<f32>) -> vec3<f32> {
+    if abs(road_probe_origin.w) >= 0.5 { return road_sky_at(ray); }
+    return textureSampleLevel(road_environment, road_sampler, ray, 0.0).rgb;
+}
+
 fn road_probe_radius(direction: vec3<f32>) -> f32 {
     let a = abs(direction);
     var face = select(1, 0, direction.x >= 0.0);

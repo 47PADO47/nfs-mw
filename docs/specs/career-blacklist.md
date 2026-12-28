@@ -242,8 +242,8 @@ trigger icons (an icon is shown only when flag 8 is set and flag 2 is clear). **
 
 ### 4.2 Recording a finish **[exe]**
 
-When the local player finishes (the race-finished hook, once per race through a "processed" byte of the race-status
-object):
+For a first-place finish by the local player, once per race through the race-status processed byte
+(see [PC evidence](../provenance/career-blacklist.md#race-wins-and-road-entries)):
 
 1. Read whether the race was already completed (flag 2) before this finish.
 2. Best result by `GRace::Type` (gameplay-races.md): types 0, 2, 4, 9, 10 (sprint, drag, tollbooth, jumps) keep the
@@ -251,7 +251,7 @@ object):
    grab) keep the larger points value; type 6 keeps the larger integer. A first finish always stores the value.
 3. Set flag 2 in career mode, flag 1 otherwise; update speed fields.
 4. In career mode add the race's `CashValue` (attribute `0xD8BAA07B`, float, truncated) to the profile cash
-   (career settings offset 0x0C). This happens on every finish, not only the first.
+   (career settings offset 0x0C). Repeat wins also pay.
 5. If it was not completed before: grant each entry of the race's reward list (attribute `0x50104D90`, request
    objects), then for every race in its unlock list (attribute `0xFC8995C8`) set flag 4, and flag 8 unless the race
    attribute `0xA4E6FCFD` is true.

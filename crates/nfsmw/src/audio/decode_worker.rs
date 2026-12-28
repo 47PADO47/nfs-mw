@@ -37,6 +37,8 @@ enum Slot {
 struct Shared {
     slots: Mutex<HashMap<Key, Slot>>,
     changed: Condvar,
+    /// The bytes of the banks the worker has read, until the frame thread takes them.
+    files: Mutex<HashMap<String, Arc<Vec<u8>>>>,
 }
 
 impl Shared {
@@ -149,6 +151,11 @@ impl Decoder {
         }
     }
 
+    /// The bytes of a bank the worker has read already, handed over once.
+    pub fn take_file(&self, bank: &str) -> Option<Arc<Vec<u8>>> {
+        self.shared.files.lock().unwrap_or_else(PoisonError::into_inner).remove(bank)
+    }
+
     /// Starts the worker thread if it is not running. False when it cannot start.
     fn start_worker(&mut self, dir: &GameDir) -> bool {
         if self.worker.is_some() {
@@ -205,12 +212,13 @@ fn run(shared: &Arc<Shared>, dir: &GameDir, requests: Receiver<Request>) {
 fn preload_bank(shared: &Arc<Shared>, dir: &GameDir, request: &Request) {
     let bank = &request.bank;
     let bytes = match dir.read(&format!("SOUND/{bank}")) {
-        Ok(bytes) => bytes,
+        Ok(bytes) => Arc::new(bytes),
         Err(error) => {
             log::debug!("sound decoding: {bank}: {error}");
             return;
         }
     };
+    shared.files.lock().unwrap_or_else(PoisonError::into_inner).insert(bank.clone(), bytes.clone());
     let parsed = match Bank::parse(&bytes) {
         Ok(parsed) => parsed,
         Err(error) => {

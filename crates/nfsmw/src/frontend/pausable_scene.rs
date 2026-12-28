@@ -1,16 +1,13 @@
 //! Scene forwarding while menus conceal or pause the world.
 use super::*;
+use crate::extra_options::Action as ExtraAction;
 use crate::viewer::Fullscreen;
 
 impl Scene for Pausable {
     fn extra_options(&mut self) -> Option<&mut crate::extra_options::State> {
         self.inner.extra_options()
     }
-    fn apply_extra_option(
-        &mut self,
-        renderer: &mut dyn RenderBackend,
-        action: crate::extra_options::Action,
-    ) -> Result<()> {
+    fn apply_extra_option(&mut self, renderer: &mut dyn RenderBackend, action: ExtraAction) -> Result<()> {
         self.inner.apply_extra_option(renderer, action)
     }
     fn screenshot_ui_hidden(&self) -> bool {
@@ -270,11 +267,9 @@ impl Scene for Pausable {
     fn set_traffic(&mut self, traffic: crate::settings::TrafficSettings) {
         self.inner.set_traffic(traffic);
     }
-
     fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         self.inner.prepare_frame(renderer, aspect);
     }
-
     fn set_road_reflections(
         &mut self,
         quality: crate::settings::RoadReflections,
@@ -282,7 +277,9 @@ impl Scene for Pausable {
     ) {
         self.inner.set_road_reflections(quality, resolution);
     }
-
+    fn world_map_state(&self) -> Option<crate::hud::HudState> {
+        self.inner.world_map_state()
+    }
     fn hud_state(&self) -> Option<crate::hud::HudState> {
         self.scene_hud_state()
     }
@@ -304,6 +301,10 @@ impl Scene for Pausable {
     }
     fn radio_on_menus(&self) -> bool {
         self.inner.radio_on_menus()
+    }
+
+    fn menu_room(&self) -> crate::audio::MenuRoom {
+        self.inner.menu_room()
     }
 
     fn second_car_sound(&mut self) -> Option<crate::audio::CarSoundState> {
@@ -329,41 +330,44 @@ impl Scene for Pausable {
         self.inner.start_911_call(secs);
     }
 
-    fn note_police_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>) {
-        self.inner.note_police_speech(phase);
+    fn note_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
+        self.inner.note_speech(phase, phone_call);
     }
-
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         if self.concealed() {
             return blackbox_pursuit::EndReason::None;
         }
         self.inner.pursuit_ended()
     }
-
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
         self.visible_scene()?.take_bust_ticket()
     }
-
     fn take_race_report(&mut self) -> Option<crate::viewer::RaceReport> {
         self.scene_race_report()
     }
-
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
         self.visible_scene()?.take_trap_photo()
     }
-
+    fn photo_moment(&mut self, moment: crate::viewer::PhotoMoment) {
+        self.inner.photo_moment(moment);
+    }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.visible_scene()?.take_rewards_report()
     }
-
     fn race_active(&self) -> bool {
         self.inner.race_active()
+    }
+    fn final_pursuit_active(&self) -> bool {
+        self.inner.final_pursuit_active()
     }
     fn prepare_safe_house(&mut self) -> bool {
         self.inner.prepare_safe_house()
     }
     fn jump_player(&mut self, point: crate::career::JumpPoint) -> bool {
         self.inner.jump_player(point)
+    }
+    fn accept_race_marker(&mut self, zone: &str) {
+        self.inner.accept_race_marker(zone);
     }
     fn start_career_event(&mut self, event: &str) -> bool {
         self.inner.start_career_event(event)
@@ -441,8 +445,11 @@ impl Scene for Pausable {
     fn fullscreen(&mut self) -> Option<Fullscreen> {
         self.inner.fullscreen()
     }
-    fn take_clip(&mut self) -> Option<ea_audio::Pcm> {
+    fn take_clip(&mut self) -> Option<crate::viewer::Clip> {
         self.inner.take_clip()
+    }
+    fn covers_world_audio(&self) -> bool {
+        self.concealed() || self.inner.covers_world_audio()
     }
     fn clip_playing(&self) -> bool {
         self.inner.clip_playing()
@@ -459,7 +466,6 @@ impl Scene for Pausable {
     fn siren_frame(&mut self, dt: f32) -> Option<crate::audio::SirenFrame> {
         self.paused_siren_frame(dt)
     }
-
     fn take_explosions(&mut self) -> Vec<glam::Vec3> {
         self.inner.take_explosions()
     }
@@ -480,11 +486,9 @@ impl Scene for Pausable {
     fn wants_ui(&self) -> bool {
         !self.concealed() && self.inner.wants_ui()
     }
-
     fn commands(&self) -> &'static [(&'static str, &'static str)] {
         self.inner.commands()
     }
-
     fn command(
         &mut self,
         renderer: &mut dyn RenderBackend,

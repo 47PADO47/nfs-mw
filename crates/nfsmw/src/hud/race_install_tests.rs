@@ -145,7 +145,7 @@ fn the_race_readout_binds_the_single_race_hud_objects() {
     // A lapped race says LAP 2/4 in the progress group (the original's `%d/%d`); the group is not the tollbooth's.
     assert_eq!(text(0x9CB5_C95D), "2/4", "lap");
     assert_eq!(fe_hash_upper("Complete_Text"), 0x328F_1B7C, "the caption of the progress group");
-    assert_eq!(text(fe_hash_upper("CurrentLapTime")), "01:15.50", "clock");
+    assert_eq!(text(fe_hash_upper("CurrentLapTime")), "1:15.50", "clock");
     assert_eq!(text(0xB969_E9EF), "2", "countdown step");
     assert!(node(fe_hash_upper("CurrentLapTime")).visible, "clock");
     assert!(node(0xE3DD_CD09).visible, "the progress group");
@@ -179,11 +179,41 @@ fn the_drag_hud_shows_the_race_readout_and_turns_its_needle() {
     let dir = GameDir::open(std::path::PathBuf::from(root)).unwrap();
     let catalog = Catalog::load(&dir, &["GLOBAL/InGameB.bun", "GLOBAL/INGAMEC.BUN"]);
     let mut rt = Runtime::new();
+    let assets = crate::ui::UiAssets::load(&dir).unwrap();
+    // A visible FEng node with a missing backing/face was still a blank gauge.
+    for hash in [
+        0x9347_6737,
+        0x5704_6cd9,
+        0x065b_501d,
+        0x6167_6cf8,
+        0x0941_84dd,
+        0x283d_7522,
+        0x3449_1454,
+        0x183b_bd96,
+        0x65bb_6f49,
+        0x70f0_81a4,
+    ] {
+        assert!(assets.texture(hash).is_some(), "missing drag instrument {hash:08x}");
+    }
+    for scale in [7000, 8000, 9000, 10000] {
+        let hash = fe_hash_upper(&format!("DRAG_RPM_{scale}_LINES"));
+        assert!(assets.texture(hash).is_some(), "missing {scale} rpm face");
+    }
     let id = rt.load(catalog.find("HUD_Drag.fng").unwrap().clone());
     let mut binding = HudBinding::new(&mut rt, id);
     binding.advance_mirror_fade(1.0);
     let race = RaceHud { place: 1, racers: 2, lap: None, clock: 12.25, progress: 0.4, count: Some(Count::Go) };
-    let state = HudState { race: Some(race), drag: true, rpm: 5000.0, ..Default::default() };
+    let state = HudState {
+        race: Some(race),
+        drag: true,
+        max_rpm: 9500.0,
+        rpm: 5000.0,
+        has_turbo: true,
+        boost_psi: 0.0,
+        has_nos: true,
+        nos: 0.5,
+        ..Default::default()
+    };
     for _ in 0..10 {
         binding.apply(&mut rt, &state);
         rt.update(1.0 / 60.0);
@@ -191,17 +221,52 @@ fn the_drag_hud_shows_the_race_readout_and_turns_its_needle() {
     let tree = rt.tree(id);
     let node = |hash: u32| tree.nodes.iter().find(|n| n.name_hash == hash).unwrap();
     assert_eq!(node(0x9C18_3BF8).text.as_deref(), Some("1"), "place");
-    assert_eq!(node(fe_hash_upper("CurrentLapTime")).text.as_deref(), Some("00:12.25"), "clock");
+    assert_eq!(node(fe_hash_upper("CurrentLapTime")).text.as_deref(), Some("12.25"), "clock");
     assert!(node(fe_hash_upper("3rdPersonNeedle")).visible, "the drag needle shows");
     assert!(node(fe_hash_upper("321_GO_GROUP")).visible, "the countdown group shows");
     let angle = node(fe_hash_upper("3rdPersonNeedle")).local_rotation.to_euler(glam::EulerRot::XYZ).2.to_degrees();
-    assert!((angle - (42.0 + 0.5 * 228.0)).abs() < 0.1, "the drag needle at 5000 rpm of 10000: {angle}");
+    assert!((angle - 0.75).abs() < 0.1, "the drag needle at 5000 rpm of 10000: {angle}");
+    let turbo = node(fe_hash_upper("3rdperson_TurboDial"));
+    assert!(turbo.visible);
+    let angle = turbo.local_rotation.to_euler(glam::EulerRot::XYZ).2.to_degrees();
+    assert!((angle.rem_euclid(360.0) - 125.0).abs() < 0.1, "zero boost should be at -235 degrees: {angle}");
+    let nos = node(0xEDFB_6D37);
+    assert!(nos.visible);
+    let blackbox_feng::NodeKind::Image { mask_rotation, .. } = nos.kind else { panic!("NOS is a multi-image") };
+    assert!((mask_rotation[2] + 24.0).abs() < 0.01, "drag half charge {mask_rotation:?}");
+    assert_eq!(&node(fe_hash_upper("3rdPersonGear")).colour[..3], &[255; 3]);
     // A shift near the red line plays "Perfect Shift!"; the generic message takes a line.
     let perfect = rt.find(id, 0x2579_C809).unwrap();
     let up = |gear, rpm| HudState { gear, rpm, red_line: 8000.0, drag: true, ..Default::default() };
     binding.apply(&mut rt, &up(1, 7900.0));
     binding.apply(&mut rt, &up(2, 5000.0));
     assert_eq!(rt.script_of(perfect), Some(0xC8D8_8528), "a shift at the red line is perfect");
+    rt.update(0.10);
+    assert!(rt.tree(id).nodes[perfect.index].visible);
+    use blackbox_vehicle::drivetrain::{DragReadout, DragShift};
+    for (gear, shift, script, lamp) in [
+        (3, DragShift::Early, "EARLY", None),
+        (4, DragShift::Good, "GOOD", Some("PulseBlue")),
+        (5, DragShift::Perfect, "PERFECT", Some("PulseGreen")),
+        (6, DragShift::OverRev, "OVERREV", Some("PulseRed")),
+    ] {
+        let mut state = up(gear, 4000.0);
+        state.telemetry.drag =
+            Some(DragReadout { heat: 0.25, potential: Some(shift), last: Some(shift), window: None });
+        binding.apply(&mut rt, &state);
+        assert_eq!(rt.script_of(perfect), Some(fe_hash_upper(script)));
+        let light = rt.find(id, super::drag::LIGHT).unwrap();
+        assert_eq!(rt.tree(id).nodes[light.index].visible, lamp.is_some());
+        if let Some(name) = lamp {
+            assert_eq!(rt.script_of(light), Some(fe_hash_upper(name)));
+        }
+    }
+    let mut hot = up(6, 8100.0);
+    hot.telemetry.drag = Some(DragReadout { heat: 0.7, potential: Some(DragShift::OverRev), last: None, window: None });
+    binding.apply(&mut rt, &hot);
+    for hash in [super::drag::HOT_LIGHT, 0x7996_c8b1, 0x0240_496a] {
+        assert_eq!(rt.script_of(rt.find(id, hash).unwrap()), Some(fe_hash_upper("OVERHEAT_PULSE")), "{hash:x}");
+    }
     let message = super::race::Message::new(1, "Checkpoint 2/3");
     binding.apply(&mut rt, &HudState { message: Some(message), drag: true, ..Default::default() });
     let tree = rt.tree(id);
@@ -276,8 +341,22 @@ fn the_takedown_line_plays_its_scripts_and_shows_its_icon() {
     let id = rt.load(catalog.find("HUD_SingleRace.fng").unwrap().clone());
     let mut binding = HudBinding::new(&mut rt, id);
     let (player, icon) = (rt.find(id, 0x32A7_A521).unwrap(), rt.find(id, 0x6DD7_54EC).unwrap());
-    let state =
-        HudState { message: Some(Message::takedown(7, "Civic Cruiser\nCombo Bounty: 500")), ..Default::default() };
+    let assets = crate::ui::UiAssets::load(&dir).unwrap();
+    let camera = fe_hash_upper("SPEEDTRAP_FLASHER_ICON");
+    assert!(assets.texture(camera).is_some(), "missing flasher icon {camera:08x}");
+    assert!(assets.texture(fe_hash_upper("COPS_TAKENOUT_ICON")).is_some(), "the takedown icon of the Custom card");
+    for i in 0..8 {
+        assert!(rt.find(id, fe_hash_upper(&format!("SPEED_TRAP_RACE_CAM_{i}"))).is_some());
+    }
+    let mut trap = Message::of(6, "+347 KM/H", super::MessageKind::SpeedTrap { mph: 216 });
+    trap.use_imperial();
+    assert!(trap.text.contains("216"));
+    binding.apply(&mut rt, &HudState { message: Some(trap), ..Default::default() });
+    assert_eq!(rt.script_of(icon), Some(0x609F_6B15));
+    assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB));
+    let wreck = super::Wreck { car: "Civic Cruiser".into(), bounty: 500, combo: 1 };
+    let told = Message::takedown(7, "Civic Cruiser\nCombo Bounty: 500", wreck);
+    let state = HudState { message: Some(told), ..Default::default() };
     binding.apply(&mut rt, &state);
     assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB), "the takedown's script of the group");
     assert_eq!(rt.script_of(icon), Some(0x0013_FF94), "the icon's takedown script");
@@ -293,4 +372,94 @@ fn the_takedown_line_plays_its_scripts_and_shows_its_icon() {
     binding.apply(&mut rt, &HudState { message: Some(Message::new(8, "Checkpoint 2/3")), ..Default::default() });
     assert_eq!(rt.script_of(player), Some(0xA19B_B14C), "a race line keeps its own script");
     assert_eq!(rt.script_of(icon), Some(0x0016_A259), "and puts the icon at rest");
+    let wreck = Message::of(9, "Totaled!", super::MessageKind::DragLoss);
+    binding.apply(&mut rt, &HudState { message: Some(wreck), ..Default::default() });
+    assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB));
+    assert_eq!(rt.script_of(icon), Some(0x0016_A259), "no takedown or camera icon on a drag loss");
+}
+
+#[test]
+#[ignore = "needs installed race HUD and pursuit groups"]
+fn ordinary_races_hide_the_chase_panel_even_while_cooling_down() {
+    use super::race::{Count, RaceHud};
+    use super::{HudState, PursuitHud};
+
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let catalog = Catalog::load(&dir, &["GLOBAL/InGameB.bun", "GLOBAL/INGAMEC.BUN"]);
+    let mut rt = Runtime::new();
+    let id = rt.load(catalog.find("HUD_SingleRace.fng").unwrap().clone());
+    let mut binding = HudBinding::new(&mut rt, id);
+    let mut state = HudState {
+        pursuit: Some(PursuitHud { secs: 45.0, cooldown: true, evade: 0.6, busted: -1.0, ..Default::default() }),
+        ..Default::default()
+    };
+    let race = RaceHud { place: 2, racers: 3, lap: None, clock: 10.0, progress: 0.25, count: None };
+    let mut draw = |state: &HudState| {
+        for _ in 0..90 {
+            binding.advance_mirror_fade(1.0 / 60.0);
+            binding.apply(&mut rt, state);
+            rt.update(1.0 / 60.0);
+            binding.finish_frame(&mut rt, state);
+        }
+        let tree = rt.tree(id);
+        let visible = |hash| tree.nodes.iter().any(|n| n.name_hash == hash && n.visible);
+        [visible(fe_hash_upper("CurrentLapTime")), visible(0xde89_e070), visible(0x84a2_26ec)]
+    };
+    assert_eq!(draw(&state), [false, true, true], "free roam");
+    state.race = Some(race);
+    assert_eq!(draw(&state), [true, false, false], "race with a live chase");
+    assert!(state.pursuit.unwrap().cooldown);
+    state.race = Some(RaceHud { count: Some(Count::Three), ..race });
+    state.pursuit = None;
+    assert_eq!(draw(&state), [true, false, false], "fresh grid");
+    state.pursuit_event = true;
+    state.pursuit = Some(PursuitHud { cooldown: true, evade: 0.4, busted: -1.0, ..Default::default() });
+    assert_eq!(draw(&state), [false, true, true], "dedicated pursuit");
+}
+
+#[test]
+#[ignore = "needs the installed free-roam HUD"]
+fn installed_camera_miss_animates_once_and_retires_on_success() {
+    use super::{HudEvent, HudState};
+
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let catalog = Catalog::load(&dir, &["GLOBAL/InGameB.bun", "GLOBAL/INGAMEC.BUN"]);
+    let mut rt = Runtime::new();
+    let id = rt.load(catalog.find("HUD_SingleRace.fng").unwrap().clone());
+    let mut binding = HudBinding::new(&mut rt, id);
+    let player = rt.find(id, 0x32A7_A521).unwrap();
+    let icon = rt.find(id, 0x6DD7_54EC).unwrap();
+    let mut state = HudState {
+        events_frame: 17,
+        events: vec![HudEvent::SpeedTrap { kmh: 124.0, passed: false }],
+        ..Default::default()
+    };
+    let mut draw = |state: &HudState, frames: usize| {
+        for _ in 0..frames {
+            binding.advance_mirror_fade(1.0 / 60.0);
+            binding.apply(&mut rt, state);
+            rt.update(1.0 / 60.0);
+            binding.finish_frame(&mut rt, state);
+        }
+        let tree = rt.tree(id);
+        let node = |hash| tree.nodes.iter().find(|n| n.name_hash == hash).unwrap();
+        let visible = node(0xE0BA_07EC).visible;
+        if visible {
+            assert_eq!(rt.script_of(player), Some(0x8AB8_3EDB));
+            assert_eq!(rt.script_of(icon), Some(0x609F_6B15));
+            assert!(node(0x6DD7_54EC).colour[3] > 0);
+            let label = super::game_word(0x0FD7_F0B5, "Too Slow!");
+            assert_eq!(node(0xDA76_8EA6).text.as_deref(), Some(label.as_str()));
+        }
+        visible
+    };
+    assert!(draw(&state, 30));
+    assert!(!draw(&state, 130), "reading the same event cannot restart the flasher");
+    state.events_frame += 1;
+    assert!(draw(&state, 30), "a new crossing replays the animation");
+    state.events.clear();
+    assert!(draw(&state, 1), "the animation outlives its event");
+    state.events.push(HudEvent::SpeedTrap { kmh: 146.0, passed: true });
+    state.events_frame += 1;
+    assert!(!draw(&state, 1), "the successful photo retires the miss");
 }

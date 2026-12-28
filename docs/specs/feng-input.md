@@ -111,3 +111,17 @@ a position shifted by one screen width or height, and the nearest wrapped candid
    hold repeats after 320 then every 120 ticks; accept goes to `current`'s `BUTTON_PRESSED` response.
 2. `nfsmw view-screen MainMenu.fng --ui-script ...` and a screenshot per step (see the menus spec).
 3. Against the running original (not done): log the messages a package receives for a held direction.
+
+### Host-controlled choices
+
+The remake leaves keyboard list repeats at the package cadence. For controller lists the
+first repeat is after half a second, then every fifth of a second. These are usability
+choices. In marker selection and confirmation dialogs, one direction press selects one
+item. The host chooses the target, so the package must not also move by geometry or
+activate an unused placeholder. Alerts retain only the middle Continue action.
+
+A package that has no use for a direction or a trigger does not answer it, and then the game does not hear it
+either. The Blacklist's two packages are such ones. Where a look draws its own list over them, the host asks for those
+messages: they come to the game with the usual repeat, without a sound and without moving the package's own button. The
+screen plays the sound itself, once for each step that goes somewhere. The pointer selects without a sound, as in every
+other list, and the package's page is not filled again for each row, because that plays its opening and its sounds.

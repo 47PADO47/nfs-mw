@@ -1,217 +1,274 @@
-//! Session controls and honest readbacks for matching a reference frame.
+//! The time of day and the weather, a page of the World panel (F5); and how the sky and the night look, a page of Graphics (F8).
+use super::kit::{self, Fmt};
 use super::*;
-use crate::viewer::SunMode;
+use crate::devtools::panels::{Panel, Request};
+use crate::settings::{DayTime, RainStyle};
+use crate::viewer::{Environment, SunMode};
 
-pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
-    ui.separator();
-    ui.heading("Time & weather");
-    ui.checkbox(&mut lab.options.enhanced_sky, "Enhanced sky")
-        .on_hover_text("Atmospheric colour, sun disk and wind-driven cloud volume. Shared by the main view and reflections. Disable for the authored sky.");
-    ui.add_enabled_ui(lab.options.enhanced_sky, |ui| {
-        ui.checkbox(&mut lab.options.cloud_shadows, "Cloud shadows")
-            .on_hover_text("Moving cloud shade on sunlight. Independent of geometry shadows; requires Enhanced sky.");
-    });
-    let defaults = super::profiles::defaults(settings).appearance.lighting;
-    let mut cycle = lab.options.full_day_night;
-    if super::controls::checkbox(ui, &mut cycle, "Full day/night cycle", defaults.full_day_night)
-        .on_hover_text("Runs on the custom clock, overriding the other sun modes, with an artistic sun and moon. Switches local lamps on; turning the cycle off restores them.")
-        .changed()
-    {
-        set_full_cycle(lab, cycle);
-    }
-    ui.add_enabled_ui(lab.options.full_day_night, |ui| {
-        super::controls::checkbox(ui, &mut lab.options.auto_player_lights, "Automatic player lights", defaults.auto_player_lights)
-            .on_hover_text("Switch headlights and running lamps at dusk and dawn. You can still toggle them manually between transitions.");
-    });
-    let night_changed = super::controls::checkbox(
-        ui,
-        &mut lab.options.experimental_night,
-        "Experimental moonlit night",
-        defaults.experimental_night,
-    )
-    .on_hover_text("Dims and cools world lighting and enables headlights. Authored light remains in the textures.")
-    .changed();
-    if night_changed && lab.options.experimental_night {
-        set_full_cycle(lab, false);
-        lab.options.local_lamps = true;
-        lab.options.local_street_lights = true;
-        lab.options.local_headlights = true;
-        lab.options.local_traffic_headlights = true;
-    }
-    ui.add_enabled_ui(lab.options.experimental_night || lab.options.full_day_night, |ui| {
-        super::controls::slider(
-            ui,
-            &mut lab.options.night_sky_brightness,
-            0.05..=0.4,
-            "Night sky brightness",
-            defaults.night_sky_brightness,
-        )
-        .on_hover_text("Sky and cloud brightness at night. Used by the full cycle and the manual night preview.");
-    });
-    ui.small("The manual night switch is a fixed preview; the full cycle replaces it.");
-    sky_tuning(ui, lab, settings);
-    let Some(mut value) = lab.environment else {
-        ui.weak("Enter the world to change time and weather.");
+/// The time and the weather of the running world: for this session only.
+pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
+    kit::heading(ui, "Time");
+    let Some(before) = lab.environment else {
+        kit::note(ui, "Start driving to change the time and the weather.");
         return;
     };
-    let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Sun:");
-        for (mode, label) in [
-            (SunMode::CustomClock, "Custom clock"),
-            (SunMode::OriginalCycle, "Original cycle"),
-            (SunMode::FixedPhase, "Fixed phase"),
-        ] {
-            if ui.selectable_value(&mut value.sun_mode, mode, label).changed() {
-                changed = true;
-                if mode != SunMode::CustomClock {
-                    set_full_cycle(lab, false);
-                }
-            }
-        }
-    });
-    let night_label = match lab.options.full_day_night {
-        true => "Night",
-        false => "Night (dusk lighting)",
+    let mut value = before;
+    time(ui, lab, &mut value);
+    let help = "Holds the sun where it is. Clouds still drift.";
+    kit::toggle(ui, "Freeze time", &mut lab.options.freeze_sun, false, help);
+    let nights = match lab.options.full_day_night {
+        true => "On",
+        false => "Off",
     };
-    ui.add_enabled_ui(value.sun_mode == SunMode::CustomClock, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for (label, hour) in [("Dawn", 6.0), ("Morning", 9.0), ("Noon", 12.0), ("Dusk", 18.0), (night_label, 22.0)]
-            {
-                if ui.button(label).clicked() {
-                    value.hour = hour;
-                    changed = true;
-                }
-            }
-        });
-        changed |= ui
-            .add(egui::Slider::new(&mut value.hour, 0.0..=23.99).text("Clock hour").custom_formatter(|hour, _| {
-                let minutes = (hour * 60.0).round() as u32 % 1440;
-                format!("{:02}:{:02}", minutes / 60, minutes % 60)
-            }))
-            .changed();
-        changed |= ui
-            .add(
-                egui::Slider::new(&mut value.seconds_per_hour, 10.0..=3600.0)
-                    .logarithmic(true)
-                    .text("Seconds / game hour"),
-            )
-            .changed();
-    });
-    ui.add_enabled_ui(value.sun_mode == SunMode::FixedPhase, |ui| {
-        changed |=
-            ui.add(egui::Slider::new(&mut value.sun_phase, 0.05..=0.95).fixed_decimals(4).text("Sun phase")).changed();
-    });
-    ui.checkbox(&mut lab.options.freeze_sun, "Freeze time");
-    ui.small("Changing Clock hour also advances Enhanced clouds. Freeze time holds sunlight; clouds continue drifting during gameplay.");
-    ui.small(
-        "Original cycle: 18 minutes each way; its sun never sets. Without the full cycle, custom-clock hours after dusk keep dusk lighting; the original game has no night scene.",
-    );
-    ui.separator();
-    ui.label("Cloud / lighting blend");
-    ui.horizontal_wrapped(|ui| {
-        if ui.selectable_label(value.cloud_override.is_none(), "Location").clicked() {
-            value.cloud_override = None;
-            changed = true;
-        }
-        for (label, amount) in [("Sunny", 0.0), ("Cloudy", 0.5), ("Overcast", 1.0)] {
-            if ui.selectable_label(value.cloud_override == Some(amount), label).clicked() {
-                value.cloud_override = Some(amount);
-                changed = true;
-            }
-        }
-    });
-    if let Some(mut amount) = value.cloud_override
-        && ui.add(egui::Slider::new(&mut amount, 0.0..=1.0).text("Cloud amount")).changed()
-    {
-        value.cloud_override = Some(amount);
-        changed = true;
+    let help = "Real nights with a moon. Set in Graphics, Sky.";
+    if kit::link(ui, "Day/night cycle", nights, help) {
+        kit::request(ui.ctx(), Request::Page { panel: Panel::GraphicsLab, page: "sky" });
     }
-    if ui.button("Settle clouds to target").clicked() {
-        value.settle_clouds = true;
-        changed = true;
-    }
-    ui.small("Cloud presets apply immediately for comparison. Location resumes authored easing; clouds and rain are independent overrides.");
-    ui.horizontal(|ui| {
-        ui.label("Rain:");
-        ui.selectable_value(&mut settings.always_rain, false, "Location rain");
-        if ui.selectable_value(&mut settings.always_rain, true, "Rain").clicked() && settings.rain_amount.0 == 0 {
-            settings.rain_amount.0 = 100;
-        }
-    });
-    ui.add_enabled_ui(settings.always_rain, |ui| {
-        ui.add(egui::Slider::new(&mut settings.rain_amount.0, 0..=100).text("Rain particles %"));
-    });
-    ui.horizontal(|ui| {
-        ui.add(egui::Slider::new(&mut settings.rain_droplet_scale, 0.0..=2.0).text("Lens droplet size").suffix("×"))
-            .on_hover_text("0 hides camera droplets; 0.5 is the smaller default; 1 matches the reconstructed PC size. Falling rain and tyre spray are unchanged.");
-        super::controls::reset(ui, &mut settings.rain_droplet_scale, 0.5, "Lens droplet size");
-    });
-    let [x, y, z] = value.sun_direction;
-    ui.separator();
-    ui.label("Road wetness (comparison override)");
-    ui.horizontal_wrapped(|ui| {
-        if ui.selectable_label(value.road_wetness_override.is_none(), "Rain history").clicked() {
-            value.road_wetness_override = None;
-            changed = true;
-        }
-        for (label, amount) in [("Dry", 0.0), ("Damp", 0.5), ("Wet", 1.0)] {
-            if ui.selectable_label(value.road_wetness_override == Some(amount), label).clicked() {
-                value.road_wetness_override = Some(amount);
-                changed = true;
-            }
-        }
-    });
-    if let Some(mut amount) = value.road_wetness_override
-        && ui.add(egui::Slider::new(&mut amount, 0.0..=1.0).text("Wetness")).changed()
-    {
-        value.road_wetness_override = Some(amount);
-        changed = true;
-    }
-    ui.monospace(format!("Road wetness {:.3}", value.road_wetness));
-    ui.monospace(format!(
-        "Sun phase {:.4} · direction ({x:.3}, {y:.3}, {z:.3}) · dusk {:.3}",
-        value.sun_phase, value.dusk_blend
-    ));
-    ui.monospace(format!(
-        "Cloud actual {:.3} → target {:.3} · rain actual {:.3}",
-        value.cloud_intensity, value.cloud_target, value.rain_intensity
-    ));
-    if !value.authored_clouds {
-        ui.colored_label(egui::Color32::YELLOW, "Authored cloud map unavailable: Location uses the clear fallback.");
-    }
-    ui.small("Location rain follows the original regional weather map. Rain forces precipitation; 0% disables it. Cloud and road-wetness overrides are separate, session-only comparisons. Full night is a custom feature.");
-    if changed {
+    weather(ui, &mut value, settings);
+    if value != before {
         lab.environment = Some(value);
         lab.environment_change = Some(value);
     }
 }
 
-fn sky_tuning(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
-    let defaults = super::profiles::defaults(settings).appearance.lighting;
-    ui.collapsing("Sky tuning", |ui| {
-        ui.add_enabled_ui(lab.options.experimental_night || lab.options.full_day_night, |ui| {
-            let o = &mut lab.options;
-            super::controls::slider(ui, &mut o.moonlight, 0.0..=1.0, "Moonlight", defaults.moonlight)
-                .on_hover_text("How much of the sun's direct light stays as moonlight at night: its shadows and highlights on cars and wet roads. The rest becomes soft ambient light, so the night keeps its brightness. 1 is the old daylight-strength moon.");
-            super::controls::slider(ui, &mut o.moon_cloud_block, 0.0..=1.0, "Clouds block moonlight", defaults.moon_cloud_block)
-                .on_hover_text("How much a full overcast takes away of the moonlight, and hides the moon. Partial clouds take part of it.");
-        });
-        ui.add_enabled_ui(lab.options.enhanced_sky, |ui| {
-            let o = &mut lab.options;
-            super::controls::slider(ui, &mut o.sky_wind_speed, 0.0..=12.0, "Cloud speed", defaults.sky_wind_speed)
-                .on_hover_text("Drift and detail motion. 1 is the baseline; 2 is the default. Cloudier weather adds more wind. 0 holds cloud position, including when seeking the clock. Changing speed repositions the cloud field.");
-            super::controls::slider(ui, &mut o.sky_sun_size, 0.5..=3.0, "Sun size", defaults.sky_sun_size)
-                .on_hover_text("Visible disk diameter relative to 0.53 degrees. Does not change shadow softness or add lens glare.");
-            super::controls::slider(ui, &mut o.sky_sun_brightness, 0.0..=3.0, "Sun brightness", defaults.sky_sun_brightness)
-                .on_hover_text("Visible solar disk only. Clouds and scenery still block it. Does not change sunlight on the world.");
-            super::controls::slider(ui, &mut o.sky_brightness, 0.25..=2.0, "Sky brightness", defaults.sky_brightness)
-                .on_hover_text("Sky and cloud brightness in the main view and reflections. HDR retains bright radiance; SDR compresses highlights.");
-            super::controls::slider(ui, &mut o.sky_sunset_warmth, 0.0..=2.0, "Sunrise / sunset warmth", defaults.sky_sunset_warmth)
-                .on_hover_text("Extra orange colour near the low sun and on clouds. 0 removes the added tint. World lighting and fog retain their current settings.");
-        });
-        ui.small("Changes preview immediately. Use Save for startup or Save as… above to keep them.");
+/// The hour of the day: the usual ones, and any other.
+pub(super) fn hour(ui: &mut egui::Ui, value: &mut Environment) {
+    let names = DayTime::ALL.map(DayTime::label);
+    let help = "Without the day/night cycle, hours after dusk keep the light of dusk: the original has no night.";
+    if let Some(at) = kit::buttons(ui, "Time of day", &names, help) {
+        value.hour = DayTime::ALL[at].hour();
+        value.sun_mode = SunMode::CustomClock;
+    }
+    let clock = Fmt::shown(|hour| clock_text(hour as f32));
+    let own = value.sun_mode == SunMode::CustomClock;
+    kit::needs(ui, own, "Set Sun cycle to Clock.", |ui| {
+        kit::slider(ui, "Clock hour", &mut value.hour, 0.0..=23.99, None, clock, "Clouds move along with it.");
     });
+}
+
+fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
+    hour(ui, value);
+    kit::group(ui, "Time of day details", |ui| {
+        let modes = [SunMode::CustomClock, SunMode::OriginalCycle, SunMode::FixedPhase];
+        let name = |mode: &SunMode| match mode {
+            SunMode::CustomClock => "Clock".to_owned(),
+            SunMode::OriginalCycle => "Original".to_owned(),
+            SunMode::FixedPhase => "Fixed".to_owned(),
+        };
+        let help =
+            "Original moves the sun to and fro in 18 minutes and never sets. Fixed holds it at one point of that path.";
+        if kit::pick_named(ui, "Sun cycle", &mut value.sun_mode, &modes, SunMode::CustomClock, name, help)
+            && value.sun_mode != SunMode::CustomClock
+        {
+            set_full_cycle(lab, false);
+        }
+        kit::needs(ui, value.sun_mode == SunMode::FixedPhase, "Set Sun to Fixed.", |ui| {
+            kit::slider(ui, "Sun position", &mut value.sun_phase, 0.05..=0.95, 0.5, Fmt::NUMBER, "");
+        });
+        let fmt = Fmt::SECONDS.log();
+        let value = &mut value.seconds_per_hour;
+        kit::slider(ui, "Game hour length", value, 10.0..=3600.0, 150.0, fmt, "How fast the clock runs.");
+    });
+}
+
+/// `hour` as a clock shows it.
+pub(in crate::devtools) fn clock_text(hour: f32) -> String {
+    let minutes = (hour * 60.0).round() as u32 % 1440;
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// The weather of the whole city. A choice takes back what the rows below held.
+pub(super) fn mode(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
+    use crate::settings::WeatherMode;
+    let help = "Original changes from place to place. Continuous is one weather everywhere that slowly goes over into the \
+                next. Or keep one kind. Races and story scenes with weather of their own keep it.";
+    let name = |mode: &WeatherMode| mode.label().to_owned();
+    let mode = &mut settings.enhanced_weather.mode;
+    if !kit::pick_named(ui, "Weather", mode, &WeatherMode::ALL, WeatherMode::Original, name, help) {
+        return;
+    }
+    settings.always_rain = false;
+    settings.rain_amount.0 = 100;
+    value.cloud_override = None;
+    value.road_wetness_override = None;
+}
+
+pub(super) fn clouds(ui: &mut egui::Ui, value: &mut Environment) {
+    let covers = [None, Some(0.0), Some(0.5), Some(1.0)];
+    let name = |cover: &Option<f32>| match cover {
+        None => "By weather".to_owned(),
+        Some(cover) if *cover <= 0.0 => "Clear".to_owned(),
+        Some(cover) if *cover >= 1.0 => "Overcast".to_owned(),
+        Some(cover) if *cover == 0.5 => "Cloudy".to_owned(),
+        Some(cover) => format!("{:.0}%", cover * 100.0),
+    };
+    let help = "By weather follows the choice above; Original has a map of the city for it.";
+    if kit::pick_named(ui, "Clouds", &mut value.cloud_override, &covers, Some(None), name, help) {
+        value.settle_clouds = true;
+    }
+}
+
+fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
+    kit::heading(ui, "Weather");
+    mode(ui, value, settings);
+    clouds(ui, value);
+    if let Some(cover) = value.cloud_override.as_mut() {
+        kit::slider(ui, "Cloud cover", cover, 0.0..=1.0, None, Fmt::NUMBER, "");
+    }
+    rain(ui, settings);
+    let wets = [None, Some(0.0), Some(0.5), Some(1.0)];
+    let name = |wet: &Option<f32>| match wet {
+        None => "By rain".to_owned(),
+        Some(wet) if *wet <= 0.0 => "Dry".to_owned(),
+        Some(wet) if *wet >= 1.0 => "Wet".to_owned(),
+        Some(wet) if *wet == 0.5 => "Damp".to_owned(),
+        Some(wet) => format!("{:.0}%", wet * 100.0),
+    };
+    let help = "By rain gets wet in the rain and dries after it.";
+    kit::pick_named(ui, "Road wetness", &mut value.road_wetness_override, &wets, Some(None), name, help);
+    if let Some(wet) = value.road_wetness_override.as_mut() {
+        kit::slider(ui, "Wetness amount", wet, 0.0..=1.0, None, Fmt::NUMBER, "");
+    }
+    let [clouds, target, rain] = [value.cloud_intensity, value.cloud_target, value.rain_intensity];
+    let wet = value.road_wetness;
+    kit::note(ui, &format!("Now: clouds {clouds:.2} (going to {target:.2}), rain {rain:.2}, wet {wet:.2}"));
+    if !value.authored_clouds {
+        kit::warn(ui, "The city's weather map is not loaded: Original stays clear.");
+    }
+}
+
+pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
+    let mut rain = settings.always_rain.then_some(settings.rain_amount.0);
+    let amounts = [None, Some(0), Some(50), Some(100)];
+    let name = |rain: &Option<u8>| match rain {
+        None => "By weather".to_owned(),
+        Some(0) => "Dry".to_owned(),
+        Some(50) => "Light".to_owned(),
+        Some(100) => "Heavy".to_owned(),
+        Some(amount) => format!("{amount}%"),
+    };
+    if kit::pick_named(
+        ui,
+        "Rain",
+        &mut rain,
+        &amounts,
+        Some(None),
+        name,
+        "By weather follows the choice above; Original rains where and when the game did.",
+    ) {
+        settings.always_rain = rain.is_some();
+        settings.rain_amount.0 = rain.unwrap_or(100);
+    }
+    kit::needs(ui, settings.always_rain, "Choose Light or Heavy first.", |ui| {
+        let mut amount = f32::from(settings.rain_amount.0) / 100.0;
+        let help = "How hard it rains.";
+        if kit::slider(ui, "Rain amount", &mut amount, 0.0..=1.0, 1.0, Fmt::NUMBER, help) {
+            settings.rain_amount.0 = (amount * 100.0).round() as u8;
+        }
+    });
+    let styles = RainStyle::ALL.map(|(style, _)| style);
+    let name = |style: &RainStyle| match style {
+        RainStyle::Original => "Original".to_owned(),
+        RainStyle::Current => "Current".to_owned(),
+        RainStyle::New => "New".to_owned(),
+    };
+    let help = "The falling rain, to compare while driving. Original: the 2005 game's. Current: that of build v16. New: \
+                every drop at its own place in the world.";
+    let style = &mut settings.enhanced_weather.rain_style;
+    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::New, name, help);
+    let help = "Water drops on the camera. Off by default.";
+    kit::toggle(ui, "Lens droplets", &mut settings.enhanced_weather.lens_drops, false, help);
+}
+
+/// How the sky and the night look.
+pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
+    let d = profiles::defaults(settings).appearance.lighting;
+    kit::heading(ui, "Sky");
+    let help = "The hour, the clouds and the rain are in World, Weather.";
+    if kit::link(ui, "Time and weather", "World", help) {
+        kit::request(ui.ctx(), Request::Page { panel: Panel::ExtraOptions, page: "weather" });
+    }
+    let o = &mut lab.options;
+    let help = "Sky colors by the sun, a sun disk and clouds that move with the wind. Off: the original's painted sky.";
+    kit::toggle(ui, "Enhanced sky", &mut o.enhanced_sky, d.enhanced_sky, help);
+    kit::needs(ui, o.enhanced_sky, "Turn on Enhanced sky.", |ui| {
+        let help = "Clouds dim the sunlight as they pass.";
+        kit::toggle(ui, "Cloud shadows", &mut o.cloud_shadows, d.cloud_shadows, help);
+        kit::group(ui, "Sky details", |ui| {
+            let times = Fmt::TIMES;
+            let help = "0 holds the clouds still.";
+            kit::slider(ui, "Cloud speed", &mut o.sky_wind_speed, 0.0..=12.0, d.sky_wind_speed, times, help);
+            kit::slider(ui, "Sky brightness", &mut o.sky_brightness, 0.25..=2.0, d.sky_brightness, times, "");
+            let help = "Only how it looks: shadows and light stay the same.";
+            kit::slider(ui, "Sun disk size", &mut o.sky_sun_size, 0.5..=3.0, d.sky_sun_size, times, help);
+            let value = &mut o.sky_sun_brightness;
+            kit::slider(ui, "Sun disk brightness", value, 0.0..=3.0, d.sky_sun_brightness, times, help);
+            let help = "Extra orange in the sky and clouds near a low sun.";
+            let value = &mut o.sky_sunset_warmth;
+            kit::slider(ui, "Sunset warmth", value, 0.0..=2.0, d.sky_sunset_warmth, times, help);
+        });
+    });
+    storms(ui, settings);
+    kit::heading(ui, "Night");
+    let mut cycle = lab.options.full_day_night;
+    let help = "Real nights with a moon, and lamps that come on by themselves. Without it, dusk is as dark as it gets.";
+    if kit::toggle(ui, "Day/night cycle", &mut cycle, d.full_day_night, help) {
+        set_full_cycle(lab, cycle);
+    }
+    let o = &lab.options;
+    let mut night = o.experimental_night;
+    let help = "Night at any hour, to look at. The day/night cycle replaces it.";
+    let changed = kit::toggle(ui, "Always night", &mut night, d.experimental_night, help);
+    if changed {
+        always_night(lab, night);
+    }
+    let o = &mut lab.options;
+    let dark = o.experimental_night || o.full_day_night;
+    kit::needs(ui, dark, "Turn on Day/night cycle, or Always night.", |ui| {
+        let value = &mut o.night_sky_brightness;
+        kit::slider(ui, "Night sky brightness", value, 0.05..=0.4, d.night_sky_brightness, Fmt::NUMBER, "");
+        let help = "The share of night light that comes from the moon and casts shadows. The rest is soft.";
+        kit::slider(ui, "Moonlight", &mut o.moonlight, 0.0..=1.0, d.moonlight, Fmt::NUMBER, help);
+        let help = "How much of it a full overcast takes away.";
+        let value = &mut o.moon_cloud_block;
+        kit::slider(ui, "Cloud cover over the moon", value, 0.0..=1.0, d.moon_cloud_block, Fmt::NUMBER, help);
+    });
+    kit::needs(ui, o.full_day_night, "Turn on Day/night cycle.", |ui| {
+        let help = "Headlights come on at dusk, in tunnels and in heavy rain. The lights key still works.";
+        kit::toggle(ui, "Automatic headlights", &mut o.auto_player_lights, d.auto_player_lights, help);
+    });
+    kit::heading(ui, "Lens droplets");
+    let value = &mut settings.rain_droplet_scale;
+    kit::slider(ui, "Lens droplet size", value, 0.0..=2.0, 0.5, Fmt::TIMES, "0 hides them, 1 is the original's size.");
+}
+
+fn storms(ui: &mut egui::Ui, settings: &mut Settings) {
+    let d = profiles::defaults(settings).enhanced_weather;
+    let weather = &mut settings.enhanced_weather;
+    kit::heading(ui, "Lightning");
+    let help = "Heavy rain brings lightning, and thunder follows by distance. Works with every weather mode except \
+                Original, which keeps the original's thunder alone.";
+    kit::toggle(ui, "Lightning", &mut weather.lightning, d.lightning, help);
+    kit::needs(ui, weather.lightning, "Turn on Lightning.", |ui| {
+        let help = "One soft swell of light per strike, without flicker.";
+        kit::toggle(ui, "Reduced flashes", &mut weather.reduced_flashes, d.reduced_flashes, help);
+    });
+}
+
+/// The night that ignores the clock, with the lamps that light it.
+fn always_night(lab: &mut GraphicsLab, on: bool) {
+    lab.options.experimental_night = on;
+    if !on {
+        return;
+    }
+    set_full_cycle(lab, false);
+    let o = &mut lab.options;
+    o.experimental_night = true;
+    for lamp in
+        [&mut o.local_lamps, &mut o.local_street_lights, &mut o.local_headlights, &mut o.local_traffic_headlights]
+    {
+        *lamp = true;
+    }
 }
 
 /// The local lamp options the full day/night cycle switches on, as they were before.
@@ -241,11 +298,8 @@ pub(super) fn set_full_cycle(lab: &mut GraphicsLab, on: bool) {
         }
         return;
     }
-    lab.options.experimental_night = false;
     lab.cycle_lamp_restore = Some(LampOptions(lamps(&mut lab.options).map(|option| *option)));
-    for option in lamps(&mut lab.options) {
-        *option = true;
-    }
+    lab.options = lab.options.with_nights();
     let Some(value) = &mut lab.environment else { return };
     value.sun_mode = SunMode::CustomClock;
     lab.environment_change = Some(*value);

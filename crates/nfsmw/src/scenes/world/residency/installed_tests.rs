@@ -147,7 +147,6 @@ fn installed_simulation_camera_honours_every_selected_view_without_render_interp
         forward: physical.rotation * Vec3::X,
         speed: 60.0,
         nitrous: 1.0,
-        throttle: 1.0,
     };
     scene.traffic.as_mut().unwrap().update_police(1.0, &player, &|_, _| true);
     let kick = scene.traffic.as_ref().unwrap().fov_kick();

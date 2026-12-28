@@ -14,7 +14,7 @@ use super::minimap::{ARROW, BACKING, GROUP};
 pub(super) const SPEEDOMETER: [u32; 1] = [0x941f_ff09];
 pub(super) const TACHOMETER: [u32; 1] = [0x5164_d4ea];
 /// The drag tachometer of `HUD_Drag.fng` (the needle, the 10000 rpm lines, the gear digit). Not in the race HUD.
-const DRAG_TACHOMETER: [u32; 1] = [0x157c_5b37];
+pub(super) const DRAG_TACHOMETER: [u32; 1] = [0x157c_5b37];
 /// The turbo gauge's group: its needle sits inside it. The name is the one the package uses.
 pub(super) const TURBO_GROUP: &str = "TURBO_GROUP";
 /// The nitrous gauge: its group (frame and icon) and the bar, a multi image next to the group.
@@ -23,7 +23,7 @@ pub(super) const NITROUS: [u32; 2] = [0x87c3_8e97, 0xedfb_6d37];
 const MIRROR: [u32; 1] = [0x9ee0_6631];
 /// The standalone backing and detector objects. Authored scripts select the mirror/standalone poses.
 const RADAR: [u32; 2] = [0x839e_7d77, 0x0627_43f5];
-/// The radar's green laser (`Radar_Icon.tga`): it shows over the base radar while a cop is nearby.
+/// The radar's laser (`Radar_Icon.tga`): it shows over the base radar while the detector has a target.
 const LASER: [u32; 1] = [0x6ccb_bbf1];
 /// The pursuit board (`PursuitBoardGroup`): the backing, the timer and the bounty row. Shown while a chase runs.
 pub(super) const PURSUIT_BOARD: [u32; 2] = [0xde89_e070, 0x7b42_2ba3];
@@ -45,6 +45,10 @@ pub struct Shown {
     /// A world with no map (a second world): the minimap, the heat ring and flame and the detector's disc stay hidden even where
     /// the package's layout puts them under a group that shows (the PC layout's heat group and arcs are inside the tachometer's).
     pub mapless: bool,
+    /// The player hid the gauges: the tachometer and the meters do not show.
+    pub no_gauges: bool,
+    /// The player hid the speedometer: with the gauges, or with the race readout on the drag strip.
+    pub no_speedometer: bool,
     pub radar: bool,
     pub heat: bool,
     pub nitrous: bool,
@@ -86,7 +90,7 @@ pub struct Layout {
     mirror: Vec<usize>,
     radar: Vec<usize>,
     heat: Vec<usize>,
-    /// The green laser over the radar, shown while a cop is nearby.
+    /// The laser over the radar, shown while the detector has a target.
     laser: Vec<usize>,
     pursuit: Vec<usize>,
     pursuit_cops: Vec<usize>,
@@ -109,6 +113,8 @@ pub struct Layout {
     leader_rows: Vec<Vec<usize>>,
     leader_icons: Vec<usize>,
     applied: Option<Shown>,
+    /// The objects of the gauges that do not show while the player hides them.
+    gauges_off: Vec<usize>,
 }
 
 impl Layout {
@@ -124,11 +130,16 @@ impl Layout {
         let find = |hashes: &[u32]| -> Vec<usize> {
             hashes.iter().filter_map(|h| rt.find(package, *h)).map(|o| o.index).collect()
         };
+        let mut tachometer = find(&[TACHOMETER[0], DRAG_TACHOMETER[0]]);
+        if rt.find(package, DRAG_TACHOMETER[0]).is_some() {
+            // These are siblings of the countdown, outside the group containing the dial.
+            tachometer.extend(find(&[super::drag::LIGHT, super::drag::HOT_LIGHT, super::gauges::PERFECT_SHIFT]));
+        }
         Self {
             package,
             parent,
             speedometer: find(&SPEEDOMETER),
-            tachometer: find(&[TACHOMETER[0], DRAG_TACHOMETER[0]]),
+            tachometer,
             speedbreaker: find(&[
                 fe_hash_upper(super::speedbreaker::GROUP),
                 fe_hash_upper(super::speedbreaker::ICON),
@@ -169,10 +180,11 @@ impl Layout {
                 .collect(),
             leader_icons: find(&leaderboard::row_hashes(Kind::Icon)),
             applied: None,
+            gauges_off: Vec::new(),
         }
     }
 
-    /// Shows the speedometer, the tachometer and the features asked for, and hides everything else in the package.
+    /// Shows the speedometer and the tachometer (unless the player hid them) and the features asked for, and hides everything else in the package.
     /// Nothing happens while the request is the one already applied.
     pub fn update(&mut self, rt: &mut Runtime, want: Shown) {
         if self.applied == Some(want) {
@@ -180,8 +192,14 @@ impl Layout {
         }
         self.applied = Some(want);
         let mut shown = vec![false; self.parent.len()];
-        let mut roots: Vec<usize> = self.speedometer.iter().chain(&self.tachometer).copied().collect();
-        roots.extend(&self.speedbreaker);
+        let mut roots: Vec<usize> = Vec::new();
+        if !want.no_gauges {
+            roots.extend(&self.tachometer);
+            roots.extend(&self.speedbreaker);
+        }
+        if !want.no_speedometer {
+            roots.extend(&self.speedometer);
+        }
         roots.extend(&self.infractions);
         if want.mirror {
             roots.extend(&self.mirror);
@@ -256,6 +274,11 @@ impl Layout {
                 }
             }
         }
+        if want.no_speedometer {
+            for (i, slot) in shown.iter_mut().enumerate() {
+                *slot &= !self.is_under_any(i, &self.speedometer);
+            }
+        }
         // The parts without a bound feed stay hidden under whatever shows around them.
         for (i, slot) in shown.iter_mut().enumerate() {
             // The lap group is the tollbooth milestone group (not bound); a lap count shows in the progress group.
@@ -271,8 +294,29 @@ impl Layout {
                 *slot = false;
             }
         }
+        let gauges = [&self.speedometer, &self.tachometer, &self.speedbreaker, &self.nitrous, &self.turbo];
+        self.gauges_off = match want.no_gauges || want.no_speedometer {
+            true => (0..shown.len())
+                .filter(|&i| !shown[i] && gauges.iter().any(|roots| self.is_under_any(i, roots)))
+                .collect(),
+            false => Vec::new(),
+        };
         for (index, shown) in shown.into_iter().enumerate() {
             rt.set_hidden(ObjectRef { package: self.package, index }, !shown);
+        }
+    }
+
+    /// A radar or leave script can otherwise show the old board after a race starts.
+    pub fn hide_chase_board(&self, rt: &mut Runtime) {
+        for &index in self.pursuit.iter().chain(&self.pursuit_cops).chain(&self.cooldown).chain(&self.milestones) {
+            rt.set_hidden(ObjectRef { package: self.package, index }, true);
+        }
+    }
+
+    /// Hides the gauges the player switched off again, after the package's scripts ran for the frame.
+    pub fn keep_gauges_hidden(&self, rt: &mut Runtime) {
+        for &index in &self.gauges_off {
+            rt.set_hidden(ObjectRef { package: self.package, index }, true);
         }
     }
 
@@ -305,5 +349,10 @@ impl Layout {
 fn infraction_roots() -> Vec<u32> {
     use super::infractions::{COUNT, HEADER, ICON};
     let rows = (1..=4).map(|n| fe_hash_upper(&format!("INFRACTION_GROUP_{n}")));
-    [ICON, COUNT, HEADER].into_iter().map(fe_hash_upper).chain(rows).chain([INFRACTION_RINGS]).collect()
+    [ICON, COUNT, HEADER]
+        .into_iter()
+        .map(fe_hash_upper)
+        .chain(rows)
+        .chain([INFRACTION_RINGS, fe_hash_upper("EventIcon")])
+        .collect()
 }

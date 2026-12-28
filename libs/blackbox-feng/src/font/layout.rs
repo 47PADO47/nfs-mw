@@ -91,7 +91,6 @@ impl Layouter<'_> {
         let wrap = self.style.justification & WRAP != 0;
         let max = self.max_width;
         let (mut width, mut last_space) = (0.0, 0.0);
-        let mut k = 0;
         let mut i = start;
         while self.at(i) != 0 && i < self.text.len() {
             let c = self.at(i);
@@ -101,15 +100,14 @@ impl Layouter<'_> {
             if c == b' ' as u16 {
                 last_space = width;
             }
-            let prev = if k == 0 { 0 } else { self.at(i - 1) };
-            width += self.width_of(c, prev);
+            // The PC aligns the line by nominal advances. The pen and word fit still use kerning.
+            width += self.width_of(c, 0);
             if self.limited && max < width && wrap {
                 if last_space > 0.0 {
                     width = last_space;
                 }
                 break;
             }
-            k += 1;
             i += 1;
         }
         width
@@ -266,6 +264,8 @@ impl Font {
         let mut line_start = x;
         let mut out = TextLayout { quads: Vec::new(), width: 0.0, height: total_height };
         let (tw, th) = (texture_size.0.max(1) as f32, texture_size.1.max(1) as f32);
+        // The original expands a file glyph by one texel, then insets the textured quad by half a texel.
+        let margin = if self.bordered { 0.5 } else { 0.0 };
         let mut i = 0;
         while i < l.text.len() && l.text[i] != 0 {
             let c = l.text[i];
@@ -285,6 +285,9 @@ impl Font {
                             x = l.x_offset(l.line_width(i + 1));
                             y += l.height + l.leading as f32;
                             line_start = x;
+                            // The separator belongs to neither line. Advancing it here also changes later breaks.
+                            i += 1;
+                            continue;
                         }
                     }
                     let unicode = convert(c);
@@ -299,10 +302,10 @@ impl Font {
                             y0,
                             x1: x0 + w,
                             y1: y0 + g.height as f32,
-                            u0: g.u as f32 / tw,
-                            v0: g.v as f32 / th,
-                            u1: (g.u as f32 + g.width as f32 + 1.0) / tw,
-                            v1: (g.v as f32 + g.height as f32) / th,
+                            u0: (g.u as f32 - margin) / tw,
+                            v0: (g.v as f32 - margin) / th,
+                            u1: (g.u as f32 + g.width as f32 + 1.0 - margin) / tw,
+                            v1: (g.v as f32 + g.height as f32 + margin) / th,
                         });
                         x += l.width_of(unicode, prev);
                         out.width = out.width.max(x - line_start);

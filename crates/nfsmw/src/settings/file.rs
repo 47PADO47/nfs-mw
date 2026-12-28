@@ -18,8 +18,8 @@ use super::{
     Transmission, UiStyle, UiTheme,
 };
 use super::{
-    Monitor, PostAa, PostBloom, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality,
-    UpscaleMode, UpscaleQuality, WindowMode,
+    Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
+    WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -38,19 +38,22 @@ pub fn read(path: &Path) -> Partial {
 
 /// Parse the file's text. `origin` names the file in warnings.
 pub fn parse(text: &str, origin: &str) -> Partial {
-    let table = match text.parse::<Table>() {
+    let mut table = match text.parse::<Table>() {
         Ok(t) => t,
         Err(e) => {
             log::warn!("ignoring {origin}: {e}");
             return Partial::default();
         }
     };
+    super::old_bloom::upgrade(&mut table);
+    let nav = table.get("navigation").and_then(Value::as_table);
     Partial {
         reflex: field(&table, origin, "reflex", |v| text_of(v)?.parse()),
         frame_generation: field(&table, origin, "frame_generation", |v| text_of(v)?.parse()),
         traffic_policy: table.get("traffic_tuning").and_then(|v| super::TrafficPolicy::read(v, origin)),
         pursuit_options: table.get("pursuit_options").and_then(|v| super::PursuitOptions::read(v, origin)),
         game_moments: table.get("game_moments").and_then(|v| super::game_moments::GameMoments::read(v, origin)),
+        player_rows: table.get("player_options").and_then(|v| super::player_rows::PlayerRows::read(v, origin)),
         detail: table.get("detail").and_then(|v| super::DetailSettings::read(v, origin)),
         appearance: table.get("appearance").and_then(|v| super::Appearance::read(v, origin)),
         always_rain: None,
@@ -111,10 +114,16 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         game_music_volume: field(&table, origin, "game_music_volume", percent),
         sfx_volume: field(&table, origin, "sfx_volume", percent),
         engine_volume: field(&table, origin, "engine_volume", percent),
+        audio_output: table
+            .get("audio_output")
+            .and_then(Value::as_table)
+            .and_then(|output| field(output, origin, "mode", |v| text_of(v)?.parse())),
         speech_volume: field(&table, origin, "speech_volume", percent),
         hud: field(&table, origin, "hud", |v| v.as_bool().ok_or_else(|| "expected true or false".to_owned())),
         tire_smoke: field(&table, origin, "tire_smoke", boolean),
         radio: field(&table, origin, "radio", boolean),
+        interactive_music: field(&table, origin, "interactive_music", boolean),
+        movie_surround: field(&table, origin, "movie_surround", boolean),
         skip_intro: field(&table, origin, "skip_intro", boolean),
         graphics_preset: field(&table, origin, "graphics_preset", |v| GraphicsPreset::from_str(text_of(v)?)),
         car_shading: field(&table, origin, "car_shading", |v| CarShading::from_str(text_of(v)?)),
@@ -134,11 +143,20 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         }),
         exhaust_flames: field(&table, origin, "exhaust_flames", boolean),
         enhanced_exhaust: field(&table, origin, "enhanced_exhaust", boolean),
+        enhanced_event_rings: field(&table, origin, "enhanced_event_rings", boolean),
+        race_checkpoints: nav.and_then(|table| field(table, origin, "race_checkpoints", boolean)),
+        gps_guidance: nav.and_then(|table| field(table, origin, "gps_guidance", |v| text_of(v)?.parse())),
+        scene_depth_of_field: field(&table, origin, "scene_depth_of_field", boolean),
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
-        exhaust_style: table.get("exhaust_style").and_then(super::exhaust_style::parse),
+        exhaust_style: super::exhaust_style::parse(&table),
+        enhanced_weather: super::enhanced_weather::parse(&table),
         backfire_style: table.get("backfire_style").and_then(super::backfire_style::parse),
+        modern_blur: table.get(super::modern_blur::TABLE).and_then(|v| super::ModernBlur::read(v, origin)),
+        spark_tuning: table.get("spark_tuning").and_then(super::spark_tuning::parse),
         tail_trail_style: table.get("tail_trail_style").and_then(super::tail_trail_style::parse),
         turn_signals: field(&table, origin, "turn_signals", boolean),
+        boot_to_menu: field(&table, origin, "boot_to_menu", boolean),
+        ug2_bonus: field(&table, origin, "ug2_bonus", boolean),
         rider_gear: field(&table, origin, "rider_gear", boolean),
         easy_wheelie: field(&table, origin, "easy_wheelie", boolean),
         air_control: field(&table, origin, "air_control", boolean),
@@ -175,7 +193,6 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         language: field(&table, origin, "language", |v| super::LanguageTag::from_str(text_of(v)?)),
         world: field(&table, origin, "world", |v| super::world_id::WorldId::from_str(text_of(v)?)),
         post_tonemap: field(&table, origin, "post_tonemap", |v| PostTonemap::from_str(text_of(v)?)),
-        post_bloom: field(&table, origin, "post_bloom", |v| PostBloom::from_str(text_of(v)?)),
         visual_treatment: field(&table, origin, "visual_treatment", |v| super::VisualTreatment::from_str(text_of(v)?)),
         post_aa: field(&table, origin, "post_aa", |v| PostAa::from_str(text_of(v)?)),
         texture_filtering: field(&table, origin, "texture_filtering", |v| {
@@ -219,7 +236,9 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         }),
         upscaler: field(&table, origin, "upscaler", |v| UpscaleMode::from_str(text_of(v)?)),
         upscale_sharpness: field(&table, origin, "upscale_sharpness", percent),
-        upscale_quality: field(&table, origin, "upscale_quality", |v| UpscaleQuality::from_str(text_of(v)?)),
+        upscale_quality: field(&table, origin, "upscale_quality", |v| {
+            super::auto_upscale::quality_in_file(text_of(v)?)
+        }),
         ray_tracing: field(&table, origin, "ray_tracing", |v| RayTracingLevel::from_str(text_of(v)?)),
         paddle_up: field(&table, origin, "paddle_up", button_code),
         paddle_down: field(&table, origin, "paddle_down", button_code),
@@ -299,6 +318,21 @@ mod tests {
         assert_eq!(p.vsync, Some(false));
         assert_eq!(p.max_fps, Some(MaxFps::from_str("144").unwrap()));
         assert_eq!(parse("max_fps = 'unlocked'", "test").max_fps, Some(MaxFps::default()));
+    }
+
+    #[test]
+    fn world_map_checkpoint_setting_defaults_off_and_preserves_other_navigation_settings() {
+        use crate::settings::{Settings, WorldTuning, write};
+        let original = "[navigation]\nother = 17\n";
+        let defaults = Settings::from(parse(original, "test"));
+        assert!(!WorldTuning::from(&defaults).race_checkpoints);
+        let layer = Partial { race_checkpoints: Some(true), ..Default::default() };
+        let saved = write::merge(original, &layer).unwrap();
+        assert!(saved.contains("other = 17"));
+        assert_eq!(parse(&saved, "test"), layer);
+        let changed = Settings::from(layer);
+        assert!(WorldTuning::from(&changed).race_checkpoints);
+        assert_eq!(changed.graphics_layer().race_checkpoints, Some(true));
     }
 
     #[test]

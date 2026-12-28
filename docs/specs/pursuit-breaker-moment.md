@@ -79,7 +79,7 @@ keys"; the rules the cut uses:
   across neighbouring keys is not applied (no moment track has two keys).
 - The field of view is `2 * atan(15.96 / lens)`, lens in millimetres: 24 mm is 67.2 degrees, the porch's 74.5 mm is
   24.2 degrees **[decomp]**. The rewrite feeds it to the same native optics as the follow cameras.
-- Dutch is cut to a whole 16-bit angle unit before use, so the authored 0.002 and -0.003 are zero **[decomp]**.
+- Dutch is in turns, converted to a 16-bit angle after interpolation [PC, see scene handoffs](nis-handoffs.md).
 - Per track, the simulation speed is a percentage: 100 for most moments, **60 for the water tower** **[verified]**.
   The engine writes the camera's simulation time multiplier from it, clamped to 0.01 to 1 **[decomp]**.
   The consumer of that field was not located; the rewrite slows the world by it **[inferred]**, which makes the
@@ -105,9 +105,14 @@ keys"; the rules the cut uses:
 | Camera noise (shake), depth of field, letterbox | the key fields exist; all moments have them zero or off [verified] | Not applied |
 | Sound of the scene | none: the stream is queued by the load path that a Moment skips [decomp] | None |
 
-## 6. Not verified
+At the end of the track the driving view resumes at quarter speed and full camera zoom.
+It follows the same two-second recovery as a jump or police shot **[verified]**.
+The breaker takes exclusive control, including when a pursuit lead-in or another return was in progress.
+The sound camera switches to ICE during the cut. The scene uses the explosion triggered by the scenery.
 
-- No live comparison with the original; the camera positions are the data read through the rules above. The installed
+## 6. Remaining limits
+
+- The gas station was compared in motion under controlled conditions. The installed
   test places the gas station's cut on its nearest marker: the look point is 0.4 to 1.7 m from the station's roof for
   the whole cut and the eye stands 12 to 18 m away, which confirms the rotation sense and the quarter-turn offset **[verified]**.
 - The touch rule (section 2.2) is a rewrite approximation of the trigger event's "last touched by".

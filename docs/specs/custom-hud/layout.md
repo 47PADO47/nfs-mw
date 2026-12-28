@@ -36,22 +36,20 @@ the safe area.
 
 | Anchor | Zone contents | Notes |
 |---|---|---|
-| Top-left | race intro card, radio card, discovery chip | the radio card keeps its current top-left place in the box |
-| Top-centre | race status strip; under it the turn-cue chip (Compact map) and the banner | the banner (countdown, escape, busted cards) sits in the upper third, never over the road ahead of the car |
-| Top-right | pursuit panel and bounty row; the race leaderboard | in a race with a pursuit the pursuit panel stacks under the leaderboard |
+| Top-left (under the performance readout when that stands there) | race status, or outside a race the turn cue, the radio card and the discovery chip; the race intro card | |
+| Top-centre | the on-screen map (Centered and Expanded); the banner (countdown, escape and busted cards) and the calls | the map is a faded overlay without a ground, so nothing makes room for it ([map.md](map.md)) |
+| Top-right | pursuit panel and bounty row; the race leaderboard | never both: a race has the leaderboard, a chase outside one the pursuit panel |
 | Left-middle | the notification stack (up to 3), growing downwards from 36% of the box height | left of the road, clear of the cluster |
-| Bottom-left | vehicle condition chip | |
-| Bottom-centre | nothing persistent | the car occupies it in the chase views |
-| Bottom-right | the telemetry cluster, with the feedback lane just above it | inspired by Remastered's cluster corner |
-| Centre | the map overlay (Centered and Expanded modes) | translucent, clipped to a soft ellipse ([map.md](map.md)) |
+| Bottom-left | the minimap (Compact) | |
+| Bottom-centre | outside a race the chase's meter or cooldown bar, with the backup's countdown on the meter; over them the Speedbreaker's bar, while the rest of the HUD is away | |
+| Bottom-right | the gauge, with the feedback lane just above it | as large as the minimap |
 
 Zone rules:
 
 - A zone holds its elements in a column; elements never overlap across zones. When `text_size` or `scale` makes a
-  column too tall, the lowest-priority element of the zone hides first (for top-right: the leaderboard before the
-  pursuit panel).
+  column too tall, the lowest-priority element of the zone hides first.
 - Nothing persistent sits in the central third of the box above the horizon except the translucent map.
-- The busted overlay keeps its own full-screen layer (`BustedOverlay`, slot 11); Custom does not claim it.
+- The police camera of an arrest has its own full-screen layer (`BustedOverlay`, slot 11, [police-camera.md](police-camera.md)).
 
 ## 4. Draw order
 
@@ -72,7 +70,7 @@ seven HUD slots in the free block between `PoliceRadar` (12) and `MainMenu` (20)
 | `Banner` | 16 | empty (new-only) | intro, countdown, escape and busted cards (8) |
 | `Notifications` | 17 | empty (new-only) | the notification stack (4, drawn in 8) |
 | `WorldMarkers` | 18 | empty (new-only) | world markers and edge arrows (9) |
-| `VehicleCondition` | 19 | empty (new-only) | the condition chip (8) |
+| `VehicleCondition` | 19 | empty (new-only) | `Empty`: the condition is not shown ([modes.md](modes.md) section 4) |
 
 Moving the race, leaderboard and bounty objects from "unclaimed" into slots must not change what Original draws: the
 nodes are the same and keep their package order. `compose_tests` is extended in PR 5 to check, for Original and
@@ -82,18 +80,21 @@ The existing slots Custom claims:
 
 | Slot | Id | Custom component | PR |
 |---|---|---|---|
-| `Tachometer` | 1 | rev strip of the cluster | 6 |
-| `Speedometer` | 2 | speed digits, unit and speed scale | 6 |
-| `GearIndicator` | 3 | `Empty` (the gear box is part of the speedometer row) | 6 |
-| `Minimap` | 4 | the centred map in its current mode | 7b |
+| `Tachometer` | 1 | `Empty` (the revs are part of the speedometer) | 6 |
+| `Speedometer` | 2 | the whole cluster: revs, speed, gear, nitrous, speedbreaker | 6 |
+| `GearIndicator` | 3 | `Empty` | 6 |
+| `Minimap` | 4 | the map in its current mode | 7b |
 | `Blips` | 5 | `Empty` (the map draws its own marks) | 7b |
 | `PursuitMeter` | 6 | the pursuit panel | 8 |
-| `Nitrous` | 7 | nitrous bar | 6 |
-| `Turbo` | 8 | boost bar | 6 |
-| `Speedbreaker` | 9 | speedbreaker bar | 6 |
+| `Nitrous` | 7 | `Empty` | 6 |
+| `Turbo` | 8 | `Empty` | 6 |
+| `Speedbreaker` | 9 | the bar the HUD makes way for while the Speedbreaker runs | 6 |
 | `RadioCard` | 10 | the radio card, restyled | 11b |
-| `PoliceRadar` | 12 | `Empty` in Custom; threat direction comes from the map and edge arrows under fair knowledge | 8 |
-| menus 20 to 32, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
+| `BustedOverlay` | 11 | the police camera ([police-camera.md](police-camera.md)) | |
+| `PoliceRadar` | 12 | the police detector and the rear-view mirror ([radar.md](radar.md)) | |
+| `MilestoneBoard` | 34 | `Empty` in Custom; the milestones are on a plate under the pursuit panel ([pursuit.md](pursuit.md) section 2.1) | |
+| `DragInstruments` | 35 | the drag strip's shift lights, heat and shift calls ([drag.md](drag.md)) | |
+| menus 20 to 33, 40 | | the Custom menus ([menus.md](menus.md)) | 11a, 11b |
 
 Between PR 5 (which deletes the old drive card) and PR 6, Custom draws the Original pieces for slots 1 to 9. This is
 accepted inside the stack, which merges as a whole.

@@ -56,8 +56,8 @@ impl Antialiasing {
 /// they belong to the renderers that offer them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PostEffect {
-    SceneTreatment,
     Bloom,
+    SceneTreatment,
     Tonemap,
     Vignette,
     Fxaa,
@@ -65,10 +65,6 @@ pub enum PostEffect {
 
 pub const MIN_EXPOSURE: f32 = 0.1;
 pub const MAX_EXPOSURE: f32 = 8.0;
-pub const MAX_BLOOM_INTENSITY: f32 = 2.0;
-pub const MAX_BLOOM_THRESHOLD: f32 = 4.0;
-/// Bloom starts at this brightness (linear, 1.0 is white) unless the caller picks another.
-pub const DEFAULT_BLOOM_THRESHOLD: f32 = 0.8;
 
 /// Histogram correction in stops relative to the authored scene.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,7 +96,7 @@ impl AutoExposure {
 
 /// The post-process effects. [`Default`] runs none of them, so the frame is the plain clamped scene.
 ///
-/// The chain order is fixed: scene treatment, bloom, tone mapping, then anti-aliasing (which needs the final,
+/// The chain order is fixed: bloom, scene treatment, tone mapping, then anti-aliasing (which needs the final,
 /// display-range colours), then the renderer's own resolve (and later upscaling) pass.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PostSettings {
@@ -111,17 +107,17 @@ pub struct PostSettings {
     pub colour_treatment_override: Option<crate::ColourTreatmentOverride>,
     /// Separate screen-edge darkening, zero disables it.
     pub vignette: f32,
+    /// Grain, lens bend and colour fringes, after upscaling.
+    pub film: crate::FilmEffects,
+    /// The look of the finished picture, after the scene treatment and before the tone mapping.
+    pub picture: crate::PictureGrade,
     pub tonemap: Tonemap,
     /// Linear scale applied before the tone-mapping curve ([`MIN_EXPOSURE`]..=[`MAX_EXPOSURE`]; 1.0 is neutral).
     pub exposure: f32,
     /// Procedural solar veil, as a fraction of maximum strength.
     pub sun_glare: f32,
-    /// Fraction of maximum energy-conserving scatter. Zero restores legacy bloom.
+    /// Bloom, as a fraction of its maximum energy-conserving scatter. Zero is off.
     pub physical_bloom: f32,
-    /// Legacy additive bloom intensity.
-    pub bloom_intensity: f32,
-    /// The brightness above which pixels bloom (0.0..=[`MAX_BLOOM_THRESHOLD`]; a soft knee starts a little below).
-    pub bloom_threshold: f32,
     pub antialiasing: Antialiasing,
 }
 
@@ -132,12 +128,12 @@ impl Default for PostSettings {
             colour_treatment: 0.0,
             colour_treatment_override: None,
             vignette: 0.0,
+            film: crate::FilmEffects::default(),
+            picture: crate::PictureGrade::default(),
             tonemap: Tonemap::Off,
             exposure: 1.0,
             sun_glare: 0.0,
             physical_bloom: 0.0,
-            bloom_intensity: 0.0,
-            bloom_threshold: DEFAULT_BLOOM_THRESHOLD,
             antialiasing: Antialiasing::Off,
         }
     }
@@ -158,9 +154,9 @@ impl PostSettings {
             sun_glare: pick(self.sun_glare, 0.0, 0.0, 1.0),
             physical_bloom: pick(self.physical_bloom, 0.0, 0.0, 1.0),
             vignette: pick(self.vignette, 0.0, 0.0, 1.0),
+            film: self.film.sanitized(),
+            picture: self.picture.sanitized(),
             exposure: pick(self.exposure, defaults.exposure, MIN_EXPOSURE, MAX_EXPOSURE),
-            bloom_intensity: pick(self.bloom_intensity, defaults.bloom_intensity, 0.0, MAX_BLOOM_INTENSITY),
-            bloom_threshold: pick(self.bloom_threshold, defaults.bloom_threshold, 0.0, MAX_BLOOM_THRESHOLD),
             ..self
         }
     }
@@ -169,6 +165,7 @@ impl PostSettings {
     /// on display-range colours, so the scene can be drawn in the surface's own format without it.
     pub fn needs_hdr(&self) -> bool {
         self.auto_exposure.is_some()
+            || self.picture.any()
             || self.sun_glare > 0.0
             || self.effects().iter().any(|e| matches!(e, PostEffect::Bloom | PostEffect::Tonemap))
     }
@@ -176,15 +173,12 @@ impl PostSettings {
     /// The enabled effects in the order they run.
     pub fn effects(&self) -> Vec<PostEffect> {
         let mut effects = Vec::new();
-        let physical = self.physical_bloom > 0.0;
-        if physical {
+        // Bloom sees the light of the scene, before its colours change.
+        if self.physical_bloom > 0.0 {
             effects.push(PostEffect::Bloom);
         }
         if self.colour_treatment > 0.0 {
             effects.push(PostEffect::SceneTreatment);
-        }
-        if self.bloom_intensity > 0.0 && !physical {
-            effects.push(PostEffect::Bloom);
         }
         if self.tonemap != Tonemap::Off {
             effects.push(PostEffect::Tonemap);
@@ -213,16 +207,16 @@ mod tests {
     fn effects_run_in_the_documented_order_and_toggle_independently() {
         let all = PostSettings {
             tonemap: Tonemap::Aces,
-            bloom_intensity: 0.5,
+            physical_bloom: 0.5,
             antialiasing: Antialiasing::Fxaa,
             ..PostSettings::default()
         };
         assert_eq!(all.effects(), [PostEffect::Bloom, PostEffect::Tonemap, PostEffect::Fxaa]);
-        let no_bloom = PostSettings { bloom_intensity: 0.0, ..all };
+        let no_bloom = PostSettings { physical_bloom: 0.0, ..all };
         assert_eq!(no_bloom.effects(), [PostEffect::Tonemap, PostEffect::Fxaa]);
         let only_aa = PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
         assert_eq!(only_aa.effects(), [PostEffect::Fxaa]);
-        let only_bloom = PostSettings { bloom_intensity: 0.1, ..PostSettings::default() };
+        let only_bloom = PostSettings { physical_bloom: 0.1, ..PostSettings::default() };
         assert_eq!(only_bloom.effects(), [PostEffect::Bloom]);
     }
 
@@ -244,22 +238,17 @@ mod tests {
         assert!(!PostSettings::default().needs_hdr());
         let fxaa = PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
         assert!(!fxaa.needs_hdr());
-        assert!(PostSettings { bloom_intensity: 0.1, ..fxaa }.needs_hdr());
+        assert!(PostSettings { physical_bloom: 0.1, ..fxaa }.needs_hdr());
         assert!(PostSettings { tonemap: Tonemap::Aces, ..fxaa }.needs_hdr());
     }
 
     #[test]
     fn sanitizing_clamps_and_replaces_non_finite_values() {
-        let wild = PostSettings {
-            exposure: 100.0,
-            bloom_intensity: -3.0,
-            bloom_threshold: f32::NAN,
-            ..PostSettings::default()
-        };
+        let wild =
+            PostSettings { exposure: 100.0, physical_bloom: -3.0, sun_glare: f32::NAN, ..PostSettings::default() };
         let clean = wild.sanitized();
         assert_eq!(clean.exposure, MAX_EXPOSURE);
-        assert_eq!(clean.bloom_intensity, 0.0);
-        assert_eq!(clean.bloom_threshold, DEFAULT_BLOOM_THRESHOLD);
+        assert_eq!((clean.physical_bloom, clean.sun_glare), (0.0, 0.0));
         assert_eq!(PostSettings { exposure: 0.0, ..PostSettings::default() }.sanitized().exposure, MIN_EXPOSURE);
         assert_eq!(PostSettings { exposure: f32::INFINITY, ..PostSettings::default() }.sanitized().exposure, 1.0);
     }

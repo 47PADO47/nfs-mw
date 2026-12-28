@@ -48,7 +48,7 @@ impl Prepared {
         &self.measure
     }
 
-    /// Fails when the model cannot be written back (it has no groups, or wide vertices), or has no vertices or no height.
+    /// Fails when the model cannot be written back (it has no groups, or vertices of a layout the writer lacks), or has no vertices or no height.
     pub fn new(model: &Solid) -> Result<Self> {
         let source = SolidSource::from_solid(model).with_context(|| format!("the model {}", model.name))?;
         let Some(measure) = measure(&source.groups) else { bail!("the model {} has no vertices", model.name) };
@@ -151,7 +151,8 @@ fn write_fitted(model: &Prepared, stock: &Solid, frame: Frame, placements: &[Pla
     for at in placements {
         for group in &source.groups {
             let vertices = group.vertices.iter().map(|vertex| place_vertex(vertex, at)).collect();
-            let mut placed = GroupSource { vertices, bounds: None, ..group.clone() };
+            let tangents = group.tangents.iter().map(|tangent| place_tangent(*tangent, at)).collect();
+            let mut placed = GroupSource { vertices, tangents, bounds: None, ..group.clone() };
             if mirrored {
                 placed.indices.as_chunks_mut::<3>().0.iter_mut().for_each(|triangle| triangle.swap(1, 2));
             }
@@ -216,6 +217,15 @@ fn place_vertex(vertex: &Vertex, at: &Placement) -> Vertex {
         normal: [(cos * nx - sin * ny) / length, (sin * nx + cos * ny) / length, nz / length],
         ..*vertex
     }
+}
+
+/// The tangent of a model vertex after the placement: a direction along the surface, so it is scaled and turned as the positions are and
+/// made a unit vector again. The handedness stays: a placement never mirrors.
+fn place_tangent([x, y, z, side]: [f32; 4], at: &Placement) -> [f32; 4] {
+    let (sin, cos) = at.yaw.sin_cos();
+    let (x, y, z) = (x * at.across, y * at.across, z * at.up);
+    let length = (x * x + y * y + z * z).sqrt().max(1e-6);
+    [(cos * x - sin * y) / length, (sin * x + cos * y) / length, z / length, side]
 }
 
 /// What the groups measure: the footprint, the height and how many vertices. `None` with no vertices.

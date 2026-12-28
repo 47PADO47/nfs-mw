@@ -1,6 +1,7 @@
 //! Putting the selected choices of a mod car's own customization on its assembled model.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use blackbox_hash::bstring_hash;
@@ -8,7 +9,7 @@ use blackbox_solid::Solid;
 use game_install::GameDir;
 use glam::Mat4;
 
-use super::{Customization, Kind, Paint as CustomPaint, Part, pick, vinyl_palette};
+use super::{Customization, Glass, Kind, Paint as CustomPaint, Part, pick, vinyl_palette};
 use crate::car::customization::{Category, Selection};
 use crate::car::{CarModel, Paint, Placement, slot};
 
@@ -51,10 +52,13 @@ fn apply_choices(
 ) -> Result<()> {
     let chosen = |category: Category| selection.parts[category as usize];
     let paint = chosen_paint(folder, custom, chosen(Category::Paint))?;
-    set_paint(folder, paint, model);
+    set_paint(folder, paint, custom.paint_name(paint), model);
     if let Some(hash) = chosen(Category::WindowTint) {
         let tint = pick(folder, Kind::Tint, &custom.tints, |t| &t.name, hash).context("the window tint is unknown")?;
-        set_tint(tint.color, tint.opacity, model);
+        match &tint.glass {
+            Glass::Film { color, opacity } => set_tint(*color, *opacity, model),
+            Glass::Material(name) => set_installed_tint(folder, name, model),
+        }
     }
     let models = [
         (Category::Wheels, Kind::Rim, &custom.rims),
@@ -117,13 +121,9 @@ fn chosen_paint<'a>(folder: &str, custom: &'a Customization, hash: Option<u32>) 
 }
 
 /// The body takes the paint: its colour and light material, and the flat texture the car's paint surfaces draw.
-fn set_paint(folder: &str, paint: &CustomPaint, model: &mut CarModel) {
-    let host = Paint {
-        name: paint.name.clone(),
-        rgb: paint.color,
-        gloss: 128,
-        light_material: Some(bstring_hash(paint.finish.light_material())),
-    };
+fn set_paint(folder: &str, paint: &CustomPaint, name: String, model: &mut CarModel) {
+    let host =
+        Paint { name, rgb: paint.color, gloss: 128, light_material: Some(bstring_hash(paint.finish.light_material())) };
     let mut names: Vec<String> = model
         .textures
         .values()
@@ -156,6 +156,16 @@ fn set_tint(rgb: [u8; 3], opacity: f32, model: &mut CarModel) {
     material.name_hash = hash;
     model.light_materials.insert(hash, material);
     model.window_tint_material = Some(hash);
+}
+
+/// The glass takes a light material of the installed game. One the game does not have leaves the glass plain.
+fn set_installed_tint(folder: &str, name: &str, model: &mut CarModel) {
+    let hash = bstring_hash(name);
+    if model.light_materials.contains_key(&hash) {
+        model.window_tint_material = Some(hash);
+    } else {
+        log::warn!("{folder}: the window tint's material {name:?} is not in the installed game");
+    }
 }
 
 /// The solid of `base` at `level`, or the nearest level the car's pack has, added to the model's solids.
@@ -234,6 +244,5 @@ fn set_vinyl(
     let paint = model.paint.as_ref().context("a vinyl needs the body paint")?;
     let template = paint.texture(crate::car::vinyl::LAYER);
     let layer = crate::car::vinyl::compose(bitmap, mask, usize::from(vinyl.channels), colors, template)?;
-    model.textures.insert(layer.name_hash, layer);
-    crate::car::vinyl::repaint(model)
+    crate::car::vinyl::drape(model, Arc::new(layer))
 }

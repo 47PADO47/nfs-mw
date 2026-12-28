@@ -19,7 +19,6 @@ case you want to change one:
 ```toml
 car_shading = "simple"      # one light on cars instead of the glossy three-light rig with reflections
 post_tonemap = "off"
-post_bloom = "off"
 post_aa = "off"
 render_scale = 75           # percent of the window, per axis
 upscaler = "bilinear"       # see "Render scale" below before choosing fsr1
@@ -32,7 +31,7 @@ speed_trails = false
 
 ```sh
 nfsmw view-world --drive --car-shading simple --render-scale 75 --upscaler bilinear \
-    --post-bloom off --post-aa off --show-metrics advanced
+    --post-aa off --show-metrics advanced
 ```
 
 Also worth doing on a weak machine, and unchanged by this page: a frame limit (`max_fps`) your screen can
@@ -78,14 +77,14 @@ stands for these settings:
 |---|---|---|---|---|---|
 | `car_shading` | `simple` | `glossy` | `glossy` | `glossy` | `glossy` |
 | `post_tonemap` | `off` | `off` | `off` | `off` | `off` |
-| `post_bloom` | `off` | `off` | `low` | `low` | `off` |
+| bloom, unless one is set | - | - | 30% | 30% | off |
 | `post_aa` | `off` | `fxaa` | `fxaa` | `taa` | `off` |
 | `render_scale` | `75` | `100` | `100` | `100` | `100` |
 | `upscaler` | `bilinear` | `fsr1` | `fsr1` | `fsr1` | `fsr1` |
 | `ray_tracing` | `off` | `off` | `off` | `medium` | `off` |
 | `tire_smoke`, `skid_marks` | on | on | on | on | on |
 | `smoke_quality` | `standard` | `standard` | `high` | `high` | `standard` |
-| `collision_sparks` | off | off | on | on | off |
+| `collision_sparks` | off | off | on | on | on |
 | `speed_trails` | off | off | off | off | off |
 
 `ultra` is for the optional Bevy renderer. `taa` and ray tracing do not exist on the native renderer, which
@@ -127,7 +126,7 @@ at map position 2151,1399 with the car standing still, 900 frames after 300 warm
 | `car_shading = simple` | 1.63 ms | About 0.15 ms less here, and no glossy shader, environment cube map, bind groups or pipelines exist. Cars lose the sun highlight and reflections. |
 | `post_aa = fxaa` | 2.80 ms | About +1.0 ms: one full-screen pass, and the scene goes through an offscreen 8-bit image. |
 | `post_tonemap = aces` | 3.30 ms | About +1.5 ms: a full-screen pass and a 16-bit float scene image (twice the memory and bandwidth of 8-bit). |
-| `post_bloom = low` / `high` | 4.17 / 4.2 ms | About +2.4 ms: the 16-bit float image plus a prefilter, five down-samples, five up-samples and a composite. The strength steps cost the same. |
+| the older bloom, since replaced | 4.17 / 4.2 ms | About +2.4 ms: the 16-bit float image plus a prefilter, five down-samples, five up-samples and a composite. |
 | `render_scale = 75`, `upscaler = bilinear` | 1.83 ms | No change here: this scene is limited by the CPU and the driver, not by pixels (see below). |
 | `render_scale = 50`, `upscaler = bilinear` | 1.58 ms | About 0.2 ms less. |
 | `render_scale = 75`, `upscaler = fsr1` | 4.29 ms | About +2.5 ms: FSR 1's two full-size passes cost more than drawing fewer pixels saves. |

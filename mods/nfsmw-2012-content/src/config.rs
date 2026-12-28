@@ -314,7 +314,8 @@ impl Config {
         };
         if supplied.is_empty() {
             std::fs::write(path, DEFAULT_CONFIG).with_context(|| format!("writing {}", path.display()))?;
-            return Ok((Self::parse(DEFAULT_CONFIG)?, true));
+            // The host may know the folder of the 2012 install itself (`[installs]` in mod.toml), though nobody wrote settings.
+            return Ok((Self::parse(&supplied.text)?, true));
         }
         let config = Self::parse(&supplied.text).with_context(|| {
             format!("reading the settings ({}, or [mods.{MOD_ID}] in the game's config)", path.display())

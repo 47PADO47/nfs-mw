@@ -46,16 +46,21 @@ impl WorldScene {
         Some(Arc::new(traffic.build_race_route(start, &gates, &lines)))
     }
 
-    /// The shortcuts of `race` on its `route`, searched while the race's walls stand: their lines close the roads they
-    /// cross (`shortcuts.rs`). The start searches them before an intro scene puts the walls down.
-    pub(super) fn race_shortcuts(&self, race: &Race, route: Option<&Route>) -> Vec<Shortcut> {
-        let (Some(traffic), Some(route)) = (self.traffic.as_ref(), route) else { return Vec::new() };
-        let markers: Vec<ShortcutMarker> = match &self.gameplay {
-            Some(data) => race.params.shortcuts.iter().filter_map(|k| data.shortcut(*k)).copied().collect(),
-            None => Vec::new(),
-        };
+    /// Search once with all race walls active, before an intro scene lowers them.
+    pub(super) fn race_shortcuts(&self, race: &Race, route: &mut Option<Arc<Route>>) -> Vec<Shortcut> {
+        let Some(traffic) = self.traffic.as_ref() else { return Vec::new() };
+        let Some(base) = route.take() else { return Vec::new() };
+        let markers = self.shortcut_markers(race);
         let lines = self.scenery_groups.active_barriers(traffic.track_barriers());
-        shortcuts::shortcuts_of(traffic, route, &markers, &lines)
+        let (main, choices) = shortcuts::plan(traffic, base, &markers, &lines);
+        *route = Some(main);
+        choices
+    }
+
+    /// The shortcut markers of `race`.
+    pub(super) fn shortcut_markers(&self, race: &Race) -> Vec<ShortcutMarker> {
+        let Some(data) = &self.gameplay else { return Vec::new() };
+        race.params.shortcuts.iter().filter_map(|k| data.shortcut(*k)).copied().collect()
     }
 
     /// One lap of the race's `route` for the Custom map, closed for a lap race (circuit, knockout). `None` without a
@@ -104,3 +109,7 @@ mod tests {
         assert_eq!(leg_of(&course, &Progress { finished: true, ..at(1, 0) }), None);
     }
 }
+
+#[cfg(test)]
+#[path = "route_audit.rs"]
+mod audit;

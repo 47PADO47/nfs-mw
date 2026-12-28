@@ -150,6 +150,9 @@ to entity 48. The level is retained after that mapping.
 An award clamps its level to at least zero and writes the career level and
 new-part level, plus the corresponding quick-race fields. Progression must
 apply these installed awards rather than inventing rank thresholds.
+Entering a bin clears every NEW mark before its awards are applied. The award
+timing, the NEW marks and visit counts, the unique-level listing rule and the
+unlock texts are in [garage-part-order.md](garage-part-order.md).
 
 ## Native per-car customization record
 

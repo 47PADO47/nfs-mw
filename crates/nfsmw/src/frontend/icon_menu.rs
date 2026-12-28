@@ -13,7 +13,7 @@ use super::ids::{self, screen};
 use super::logic::{Args, Category, Command, Cx, Footer, Pick, ScreenLogic};
 use crate::ui::UiAssets;
 use crate::ui::theme::MenuList;
-use blackbox_feng::ids::{BUTTON_PRESSED, PAD_BACK, PAD_LEFT, PAD_RIGHT, PAD_START};
+use blackbox_feng::ids::{BUTTON_PRESSED, PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_START, PAD_UP};
 
 /// Which icon menu a package is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +108,11 @@ impl IconMenu {
         matches!(self.kind, Kind::Categories { pause: true, .. } | Kind::Pause)
     }
 
+    /// The pause package as the restart menu after a bust in a race: it can only be answered, not left.
+    fn restart_menu(&self) -> bool {
+        self.kind == Kind::Pause && self.args.pause_ctx.busted
+    }
+
     /// How the strip draws an icon.
     fn face(icon: &Icon) -> Face {
         Face { uv: Self::icon_uv(icon), art: draw_scale(icon), ..Face::new(icon.texture, icon.enabled) }
@@ -121,6 +126,11 @@ impl IconMenu {
             _ if icon.texture == crate::ui::discord_icon::TEXTURE => Some(WHOLE_IMAGE),
             _ => None,
         }
+    }
+
+    /// The id of the selected icon.
+    pub fn current_id(&self) -> Option<Id> {
+        self.current_icon().map(|icon| self.icons[icon].id)
     }
 
     /// The icon of the selection, if it is a real one.
@@ -175,7 +185,8 @@ impl ScreenLogic for IconMenu {
         message: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
-        if super::sound_rules::horizontal(message) && !self.scrolled {
+        let needs_move = super::sound_rules::horizontal(message) || matches!(message, PAD_UP | PAD_DOWN);
+        if needs_move && !self.scrolled {
             return None;
         }
         cue
@@ -223,7 +234,10 @@ impl ScreenLogic for IconMenu {
             Kind::Categories { pause: true, .. } | Kind::Pause => cx.label_group(ids::PAUSE_HEADER, title),
         }
         self.show_profile(cx);
-        let remembered = cx.memory.get(&self.memory_key(cx)).copied().unwrap_or(0);
+        let remembered = match self.restart_menu() {
+            true => 0,
+            false => cx.memory.get(&self.memory_key(cx)).copied().unwrap_or(0),
+        };
         let entry = (self.strip.first() + remembered).min(self.strip.last());
         let entry = self.strip.nearest_enabled(entry);
         self.strip.open(cx, entry);
@@ -244,6 +258,7 @@ impl ScreenLogic for IconMenu {
 
     fn footer(&self) -> Footer {
         match self.kind {
+            Kind::Pause if !self.restart_menu() && self.reacts && self.pending.is_none() => Footer::PauseMap,
             Kind::Career | Kind::SafeHouse | Kind::Categories { pause: false, .. } if !self.vertical => {
                 Footer::BackAccept
             }
@@ -272,30 +287,19 @@ impl ScreenLogic for IconMenu {
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
+            // The restart menu after a bust has no game to go back to.
+            PAD_BACK | PAD_START if self.restart_menu() => {}
+            // A menu that is backed out of starts at its first option the next time, as the original's does.
+            PAD_BACK => {
+                cx.memory.remove(&self.memory_key(cx));
+                self.back(cx);
+            }
             PAD_LEFT => self.scroll_by(cx, -1),
             PAD_RIGHT => self.scroll_by(cx, 1),
             BUTTON_PRESSED => self.press(cx),
             TUTORIAL_BUTTON => self.play_tutorial(cx),
             ids::QUIT_CLICKED if self.kind == Kind::Main => cx.send(Command::Confirm(Confirm::quit_game())),
             profile::GAME_STATS_BUTTON => self.toggle_stats(cx),
-            PAD_BACK => match self.kind {
-                Kind::Main => {}
-                // The safe house menu that stands before the world goes back to the career menu; in the world it stays.
-                Kind::SafeHouse => cx.send(Command::LeaveSafeHouse),
-                Kind::Career | Kind::QuickRace | Kind::CustomRace | Kind::AliasManager if self.vertical => {
-                    self.act(cx, Pending::Back)
-                }
-                Kind::Career | Kind::QuickRace | Kind::CustomRace | Kind::AliasManager => {
-                    self.pending = Some(Pending::Back);
-                    self.reacts = false;
-                }
-                Kind::Categories { pause: false, .. } if self.vertical => self.act(cx, Pending::Back),
-                Kind::Categories { pause: false, .. } => {
-                    self.pending = Some(Pending::Back);
-                    self.reacts = false;
-                }
-                Kind::Categories { pause: true, .. } | Kind::Pause => self.leave_by_script(cx, Pending::Back),
-            },
             PAD_START => {
                 if self.pause() {
                     self.leave_by_script(cx, Pending::Start);
@@ -339,6 +343,9 @@ mod tests {
         let package = blackbox_feng::PackageId(0);
         let mut menu = IconMenu::new(Kind::Main, Args::default());
         assert_eq!(menu.sound_trigger(&runtime, package, 0x4812_2792, Some(2)), None);
+        for up_or_down in [PAD_UP, PAD_DOWN] {
+            assert_eq!(menu.sound_trigger(&runtime, package, up_or_down, Some(0)), None, "nothing moves");
+        }
         menu.scrolled = true;
         assert_eq!(menu.sound_trigger(&runtime, package, 0x4812_2792, Some(2)), Some(2));
     }

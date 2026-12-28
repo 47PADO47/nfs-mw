@@ -58,7 +58,7 @@ Each frame, with `driving` true while a game is on (driving or paused):
 ## 4. Playing and cross-fading [design]
 
 - A pursuit set plays on its own child track of the music group, so `music_volume` and `master_volume` apply and
-  a fade is a volume tween of that track.
+  a fade is a volume tween of that track. Its level and that of the songs: [stream-levels.md](stream-levels.md).
 - A decoder thread follows the graph with `ea-audio::mus::graph::Cursor`: it enters the set at its head, decodes
   one bar's stream from `MW_Music.mus`, then reads the control value and takes the next transition. It runs
   about five blocks (a second) ahead, so a change of the value is heard a second or two later.

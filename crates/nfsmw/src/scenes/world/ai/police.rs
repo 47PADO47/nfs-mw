@@ -13,7 +13,7 @@ use blackbox_pursuit::formation::{Formation, Picker};
 use blackbox_pursuit::helicopter::Helicopter;
 use blackbox_pursuit::{Busted, Cooldown, EndReason, Heat, Infraction, InfractionLog};
 use blackbox_render::Instance;
-use blackbox_roads::{HeliSheet, RandomSource, SegmentFilter, TrackZone, closest_segment, to_zone_space};
+use blackbox_roads::{RandomSource, SegmentFilter, TrackZone, closest_segment, to_zone_space};
 use blackbox_speedfx::{Effects, SpeedFx, Tuning as SpeedTuning};
 use glam::{Vec2, Vec3};
 
@@ -41,9 +41,6 @@ pub const TUNNEL_ZONE: u32 = 3;
 /// The track path zone kind of a hiding spot (`pursuit-data.md` §5: type 8 HIDDEN).
 pub const HIDDEN_ZONE: u32 = 8;
 
-/// The throttle above which a hit counts as deliberate (unconfirmed).
-const DELIBERATE_THROTTLE: f32 = 0.5;
-
 /// How far from a road centreline (metres, horizontally) the player still counts as on the road. Unconfirmed: about a
 /// road's half width and a margin.
 const ROAD_EDGE: f32 = 9.0;
@@ -64,9 +61,6 @@ pub struct PlayerView {
     pub nos_input: bool,
     /// Installed extra nitrous torque multiplier; zero without a usable part.
     pub nitrous_boost: f32,
-    /// The throttle held this frame, 0 to 1. A hit with the throttle down counts as deliberate (a proxy: the install's
-    /// rule is not read yet).
-    pub throttle: f32,
 }
 
 /// What the world reports this frame, besides the player.
@@ -80,9 +74,9 @@ pub struct Sensed {
     pub on_road: bool,
     /// Distance from the player to the nearest cop, metres.
     pub nearest_cop: f32,
-    /// The player hit traffic within the traffic's hit memory.
+    /// The player drove into a traffic car since the last frame.
     pub hit_traffic: bool,
-    /// The player's hit this frame is the first that damages a cop (an assault).
+    /// The player drove into a cop this frame, the first hit that damages it (an assault).
     pub struck_cop: bool,
     /// The player's car touched a breakable prop this frame (damage to property).
     pub struck_property: bool,
@@ -131,8 +125,8 @@ pub struct Police {
     heli_camera: Option<blackbox_pursuit::helicopter::camera::Camera>,
     /// Seconds until the next helicopter may join.
     heli_wait: f32,
-    /// Seconds of think time not yet spent on the helicopter.
-    heli_clock: f32,
+    /// Ticks until the next helicopter decision.
+    heli_ticks: u32,
     /// The helicopter's spawn plan: the search-mode roll and the spawn the cop manager queued (`heli.rs`).
     heli_plan: heli::Plan,
     seen: bool,
@@ -177,7 +171,7 @@ pub struct Police {
     /// The player's hiding latch (`hiding.rs`).
     hiding: hiding::HidingState,
     /// The helicopter's height sheet of the track, when it was read (`nfsmw_data::world::heli_sheet`).
-    heli_sheet: Option<HeliSheet>,
+    heli_floor: HeliFloor,
     /// The busted timer of the chase (`blackbox_pursuit::Busted`); reset when a chase starts, kept after it ends.
     busted: Busted,
     /// The chase's rep points, cost to state and wrecks (`rep.rs`); reset when a chase starts, kept after it ends.
@@ -208,7 +202,7 @@ impl Default for Police {
             busted_hold: false,
             heli_camera: None,
             heli_wait: 0.0,
-            heli_clock: 0.0,
+            heli_ticks: 0,
             heli_plan: Default::default(),
             seen: false,
             speed_fx: SpeedFx::new(SpeedTuning::default()),
@@ -234,7 +228,7 @@ impl Default for Police {
             hidden_zones: Vec::new(),
             tunnel_zones: Vec::new(),
             hiding: Default::default(),
-            heli_sheet: None,
+            heli_floor: HeliFloor::default(),
             busted: Busted::default(),
             rep: rep::RepState::default(),
             heat_model: Default::default(),
@@ -263,7 +257,6 @@ impl Police {
     /// A chase starts at `level`: the heat is at least the base and at least `level`, the infraction log empties and
     /// the helicopter's first join is set.
     pub fn begin(&mut self, level: u32) {
-        self.observation = Default::default();
         let config = extra_options::active().heat_bounds().map(|bounds| (bounds.min, bounds.max));
         // A development start's range reaches its level; the heat the car carries counts as one (the heat keys set it).
         let reach = level.max(self.carried_heat.floor().max(0.0) as u32);
@@ -273,11 +266,16 @@ impl Police {
         heat.raise_to(self.carried_heat);
         heat.raise_to(level as f32);
         self.heat = Some(heat);
+        self.reset_chase();
+    }
+
+    fn reset_chase(&mut self) {
+        self.observation = Default::default();
         self.infractions.clear();
         self.bust.reset();
         self.heli_wait = FIRST_JOIN;
         self.heli_plan = Default::default();
-        self.heli_clock = 0.0;
+        self.heli_ticks = 0;
         self.seen = true;
         self.cooldown = Cooldown::default();
         self.end_reason = EndReason::None;
@@ -329,8 +327,8 @@ impl Police {
     /// The helicopter's model, to draw it with (`None` until the model is loaded).
     /// The track's HIDDEN zones (kind `HIDDEN_ZONE`), read once per track.
     /// The track's helicopter height sheet; without one the helicopter keeps a flat floor.
-    pub fn set_heli_sheet(&mut self, sheet: HeliSheet) {
-        self.heli_sheet = Some(sheet);
+    pub fn set_heli_sheet(&mut self, floor: HeliFloor) {
+        self.heli_floor = floor;
     }
 
     pub fn set_hidden_zones(&mut self, zones: Vec<TrackZone>) {
@@ -361,6 +359,13 @@ impl Police {
         rig.instances(&pose, None, &BTreeSet::new(), out);
     }
 
+    /// The drawn helicopter's transform, render space, while it flies.
+    pub(super) fn helicopter_transform(&self) -> Option<glam::Mat4> {
+        let (position, rotation) = self.helicopter_pose()?;
+        let at = space::to_render(position.to_array());
+        Some(glam::Mat4::from_rotation_translation(render_rotation(rotation), at))
+    }
+
     /// The helicopter's place on the minimap and the way its nose points, in render space, while it flies.
     pub fn helicopter_blip(&self) -> Option<([f32; 2], [f32; 2])> {
         let (position, rotation) = self.helicopter_pose()?;
@@ -373,7 +378,7 @@ impl Police {
     /// Returns `true` when the player has got away this frame: the chase should end. Without a world (the tests).
     #[cfg(test)]
     pub fn update(&mut self, dt: f32, pursuing: bool, player: &PlayerView, sensed: Sensed) -> bool {
-        self.update_in_world(dt, pursuing, player, sensed, &|_, _| true)
+        fixture_steps(dt).any(|step| self.update_in_world(step, pursuing, player, sensed, &|_, _| true, &|_| None))
     }
 
     /// As [`Police::update`], with the world: `clear(from, to)` is true when the line between two physics points is not
@@ -385,22 +390,25 @@ impl Police {
         player: &PlayerView,
         mut sensed: Sensed,
         clear: &dyn Fn(Vec3, Vec3) -> bool,
+        heli_section: &dyn Fn([f32; 2]) -> Option<u32>,
     ) -> bool {
         if !(dt > 0.0 && dt.is_finite()) {
             return false;
         }
         self.speed_fx.update(player.speed, player.nitrous, dt);
         self.reset_blink = (self.reset_blink - dt).max(0.0);
-        self.heli_wait = (self.heli_wait - dt).max(0.0);
-        self.think_helicopter(dt, pursuing, player, sensed, clear);
+        let flying = self.heli.is_some();
+        self.think_helicopter(dt, pursuing, player, sensed, clear, heli_section);
         sensed.seen |= self.helicopter_sees();
         let mut evaded = false;
         if pursuing && self.heat.is_some() {
             self.record_infractions(player, sensed);
-            self.observation.collect(dt, player);
-            while self.observation.take_decision() {
-                let dt = observation::DECISION_PERIOD;
-                self.observation.observe(player);
+            if let Some(dt) = self.observation.collect(dt, player) {
+                // A removal just armed a fresh delay for the next pursuit decision.
+                if !flying || self.heli.is_some() {
+                    self.heli_wait = (self.heli_wait - dt).max(0.0);
+                }
+                self.observation.observe(player, dt);
                 if self.cooldown.status() == blackbox_pursuit::CooldownStatus::InitialChase
                     && let Some(heat) = self.heat.as_mut()
                 {
@@ -423,9 +431,6 @@ impl Police {
                     self.infractions.record(Infraction::ResistingArrest, &self.settings.fines);
                 }
                 self.note_heli_cooldown();
-                if evaded {
-                    break;
-                }
             }
             if let (true, Some(heat)) = (evaded, self.heat) {
                 self.carried_heat = heat.value() * self.settings.evade_heat_adjust;
@@ -436,6 +441,13 @@ impl Police {
         }
         evaded
     }
+}
+
+/// Some fixtures pass a batch of physics steps with a constant player pose.
+#[cfg(test)]
+fn fixture_steps(dt: f32) -> impl Iterator<Item = f32> {
+    let count = (dt / crate::scenes::world::drive::STEP).round().max(1.0) as usize;
+    std::iter::repeat_n(dt / count as f32, count)
 }
 
 #[cfg(test)]
@@ -459,6 +471,8 @@ mod original_camera;
 mod patrol;
 mod rep;
 pub use rep::Takedown;
+mod race_reset;
+pub(in crate::scenes::world) use race_reset::RaceReset;
 mod roadblock;
 mod roam_911;
 mod roll;
@@ -470,5 +484,5 @@ mod speech_hits;
 mod tuning;
 mod world;
 
-use helpers::{horizontal, render_rotation};
+use helpers::{HeliFloor, horizontal, render_rotation};
 pub(super) use speech_events::SpeechWatch;

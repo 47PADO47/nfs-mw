@@ -43,7 +43,20 @@ pub fn slide_of(lateral_speed: f32, slip_speed: f32) -> f32 {
 
 /// `forward` is the steered wheel direction in physics space.
 pub fn project(wheel: WheelState, forward: Vec3, collision: &CollisionWorld) -> Option<Contact> {
-    if !wheel.on_ground || !wheel.position.is_finite() {
+    if !wheel.on_ground {
+        return None;
+    }
+    project_slide(wheel.position, forward, (wheel.skid, wheel.smoke), collision)
+}
+
+/// The road under a tread at `position` that slides by `(skid, smoke)`, both 0 to 1 (physics space).
+pub fn project_slide(
+    position: Vec3,
+    forward: Vec3,
+    (skid, smoke): (f32, f32),
+    collision: &CollisionWorld,
+) -> Option<Contact> {
+    if !position.is_finite() {
         return None;
     }
     let options = RayOptions {
@@ -51,8 +64,8 @@ pub fn project(wheel: WheelState, forward: Vec3, collision: &CollisionWorld) -> 
         exclude: u32::from(SURFACE_NO_GROUND) | u32::from(GROUP_EXCLUSION),
         ..RayOptions::default()
     };
-    let from = wheel.position + Vec3::Y * 0.35;
-    let to = wheel.position - Vec3::Y * 0.35;
+    let from = position + Vec3::Y * 0.35;
+    let to = position - Vec3::Y * 0.35;
     let hit = collision.ray_cast(from.to_array(), to.to_array(), &options)?;
     let normal = space::to_render(hit.normal).normalize_or_zero();
     let forward = space::to_render(forward.to_array());
@@ -65,8 +78,8 @@ pub fn project(wheel: WheelState, forward: Vec3, collision: &CollisionWorld) -> 
         normal,
         forward,
         section: hit.section,
-        skid: wheel.skid.clamp(0.0, 1.0),
-        smoke: wheel.smoke.clamp(0.0, 1.0),
+        skid: skid.clamp(0.0, 1.0),
+        smoke: smoke.clamp(0.0, 1.0),
         width: 0.24,
         loose: false,
         slide: 0.0,

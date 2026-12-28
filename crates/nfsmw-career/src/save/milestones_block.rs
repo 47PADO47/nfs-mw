@@ -22,6 +22,7 @@
 
 mod arrays;
 mod layout;
+mod messages;
 mod new;
 mod respawn;
 #[cfg(test)]

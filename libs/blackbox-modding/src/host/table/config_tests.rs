@@ -9,11 +9,15 @@ use std::rc::Rc;
 use super::config::ConfigBackend;
 use super::{Attached, attach_config};
 use crate::abi::*;
-use crate::host::BackendResult;
+use crate::host::{BackendResult, ModPlace};
 
 fn table_of(attached: &Attached) -> &BbConfig {
     // SAFETY: the attachment owns a `BbConfig` whose first field is the `BbIface` header (see `Attached::new`).
     unsafe { &*attached.header().cast::<BbConfig>() }
+}
+
+fn place(dir: std::path::PathBuf, file: Option<&str>) -> ModPlace {
+    ModPlace { dir, config_file: file.map(str::to_owned), ..Default::default() }
 }
 
 /// A game whose main config holds `section` for every mod, and remembers who asked.
@@ -62,7 +66,7 @@ fn the_file_and_the_games_table_are_merged_for_the_calling_mod() {
     let dir = scratch.folder("mod");
     scratch.write("mod/config.toml", b"a = 'file'\nb = 'file'\n");
     let game = FakeGame::new(Some("b = 'main'\n"));
-    let attached = attach_config(game.clone(), "example.a", dir, None);
+    let attached = attach_config(game.clone(), "example.a", place(dir, None));
     let table = table_of(&attached);
     let (status, text) = read_text(table);
     assert_eq!(status, BB_OK);
@@ -75,7 +79,7 @@ fn the_file_and_the_games_table_are_merged_for_the_calling_mod() {
 fn a_mod_with_no_source_reads_an_empty_text() {
     let _scope = callback_on_main();
     let scratch = Scratch::new("cfg-none");
-    let attached = attach_config(FakeGame::new(None), "example.a", scratch.folder("mod"), None);
+    let attached = attach_config(FakeGame::new(None), "example.a", place(scratch.folder("mod"), None));
     let table = table_of(&attached);
     assert_eq!(read_text(table), (BB_OK, String::new()));
     assert_eq!(bits(table), (BB_OK, 0));
@@ -85,7 +89,7 @@ fn a_mod_with_no_source_reads_an_empty_text() {
 fn only_the_games_table_is_a_source_too() {
     let _scope = callback_on_main();
     let scratch = Scratch::new("cfg-main");
-    let attached = attach_config(FakeGame::new(Some("x = 1\n")), "example.a", scratch.folder("mod"), None);
+    let attached = attach_config(FakeGame::new(Some("x = 1\n")), "example.a", place(scratch.folder("mod"), None));
     let table = table_of(&attached);
     assert_eq!(bits(table), (BB_OK, BB_CONFIG_MAIN));
     assert_eq!(read_text(table).1.trim(), "x = 1");
@@ -98,7 +102,7 @@ fn the_manifests_file_replaces_config_toml() {
     let dir = scratch.folder("mod");
     scratch.write("mod/config.toml", b"a = 'default'\n");
     scratch.write("mod/mine.toml", b"a = 'mine'\n");
-    let attached = attach_config(FakeGame::new(None), "example.a", dir, Some("mine.toml".into()));
+    let attached = attach_config(FakeGame::new(None), "example.a", place(dir, Some("mine.toml")));
     assert_eq!(read_text(table_of(&attached)).1.trim(), "a = \"mine\"");
 }
 
@@ -108,7 +112,7 @@ fn a_broken_source_is_a_host_error_but_still_counts_as_present() {
     let scratch = Scratch::new("cfg-broken");
     let dir = scratch.folder("mod");
     scratch.write("mod/config.toml", b"not = [toml");
-    let attached = attach_config(FakeGame::new(None), "example.a", dir, None);
+    let attached = attach_config(FakeGame::new(None), "example.a", place(dir, None));
     let table = table_of(&attached);
     assert_eq!(read_text(table).0, BB_ERR_HOST);
     assert_eq!(bits(table), (BB_OK, BB_CONFIG_FILE));
@@ -118,8 +122,23 @@ fn a_broken_source_is_a_host_error_but_still_counts_as_present() {
 fn a_missing_sink_or_out_pointer_is_refused() {
     let _scope = callback_on_main();
     let scratch = Scratch::new("cfg-args");
-    let attached = attach_config(FakeGame::new(None), "example.a", scratch.folder("mod"), None);
+    let attached = attach_config(FakeGame::new(None), "example.a", place(scratch.folder("mod"), None));
     let table = table_of(&attached);
     assert_eq!(unsafe { (table.read.unwrap())(table.ctx, None, core::ptr::null_mut()) }, BB_ERR_ARG);
     assert_eq!(unsafe { (table.sources.unwrap())(table.ctx, core::ptr::null_mut()) }, BB_ERR_ARG);
+}
+
+#[test]
+fn what_the_host_fills_in_is_the_lowest_layer_and_no_source() {
+    let _scope = callback_on_main();
+    let scratch = Scratch::new("cfg-base");
+    let base: toml::Table = "source = 'from the host'\n".parse().unwrap();
+    let place = |dir| ModPlace { dir, config_file: None, config_base: base.clone() };
+    let alone = attach_config(FakeGame::new(None), "example.a", place(scratch.folder("bare")));
+    assert_eq!(read_text(table_of(&alone)).1.trim(), "source = \"from the host\"");
+    assert_eq!(bits(table_of(&alone)), (BB_OK, 0), "nobody wrote settings for the mod");
+    let dir = scratch.folder("mod");
+    scratch.write("mod/config.toml", b"source = 'mine'\n");
+    let own = attach_config(FakeGame::new(None), "example.a", place(dir));
+    assert_eq!(read_text(table_of(&own)).1.trim(), "source = \"mine\"");
 }

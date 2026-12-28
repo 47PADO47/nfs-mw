@@ -224,12 +224,18 @@ limit. [decomp]
 
 ```
 if flag 4 not set or reverse override active or no transmission: return
-if gearbox not in reverse and speed >= 15: reversing_speed = false; return
+if gearbox not in reverse and signed speed >= 15: reversing_speed = false; return
 reversing_speed = true
 d = unit(drive_target - position)   (3-D);   facing = dot(forward, d)
 if in reverse and facing > 0:           shift to first
 elif not in reverse and facing < -0.707: shift to reverse     # target is more than 135 degrees behind
 ```
+
+`signed speed` is the length of the body's velocity with the sign of its component along the body's forward
+axis (the same value the PID gas controller reads, [ai-driver-control-pid.md](ai-driver-control-pid.md)
+section 2). A car travelling backwards is therefore below 15 at any speed: after a spin with the target more than
+135 degrees behind it selects reverse at once and backs on under power instead of braking down to 15 m/s first.
+[decomp, PC code]
 
 Shifting is the plain gear change of the drivetrain (a short shift delay, clutch open) from
 [vehicle-engine-drivetrain.md](vehicle-engine-drivetrain.md) and [vehicle-manual-shifting.md](vehicle-manual-shifting.md).
@@ -322,10 +328,23 @@ action drives with flags 3 at a wanted speed of **15 m/s**, so the gas controlle
 a valid lane. The anchor is not moved when a window ends without being stuck, so slowly creeping cars are
 re-anchored only at the next window. [decomp]
 
-**[ours]** The rewrite's window also asks for 3 m of travel along the car's heading (the summed forward speed).
-Its wall contact can let a car pushing nose-in slide sideways along a wall at a few metres a second while its
-forward speed stays near zero; the position test alone then never fires and the car grinds on. In the original's
-captures a wedged cop moves less than 3 m, so the extra test only restores the original outcome.
+**Getting unstuck (racers).** A racer has two actions, racing and getting unstuck. When the stuck test fires, the
+cursor is seated once at the car in the centre lane and the race action stops: for the 2 s of the override its
+think does not run at all, so the drive target stays the last race target and the cursor, trail, speed limit and
+nitrous timer are frozen; only the 15 m/s request, the steering and the gas/brake run. When the override ends
+the cursor is seated again at the car in a valid lane, and the race action begins again exactly as at the race
+start: the trail is restarted, a new road search is made, the speed limit becomes `max(speed, 0)` with `speed`
+the signed speed of section 4.3, the last speed for the acceleration estimate becomes `speed`, and the nitrous
+timer becomes 0. [decomp]
+
+The stuck test at the top of this section is the whole rule: nothing about speed or headway. The AI never sets vertical steering (section
+6), so in practice the window runs while the gas is at least 0.5. Racers use exactly this rule.
+
+**[ours]** For police only, the rewrite's window also asks for 3 m of travel along the car's heading (the summed
+forward speed). Its wall contact can let a car pushing nose-in slide sideways along a wall at a few metres a
+second while its forward speed stays near zero; the position test alone then never fires and the car grinds on.
+In the original's captures a wedged cop moves less than 3 m, so the extra test only restores the original
+outcome there. Racers do not use it: a racer sliding or spinning sideways for 3 s is not reversed.
 
 ### 7.2 Airborne (score 0.0)
 

@@ -20,7 +20,7 @@ listing reflects live assignments; its gamepad button labels use Xbox names.
 **X** dismisses the HUD's oldest notification (`dismiss_notification`). It has no gamepad default; bind one under
 `[bindings]` or from the console.
 
-The Custom HUD's map has its own keys, none of them a driving input: **Tab** cycles its mode (off, compact,
+The Custom HUD's map has its own keys, none of them a driving input: **U** cycles its mode (off, compact,
 centered, expanded; `map_mode`), **T** opens the expanded map and goes back (`map_expand`), **I** and **K** zoom it
 (`map_zoom_in`, `map_zoom_out`), **O** turns it north-up or heading-up (`map_orientation`), and **F1** hides or shows
 the HUD (`toggle_hud`). The keys change the live settings for the session only; the saved values stay those of
@@ -48,8 +48,9 @@ config (`NFS_XtendedInput.default.ini`), so the remake and the original play ali
 | Reset car | Back |
 | Engage event | D-pad up (A also does, and skips a cutscene) |
 | World map | D-pad left |
-| HUD map mode / orientation | D-pad down / D-pad right |
-| Next song | Right stick click |
+| Blacklist (career free roam, not in a pursuit) | D-pad down |
+| Text messages | D-pad right |
+| Next song | Right stick click (both sticks together open the developer tools and leave the song alone) |
 | Pause | Start |
 | Free camera (remake only) | Y |
 | Menus | D-pad or left stick, A accept, B back; X, LB, RB are post-race, race stats and showcase buttons; LT / RT page through racers |
@@ -73,13 +74,11 @@ The rewrite's default mappings remain available; a mod's ASI does not supply bin
 
 ## Developer tools with a controller
 
-Every developer panel (the F12 console, the F8 graphics lab, F5 extra options, the F6 garage, the F11 vehicle panel and the devtools
-menu) can be walked and closed with a gamepad. Both stick clicks together (**L3 + R3**, a chord read from the controller itself, so it
-works whatever is rebound) open the devtools menu, or close whatever panel is up. While a panel is up the game does not read the
-controller (`UiFocus`), and these buttons are the panel's: D-pad or left stick move the focus (left and right change a slider or a
-stepper), **A** presses the focused widget, **B** closes a popup or the panel (back to the menu), **LB / RB** go to the previous / next
-widget; a line of buttons is shown at the bottom. `nfsmw keys` lists them under "Other". See
-[the developer tools page](devtools-vehicle.md#the-controller).
+Every developer panel can be walked and closed with a gamepad. Both stick clicks together (**L3 + R3**, a chord read from the controller
+itself, so it works whatever is rebound) open them, or close whatever is up. While one is up the game does not read the controller
+(`UiFocus`): D-pad or left stick walk the rows and change the one in focus, **A** presses, **B** goes back, **X** puts a default back,
+**LB / RB** turn the pages, **LT / RT** change the panel, the right stick scrolls and **Y** held shows the game. `nfsmw keys` lists them under
+"Other". See [the developer tools page](devtools.md#using-a-panel).
 
 ## Config file
 

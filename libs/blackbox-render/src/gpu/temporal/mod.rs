@@ -52,6 +52,8 @@ pub(in crate::gpu) struct TemporalFrame {
 pub(super) struct Temporal {
     /// The frame being drawn, if it is a temporal one.
     frame: Option<TemporalFrame>,
+    /// The frame being drawn when it is not a temporal one but the motion blur wants its vectors: no jitter.
+    plain: Option<TemporalFrame>,
     /// World to clip of the last temporal frame, without jitter.
     previous: Option<Mat4>,
     /// How many temporal frames came before: picks the jitter.
@@ -76,9 +78,15 @@ impl Temporal {
         self.frame.as_ref()
     }
 
+    /// The frame being drawn when motion vectors are written for it, for the upscaler or for the motion blur alone.
+    pub(super) fn moving(&self) -> Option<&TemporalFrame> {
+        self.frame.as_ref().or(self.plain.as_ref())
+    }
+
     /// Forget the last frame: this one was not drawn temporally, so the next starts a new history.
     pub(super) fn stop(&mut self) {
         self.frame = None;
+        self.plain = None;
         self.previous = None;
         self.last = None;
         if let Some(history) = &mut self.history {
@@ -114,26 +122,36 @@ impl Renderer {
         }
         if !onscreen {
             self.temporal.frame = None;
+            self.temporal.plain = None;
             return;
         }
-        self.temporal.frame = self.next_temporal_frame(frame);
-        if self.temporal.frame.is_none() {
+        let upscaled = self.post.has_temporal();
+        let next = self.next_temporal_frame(frame, upscaled);
+        (self.temporal.frame, self.temporal.plain) = match upscaled {
+            true => (next, None),
+            false => (None, next),
+        };
+        if next.is_none() {
             self.temporal.stop();
         }
     }
 
-    fn next_temporal_frame(&mut self, frame: &FrameParams) -> Option<TemporalFrame> {
-        if !self.post.has_temporal() {
+    /// `upscaled` frames are jittered; the others only carry the vectors of the motion blur.
+    fn next_temporal_frame(&mut self, frame: &FrameParams, upscaled: bool) -> Option<TemporalFrame> {
+        if !upscaled && !self.post.has_motion_blur() {
             return None;
         }
         let Projection::PerspectiveInfiniteReverse { fov_y, near, .. } = frame.projection else { return None };
         let scene = self.targets.offscreen().filter(|targets| targets.motion.is_some())?;
         let render = UVec2::new(scene.size.0, scene.size.1);
         let output = UVec2::new(self.surface_size().0, self.surface_size().1);
-        if render.x > output.x || render.y > output.y {
+        if upscaled && (render.x > output.x || render.y > output.y) {
             return None;
         }
-        let jitter = fsr3_wgpu::jitter::offset_for_sizes(self.temporal.index, render, output);
+        let jitter = match upscaled {
+            true => fsr3_wgpu::jitter::offset_for_sizes(self.temporal.index, render, output),
+            false => Vec2::ZERO,
+        };
         self.temporal.index = self.temporal.index.wrapping_add(1);
         let unjittered = frame.view_proj();
         let previous = self.temporal.previous.replace(unjittered);
@@ -177,7 +195,7 @@ impl Renderer {
         targets: Option<&SceneTargets>,
         instances: &[Instance],
     ) {
-        let Some(frame) = self.temporal.frame else { return };
+        let Some(frame) = self.temporal.moving().copied() else { return };
         let Some(scene) = targets.unwrap_or(&self.targets).offscreen() else { return };
         let Some(motion) = &scene.motion else { return };
         let mut history = self.temporal.history.take().unwrap_or_else(|| History::new(&self.device));
@@ -195,5 +213,6 @@ impl Renderer {
     pub(super) fn end_temporal(&mut self) {
         let _trace = blackbox_trace::scope("Renderer CPU: end temporal frame");
         self.temporal.frame = None;
+        self.temporal.plain = None;
     }
 }

@@ -3,7 +3,9 @@
 
 use blackbox_attrib::{CollectionRef, Database, Value};
 
-use super::{Placement, collection, inherits, instances, key_array, key_field, name_of, placement, text};
+use super::{
+    ChallengeCops, Placement, collection, inherits, instances, key_array, key_field, name_of, placement, text,
+};
 
 /// `CashValue` (`Float`, hash `0xD8BAA07B`): the cash a career win pays (`docs/specs/career-economy-flows.md` section 7).
 /// Read by its hash, as the career crate documents it.
@@ -29,6 +31,8 @@ pub struct RaceParams {
     pub knockouts_per_lap: i32,
     /// `TimeLimit` in seconds, 0 for none.
     pub time_limit: f32,
+    /// Target time displayed on a rival challenge leg, in seconds.
+    pub rival_time: f32,
     /// `OvertimePenaltyPerSec`: points lost per second over the limit (speed-trap races).
     pub overtime_penalty: f32,
     /// `DifficultyLevel`: 0..100; below 34 easy, 34 to 66 medium, 67 and above hard.
@@ -42,6 +46,10 @@ pub struct RaceParams {
     pub force_heat_level: i32,
     /// Event/bin heat limits. Spec: `docs/specs/ai-pursuit-context.md`.
     pub pursuit_heat: crate::pursuit::EventHeat,
+    /// Ordered, authored opening units of a pursuit challenge.
+    pub challenge_cops: Option<ChallengeCops>,
+    /// Scripted traffic, with the randomized entries in their authored order.
+    pub drag_traffic: Vec<super::TrafficTrigger>,
     /// `CopsInRace`.
     pub cops_in_race: bool,
     /// `PursuitRace`: the challenge races.
@@ -105,12 +113,15 @@ impl Default for RaceParams {
             looping: false,
             knockouts_per_lap: 0,
             time_limit: 0.0,
+            rival_time: 0.0,
             overtime_penalty: 0.0,
             difficulty: 100,
             traffic_level: 100,
             force_traffic_density: 0,
             force_heat_level: 0,
             pursuit_heat: Default::default(),
+            challenge_cops: None,
+            drag_traffic: Vec::new(),
             cops_in_race: false,
             pursuit_race: false,
             catch_up: true,
@@ -146,12 +157,15 @@ impl RaceParams {
             looping: c.get_bool("IsLoopingRace").unwrap_or(d.looping),
             knockouts_per_lap: c.get_i32("KnockoutsPerLap").unwrap_or(d.knockouts_per_lap),
             time_limit: c.get_f32("TimeLimit").unwrap_or(d.time_limit),
+            rival_time: c.get_by_key(0xf912_0d73).and_then(|v| v.as_f32()).unwrap_or_default(),
             overtime_penalty: c.get_f32("OvertimePenaltyPerSec").unwrap_or(d.overtime_penalty),
             difficulty: c.get_i32("DifficultyLevel").unwrap_or(d.difficulty),
             traffic_level: c.get_i32("TrafficLevel").unwrap_or(d.traffic_level),
             force_traffic_density: c.get_i32("ForceTrafficDensity").unwrap_or(0),
             force_heat_level: c.get_i32("ForceHeatLevel").unwrap_or(0),
             pursuit_heat: crate::pursuit::EventHeat::read(db, c.name().unwrap_or("")),
+            challenge_cops: ChallengeCops::read(db, c),
+            drag_traffic: super::drag_traffic::read(db, c),
             cops_in_race: c.get_bool("CopsInRace").unwrap_or(d.cops_in_race),
             pursuit_race: c.get_bool("PursuitRace").unwrap_or(d.pursuit_race),
             catch_up: c.get_bool("CatchUp").unwrap_or(d.catch_up),

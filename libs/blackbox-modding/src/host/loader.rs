@@ -23,7 +23,7 @@ use crate::abi::{
 
 use super::gate;
 use super::offer::HostOffer;
-use super::registry::InterfaceRegistry;
+use super::registry::{InterfaceRegistry, ModPlace};
 use super::table::HostTable;
 
 /// Why a library could not be loaded. Each variant ends the load of that mod only.
@@ -69,14 +69,12 @@ pub struct Module {
 }
 
 impl Module {
-    /// Load the library at `path` for mod `id`, whose folder is `dir` and whose own config file is `config` (the manifest's
-    /// `config` value, `None` for `config.toml`). The library is opened only after its bytes are hashed, and its ABI is
+    /// Load the library at `path` for mod `id`, which lives at `place`. The library is opened only after its bytes are hashed, and its ABI is
     /// checked before the host table is built.
     pub fn load(
         path: &Path,
         id: &str,
-        dir: &Path,
-        config: Option<&str>,
+        place: ModPlace,
         offer: &HostOffer,
         registry: Rc<InterfaceRegistry>,
     ) -> Result<Module, LoadError> {
@@ -87,7 +85,7 @@ impl Module {
         let library = unsafe { Library::new(path) }.map_err(|error| LoadError::Open(error.to_string()))?;
         let declared = read_info(&library)?;
         check_mod_abi(declared)?;
-        let host = HostTable::new(id, dir, config, offer, registry);
+        let host = HostTable::new(id, place, offer, registry);
         let callbacks = call_create(&library, host.as_ptr())?;
         Ok(Module {
             id: id.to_owned(),

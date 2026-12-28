@@ -77,6 +77,19 @@ fn a_racer_without_a_time_has_dashes_and_a_knocked_out_one_says_so() {
 }
 
 #[test]
+fn drag_crash_has_a_separate_time_label_from_a_knockout() {
+    let mut report = RaceReport::sample();
+    report.kind = RaceType::Drag;
+    report.racers[1].time = None;
+    report.racers[1].totalled = true;
+    report.racers[2].time = None;
+    report.racers[2].knocked_out = true;
+    let table = table(&report, Page::Standings, 0, SpeedUnits::Imperial);
+    assert_eq!(table.rows[1][2], Cell::Label(0xB7B7_5185));
+    assert_eq!(table.rows[2][2], Cell::Label(0x5D82_DBA2));
+}
+
+#[test]
 fn the_statistics_of_the_sprint_match_the_screenshot() {
     let report = RaceReport::sample();
     let table = table(&report, Page::Statistics, 0, SpeedUnits::Imperial);

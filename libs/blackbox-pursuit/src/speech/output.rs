@@ -26,6 +26,8 @@ pub struct Request {
 pub enum Effect {
     /// Stop the line that sounds and drop the queue (the original's `ClearPlayback`).
     ClearQueue,
+    /// Withdraw waiting requests without cutting off a voice already on air.
+    ClearWaiting,
     /// The 911 report is over: the cops stay away for this many seconds and the lockout ends.
     Force911 { secs: f32 },
     /// The busted level for the radio's muffling, 0 to 1, sent on every observation step while a pursuit runs.

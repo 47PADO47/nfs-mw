@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use super::{BOOT, Boot, Frontend, Stage};
 use crate::app::Host;
 use crate::frontend::career_screens::save::{ListMode, list_aliases, set_list_mode};
-use crate::frontend::confirm::{Alert, Confirm, ConfirmLogic, Look};
+use crate::frontend::confirm::{Alert, Confirm, ConfirmLogic, Look as DialogLook};
 use crate::frontend::ids::screen::{DIALOG, MC_LIST};
 use crate::frontend::logic::{Args, Command, Env};
 use crate::frontend::name_entry::NameFor;
@@ -68,7 +68,7 @@ pub(super) fn create_question() -> Confirm {
         Text::Game(AUTOSAVE_NOTICE_1),
         Command::Alert(Alert::then(Text::Game(AUTOSAVE_NOTICE_2), Command::EnterName(NameFor::Create))),
     ));
-    Confirm::new(Text::Game(CREATE_QUESTION), notices).looking(Look::Selection)
+    Confirm::new(Text::Game(CREATE_QUESTION), notices).looking(DialogLook::Selection)
 }
 
 impl Frontend {
@@ -86,6 +86,7 @@ impl Frontend {
     /// Starts the profile step with nothing else up, over a black screen: the original runs it before the front end's stage
     /// scene exists. The main menu that follows builds the real backdrop (`show_backdrop`, as `menu_in_window` is false).
     fn begin_startup(&mut self, host: &mut Host) {
+        crate::audio::menu::request_trigger(127);
         self.latch = true;
         self.screens.clear();
         self.replace_scene(host, Box::new(MenuScene::new(None)), false);

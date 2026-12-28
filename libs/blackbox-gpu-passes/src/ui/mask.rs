@@ -42,14 +42,17 @@ impl MaskPass {
             label: Some("UI mask composition"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/ui_mask.wgsl").into()),
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("UI mask composition"),
-            layout: None,
-            module: &shader,
-            entry_point: Some("compose"),
-            compilation_options: Default::default(),
-            cache,
-        });
+        let pipeline = crate::compile::compute(
+            device,
+            &wgpu::ComputePipelineDescriptor {
+                label: Some("UI mask composition"),
+                layout: None,
+                module: &shader,
+                entry_point: Some("compose"),
+                compilation_options: Default::default(),
+                cache,
+            },
+        );
         let layout = pipeline.get_bind_group_layout(0);
         Self { pipeline, layout, compositions: HashMap::new() }
     }

@@ -17,6 +17,8 @@ pub struct Host {
     /// The menu backdrop, kept initialised while free roam has the window, so the menus that come back reuse it
     /// (see [`Host::replace_scene_parking_old`] and [`Host::restore_parked_menu`]).
     pub parked_menu: Option<Box<dyn Scene>>,
+    /// The world that a loading screen puts in the window in the next frame.
+    pub built_world: Option<Box<dyn Scene>>,
     /// Counts the scenes put in the window, so a scene's sound can be stopped when it goes.
     pub scene_changes: u32,
     pub screenshot: Option<super::screenshot::Plan>,
@@ -26,6 +28,8 @@ pub struct Host {
     pub graphics: Applied,
     /// A screenshot the renderer is still working on: its id, its file and whether it is the last of its plan.
     pub pending_capture: Option<(CaptureId, PathBuf, bool)>,
+    /// A picture asked for while the game runs.
+    pub picture: Option<super::screenshot::Picture>,
     /// The window size the renderer was last resized to.
     pub size: (u32, u32),
     pub limiter: FrameLimiter,
@@ -95,11 +99,13 @@ impl Host {
         Self {
             scene,
             parked_menu: None,
+            built_world: None,
             scene_changes: 0,
             screenshot,
             renderer: None,
             graphics: Applied::default(),
             pending_capture: None,
+            picture: None,
             size: (0, 0),
             limiter: FrameLimiter::new(),
             static_frames: Default::default(),
@@ -151,7 +157,10 @@ impl Host {
     /// Like [`Host::replace_scene`], but the scene it replaces is parked for [`Host::restore_parked_menu`] instead of
     /// closed. Only one scene is parked: a menu parked before is closed now.
     pub fn replace_scene_parking_old(&mut self, scene: Box<dyn Scene>) -> anyhow::Result<()> {
-        let old = self.install(scene)?;
+        let mut old = self.install(scene)?;
+        if let Some(renderer) = self.renderer.as_mut() {
+            old.parked(renderer.as_mut());
+        }
         let stale = self.parked_menu.replace(old);
         if let Some(mut stale) = stale {
             self.close_scene(stale.as_mut());
@@ -172,10 +181,8 @@ impl Host {
         };
         renderer.set_colour_treatment(None, None);
         renderer.set_focus_mask(None);
-        renderer.set_focus_filter(Default::default());
-        renderer.set_colour_grade(None);
         renderer.set_reflection_scene(None);
-        renderer.set_projected_reflection_scene(None);
+        crate::viewer::indoors::enter(renderer.as_mut());
         let mut old = std::mem::replace(&mut self.scene, menu);
         self.scene_changes += 1;
         old.close(renderer.as_mut());
@@ -201,11 +208,9 @@ impl Host {
         let renderer = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("the renderer is not ready"))?;
         renderer.set_colour_treatment(None, None);
         renderer.set_focus_mask(None);
-        renderer.set_focus_filter(Default::default());
-        renderer.set_colour_grade(None);
         // A local environment belongs to the old scene; menus and viewers must not inherit its capture.
         renderer.set_reflection_scene(None);
-        renderer.set_projected_reflection_scene(None);
+        crate::viewer::indoors::enter(renderer.as_mut());
         if let Err(e) = scene.init(renderer.as_mut()) {
             scene.close(renderer.as_mut());
             return Err(e);

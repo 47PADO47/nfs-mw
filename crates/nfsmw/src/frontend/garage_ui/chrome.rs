@@ -1,7 +1,7 @@
 //! Bind the installed header, costs, unlock notice and heat meter.
 
 use super::Page;
-use crate::frontend::{ids, logic::Cx};
+use crate::frontend::{heat_meter, ids, logic::Cx};
 use crate::garage::Model;
 use blackbox_feng::fe_hash_upper;
 
@@ -21,58 +21,61 @@ pub(super) fn restore(cx: &mut Cx) {
     }
 }
 
-pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
+/// Use the game label for a locked choice and the shop message for other refusals.
+pub(super) fn notice(model: &Model) -> Option<String> {
+    let blurb = model.lock_blurb.filter(|_| model.selection_locked);
+    let failed = model.message.as_ref().and_then(|message| message.as_ref().err());
+    blurb
+        .map(crate::i18n::game_or_error)
+        .filter(|text| !text.is_empty())
+        .or_else(|| model.shop_error.as_ref().or(failed).cloned())
+}
+
+pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model, blocked: Option<&str>) {
     cx.hide(0xd058_2feb, true);
     cx.hide(0xcffb_7033, true);
     let component = page.component_title(model);
-    let title = component.clone().unwrap_or_else(|| page.title());
-    let title_key = match component {
-        Some(_) => None,
-        None => page.title_label(model),
-    };
-    match title_key {
-        Some(key) => {
-            cx.label_group(ids::TITLE_GROUP, key);
-            cx.label_group(0x2426_57ce, key);
-        }
-        None => {
-            cx.text_group(ids::TITLE_GROUP, &title);
-            cx.text_group(0x2426_57ce, &title);
+    let title =
+        component.or_else(|| page.heading_label(model).and_then(crate::i18n::game)).unwrap_or_else(|| page.title());
+    let title = title_case(title, crate::i18n::current().locale.language());
+    cx.text_group(ids::TITLE_GROUP, &title);
+    cx.text_group(0x2426_57ce, &title);
+    if let Some(group) = cx.object(0xebc3_e6b7) {
+        const SHOW: u32 = 0x5079_c8f8;
+        const EXIT: u32 = 0x0331_13ac;
+        let script = cx.rt.script_of(group);
+        let reason = blocked.map(str::to_owned).or_else(|| notice(model));
+        if let Some(reason) = reason {
+            cx.text_object(0xa629_8e25, &reason);
+            cx.rt.set_hidden(group, false);
+            if script != Some(SHOW) {
+                cx.rt.run_script(group, SHOW);
+            }
+        } else if script == Some(SHOW) {
+            // Keep the last text while the package fades its parent out.
+            cx.rt.run_script(group, EXIT);
         }
     }
-    let error = model
-        .shop_error
-        .as_deref()
-        .or_else(|| model.message.as_ref().and_then(|m| m.as_ref().err().map(String::as_str)));
-    cx.hide(0xebc3_e6b7, error.is_none());
-    cx.text_object(0xa629_8e25, error.unwrap_or_default());
     // Runtime text placeholders and the original's hidden global-sound/event objects are never user content.
     for hash in [0x8c4c_1d77, 0x8c4c_1d35, 0x8c4c_1cf3, 0x5b9d_88b9] {
         cx.hide(hash, true);
     }
-    if let Some((current, preview)) = model.shop_heat {
-        let meter = nfsmw_career::economy::cooling::HeatMeter::new(current, preview);
-        for (index, segment) in meter.segments.into_iter().enumerate() {
-            let name = fe_hash_upper(&format!("HEAT_BASE_LED_{}", index + 1));
-            if let Some(object) = cx.object(name) {
-                let alpha = match segment {
-                    nfsmw_career::economy::cooling::Segment::Off => 30,
-                    _ => 255,
-                };
-                cx.rt.set_alpha(object, alpha);
-            }
-        }
-        for hash in [0x5ffe_e1d8, 0xe637_955c] {
-            if let Some(object) = cx.object(hash) {
-                cx.rt.set_texture(object, fe_hash_upper(&format!("HEAT_X{}", meter.multiplier)));
-            }
-        }
+    match model.shop_heat {
+        Some((current, preview)) => heat_meter::draw(cx, current, preview),
+        None => cx.hide(heat_meter::GROUP, true),
     }
-    cx.hide(0xf249_2598, model.shop_heat.is_none());
     cx.hide(0x8d15_59a4, !model.shop);
     cx.hide(0x1e61_6c7a, !model.shop);
     cx.hide(0x5aec_8d91, true);
-    cx.hide(0xdc6e_e739, !super::choices::can_enter_backroom(model));
+    cx.hide(0xdc6e_e739, !super::backroom::offered(model));
+}
+
+/// The original writes its garage titles in small letters, in every language but German.
+fn title_case(title: String, language: &str) -> String {
+    match language {
+        "de" => title,
+        _ => title.to_ascii_lowercase(),
+    }
 }
 
 /// The selected item's caption stays its plain name while its preview loads: the original shows no status text here.

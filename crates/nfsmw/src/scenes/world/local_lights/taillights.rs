@@ -5,10 +5,10 @@ use glam::{Mat4, Vec3};
 
 /// Append the rear spill of the lit tail lamps to `out`.
 pub(super) fn emit(lamps: &CarLights, transform: Mat4, state: LampState, out: &mut Vec<LocalLight>) {
-    let strength = match (state.dark, state.headlights, state.brake > 0.0) {
-        (true, _, _) | (_, false, false) => 0.0,
-        (_, _, true) => 0.65,
-        _ => 0.15,
+    let strength = match (state.dark, state.brake > 0.0) {
+        (true, _) => 0.0,
+        (_, true) => 0.65,
+        _ => 0.15 * state.beam_level(),
     };
     if strength <= 0.0 {
         return;

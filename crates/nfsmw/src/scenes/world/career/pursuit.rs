@@ -24,8 +24,6 @@ use crate::scenes::world::WorldScene;
 use crate::scenes::world::players::coop::{CoopSession, GUEST};
 use crate::scenes::world::players::{LEAD, PlayerId};
 
-/// The world's pursuits are free roam (play mode 0): milestones are tested while they run.
-const FREE_ROAM: bool = true;
 /// Ticks per second of the pursuit duration (statistic 0 is kept in 1/4000 s).
 const TICKS_PER_SEC: f32 = 4000.0;
 
@@ -82,6 +80,9 @@ struct Chase {
     /// Roadblocks passed, and the spike strips of those roadblocks.
     roadblocks_dodged: u32,
     spikes_dodged: u32,
+    /// The chase's statistics run, so its milestones are tested. Not in a race that is not a pursuit event: the
+    /// original tests them in free roam only (`docs/specs/ai-pursuit-context.md`, "Statistics in a race").
+    counted: bool,
 }
 
 impl WorldScene {
@@ -102,6 +103,7 @@ impl WorldScene {
             cops_damaged: traffic.cops_damaged(),
             roadblocks_dodged: traffic.roadblock_tally().dodged,
             spikes_dodged: traffic.roadblock_tally().spike_strips_dodged,
+            counted: traffic.chase_counted(),
         };
         let started = pursuing && !self.career.pursuit.pursuing;
         let ended = (reason != EndReason::None && reason != self.career.pursuit.end_reason).then_some(reason);
@@ -129,18 +131,19 @@ impl WorldScene {
     /// The statistics the world knows while a chase runs; the milestones at stake are tested against them.
     fn feed_running_stats(&self, chase: &Chase) {
         let kinds = chase.infractions.count() as f32;
+        let counted = chase.counted;
         let bounty = chase.rep_normal.saturating_add(chase.rep_destroyed);
         self.career.handle.with(|career| {
-            career.milestones.update_stat(StatType::PursuitLength, chase.secs, FREE_ROAM);
-            career.milestones.update_stat(StatType::CopsDestroyedInPursuit, chase.cops_destroyed as f32, FREE_ROAM);
-            career.milestones.update_stat(StatType::TotalInfractions, kinds, FREE_ROAM);
-            career.milestones.update_stat(StatType::BountyInPursuit, bounty as f32, FREE_ROAM);
-            career.milestones.update_stat(StatType::CostToStateInPursuit, chase.cost_to_state as f32, FREE_ROAM);
+            career.milestones.update_stat(StatType::PursuitLength, chase.secs, counted);
+            career.milestones.update_stat(StatType::CopsDestroyedInPursuit, chase.cops_destroyed as f32, counted);
+            career.milestones.update_stat(StatType::TotalInfractions, kinds, counted);
+            career.milestones.update_stat(StatType::BountyInPursuit, bounty as f32, counted);
+            career.milestones.update_stat(StatType::CostToStateInPursuit, chase.cost_to_state as f32, counted);
             // [decomp] Each is counted for the player's pursuit as it happens (`docs/specs/career-milestones.md` 3.4):
             // a cop damaged, a roadblock passed, and that roadblock's spike strips.
-            career.milestones.update_stat(StatType::CopsDamaged, chase.cops_damaged as f32, FREE_ROAM);
-            career.milestones.update_stat(StatType::RoadblocksDodged, chase.roadblocks_dodged as f32, FREE_ROAM);
-            career.milestones.update_stat(StatType::TireSpikesDodged, chase.spikes_dodged as f32, FREE_ROAM);
+            career.milestones.update_stat(StatType::CopsDamaged, chase.cops_damaged as f32, counted);
+            career.milestones.update_stat(StatType::RoadblocksDodged, chase.roadblocks_dodged as f32, counted);
+            career.milestones.update_stat(StatType::TireSpikesDodged, chase.spikes_dodged as f32, counted);
         });
     }
 
@@ -182,7 +185,7 @@ impl WorldScene {
             let mut stats = stats;
             tally.write(roadblocks, &mut stats);
             career.history.record(&stats, busted, case_id(seed));
-            let milestones = career.milestones.on_pursuit_end(&result, FREE_ROAM, chase.secs, escapes);
+            let milestones = career.milestones.on_pursuit_end(&result, chase.counted, chase.secs, escapes);
             if let Some(record) = bank.and_then(|handle| career.stable.career_for_handle_mut(handle)) {
                 pay_banked(record, &milestones.banked);
             }

@@ -4,6 +4,7 @@
 pub(in crate::scenes::world) mod breaker_sites;
 mod effects;
 mod explosion;
+mod impacts;
 mod particles;
 #[cfg(test)]
 pub(in crate::scenes::world) mod ram;
@@ -114,7 +115,7 @@ impl SceneryModel {
         }
     }
 
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         self.sequence = None;
         self.player = None;
         self.failed = false;
@@ -207,6 +208,15 @@ pub(super) struct SceneryEvents {
     sweep_stimuli: Vec<(u32, u32)>,
 }
 
+impl SceneryEvents {
+    /// Ends what is still running when every model is restored: queued stimuli and explosion waves.
+    pub(super) fn end_running(&mut self) {
+        self.pending.clear();
+        self.ready.clear();
+        self.waves.clear();
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct StopArea {
     pub position: Vec3,
@@ -223,7 +233,7 @@ impl PropWorld {
         if self.hidden(id) {
             return false;
         }
-        if self.scenery.models.get(&id).is_some_and(|model| model.hidden || !model.hidden_parts.is_empty()) {
+        if self.scenery.models.get(&id).is_some_and(|model| !model.hidden_parts.is_empty()) {
             return false;
         }
         !self.colliders.get(&id).and_then(|collider| collider.body.as_ref()).is_some_and(|body| body.moved)
@@ -274,36 +284,34 @@ impl PropWorld {
             }
         }
         self.regrid(id);
+        if self.scenery.models.get(&id).is_some_and(SceneryModel::is_placed) {
+            self.wake_above(id);
+        }
     }
 
     fn enqueue(&mut self, id: u32, stimulus: u32) {
         self.scenery.pending.push_back(Stimulus { id, system: None, stimulus, mode: QueueMode::Allow });
     }
 
-    pub(super) fn contact_event(&mut self, id: u32, was_attached: bool, closing: f32) {
-        let Some(model) = self.scenery.models.get_mut(&id) else {
-            return;
-        };
-        let Some(c) = self.colliders.get(&id) else {
-            return;
-        };
-        let (Some(body), Some(spec)) = (&c.body, &c.shape.dynamics) else {
-            return;
-        };
-        let detached = was_attached && !body.attached;
-        let trigger = !model.triggered && !spec.no_trigger && closing >= 1.0;
-        model.triggered |= trigger;
-        if trigger {
-            self.enqueue(id, vlt_hash("IMPACT_1"));
-        }
-        if detached {
-            self.enqueue(id, vlt_hash("WORLD_DETACHED"));
-        }
-    }
-
     #[cfg(test)]
     pub fn update_scenery(&mut self, data: &PhysicsData) -> Vec<StopArea> {
         self.update_scenery_with_delta(super::super::drive::STEP, data)
+    }
+
+    /// Prepare a bounded batch while gameplay is suspended. Only create players.
+    /// No time, stimuli or queued effects are consumed until the normal update.
+    /// Resume by id because the set of resident models can change between ticks.
+    pub(in crate::scenes::world) fn prepare_scenery(&mut self, data: &PhysicsData, cursor: &mut u32) {
+        const BATCH: usize = 16;
+        let mut batch = self.scenery.models.range_mut(*cursor..);
+        for _ in 0..BATCH {
+            let Some((&id, model)) = batch.next() else {
+                *cursor = 0;
+                return;
+            };
+            model.initialize(data);
+            *cursor = id.wrapping_add(1);
+        }
     }
 
     pub fn update_scenery_with_delta(&mut self, dt: f32, data: &PhysicsData) -> Vec<StopArea> {

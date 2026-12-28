@@ -24,11 +24,12 @@ pub(super) fn changed(model: &Model, baseline: &Selection, cart: &Selection) -> 
         rows.push(Row::Gauge);
     }
     for (part, changed) in [
-        (Part::Paint, baseline.color != cart.color),
+        (Part::Paint, baseline.color != cart.color || baseline.parts.finishes.body != cart.parts.finishes.body),
         (Part::RimPaint, baseline.parts.rim_color != cart.parts.rim_color),
         (
             Part::Vinyl,
-            baseline.parts.vinyl_colors != cart.parts.vinyl_colors
+            baseline.parts.finishes.vinyl != cart.parts.finishes.vinyl
+                || baseline.parts.vinyl_colors != cart.parts.vinyl_colors
                 || baseline.parts.vinyl_color_parts != cart.parts.vinyl_color_parts,
         ),
     ] {
@@ -101,9 +102,13 @@ pub(super) fn restore(row: Row, model: &Model, baseline: &Selection, cart: &mut 
         Row::Part(part) => {
             cart.parts.parts[part as usize] = baseline.parts.parts[part as usize];
             match part {
-                Part::Paint => cart.color = baseline.color,
+                Part::Paint => {
+                    cart.color = baseline.color;
+                    cart.parts.finishes.body = baseline.parts.finishes.body;
+                }
                 Part::RimPaint => cart.parts.rim_color = baseline.parts.rim_color,
                 Part::Vinyl => {
+                    cart.parts.finishes.vinyl = baseline.parts.finishes.vinyl;
                     cart.parts.vinyl_colors = baseline.parts.vinyl_colors;
                     cart.parts.vinyl_color_parts = baseline.parts.vinyl_color_parts;
                 }

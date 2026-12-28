@@ -8,7 +8,7 @@ fn car() -> Customization {
         ],
         default_paint: 1,
         rim_paints: vec![RimPaint { name: "Black".into(), color: [10, 10, 10] }],
-        tints: vec![Tint { name: "Dark".into(), color: [20, 20, 20], opacity: 0.7 }],
+        tints: vec![Tint { name: "Dark".into(), glass: Glass::Film { color: [20, 20, 20], opacity: 0.7 } }],
         rims: vec![Part { name: "Five spoke".into(), model: "TESTCAR_RIM1".into() }],
         spoilers: Vec::new(),
         roof_scoops: Vec::new(),
@@ -16,6 +16,7 @@ fn car() -> Customization {
         vinyl_colors: Vec::new(),
         liveries: vec![Livery { name: "Livery 1".into(), texture: "TESTCAR_LIV1".into() }],
         default_livery: None,
+        stock_paint_surface: false,
         plate: None,
     }
 }
@@ -86,6 +87,14 @@ fn finishes_name_the_shared_light_materials() {
     assert_eq!(Finish::Gloss.light_material(), "REGPAINTWHITE");
     assert_eq!(Finish::Metallic.light_material(), "METPAINTSILVER");
     assert_eq!(Finish::Chrome.family(), "CHROME");
+}
+
+#[test]
+fn a_car_may_ask_for_the_surface_of_the_installed_paints() {
+    let mut car = car();
+    assert_eq!(car.paint_name(&car.paints[car.default_paint]), "Silver");
+    car.stock_paint_surface = true;
+    assert_eq!(car.paint_name(&car.paints[car.default_paint]), "METAL_Silver");
 }
 
 #[test]

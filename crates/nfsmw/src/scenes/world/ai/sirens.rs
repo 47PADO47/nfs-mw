@@ -41,6 +41,7 @@ pub(super) struct CarFacts {
     pub velocity: Vec3,
     /// A cop of the chase.
     pub cop: bool,
+    pub rival: Option<Chase>,
     pub in_formation: bool,
     pub roadblock: bool,
     pub lights_on: bool,
@@ -109,19 +110,20 @@ impl Sirens {
     pub fn tick(&mut self, dt: f32, chase: &Chase, cars: &[CarFacts]) -> Vec<SirenSource> {
         self.clock += f64::from(dt);
         self.machines.retain(|id, _| cars.iter().any(|car| car.id == *id));
-        let row = self.data.row(chase.heat.max(1));
-        let tuning = Tuning {
-            init_min_period: row.init_min_period,
-            init_variation: row.init_variation,
-            wail_period: row.wail_period,
-            max_yelp_time: row.max_yelp_time,
-            scream_period: row.scream_period,
-            max_scream_time: row.max_scream_time,
-        };
-        let intense = self.data.is_high_intensity(chase.heat, chase.secs);
         let now = self.clock;
         let mut sources = Vec::with_capacity(cars.len());
         for car in cars {
+            let chase = car.rival.as_ref().unwrap_or(chase);
+            let row = self.data.row(chase.heat.max(1));
+            let tuning = Tuning {
+                init_min_period: row.init_min_period,
+                init_variation: row.init_variation,
+                wail_period: row.wail_period,
+                max_yelp_time: row.max_yelp_time,
+                scream_period: row.scream_period,
+                max_scream_time: row.max_scream_time,
+            };
+            let intense = self.data.is_high_intensity(chase.heat, chase.secs);
             let random = self.next_random();
             let machine = self.machines.entry(car.id).or_insert_with(|| Machine::new(now));
             let state = machine.update(now, &input(chase, intense, car), &tuning, &mut self.gap, random);
@@ -163,7 +165,8 @@ impl TrafficWorld {
                     id: emitter.id,
                     position: emitter.position,
                     velocity: emitter.velocity,
-                    cop: car.is_cop(),
+                    cop: car.is_cop() || car.rival_unit,
+                    rival: if car.rival_unit { self.rival.siren_chase() } else { None },
                     in_formation: car.is_cop() && !car.is_roadblock() && car.support_serial().is_none(),
                     roadblock: car.is_roadblock(),
                     lights_on: car.emergency_lights(),

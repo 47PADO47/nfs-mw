@@ -1,11 +1,15 @@
 //! Asking about the race in progress and running it again: the pause menu's Resume Race / Restart items.
 //! Spec: `docs/specs/race-restart.md`; the executable's side is in `docs/provenance/race-restart.md`.
 
+use blackbox_pursuit::EndReason;
 use blackbox_race::Course;
 use nfsmw_data::gameplay::Race;
 
 use super::{RaceOptions, RaceSession};
+use crate::career::CareerRequest;
 use crate::scenes::world::WorldScene;
+use crate::scenes::world::ai::RaceReset;
+use crate::scenes::world::road::Spawn;
 
 /// What a restart runs again: the race, the options it was started with and the course a mod gave it.
 pub(in crate::scenes::world) type Kit = (Race, RaceOptions, Option<Course>);
@@ -44,15 +48,11 @@ impl WorldScene {
         let Some(mut session) = self.race.take_if(|s| s.stage.is_live()) else { return false };
         let Some((race, options, course)) = restart_kit(&session) else { return false };
         log::info!("race: {} restarts", session.name);
+        self.update_career_difficulty(&mut session, super::adaptive::Decision::Restart);
         self.release_race(&mut session);
         // The original resets the cops as the restart begins (`ResetCopsForRestart`): a chase, its roadblocks and spike
         // strips end, so the new start is clear of them.
-        if let Some(traffic) = self.traffic.as_mut() {
-            traffic.stop_pursuit();
-        }
-        // The damage of the abandoned run does not carry over (the car's state at the first start is not kept, and a repair
-        // costs nothing in the rewrite) **[ours]**.
-        self.repair_player_car();
+        self.reset_race_police(&session);
         // The same two players race again.
         self.queued_split = self.split.as_ref().map(|split| split.setup.clone());
         if let Err(why) = self.begin_again((race, options, course)) {
@@ -61,12 +61,70 @@ impl WorldScene {
         true
     }
 
+    /// The pause menu's Quit to Free Roam: the race in progress ends with no result where the car stands. After a bust the
+    /// police go too, as they do for a restart. `false` when no race is in progress.
+    pub(in crate::scenes::world) fn quit_race_to_free_roam(&mut self) -> bool {
+        if !self.race_in_progress() {
+            return false;
+        }
+        if let Some(traffic) = self.traffic.as_mut().filter(|traffic| traffic.end_reason() == EndReason::Busted) {
+            traffic.reset_race_police(RaceReset::World);
+        }
+        let queued = self.queued_race.take().is_some();
+        self.queued_again = None;
+        self.abandon_race() || queued
+    }
+
+    /// Asks for the restart menu once the arrest scene of a bust in a race is over. A race that has its result keeps its
+    /// own results screen.
+    pub(in crate::scenes::world) fn report_race_bust(&mut self) {
+        let caught = self.traffic.as_mut().is_some_and(|traffic| traffic.take_race_bust());
+        if !caught || !self.race_in_progress() || self.final_loss_camera().is_some() {
+            return;
+        }
+        log::info!("busted in a race: the restart menu follows");
+        self.career.requests.push_back(CareerRequest::RaceBusted);
+    }
+
+    /// Readies the world and the lead's car for a start, the first as much as a restart: every prop is back in place
+    /// and every breaker icon shown, and the car goes to `spawn` repaired, with a full nitrous tank and a full
+    /// Speedbreaker meter, as the original prepares every racer (`docs/specs/race-restart.md` section 2).
+    pub(in crate::scenes::world) fn ready_race_start(&mut self, spawn: Spawn, speed: f32, held: bool, drag: bool) {
+        let (_, props) = self.residency.world_parts();
+        props.restore_all();
+        self.breaker_icons.show_all();
+        let Some(drive) = self.players.lead_mut() else { return };
+        drive.set_launch_mode(drag);
+        drive.place_exactly(spawn, speed);
+        drive.prepare_for_race();
+        drive.stage_race(held, self.physics.database());
+    }
+
+    pub(super) fn reset_race_police(&mut self, session: &RaceSession) {
+        if let Some(traffic) = self.traffic.as_mut() {
+            let challenge = session.challenge.is_some() || session.kind == nfsmw_data::gameplay::RaceType::Challenge;
+            traffic.reset_race_police(match (challenge, session.options.from_menu) {
+                (true, _) => RaceReset::Challenge,
+                (false, true) => RaceReset::Menu,
+                (false, false) => RaceReset::World,
+            });
+        }
+    }
+
     /// Starts `kit` as a restart: from the pre-race state, past the intro's tutorial, messages, movie and cutscene
     /// (`docs/specs/race-wrongway.md` section 3). The pause menu's Restart and the post-race screen's both come here.
     pub(in crate::scenes::world) fn begin_again(&mut self, (race, options, course): Kit) -> Result<String, String> {
         let line = self.begin_race(race, options, course)?;
         if let Some(started) = self.race.as_mut() {
             started.restarted = true;
+            // A challenge builds its intro immediately, before this restart flag is set.
+            if started.challenge.is_some() {
+                started.stage = super::Stage::Running;
+            }
+        }
+        // The original's restart also takes the skid marks off the road.
+        if let Some(drive) = self.players.lead_mut() {
+            drive.effects.clear();
         }
         Ok(line)
     }
@@ -109,9 +167,9 @@ mod tests {
             engine: None,
             plan: Vec::new(),
             setup: None,
-            heat_chase: None,
             previous_traffic: None,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: false,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,
@@ -119,6 +177,7 @@ mod tests {
             log_clock: 0.0,
             banner: Banner::default(),
             launch_banner: Banner::default(),
+            next_toll: Default::default(),
             lap_mark: 0.0,
             result: None,
             report: None,
@@ -130,6 +189,7 @@ mod tests {
             route: None,
             map_route: None,
             shortcuts: Vec::new(),
+            shortcut_seed: 0,
             restarted: false,
             map: crate::hud::MapSource::default(),
             walls: Default::default(),
@@ -184,6 +244,18 @@ mod tests {
         assert_eq!(restart_kit(&plain).map(|kit| kit.2), Some(None), "a stock race builds its course from the data");
     }
 
+    #[test]
+    fn the_final_pursuit_restarts_until_it_has_entered_results() {
+        let options = RaceOptions { career: true, ..Default::default() };
+        let mut run = session(Stage::Running, options, None);
+        run.origin.race.name = "race_bin_01/epic_pursuit".into();
+        run.origin.race.race_type = Some(RaceType::Challenge);
+        let (race, kept, _) = restart_kit(&run).unwrap();
+        assert!(super::super::final_race::is_final_race(&race));
+        assert_eq!(kept, options);
+        run.stage = Stage::Results { left: 3.0 };
+        assert!(restart_kit(&run).is_none());
+    }
     #[test]
     fn a_restart_goes_back_past_the_intro() {
         // A career race plays its tutorial and messages before the grid; its restart enters the pre-race state of the

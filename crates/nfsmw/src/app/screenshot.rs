@@ -43,21 +43,88 @@ pub fn request(
 
 /// Check on a requested capture: once the image is ready, write the PNG and return `true`. A renderer may take
 /// a few frames, so this is called every frame until it is done.
-pub fn poll(renderer: &mut dyn RenderBackend, id: CaptureId, path: &Path) -> Result<bool> {
+/// `note` is kept in the file as text.
+pub fn poll(renderer: &mut dyn RenderBackend, id: CaptureId, path: &Path, note: &str) -> Result<bool> {
     let Some(image) = renderer.poll_capture(id) else { return Ok(false) };
     let image = image?;
-    save_png(path, image.width, image.height, &image.rgba)?;
+    save(path, (image.width, image.height), &image.rgba, note)?;
     println!("wrote {}", path.display());
     Ok(true)
 }
 
-fn save_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<()> {
+/// Writes the PNG, with its folder, and `note` in it.
+pub fn save(path: &Path, (width, height): (u32, u32), rgba: &[u8], note: &str) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    }
     let file = std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
+    // The default setting takes 2 s for a 4K frame, this one 0.05 s for a file 7% larger.
+    encoder.set_compression(png::Compression::Fast);
+    crate::devtools::picture::sign(&mut encoder, note)?;
     encoder.write_header()?.write_image_data(rgba)?;
     Ok(())
+}
+
+/// A picture asked for while the game runs (`screenshot` in the console, or the home page of the developer tools).
+pub struct Picture {
+    pub path: PathBuf,
+    /// Without the developer panels.
+    pub clean: bool,
+    /// The interface has been drawn for it, so the frame that follows is the one to take.
+    framed: bool,
+    /// The capture the renderer works on, with the shot line of its frame.
+    capture: Option<(CaptureId, String)>,
+}
+
+impl Picture {
+    pub fn new(path: PathBuf, clean: bool) -> Self {
+        Self { path, clean, framed: false, capture: None }
+    }
+
+    /// The interface is about to be drawn: whether it must leave its panels out.
+    pub fn frame(&mut self) -> bool {
+        let first = !std::mem::replace(&mut self.framed, true);
+        first && self.clean
+    }
+
+    /// One frame of work on it; `true` once the file is written.
+    fn step(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        params: &FrameParams,
+        instances: &[Instance],
+        size: (u32, u32),
+        note: &str,
+    ) -> Result<bool> {
+        let (id, note) = match self.capture.take() {
+            Some(capture) => capture,
+            None => (request(renderer, params, instances, size)?, note.to_owned()),
+        };
+        let done = poll(renderer, id, &self.path, &note)?;
+        self.capture = Some((id, note));
+        Ok(done)
+    }
+}
+
+/// Works on the picture that was asked for, if any. One that fails is logged and the game goes on.
+pub fn service(
+    picture: &mut Option<Picture>,
+    renderer: &mut dyn RenderBackend,
+    params: &FrameParams,
+    instances: &[Instance],
+    size: (u32, u32),
+    note: &str,
+) {
+    let Some(asked) = picture.as_mut().filter(|picture| picture.framed) else { return };
+    match asked.step(renderer, params, instances, size, note) {
+        Ok(false) => return,
+        Ok(true) => {}
+        Err(error) => log::warn!("{} was not written: {error:#}", asked.path.display()),
+    }
+    *picture = None;
 }
 
 /// When the captures of a screenshot run are taken: the first after `delay` seconds (counted from the scene being

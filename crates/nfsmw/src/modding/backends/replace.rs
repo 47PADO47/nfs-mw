@@ -20,6 +20,9 @@ use crate::modding::content::{self, ModDir, replace};
 /// What the text of the `original` value of a kind a mod declares is, when the mod's catalogue has no message of that name.
 const ORIGINAL_LABEL: &str = "Original";
 
+/// The section of the Gameplay options the kinds the mods declare are listed in.
+const SECTION: &str = "From mods";
+
 /// The state of the replacements the bridge keeps.
 #[derive(Default)]
 pub(super) struct ReplaceState {
@@ -68,7 +71,7 @@ impl Bridge {
                     label: &kind.label,
                     values,
                     default_on: false,
-                    section: "",
+                    section: SECTION,
                 };
                 if let Err(error) = self.options.borrow_mut().add_option(owner, &spec) {
                     log::warn!(
@@ -106,6 +109,9 @@ impl Bridge {
             }
             let declared = self.replace.borrow().catalog.find(&kind, &value).cloned();
             if let Some(record) = declared {
+                if !self.applies(&record) {
+                    continue;
+                }
                 selected.push(Selected { owner: record.owner, order: record.order, set: record.set });
                 continue;
             }
@@ -119,13 +125,19 @@ impl Bridge {
                 _ => missing = true,
             }
         }
-        let always = self.replace.borrow().catalog.always().cloned().collect::<Vec<_>>();
-        selected.extend(always.into_iter().map(|record| Selected {
-            owner: record.owner,
+        let state = self.replace.borrow();
+        selected.extend(state.catalog.always().filter(|record| self.applies(record)).map(|record| Selected {
+            owner: record.owner.clone(),
             order: record.order,
-            set: record.set,
+            set: record.set.clone(),
         }));
+        drop(state);
         (selected, missing)
+    }
+
+    /// Whether the set's mod is on and its condition holds.
+    fn applies(&self, record: &replace::SetRecord) -> bool {
+        !self.is_parked(&record.owner) && record.when.as_ref().is_none_or(|when| self.holds(&record.owner, when))
     }
 
     /// The old trees profile of the chosen value as a set (made once for each profile read).
@@ -160,14 +172,21 @@ impl Bridge {
         }
         let Some(dir) = self.install() else { return };
         self.replace.borrow_mut().published = signature;
-        let mut loaded = Vec::new();
+        let before = replace::active();
+        let mut ready = Vec::new();
         let mut status = Vec::new();
         for chosen in selected {
             let label = format!("{}:{}", chosen.owner, chosen.set.id);
+            // A set that was in effect already is not read again.
+            if let Some(set) = before.as_ref().and_then(|before| before.ready(&chosen.set)) {
+                status.push((label, "chosen".to_owned()));
+                ready.push(set);
+                continue;
+            }
             match replace::load_set(&dir, chosen.set.clone(), &chosen.owner, chosen.order) {
                 Ok(set) => {
                     status.push((label, "chosen".to_owned()));
-                    loaded.push(set);
+                    ready.push(Arc::new(replace::ReadySet::of(set)));
                 }
                 Err(error) => {
                     log::warn!("replacements: the set {label} is not read, the game's own stays: {error:#}");
@@ -176,11 +195,11 @@ impl Bridge {
             }
         }
         self.replace.borrow_mut().status = status;
-        if loaded.is_empty() {
+        if ready.is_empty() {
             replace::set_active(None);
             return;
         }
-        let active = replace::Active::build(loaded);
+        let active = replace::Active::merge(ready);
         log::info!(
             "replacements: {} ({} models, {} textures replaced, {} textures added)",
             active.sets().join(", "),
@@ -188,10 +207,44 @@ impl Bridge {
             active.replaced_textures(),
             active.textures().len()
         );
-        for line in active.conflicts() {
+        let known = before.as_ref().map(|before| before.conflicts()).unwrap_or_default();
+        for line in active.conflicts().iter().filter(|line| !known.contains(line)) {
             log::warn!("replacements: conflict: {line}");
         }
         replace::set_active(Some(Arc::new(active)));
+    }
+
+    /// The sets that name the game's model or texture `name` (or its hash, `0x...`), as `mod:set`, the one in effect last. The second
+    /// value of each says whether the set applies now.
+    pub fn who_replaces(&self, name: &str) -> Vec<(String, bool)> {
+        let hex = name.strip_prefix("0x").and_then(|digits| u32::from_str_radix(digits, 16).ok());
+        let hash = hex.unwrap_or_else(|| blackbox_hash::bstring_hash(&name.to_ascii_uppercase()));
+        let state = self.replace.borrow();
+        let names = |set: &ReplaceSet| {
+            let models = set.models.iter().flat_map(|entry| &entry.targets);
+            let textures = set.texture_entries.iter().filter_map(|entry| entry.replaces.as_ref());
+            models.chain(textures).any(|target| replace::target_hash(target) == hash)
+        };
+        let mut found: Vec<_> = state.catalog.sets.iter().filter(|record| names(&record.set)).collect();
+        found.sort_by_key(|record| (record.set.priority, record.order, record.set.id.clone()));
+        let label =
+            |record: &&replace::SetRecord| (record.label(), state.status.iter().any(|(on, _)| *on == record.label()));
+        found.iter().map(label).collect()
+    }
+
+    /// The models and textures more than one set in effect replaces, a line each that says which goes first.
+    pub fn replacement_clashes(&self) -> Vec<String> {
+        replace::active().map(|active| active.conflicts().to_vec()).unwrap_or_default()
+    }
+
+    /// How many models and textures of the game the sets of the mod `owner` replace.
+    pub fn replacement_counts(&self, owner: &str) -> (usize, usize) {
+        let state = self.replace.borrow();
+        let own = state.catalog.sets.iter().filter(|record| record.owner == owner);
+        own.fold((0, 0), |(models, textures), record| {
+            let pictures = record.set.texture_entries.iter().filter(|entry| entry.replaces.is_some()).count();
+            (models + record.set.model_targets(), textures + pictures)
+        })
     }
 
     /// One line for every set the mod `owner` declares: whether it is chosen, in effect, refused or not read (`bb.content` 1.2, `report`).
@@ -206,6 +259,8 @@ impl Bridge {
             let label = record.label();
             let what = match state.status.iter().find(|(known, _)| *known == label) {
                 Some((_, what)) => what.clone(),
+                None if self.is_parked(owner) => "the mod is off".to_owned(),
+                None if !self.applies(record) => "off by the mod's settings".to_owned(),
                 None => "not chosen".to_owned(),
             };
             lines.push(format!("{}: {what}", record.set.id));

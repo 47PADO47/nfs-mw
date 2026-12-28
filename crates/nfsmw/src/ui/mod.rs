@@ -2,7 +2,7 @@
 //! presenter that turns a [`blackbox_feng::UiTree`] into UI meshes. The HUD and the menus both sit on it
 //! (docs/decisions/0002-ui-presentation.md).
 
-mod assets;
+pub(crate) mod assets;
 pub(crate) use assets::{decode_png_rgba, read_wanted};
 mod catalog;
 pub(crate) mod discord_icon;
@@ -18,7 +18,7 @@ mod raster_text;
 pub(crate) mod rider_icon;
 mod shared;
 mod strings;
-mod system_fonts;
+pub(crate) mod system_fonts;
 mod text;
 pub mod theme;
 pub(crate) mod tips;
@@ -30,10 +30,13 @@ pub use shared::{Presenter, SharedAssets, ensure};
 pub use strings::Text;
 pub use text::text_size;
 
-/// The PC UI service uses 1200 authored ticks per real second.
-/// Spec: `docs/specs/feng-runtime.md`. Every label reads from the current language (`crate::i18n`).
+/// Authored script ticks in a second of real time, at the PC UI service's rate (`docs/specs/feng-runtime.md` section 1).
+pub const TICKS_PER_SECOND: f32 = 1200.0;
+
+/// A runtime at the PC UI service's rate.
+/// Every label reads from the current language (`crate::i18n`).
 pub(crate) fn runtime() -> blackbox_feng::Runtime {
-    let mut runtime = blackbox_feng::Runtime::with_tick_rate(1200.0);
+    let mut runtime = blackbox_feng::Runtime::with_tick_rate(TICKS_PER_SECOND);
     runtime.set_string_resolver(crate::i18n::game);
     runtime
 }

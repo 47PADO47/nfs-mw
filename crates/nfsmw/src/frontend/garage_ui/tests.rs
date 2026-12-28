@@ -2,6 +2,7 @@
 
 mod add_header;
 mod animation_input;
+mod backroom;
 mod batch16;
 mod cart_alignment;
 mod decal_filter;
@@ -11,6 +12,7 @@ mod gauge_highlight;
 mod harness;
 mod manager_visual;
 mod manager_window;
+mod page_times;
 mod paint_controls;
 mod return_state;
 mod samples;
@@ -57,7 +59,16 @@ fn installed_garage_cart_keeps_preview_out_until_added_and_can_uncheck_without_p
     assert_eq!(h.top(), "CustomizeParts.fng");
     assert_eq!(h.model.draft.parts.parts[Part::Body as usize], Some(100));
     h.press(pad::ACCEPT);
+    assert_eq!(h.top(), "CustomizeParts.fng", "adding to the cart keeps the list open");
+    assert_eq!(h.ui.0.lock().unwrap().cart.parts.parts[Part::Body as usize], Some(100));
+    h.press(pad::LEFT);
+    h.press(pad::ACCEPT);
+    assert_eq!(h.ui.0.lock().unwrap().cart.parts.parts[Part::Body as usize], None, "the fitted part empties the slot");
+    h.press(pad::RIGHT);
+    h.press(pad::ACCEPT);
+    h.press(pad::BACK);
     assert_eq!(h.top(), "CustomizeCategory.fng");
+    assert_eq!(h.model.draft.parts.parts[Part::Body as usize], Some(100), "Back keeps what the cart holds");
     h.press(pad::BACK);
     assert_eq!(h.top(), "ShoppingCart_QR.fng", "Done with active items opens cart");
     h.press(pad::BUTTON0 << 4);
@@ -108,8 +119,10 @@ fn installed_garage_manager_adds_only_after_car_confirmation_and_deletes_only_af
     let mut model = model();
     model.custom_slots_enabled = true;
     let mut h = Harness::open(Page::Manager, model);
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::EmptyCars));
     h.press(pad::ACCEPT);
     assert_eq!(h.top(), "Car_Select.fng");
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::Cars));
     assert!(h.model.custom_slots.is_empty(), "opening Add cannot duplicate a car");
     h.press(pad::ACCEPT);
     assert_eq!(h.model.custom_slots.len(), 1);
@@ -124,6 +137,7 @@ fn installed_garage_manager_adds_only_after_car_confirmation_and_deletes_only_af
     h.press(pad::LEFT);
     h.press(pad::ACCEPT);
     assert!(h.model.custom_slots.is_empty());
+    assert_eq!(h.ui.0.lock().unwrap().view, Some(crate::garage::View::EmptyCars));
 }
 
 #[test]
@@ -255,4 +269,21 @@ fn installed_garage_full_pages_hide_parents_and_dialogs_keep_the_current_page() 
     assert_eq!(visible(&h), ["CustomizeCategory.fng"]);
     h.press(pad::BACK);
     assert_eq!(visible(&h), ["CustomizeMain.fng"]);
+}
+
+#[test]
+fn garage_main_counts_a_section_return_but_not_a_dialog_resume() {
+    let ui = super::GarageUi::new();
+    let visits = || ui.drain().into_iter().filter(|r| matches!(r, super::Request::VisitMain)).count();
+    ui.visit_main(true);
+    ui.enter(Page::Main);
+    assert_eq!(visits(), 1);
+    ui.enter(Page::Leave);
+    ui.visit_main(false);
+    assert_eq!(visits(), 0);
+    ui.enter(Page::Categories { section: Section::Parts, backroom: false });
+    ui.visit_main(false);
+    assert_eq!(visits(), 1);
+    ui.visit_main(false);
+    assert_eq!(visits(), 0);
 }

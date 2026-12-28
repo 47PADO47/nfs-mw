@@ -1,22 +1,25 @@
-//! The console panel: the log and the command line, drawn from [`Console`] and the log buffer.
+//! The console panel: the log, the command line and what can be typed next, drawn from [`Console`] and the log buffer.
 
-use egui::{Align2, Color32, Event, Frame, Key, Modifiers, RichText, ScrollArea, TextEdit, vec2};
+use egui::{Color32, Event, Key, Modifiers, RichText, ScrollArea, TextEdit};
 
 use super::Console;
-use super::parse::complete;
+use super::parse;
+use super::suggest::{self, Words};
+use crate::devtools::kit::{Dock, Look, Shell};
 use crate::devtools::logbuf::{self, Kind};
+use crate::devtools::panels::Panel;
 
-/// How much of the window height the console covers.
-const HEIGHT_FRACTION: f32 = 0.45;
+/// So many suggestions are named under the command line.
+const NAMED: usize = 12;
 
-fn colour(kind: Kind) -> Color32 {
+fn colour(kind: Kind, look: &Look) -> Color32 {
     match kind {
-        Kind::Log(log::Level::Error) | Kind::Error => Color32::from_rgb(255, 110, 110),
-        Kind::Log(log::Level::Warn) => Color32::from_rgb(255, 205, 110),
-        Kind::Log(log::Level::Info) => Color32::from_gray(200),
-        Kind::Log(_) => Color32::from_gray(130),
-        Kind::Output => Color32::from_rgb(150, 220, 150),
-        Kind::Input => Color32::WHITE,
+        Kind::Log(log::Level::Error) | Kind::Error => Look::BAD,
+        Kind::Log(log::Level::Warn) => Look::WARN,
+        Kind::Log(log::Level::Info) => look.text.gamma_multiply(0.8),
+        Kind::Log(_) => look.faint,
+        Kind::Output => Look::GOOD,
+        Kind::Input => look.text,
     }
 }
 
@@ -24,29 +27,50 @@ pub fn show(ctx: &egui::Context, console: &mut Console) {
     if !console.open {
         return;
     }
-    let screen = ctx.content_rect();
-    let height = screen.height() * HEIGHT_FRACTION;
-    egui::Window::new("console")
-        .title_bar(false)
-        .resizable(false)
-        .movable(false)
-        .anchor(Align2::LEFT_TOP, vec2(0.0, 0.0))
-        .fixed_size(vec2(screen.width(), height))
-        .frame(Frame::new().fill(ctx.global_style().visuals.window_fill).inner_margin(6.0))
-        .show(ctx, |ui| {
-            let input_height = 28.0;
-            ScrollArea::vertical()
-                .stick_to_bottom(true)
-                .auto_shrink([false, false])
-                .max_height(height - input_height - 12.0)
-                .show(ui, |ui| {
-                    for line in logbuf::lines() {
-                        ui.label(RichText::new(line.text).monospace().color(colour(line.kind)));
-                    }
-                });
-            ui.separator();
-            command_line(ui, console);
+    let shell = Shell { panel: Panel::Console, sections: &[], status: String::new(), message: None, dock: Dock::Top };
+    shell.show(ctx, &mut 0, |_| {}, |ui, _| rows(ui, console));
+}
+
+fn rows(ui: &mut egui::Ui, console: &mut Console) {
+    let look = Look::of(ui.visuals());
+    let below = ui.text_style_height(&egui::TextStyle::Monospace) * 3.0 + 22.0;
+    ScrollArea::vertical()
+        .stick_to_bottom(true)
+        .auto_shrink([false, false])
+        .max_height((ui.available_height() - below).max(40.0))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            for line in logbuf::lines() {
+                ui.label(RichText::new(line.text).monospace().color(colour(line.kind, &look)));
+            }
         });
+    command_line(ui, console);
+    suggestions(ui, console, &look);
+}
+
+/// What the command being typed takes, and the words that fit.
+fn suggestions(ui: &mut egui::Ui, console: &Console, look: &Look) {
+    if console.input.trim().is_empty() {
+        return;
+    }
+    let found = candidates(console);
+    let mut words = found.iter().take(NAMED).cloned().collect::<Vec<_>>().join("  ");
+    if found.len() > NAMED {
+        words.push_str(&format!("  +{}", found.len() - NAMED));
+    }
+    let name = console.input.split_whitespace().next().unwrap_or_default();
+    let usages = parse::described(name, console.scene_commands);
+    let (usage, what) = match usages.as_slice() {
+        [] => return drop(ui.label(RichText::new(words).monospace().color(look.muted))),
+        [(usage, what), ..] => (*usage, *what),
+    };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(usage).monospace().color(look.accent));
+        ui.add(egui::Label::new(RichText::new(what).small().color(look.muted)).truncate());
+    });
+    if !words.is_empty() {
+        ui.add(egui::Label::new(RichText::new(words).monospace().color(look.muted)).truncate());
+    }
 }
 
 fn command_line(ui: &mut egui::Ui, console: &mut Console) {
@@ -54,22 +78,18 @@ fn command_line(ui: &mut egui::Ui, console: &mut Console) {
     let tab = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab));
     let up = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp));
     let down = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
-    if tab {
-        tab_complete(console);
+    let changed = match (tab, up, down) {
+        (true, ..) => tab_complete(console),
+        (_, true, _) => history_step(console, true),
+        (_, _, true) => history_step(console, false),
+        _ => false,
+    };
+    let id = egui::Id::new("devtools_console_line");
+    if changed {
+        end_of_line(ui, id, console.input.chars().count());
     }
-    if up {
-        history_step(console, true);
-    }
-    if down {
-        history_step(console, false);
-    }
-
-    let response = ui.add(
-        TextEdit::singleline(&mut console.input)
-            .font(egui::TextStyle::Monospace)
-            .desired_width(f32::INFINITY)
-            .hint_text("type help"),
-    );
+    let edit = TextEdit::singleline(&mut console.input).id(id).font(egui::TextStyle::Monospace);
+    let response = ui.add(edit.desired_width(f32::INFINITY).hint_text("Type a command, or part of one"));
     let entered = response.lost_focus()
         && ui.input(|i| i.events.iter().any(|e| matches!(e, Event::Key { key: Key::Enter, pressed: true, .. })));
     if entered {
@@ -86,51 +106,75 @@ fn command_line(ui: &mut egui::Ui, console: &mut Console) {
     response.request_focus();
 }
 
-fn history_step(console: &mut Console, older: bool) {
+/// Put the cursor behind a line that was filled in.
+fn end_of_line(ui: &egui::Ui, id: egui::Id, length: usize) {
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+    let end = egui::text::CCursor::new(length);
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+    state.store(ui.ctx(), id);
+}
+
+/// Whether the line changed.
+fn history_step(console: &mut Console, older: bool) -> bool {
     if console.history.is_empty() {
-        return;
+        return false;
     }
     let last = console.history.len() - 1;
     let at = match (console.history_at, older) {
         (None, true) => last,
-        (None, false) => return,
+        (None, false) => return false,
         (Some(i), true) => i.saturating_sub(1),
         (Some(i), false) if i < last => i + 1,
         (Some(_), false) => {
             console.history_at = None;
             console.input.clear();
-            return;
+            return true;
         }
     };
     console.history_at = Some(at);
     console.input.clone_from(&console.history[at]);
+    true
 }
 
-/// Complete the command name being typed; list the choices if there are several.
-fn tab_complete(console: &mut Console) {
-    if console.input.contains(char::is_whitespace) {
-        return;
+/// The words that fit where the line is being typed: command names, then what the command takes.
+fn candidates(console: &Console) -> Vec<String> {
+    let line = console.input.trim_start();
+    if !line.contains(char::is_whitespace) {
+        return parse::complete(line, console.scene_commands);
     }
-    let matches = complete(&console.input, console.scene_commands);
-    match matches.as_slice() {
-        [] => {}
-        [only] => console.input = format!("{only} "),
-        many => {
-            let prefix = common_prefix(many);
-            if prefix.len() > console.input.len() {
-                console.input = prefix;
-            } else {
-                logbuf::output(&many.join("  "));
-            }
-        }
+    let name = line.split_whitespace().next().unwrap_or_default();
+    let usages: Vec<&str> =
+        parse::described(name, console.scene_commands).into_iter().map(|(usage, _)| usage).collect();
+    let words = Words { cars: &console.cars, settings: &parse::SET_SHORTHANDS };
+    suggest::arguments(line, &usages, &words)
+}
+
+/// Complete the word being typed; list the choices if there are several. Whether the line changed.
+fn tab_complete(console: &mut Console) -> bool {
+    let found = candidates(console);
+    if found.is_empty() {
+        return false;
     }
+    let from = console.input.rfind(char::is_whitespace).map_or(0, |at| at + 1);
+    let typed = console.input.len() - from;
+    if let [only] = found.as_slice() {
+        console.input.replace_range(from.., &format!("{only} "));
+        return true;
+    }
+    let prefix = common_prefix(&found);
+    if prefix.len() > typed {
+        console.input.replace_range(from.., &prefix);
+        return true;
+    }
+    logbuf::output(&found.join("  "));
+    false
 }
 
 fn common_prefix(words: &[String]) -> String {
     let first = &words[0];
     let len =
         (0..first.len()).take_while(|&i| words.iter().all(|w| w.as_bytes().get(i) == first.as_bytes().get(i))).count();
-    first[..len].to_owned()
+    first.get(..len).unwrap_or_default().to_owned()
 }
 
 #[cfg(test)]
@@ -159,20 +203,21 @@ mod tests {
         assert_eq!(c.input, "", "past the newest clears the line");
     }
 
+    fn completed(input: &str) -> String {
+        let scene_commands = &[("car <x>", ""), ("cars", ""), ("drive [car]", "")];
+        let mut console = Console { input: input.into(), scene_commands, ..Console::default() };
+        console.cars = vec!["COPSUV".into(), "COPSUVL".into(), "VAN".into()];
+        tab_complete(&mut console);
+        console.input
+    }
+
     #[test]
     fn tab_completes_a_unique_name_and_the_common_prefix() {
         let _guard = logbuf::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut c = Console { input: "res".into(), ..Console::default() };
-        tab_complete(&mut c);
-        assert_eq!(c.input, "resolution ");
-
-        let mut c =
-            Console { input: "c".into(), scene_commands: &[("car <x>", ""), ("cars", "")], ..Console::default() };
-        tab_complete(&mut c);
-        assert_eq!(c.input, "c", "car, cars and clear share only c");
-        let mut c =
-            Console { input: "ca".into(), scene_commands: &[("car <x>", ""), ("cars", "")], ..Console::default() };
-        tab_complete(&mut c);
-        assert_eq!(c.input, "car");
+        assert_eq!(completed("resol"), "resolution ");
+        assert_eq!(completed("c"), "c", "car, cars and clear share only c");
+        assert_eq!(completed("ca"), "car");
+        assert_eq!(completed("drive v"), "drive VAN ", "an argument too");
+        assert_eq!(completed("drive cop"), "drive COPSUV");
     }
 }

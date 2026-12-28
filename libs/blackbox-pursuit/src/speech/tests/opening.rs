@@ -224,3 +224,17 @@ fn a_nearer_cop_takes_the_place_of_a_farther_one_when_the_voices_run_out() {
     let newcomer = chase.machine.cops().iter().find(|a| a.id == 50).expect("the nearer cop has an actor");
     assert!(newcomer.distance < farthest.distance);
 }
+
+#[test]
+fn a_helicopter_nearer_than_the_spotting_car_answers_it_without_seeing_the_player() {
+    let mut chase = Chase::new(13);
+    chase.snap.cops[0].speed_mph = 10.0;
+    chase.snap.cops[0].distance = 30.0;
+    chase.snap.player.speed_mph = 100.0;
+    chase.snap.heli =
+        Some(HeliInfo { id: 90, active: true, los: false, distance: 20.0, health: 1.0, fuel_secs: Some(100.0) });
+    chase.run(12.0);
+    let spotter = chase.radio.first(Line::Spotter).expect("the car spots the player");
+    let answer = chase.radio.first(Line::Unit911Reply).expect("the helicopter answers");
+    assert_ne!(answer.speaker, spotter.speaker);
+}

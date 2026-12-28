@@ -82,6 +82,7 @@ pub fn debris_dynamics(mass_kg: f32, sound_profile: u32) -> PropDynamics {
         detach_impulse: 0.0,
         no_car_effect: true,
         camera_avoidable: false,
+        ai_avoidable: false,
         immobile: false,
         respawn_time: 0.0,
         kill_off_screen: KILL_OFF_SCREEN,

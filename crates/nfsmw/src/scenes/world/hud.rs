@@ -2,7 +2,7 @@
 
 use glam::Vec3;
 use nfsmw_career::settings::PROLOGUE_STAGE;
-use nfsmw_data::gameplay::{ActivityKind, ActivityMarker, GameplayData, Placement, Race, RaceType};
+use nfsmw_data::gameplay::{ActivityKind, ActivityMarker, GameplayData, Race, RaceType};
 
 use super::hud_pursuit::{chase_summary, pursuit_board};
 use super::players::LEAD;
@@ -58,26 +58,24 @@ impl WorldScene {
                 let mut meter = 0.0;
                 if let Some(drive) = self.players.lead() {
                     let player = drive.player_view();
-                    state.radar = traffic.radar(player.position, player.forward);
                     meter = traffic.pursuit_meter(player.position, player.speed);
                 }
-                state.cop_nearby = state.radar.is_some();
                 state.vehicle_heat = traffic.vehicle_heat();
                 state.cops_engaged = traffic.cops_engaged();
                 state.cops_damaged = traffic.cops_damaged();
                 state.pursuit = pursuit_board(traffic, meter);
-                if traffic.arrest_active() {
-                    state.radar = None;
-                }
                 state.busted = self.busted_meter_for(LEAD, traffic);
                 state.busted_overlay = traffic.busted_overlay();
                 state.busted_summary = state.busted_overlay.then(|| chase_summary(traffic));
                 state.pursuit_phase = traffic.pursuit_phase();
                 state.police_intel = traffic.police_intel();
             }
+            state.radar = self.detector();
+            state.cop_nearby = state.radar.is_some();
             self.career.hud.apply(state);
             state.milestone_board = self.milestone_board(state.pursuit.is_some());
             state.race = self.race_hud();
+            state.pursuit_event = self.race.as_ref().is_some_and(|s| s.origin.race.params.pursuit_race);
             state.race_info = self.race_info();
             state.camera = self.hud_camera();
             state.route = self.nav_route();
@@ -88,9 +86,12 @@ impl WorldScene {
             state.events = self.hud_feed.events().to_vec();
             state.events_frame = self.hud_feed.frame();
             state.leaders = self.race_leaders();
-            // The race's lines first (the original gives them the higher priority), then a cop car taken out.
+            // The bust and the race's lines first (the original gives them the higher priority), then a cop car taken out.
             state.message = self
-                .race_message()
+                .hud_feed
+                .busted_message()
+                .cloned()
+                .or_else(|| self.race_message())
                 .or_else(|| self.hud_feed.takedown_message().cloned())
                 .or_else(|| self.lead_catch_up_line());
             state.context = self.hud_context();
@@ -103,7 +104,7 @@ impl WorldScene {
                 // Until the first safe house is reached it is the only place on the map (`story-flow.md` section 2.5).
                 state.blips.extend(self.first_safe_house_blip());
             } else if self.race.is_none() {
-                self.speed_trap_blips(&mut state.blips);
+                self.speed_trap_blips(state);
                 state.blips.extend_from_slice(&self.map_blips);
             }
             self.chase_map_icons(&mut state.blips);
@@ -124,7 +125,7 @@ impl WorldScene {
     /// the scene's `wants_ui` asks for it. An escape in a career's free roam has none: the original's rewards screen and
     /// statistics page tell it (`docs/specs/pursuit-escape-results.md`).
     pub(super) fn pursuit_end(&self) -> Option<crate::hud::PursuitEndCard> {
-        if self.view == View::Fly {
+        if self.view == View::Fly || self.race.as_ref().is_some_and(|s| !s.origin.race.params.pursuit_race) {
             return None;
         }
         let card = self.traffic.as_ref().and_then(|traffic| traffic.pursuit_end_card())?;
@@ -142,10 +143,10 @@ pub(super) fn interior_blips(data: &GameplayData) -> Vec<MapBlip> {
     data.markers.iter().map(interior_blip).collect()
 }
 
-/// The race start icons with the name of the race each marks, made once when the world opens. Which of them show is
+/// The race start icons indexed into the installed race table, made once when the world opens. Which of them show is
 /// decided each frame (`WorldScene::race_start_blips`): none during a race, and in a career only the open ones.
-pub(super) fn race_start_blips(data: &GameplayData) -> Vec<(String, MapBlip)> {
-    data.races.iter().filter_map(|race| Some((race.name.clone(), race_blip(race)?))).collect()
+pub(super) fn race_start_blips(data: &GameplayData) -> Vec<(usize, MapBlip)> {
+    data.races.iter().enumerate().filter_map(|(index, race)| Some((index, race_blip(data, race)?))).collect()
 }
 
 /// The first safe house, the one zone the map shows before it is reached.
@@ -170,16 +171,27 @@ impl WorldScene {
             return;
         }
         self.refresh_race_locks();
-        let shown = self.race_starts.iter().filter(|(name, _)| !self.career_race_locked(name)).map(|(_, blip)| *blip);
+        let Some(data) = self.gameplay.as_ref() else { return };
+        let shown = self.race_starts.iter().filter_map(|&(index, blip)| {
+            let race = data.races.get(index)?;
+            let blip = match self.palmont_duel_at(race) {
+                true => MapBlip { style: crate::hud::RACE_RIVAL, ..blip },
+                false => blip,
+            };
+            (!self.career_race_locked(&race.name)).then_some(blip)
+        });
         out.extend(shown);
     }
 }
 
-/// A race's icon is its type's, at its start, pointing along the grid. A race with no icon in the game's table has none.
-fn race_blip(race: &Race) -> Option<MapBlip> {
-    let style = race_style(race.race_type?)?;
-    let start: Placement = race.start?;
-    Some(map_blip(style, start.position))
+/// A rival has its own icon regardless of the race mode. The GPS target is the road trigger.
+fn race_blip(data: &GameplayData, race: &Race) -> Option<MapBlip> {
+    let (position, _) = super::entry_zones::race_entry_sphere(data, race)?;
+    let style = match race.story.boss_race {
+        true => crate::hud::RACE_RIVAL,
+        false => race_style(race.race_type?)?,
+    };
+    Some(map_blip(style, position))
 }
 
 fn race_style(kind: RaceType) -> Option<&'static str> {
@@ -232,6 +244,7 @@ impl WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nfsmw_data::gameplay::{EngageMarker, Placement};
 
     fn race(race_type: Option<RaceType>, start: Option<Placement>) -> Race {
         Race {
@@ -261,10 +274,25 @@ mod tests {
         let start = Placement { position: Vec3::new(-4404.865, 209.6045, 1511.824), heading_deg: 0.0 };
         let blips = race_start_blips(&data(vec![race(Some(RaceType::Sprint), Some(start))], Vec::new()));
         assert_eq!(blips.len(), 1);
-        assert_eq!(blips[0].0, "race");
+        assert_eq!(blips[0].0, 0);
         assert_eq!(blips[0].1.style, RACE_SPRINT);
         assert_eq!(blips[0].1.position, [1511.824, 4404.865]);
         assert!(!blips[0].1.active);
+    }
+
+    #[test]
+    fn the_rival_blip_uses_the_road_trigger_and_excludes_chain_only_events() {
+        let start = Placement { position: Vec3::ZERO, heading_deg: 0.0 };
+        let mut boss = race(Some(RaceType::Sprint), Some(start));
+        boss.story.boss_race = true;
+        let mut next = boss.clone();
+        next.key = 2;
+        let mut game = data(vec![boss, next], vec![]);
+        game.engages.push(EngageMarker { target: 1, position: Vec3::new(1.0, 2.0, 3.0), radius: 5.0 });
+        let blips = race_start_blips(&game);
+        assert_eq!(blips.len(), 1);
+        assert_eq!(blips[0].1.style, crate::hud::RACE_RIVAL);
+        assert_eq!(blips[0].1.position, [3.0, -1.0]);
     }
 
     #[test]

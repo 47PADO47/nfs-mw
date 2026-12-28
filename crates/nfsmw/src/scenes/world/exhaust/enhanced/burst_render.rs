@@ -36,6 +36,7 @@ impl Enhanced {
             for (index, pipe) in pipes.iter().enumerate() {
                 let seed = flash.seed + index as f32 * 7.17;
                 let variation = f32::from(style.variation) / 100.0;
+                let pulse = 1.0 + (seed * 1.39 + flash.phase * 4.0).sin() * 0.075 * variation;
                 let size = (1.0 + seed.sin() * 0.07 * variation) * self.flame_scale();
                 let length = flash.length * size;
                 let width = flash.width * size;
@@ -77,7 +78,7 @@ impl Enhanced {
                     time: flash.age * 9.0 + flash.seed,
                     seed,
                     blue: false,
-                    intensity: flash.strength * 0.9 * f32::from(style.brightness) / 100.0,
+                    intensity: pulse * flash.strength * 0.9 * f32::from(style.brightness) / 100.0,
                     appearance,
                 });
             }

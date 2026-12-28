@@ -1,15 +1,36 @@
 //! Camera-space depth and world normals, excluding sky and blended surfaces.
 use super::static_depth::{self, StaticDepth};
-use super::targets::{NORMAL_FORMAT, Targets};
+use super::targets::{MATERIAL_FORMAT, NORMAL_FORMAT, Targets};
 use crate::gpu::cull::{FACES, Face};
 use crate::gpu::draw_list::{instance_store, instance_view, run};
 use crate::gpu::meshes::GpuMesh;
+use crate::gpu::surface_layers::{self, Views};
 use crate::gpu::{Renderer, pipelines::VERTEX_ATTRIBUTES};
 use blackbox_gfx::{BlendMode, DrawRange, FrameParams, Instance, Shading};
 
+/// Roughness of scenery, vehicle materials and windows as DLSS Ray Reconstruction is told. No material of the scene
+/// carries one, so each class has a value of its own.
+const SCENERY: f64 = 0.85;
+const VEHICLE: f64 = 0.2;
+const WINDOW: f64 = 0.1;
+
+const OUTPUT_BEGIN: &str = "// surface output: begin";
+const OUTPUT_END: &str = "// surface output: end";
+
+/// The prepass shader with a second target for the surface colour and roughness.
+pub(crate) fn material_source(source: &str) -> String {
+    let (before, rest) = source.split_once(OUTPUT_BEGIN).expect("surface output block");
+    let (_, after) = rest.split_once(OUTPUT_END).expect("surface output block end");
+    let layers = crate::texture_variation_source(0, 1);
+    format!("{before}{}{after}\n{layers}", include_str!("../../shaders/surface_material.wgsl"))
+}
+
 pub(super) struct Prepass {
+    /// Draws the surface colour and roughness as well.
+    pub(super) material: bool,
     /// One per face setting, in `FACES` order: the colour pass's `Equal` test needs the same faces.
     opaque: [wgpu::RenderPipeline; 3],
+    vehicle: [wgpu::RenderPipeline; 3],
     cutout: wgpu::RenderPipeline,
     glossy_cutout: wgpu::RenderPipeline,
     window_cutout: wgpu::RenderPipeline,
@@ -17,7 +38,10 @@ pub(super) struct Prepass {
     tree_cutout: wgpu::RenderPipeline,
     prelit_cutout: wgpu::RenderPipeline,
     matrix: wgpu::Buffer,
+    layout: wgpu::BindGroupLayout,
     group: wgpu::BindGroup,
+    /// The surface layers `group` was made with (only while `material`).
+    layers: Option<Views>,
     /// Instances are read from the instance store, bound at group 2.
     store: bool,
 }
@@ -26,32 +50,36 @@ impl Prepass {
     pub(super) fn new(
         device: &wgpu::Device,
         textures: &wgpu::BindGroupLayout,
+        material: bool,
         cache: Option<&wgpu::PipelineCache>,
     ) -> Self {
+        let [maps, pictures, list] = surface_layers::layout(1);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("contact camera matrix"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                maps,
+                pictures,
+                list,
+            ][..if material { 4 } else { 1 }],
         });
         let matrix = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("contact camera matrix"),
-            size: 80,
+            size: 96,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("contact camera matrix"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: matrix.as_entire_binding() }],
-        });
+        let layers = material.then(|| Views::empty(device));
+        let group = camera_group(device, &layout, &matrix, layers.as_ref());
         let store = instance_store::supported(device);
         let instances = store.then(|| instance_store::layout(device));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -61,60 +89,73 @@ impl Prepass {
         });
         let source =
             instance_view::instance_source(include_str!("../../shaders/contact_prepass.wgsl"), store.then_some(2));
+        let source = match material {
+            true => material_source(&source),
+            false => source,
+        };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("contact prepass"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let make = |entry, face: Face| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: size_of::<crate::Vertex>() as u64,
-                            step_mode: wgpu::VertexStepMode::Vertex,
-                            attributes: &VERTEX_ATTRIBUTES,
-                        }),
-                        Some(instance_view::instance_layout(store)),
-                    ],
+        let formats = [NORMAL_FORMAT, MATERIAL_FORMAT]
+            .map(|format| Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL }));
+        let make = |entry, face: Face, roughness: f64| {
+            let constants = [("roughness", roughness)];
+            blackbox_gpu_passes::compile::render(
+                device,
+                &wgpu::RenderPipelineDescriptor {
+                    label: Some(entry),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[
+                            Some(wgpu::VertexBufferLayout {
+                                array_stride: size_of::<crate::Vertex>() as u64,
+                                step_mode: wgpu::VertexStepMode::Vertex,
+                                attributes: &VERTEX_ATTRIBUTES,
+                            }),
+                            Some(instance_view::instance_layout(store)),
+                        ],
+                    },
+                    primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: wgpu::TextureFormat::Depth32Float,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry),
+                        compilation_options: wgpu::PipelineCompilationOptions {
+                            constants: &constants[..usize::from(material)],
+                            ..Default::default()
+                        },
+                        targets: &formats[..1 + usize::from(material)],
+                    }),
+                    multiview_mask: None,
+                    cache,
                 },
-                primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: NORMAL_FORMAT,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache,
-            })
+            )
         };
         Self {
-            opaque: FACES.map(|face| make("fs_opaque", face)),
-            cutout: make("fs_cutout", Face::Both),
-            glossy_cutout: make("fs_glossy_cutout", Face::Both),
-            window_cutout: make("fs_window_cutout", Face::Both),
-            world_cutout: make("fs_world_cutout", Face::Both),
-            tree_cutout: make("fs_tree_cutout", Face::Both),
-            prelit_cutout: make("fs_prelit_cutout", Face::Both),
+            material,
+            opaque: FACES.map(|face| make("fs_opaque", face, SCENERY)),
+            vehicle: FACES.map(|face| make("fs_opaque", face, VEHICLE)),
+            cutout: make("fs_cutout", Face::Both, SCENERY),
+            glossy_cutout: make("fs_glossy_cutout", Face::Both, VEHICLE),
+            window_cutout: make("fs_window_cutout", Face::Both, WINDOW),
+            world_cutout: make("fs_world_cutout", Face::Both, SCENERY),
+            tree_cutout: make("fs_tree_cutout", Face::Both, SCENERY),
+            prelit_cutout: make("fs_prelit_cutout", Face::Both, SCENERY),
             matrix,
+            layout,
             group,
+            layers,
             store,
         }
     }
@@ -130,9 +171,15 @@ impl Prepass {
         instances: &[Instance],
         snapshot: Option<&mut StaticDepth>,
     ) {
-        let mut camera = [0.0f32; 20];
+        if self.layers.as_ref().is_some_and(|bound| *bound != renderer.shared.shadows.surface) {
+            self.layers = Some(renderer.shared.shadows.surface.clone());
+            self.group = camera_group(&renderer.device, &self.layout, &self.matrix, self.layers.as_ref());
+        }
+        let mut camera = [0.0f32; 24];
         camera[..16].copy_from_slice(&renderer.world_to_clip(frame).to_cols_array());
         camera[16] = mip_bias;
+        camera[17..20].copy_from_slice(&frame.camera_position.to_array());
+        camera[20] = renderer.experiments.surface_layer_switches();
         renderer.queue.write_buffer(&self.matrix, 0, bytemuck::cast_slice(&camera));
         let only = snapshot.is_some().then_some(false);
         let mut dynamic_runs = Vec::new();
@@ -180,17 +227,20 @@ impl Prepass {
             true => (wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), wgpu::LoadOp::Clear(0.0)),
             false => (wgpu::LoadOp::Load, wgpu::LoadOp::Load),
         };
+        let attachments = [Some(&targets.normals), targets.material.as_ref()].map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view: view?,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: normals, store: wgpu::StoreOp::Store },
+            })
+        });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(match clear {
                 true => "contact depth normal prepass",
                 false => "contact depth normal prepass (dynamic models)",
             }),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &targets.normals,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load: normals, store: wgpu::StoreOp::Store },
-            })],
+            color_attachments: &attachments[..1 + usize::from(self.material)],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &targets.depth,
                 depth_ops: Some(wgpu::Operations { load: depth, store: wgpu::StoreOp::Store }),
@@ -251,13 +301,16 @@ impl Prepass {
                 pass.set_pipeline(pipeline);
                 binder.pipeline = Some(pipeline);
             }
-            let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
-            let Some(texture) = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)) else {
-                continue;
-            };
-            if binder.texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
-                pass.set_bind_group(1, texture, &[]);
-                binder.texture = Some(texture);
+            // All variants need group 1 bound. Only cutouts and the reconstruction guides sample it.
+            if binder.texture.is_none() || self.material || draw.blend == BlendMode::AlphaTest {
+                let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
+                let Some(texture) = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0)) else {
+                    continue;
+                };
+                if binder.texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
+                    pass.set_bind_group(1, texture, &[]);
+                    binder.texture = Some(texture);
+                }
             }
             if !bound_mesh {
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
@@ -292,12 +345,19 @@ impl Prepass {
             BlendMode::AlphaTest
                 if matches!(
                     draw.shading,
-                    Shading::World | Shading::WorldDistant | Shading::WorldNoFog | Shading::WorldPrelit
+                    Shading::World
+                        | Shading::WorldFoliage
+                        | Shading::WorldDistant
+                        | Shading::WorldNoFog
+                        | Shading::WorldPrelit
                 ) =>
             {
                 &self.world_cutout
             }
             BlendMode::AlphaTest => &self.cutout,
+            _ if self.material && matches!(draw.shading, Shading::Glossy(_)) => {
+                &self.vehicle[Face::of(draw, mirrored).seen(frame.mirrored_view()).index()]
+            }
             _ => &self.opaque[Face::of(draw, mirrored).seen(frame.mirrored_view()).index()],
         }
     }
@@ -308,4 +368,20 @@ impl Prepass {
 struct Binder<'a> {
     pipeline: Option<&'a wgpu::RenderPipeline>,
     texture: Option<&'a wgpu::BindGroup>,
+}
+
+/// Group 0: the camera, and the surface layers when the surface colour is drawn.
+fn camera_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    matrix: &wgpu::Buffer,
+    layers: Option<&Views>,
+) -> wgpu::BindGroup {
+    let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: matrix.as_entire_binding() }];
+    entries.extend(layers.into_iter().flat_map(|layers| layers.entries(1)));
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("contact camera matrix"),
+        layout,
+        entries: &entries,
+    })
 }

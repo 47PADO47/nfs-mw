@@ -35,14 +35,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use blackbox_ui::{Clip, Component, DrawList, LayoutCx, Polylines, Rect, token_keys};
 use glam::Vec2;
 
-use super::map::draw::{Stage, colour, route_lines};
+use super::map::draw::{Stage, colour};
 use super::map::modes::ease;
-use super::map::{DRIVEN_SHARE, ROUTE_Z};
-use super::menu::footer_parts;
+use super::map::route::{RouteLook, race_route_lines, route_lines};
+use super::map::{DOT_EDGE_SHARE, DRIVEN_SHARE, ROUTE_Z};
 use super::menu::layout::MenuFrame;
 use super::menu::look::MenuLook;
+use super::menu::tabs;
+use super::menu::{GlideCell, footer_parts};
 use super::tokens::{Motion, fade, ramp};
-use crate::frontend::world_map::WorldMapFrame;
+use crate::frontend::world_map::{MapInput, WorldMapFrame};
+use crate::input::Action;
 use crate::ui::theme::MenuHint;
 
 /// The cursor and the route are drawn this much larger than the menus' scale.
@@ -64,6 +67,10 @@ pub struct FullMapSnapshot {
 pub struct FullMapMemory {
     /// When the map was first drawn since it opened, on the layout clock (`LayoutCx::time_s`).
     opened_at: Option<f32>,
+    /// The clocks of the tabs.
+    glides: GlideCell,
+    /// The frame the map was last drawn in, which is where a click finds the tabs.
+    frame: Option<MenuFrame>,
 }
 
 impl FullMapMemory {
@@ -100,6 +107,26 @@ impl FullMapCell {
 
     pub(in crate::ui::theme) fn get(&self) -> Option<FullMapSnapshot> {
         lock(&self.snapshot).clone()
+    }
+
+    /// `input` with a click at `point` taken from the map when it is on a tab or on a key beside the tabs.
+    pub(crate) fn take_click(&self, input: MapInput, point: Option<Vec2>) -> MapInput {
+        let frame = self.with_memory(|memory| memory.frame);
+        let (true, Some(point), Some(shown), Some(frame)) = (input.click, point, self.get(), frame) else {
+            return input;
+        };
+        let tab = tabs::tab_at(point, &shown.hints, &frame).map(|at| at - tabs::FIRST_TAB);
+        let key = tabs::key_at(point, &shown.hints, &frame);
+        if tab.is_none() && key.is_none() {
+            return input;
+        }
+        MapInput {
+            click: false,
+            filter: tab,
+            next_filter: key == Some(Action::MenuRight),
+            previous_filter: key == Some(Action::MenuLeft),
+            ..input
+        }
     }
 
     fn with_memory<R>(&self, f: impl FnOnce(&mut FullMapMemory) -> R) -> R {
@@ -149,6 +176,9 @@ impl Component for FullMap {
     }
 }
 
+/// The room for the filter's tabs at scale 1: all of them in every language that the game comes in.
+const TABS_WIDTH: f32 = 420.0;
+
 /// Where one frame's parts go: behind the strokes, the strokes, and in front of them.
 struct Layers<'a> {
     back: &'a mut Vec<Box<dyn Component>>,
@@ -160,18 +190,19 @@ struct Layers<'a> {
 fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx<'_>, layers: Layers<'_>) {
     let map = &snapshot.frame;
     let look = MenuLook::from_skin(cx.skin);
-    let frame = MenuFrame::new(snapshot.aspect, look.text_size());
+    let frame = MenuFrame::new(snapshot.aspect, look.text_size()).with_tabs_width(TABS_WIDTH);
+    memory.frame = Some(frame);
     let open = memory.open(cx.time_s, Motion::of(look.reduce_motion()).mode_change);
     layers.back.extend(chrome::backdrop(frame.window(), open, cx));
     art::picture(map, open, cx, layers.back);
-    route(map, &frame, open, cx, layers.lines);
+    route(map, &frame, open, cx, (layers.lines, layers.front));
     let icons = (frame.scale(), open);
     art::blips(map, icons, frame.window(), cx, layers.front);
     art::live(map, icons, frame.window(), cx, layers.front);
     art::route_end(map, icons, cx, layers.front);
     art::cars(map, icons, frame.window(), cx, layers.front);
     card::cursor(map, frame.scale() * MARK_SCALE, cx, layers.front);
-    chrome::title(map, &frame, cx, layers.front);
+    chrome::title(map, &snapshot.hints, &memory.glides, &frame, cx, layers.front);
     if map.session.legend_open {
         chrome::legend(map, &frame, cx, layers.front);
     }
@@ -179,19 +210,34 @@ fn compose(snapshot: &FullMapSnapshot, memory: &mut FullMapMemory, cx: &LayoutCx
     layers.front.extend(footer_parts(&snapshot.hints, frame, cx));
 }
 
-/// The GPS route's strokes on the picture, in the guide colour, the stretch behind the car dimmer. Nothing without the
-/// route or the city's calibration, which places it.
-fn route(map: &WorldMapFrame, frame: &MenuFrame, open: f32, cx: &LayoutCx<'_>, lines: &mut Polylines) {
-    let (Some(route), Some(calibration)) = (&map.route, map.calibration) else { return };
+/// The GPS route's strokes on the picture, in the guide colour, the stretch behind the car dimmer, and the lap of a race
+/// whose picture does not have it, in white. Nothing without a route or the city's calibration, which places it.
+fn route(
+    map: &WorldMapFrame,
+    frame: &MenuFrame,
+    open: f32,
+    cx: &LayoutCx<'_>,
+    (lines, front): (&mut Polylines, &mut Vec<Box<dyn Component>>),
+) {
+    let Some(calibration) = map.calibration else { return };
     let view = fit::view(calibration, map.session.camera);
     let window = frame.window();
-    let radii = Vec2::new(window.w, window.h) / 2.0;
-    let stage = Stage { view: &view, clip: Clip::Rect(window), band: 0.0, radii, scale: frame.scale() * MARK_SCALE };
+    let clip = Clip::Rect(window);
+    let reach = Vec2::new(window.w, window.h).length();
+    let scale = frame.scale() * MARK_SCALE;
+    let stage = Stage { view: &view, clip, lines: clip, band: 0.0, route_band: 0.0, inner: clip, reach, scale };
+    let edge = fade(colour(cx, token_keys::OVERLAY), DOT_EDGE_SHARE * open);
+    if let Some(race) = &map.race_route {
+        let white = fade([255; 4], open);
+        race_route_lines(race.route(), None, &stage, RouteLook { ahead: white, behind: white, edge }, ROUTE_Z, lines);
+    }
+    let Some(route) = &map.route else { return };
     let ahead = fade(colour(cx, token_keys::GUIDE), open);
     // Without the player's place the whole route is ahead: it is split at its start.
     let car = match map.player_mark {
         Some(_) => map.player,
         None => route.path.first().copied().unwrap_or(route.target),
     };
-    route_lines(route, car, &stage, (ahead, fade(ahead, DRIVEN_SHARE)), ROUTE_Z, lines);
+    let look = RouteLook { ahead, behind: fade(ahead, DRIVEN_SHARE), edge };
+    front.push(Box::new(route_lines(route, car, &stage, look, ROUTE_Z, lines)));
 }

@@ -24,7 +24,7 @@ pub struct TransmissionSpec {
     pub clutch_slip: f32,
     /// Seconds of shift delay per unit of gear ratio.
     pub shift_speed: f32,
-    /// Perfect-shift window in rpm per unit of ratio (drag races; unused here).
+    /// Perfect-shift window in rpm per unit of the next gear ratio for drag races.
     pub optimal_shift: f32,
 }
 

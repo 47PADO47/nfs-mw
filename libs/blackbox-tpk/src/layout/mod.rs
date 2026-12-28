@@ -5,13 +5,17 @@
 //! `docs/formats/textures.md`.
 
 mod v5;
+mod v8;
 
 use std::ops::Range;
 
 /// Field offsets inside one `TextureInfo` record.
 #[derive(Debug, Clone)]
 pub struct InfoLayout {
+    /// Fixed part of a record.
     pub len: usize,
+    /// Offset of the byte that says how many bytes follow the fixed part, in versions whose records differ in size.
+    pub tail_len: Option<usize>,
     pub name: Range<usize>,
     pub name_hash: usize,
     pub image_placement: usize,
@@ -31,6 +35,9 @@ pub struct InfoLayout {
     pub flags: usize,
     /// `TilableUV` (`u8`): the axes the texture repeats on, bit 0 across and bit 1 down.
     pub tilable_uv: usize,
+    /// How the texture moves (`u8`), and where the `i16` step and the two `i16` speeds of it begin.
+    pub scroll_mode: usize,
+    pub scroll: usize,
 }
 
 /// Everything version-specific about a pack.
@@ -49,8 +56,23 @@ pub struct PackLayout {
     pub data_align: usize,
 }
 
+impl InfoLayout {
+    /// The records of a `TextureInfo` table, one after the other. Ends at a record that does not fit.
+    pub(crate) fn records<'a>(&'static self, mut table: &'a [u8]) -> impl Iterator<Item = &'a [u8]> {
+        std::iter::from_fn(move || {
+            let tail = match self.tail_len {
+                Some(at) => usize::from(*table.get(at)?),
+                None => 0,
+            };
+            let (record, rest) = table.split_at_checked(self.len + tail)?;
+            table = rest;
+            Some(record)
+        })
+    }
+}
+
 /// All supported layouts.
-pub const LAYOUTS: &[&PackLayout] = &[&v5::V5];
+pub const LAYOUTS: &[&PackLayout] = &[&v5::V5, &v8::V8];
 
 /// The layout for a `TexturePackInfoHeader` version.
 pub fn for_version(version: u32) -> Option<&'static PackLayout> {

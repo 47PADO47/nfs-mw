@@ -1,26 +1,37 @@
-//! The map picture the Custom map draws: the 64 tiles of the minimap file the HUD shows now, and where the picture lies
-//! in the world (`docs/formats/minimap.md`). The Original and Remastered looks move the game's own pieces over these
-//! tiles; the Custom look cuts them up itself, so it needs their texture keys and the calibration, not the pieces.
+//! A map picture: the tiles of a minimap file and where the picture lies in the world (`docs/formats/minimap.md`). The
+//! Original and Remastered looks move the game's own pieces over these tiles; the Custom look draws the tiles itself, as they
+//! are in the corner and redrawn (`map_ink`) on the screen, so it needs their texture keys and the calibration.
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_minimap::{Calibration, tile_name};
-use nfsmw_data::minimap::GRID;
 
 /// The tiles of one map file and its calibration. The HUD plugin builds one when the file changes and shares it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapPicture {
     stem: String,
     calibration: Calibration,
-    /// The texture key of each tile, numbered along the rows from the top left.
-    tiles: Vec<u32>,
+    /// Tiles along a side: 8 for the game's own files.
+    side: i32,
+    /// The texture key of each tile, numbered along the rows from the top left. `None` for a tile with nothing on it.
+    tiles: Vec<Option<u32>>,
 }
 
 impl MapPicture {
     /// The picture of the map file `stem` (upper case, `MINI_MAP`) placed by `calibration`.
+    #[cfg(test)]
     pub fn new(stem: &str, calibration: Calibration) -> Self {
-        let count = GRID.tiles_per_side * GRID.tiles_per_side;
-        let tiles = (0..count).map(|number| fe_hash_upper(&tile_name(stem, number))).collect();
-        Self { stem: stem.to_owned(), calibration, tiles }
+        Self::with_side(stem, calibration, nfsmw_data::minimap::GRID.tiles_per_side)
+    }
+
+    /// The picture of `side` x `side` tiles named after `stem`, placed by `calibration` (a joined world's own).
+    pub fn with_side(stem: &str, calibration: Calibration, side: i32) -> Self {
+        let tiles = (0..side * side).map(|number| Some(fe_hash_upper(&tile_name(stem, number)))).collect();
+        Self { stem: stem.to_owned(), calibration, side, tiles }
+    }
+
+    /// This picture with other textures for its tiles, in the same order.
+    pub fn with_tiles(&self, tiles: Vec<Option<u32>>) -> Self {
+        Self { tiles, ..self.clone() }
     }
 
     /// The map file's stem.
@@ -35,16 +46,17 @@ impl MapPicture {
 
     /// How many tiles the picture is wide and high.
     pub fn tiles_per_side(&self) -> i32 {
-        GRID.tiles_per_side
+        self.side
     }
 
-    /// The texture key of the tile in `column` and `row` (from the top left), or `None` outside the picture.
+    /// The texture key of the tile in `column` and `row` (from the top left), or `None` outside the picture
+    /// and where nothing is drawn.
     pub fn tile(&self, column: i32, row: i32) -> Option<u32> {
-        let side = GRID.tiles_per_side;
+        let side = self.side;
         if !(0..side).contains(&column) || !(0..side).contains(&row) {
             return None;
         }
-        self.tiles.get((row * side + column) as usize).copied()
+        self.tiles.get((row * side + column) as usize).copied().flatten()
     }
 }
 

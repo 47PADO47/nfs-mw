@@ -22,6 +22,8 @@ pub struct PropDynamics {
     pub no_car_effect: bool,
     /// Eligible for the native camera's object-avoidance query.
     pub camera_avoidable: bool,
+    /// Registers the physical model as an obstacle for AI navigation.
+    pub ai_avoidable: bool,
     pub immobile: bool,
     pub respawn_time: f32,
     pub kill_off_screen: f32,
@@ -65,6 +67,7 @@ impl PropDynamics {
             detach_impulse: fields.f32("DETACH_FORCE"),
             no_car_effect: fields.bool("NO_CAR_EFFECT"),
             camera_avoidable: fields.bool("CAMERA_AVOIDABLE"),
+            ai_avoidable: fields.bool("AI_AVOIDABLE"),
             immobile: body.bool("IMMOBILE_OBJECT_COLLISIONS"),
             respawn_time: fields.f32("RESPAWN_TIME"),
             kill_off_screen: fields.f32("KILL_OFF_SCREEN"),

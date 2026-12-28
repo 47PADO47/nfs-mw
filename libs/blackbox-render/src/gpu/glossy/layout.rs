@@ -31,6 +31,7 @@ impl Layouts {
                 uniform(3),
                 uniform(5),
                 uniform(11),
+                sampled(12, wgpu::TextureSampleType::Float { filterable: true }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 10,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -91,11 +92,15 @@ impl Layouts {
                 },
             ],
         });
+        let [maps, pictures, list] = crate::gpu::surface_layers::layout(crate::LAYER_BINDING);
         let material = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("glossy material"),
             entries: &[
                 uniform(0),
                 uniform(1),
+                maps,
+                pictures,
+                list,
                 wgpu::BindGroupLayoutEntry {
                     binding: 8,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -107,6 +112,7 @@ impl Layouts {
                     count: None,
                 },
                 sampled(7, wgpu::TextureSampleType::Float { filterable: false }),
+                sampled(9, wgpu::TextureSampleType::Float { filterable: false }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,

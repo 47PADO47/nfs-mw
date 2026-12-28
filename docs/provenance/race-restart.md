@@ -5,7 +5,8 @@
   [race-mode](race-mode.md).
 - **Restricted sources read:** `speed.exe` v1.3 in Ghidra (read only: nothing was renamed, retyped, created or changed in
   the project; the one byte dump at `0x0051D7C0` was read with the memory viewer, not disassembled into the listing).
-  Machine code only; no code or bytes are copied. The decompiled class sources were not read.
+  Machine code only; no code or bytes are copied. The decompiled class sources were not read, except for the
+  2026-12-21 addition to section 3, which says so.
 - **Evidence tags:** [docs/README.md](../README.md#evidence-tags). **[exe]** = read from the executable.
 
 ## 1. The pause menu builder `FUN_0052b4d0` (re-read for the race flag)
@@ -77,6 +78,36 @@ Read as raw bytes where Ghidra has no function there (`0x0060AA50`, `0x0060AB10`
 Together: a restart in the original resets the cops, puts every car back on its grid pose and zeroes every racer's progress,
 checkpoint, lap, finish and timer state. The rewrite's table in the spec follows this.
 
+### What the preparation resets (read 2026-12-21)
+
+The CC0 decompilation dbalatoni13/nfsmw was read for this part (`AI/Common/AIVehicleRacecar.cpp`,
+`Sim/Entities/LocalPlayer.cpp`, `Physics/Behaviors/DamageVehicle.cpp`, `DamageRacer.cpp`, `EngineRacer.cpp`,
+`World/World.cpp`, `Interfaces/SimActivities/ITrafficMgr.h`), and the PC routines were read in Ghidra or as raw bytes.
+
+- The interface method `FUN_005e96d0` calls with the start pose and flag 1 is the racer's race preparation
+  (`0x004169B0`): it places the car on the ground at the pose, sets the speed, sets the heat to at least 1, and, as
+  flag bit 0 is set, resets the damage through the damageable interface; it then charges the engine's nitrous with 1.0
+  and, for a player, resets the Speedbreaker with "full" (charge 1.0, Speedbreaker off, `0x006E9B20`).
+- The object at `DAT_0092C674` is the traffic manager; its slot 1 flushes all traffic (argument 0 here, 1 from the
+  restart event).
+- The race graph's handlers (Lua chunks of the install's `GLOBAL/gameplay.bin`, decoded for this pass) call
+  `RestoreStartPositions` in the pre-race state's enter handler and again in its loading-complete handler, and fire the
+  prop-reset event only in the intro state's enter handler; the four restart handlers only change to the pre-race state.
+- The prop-reset event's destructor (`0x00624930`) calls the global prop restore (`0x0074D320`). The restart event's
+  destructor (`0x006308E0`) calls the same restore, then the skid mark removal (`0x007451A0`, whose only caller it is),
+  and the traffic manager's slot 1 with 1. The restore has one more caller (`0x005EBB10`), not identified.
+- **Rewrite:** `ready_race_start` (`scenes/world/race/restart.rs`) restores the props and prepares the lead's car at
+  every start; `begin_again` clears the lead's skid marks.
+- **Measured in the running original** (PC v1.3, hooks on the routines above; a race booted directly, and the first
+  five events of a new career played in a row by the game's own driver): every event restored the start positions
+  twice, twelve times in all, and each time every racer was prepared with flag 1, had its damage reset and its nitrous
+  charged with 1.0, and the player's Speedbreaker was reset with "full". The prop-reset event ran thirteen times, at
+  least twice in every event, each time followed by the global prop restore. No restart was run.
+- **Checked by** unit tests (`props/restore.rs`, `drive/speedbreaker.rs`) and the ignored installed test
+  `loaded_race_start_resets_the_car_and_the_ambient_police` on the unmodified PC install (a part-empty and an empty
+  nitrous tank are full after the start). **Not compared:** no capture of the rewrite shows broken props or a damaged
+  car put back at a race entry.
+
 ## 4. The pause item `pm_RestartRace`
 
 The names `pm_RestartRace` and the others are in the string table around `0x0089C294` and only referenced from unwind records
@@ -100,7 +131,8 @@ vtable); in the race variants of career it is `FUN_0051D790` too. The Resume Rac
 - Where the accepted confirmation goes (which message reaches which Lua state, and whether `restartrace` of the race graph
   ([career-scripts-events](../specs/career-scripts-events.md) section 1.1) is the receiver) was not followed: the code at
   `0x00550181` is not a function in the project and the dialog's callback table was not found. The rewrite restarts directly.
-- The classes behind `DAT_0092C674` and `DAT_0092C67C` are known only by the offsets of the calls.
+- The class behind `DAT_0092C67C` is known only by the offsets of the calls (`DAT_0092C674` is the traffic manager,
+  section 3).
 - `FUN_005fc560`'s property key `0x4393F69B` has no name in the executable's strings that was found.
 - `SetAllStaging`, `StartRaceTimers` and `NotifyCountdownDone` have no function in the project, so the countdown after a
   restart is taken from [race-mode](../specs/race-mode.md) section 2, not from the code.

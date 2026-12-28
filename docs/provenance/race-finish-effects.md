@@ -39,7 +39,7 @@
 - The screen class (constructor `0x0058E630`, a `PhotoFinishScreen`, vtable `0x008A0F30`) keeps its argument at `+0x34`:
   0 a race, 1 and 2 two other kinds (2 is the speed trap: it shows `SPEEDTRAP_GROUP` and its camera frame). For argument 0
   it takes the texture name from the race: `PHOTOFINISH_RIVAL` when the game's race kind (`+0x1964` of the race manager) is 2
-  and a test on the race (`0x005FBD90`, not read) holds, else a text field of the race (`0x005FCC60`: key `0x038A3B53`),
+  and the boss test (`0x005FBD90`, attribute `0xFF5EE5D6`) holds, else a text field of the race (`0x005FCC60`: key `0x038A3B53`),
   hashes it (`0x00460BF0`), finds the picture object `0x286A9CD4` in the package (`0x005251A0`) and swaps its texture
   (`0x0056A880`: four slots of `(texture hash, object)`). Nothing renders to a texture: the pack is
   `GLOBAL/HUDTEXTURESPHOTOFINISH.BIN` (`0x008A1764`), four textures that `blackbox_tpk::read_texture_packs` reads:
@@ -68,3 +68,13 @@
 - **Not read:** the handler's other branches (the Restart and Race Stats buttons, the speed trap's texts) beyond what
   `frontend/photo.rs` already did, the test `0x005FBD90`, the cinematic's end (whether the camera is released when the
   screen closes), and whether the player's car is taken over after the finish line. Each is in the spec's section 4.
+
+## Finish frame and score follow-up
+
+The PC constructor at 0x58E630 selects the rival frame for career context 2 with BossRace, confirmed
+by reading 0x5FBD90. The CC0 PhotoFinishScreen notification and setup reconstruction identifies the
+text group from the frame, independent of the discipline, and the zero and Quick Race cash gates.
+The separate free-roam camera uses its own group. A recorded career boss drag finish showed the
+rival frame, Winner and a two-decimal seconds value with speed, with no cash line. A normal drag
+finish previously put the rival text under the opposite-sloping drag frame. Installed package checks
+exercise both layouts. The formatting follows the PC timer's hundredths and the installed language table.

@@ -72,10 +72,9 @@ fn garage_ui_builds_with_unavailable_cars_and_fixed_liveries() {
         ..Model::default()
     };
     let context = egui::Context::default();
-    let mut open = true;
     let mut settings = crate::settings::Settings::from(crate::settings::Partial::default());
     context.begin_pass(egui::RawInput::default());
-    assert!(show(&context, &mut open, &mut model, &mut settings).is_none());
+    assert!(show(&context, &mut model, &mut settings).is_none());
     let mut output = context.end_pass();
     assert!(!output.shapes.is_empty());
     output.textures_delta.clear();

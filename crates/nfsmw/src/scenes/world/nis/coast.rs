@@ -6,7 +6,7 @@
 //! channel jumps away (a cut): from there it coasts straight on at the channel's last velocity, slowed while a brake is
 //! locked, on the ground under it [ours]. Measured against the running original over the detaches of `IntroNisDD`, this
 //! put the car a median 8.7 m from the original's, against 13.1 m for following the channel throughout and 44.6 m for
-//! coasting from the detach (private comparison, 1 run). Collisions are not modelled.
+//! coasting from the detach (private comparison, 1 run). This fallback excludes the two prologue scenes handled in opening_crash.rs.
 
 use glam::{Quat, Vec3};
 

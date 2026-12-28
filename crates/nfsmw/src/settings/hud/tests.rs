@@ -3,17 +3,17 @@
 use super::*;
 use crate::settings::{Partial, Settings, WorldTuning};
 
-const PRESETS: [HudPreset; 3] = [HudPreset::Minimal, HudPreset::Balanced, HudPreset::Advanced];
+const PRESETS: [HudPreset; 2] = [HudPreset::Original, HudPreset::Advanced];
 
 #[test]
-fn the_defaults_are_the_balanced_hud() {
+fn the_defaults_are_the_originals_hud_with_no_extras() {
     let d = HudSettings::default();
-    assert_eq!(d.preset, HudPreset::Balanced);
+    assert_eq!(d.preset, HudPreset::Original);
     assert_eq!((d.scale, d.opacity, d.text_size), (1.0, 0.9, 1.0));
-    assert_eq!((d.map_mode, d.map_opacity, d.map_zoom), (MapMode::Centered, 0.35, 1.0));
-    assert!(!d.advanced_telemetry && !d.free_roam_extras);
-    assert!(d.world_markers && d.race_info && d.pursuit_info);
-    assert_eq!(d.notifications, NotificationLevel::All);
+    assert_eq!((d.map_mode, d.map_opacity, d.map_zoom), (MapMode::Compact, 0.35, 1.0));
+    assert!(!d.advanced_telemetry && !d.free_roam_extras && !d.world_markers && !d.sounds);
+    assert!(d.race_info && d.pursuit_info);
+    assert_eq!(d.notifications, NotificationLevel::Off);
     assert!(!d.high_contrast && !d.motion_reduction);
     assert_eq!(d.palette, HudPalette::Default);
     assert_eq!((d.camera_shake, d.fov_intensity), (1.0, 1.0));
@@ -58,30 +58,26 @@ fn numbers_outside_their_range_are_clamped() {
 
 #[test]
 fn a_preset_fills_what_the_player_left_unset() {
-    let minimal = HudSettings::from_layer(HudLayer { preset: Some(HudPreset::Minimal), ..HudLayer::default() });
-    assert_eq!(minimal.preset, HudPreset::Minimal);
-    assert!(!minimal.advanced_telemetry && !minimal.free_roam_extras);
-    assert!(minimal.race_info && minimal.pursuit_info);
-    assert_eq!((minimal.notifications, minimal.map_mode), (NotificationLevel::Important, MapMode::Compact));
-    let advanced = HudSettings::from_layer(HudLayer { preset: Some(HudPreset::Advanced), ..HudLayer::default() });
-    assert!(advanced.advanced_telemetry && advanced.free_roam_extras);
-    assert_eq!((advanced.notifications, advanced.map_mode), (NotificationLevel::All, MapMode::Centered));
-    let balanced = HudSettings::from_layer(HudLayer { preset: Some(HudPreset::Balanced), ..HudLayer::default() });
-    assert_eq!(balanced, HudSettings::default());
+    let of = |preset| HudSettings::from_layer(HudLayer { preset: Some(preset), ..HudLayer::default() });
+    assert_eq!(of(HudPreset::Original), HudSettings::default());
+    let advanced = of(HudPreset::Advanced);
+    assert!(advanced.advanced_telemetry && advanced.free_roam_extras && advanced.world_markers);
+    assert_eq!((advanced.notifications, advanced.map_mode), (NotificationLevel::All, MapMode::Compact));
+    assert!(!advanced.sounds, "the HUD's own sounds are asked for on their own");
 }
 
 #[test]
 fn a_value_the_player_set_beats_the_preset() {
     let layer = HudLayer {
-        preset: Some(HudPreset::Minimal),
+        preset: Some(HudPreset::Advanced),
         map_mode: Some(MapMode::Expanded),
-        advanced_telemetry: Some(true),
+        advanced_telemetry: Some(false),
         ..HudLayer::default()
     };
     let s = HudSettings::from_layer(layer);
     assert_eq!(s.map_mode, MapMode::Expanded);
-    assert!(s.advanced_telemetry);
-    assert_eq!(s.notifications, NotificationLevel::Important, "what the player left unset still comes from the preset");
+    assert!(!s.advanced_telemetry);
+    assert_eq!(s.notifications, NotificationLevel::All, "what the player left unset still comes from the preset");
 }
 
 #[test]
@@ -109,14 +105,12 @@ fn applying_a_preset_replaces_only_the_options_it_covers() {
         palette: Some(HudPalette::Tritanopia),
         ..HudLayer::default()
     });
-    s.apply_preset(HudPreset::Minimal);
-    assert_eq!(s.preset, HudPreset::Minimal);
-    assert_eq!((s.map_mode, s.notifications), (MapMode::Compact, NotificationLevel::Important));
-    assert!(!s.advanced_telemetry && !s.free_roam_extras);
+    s.apply_preset(HudPreset::Original);
+    assert_eq!((s.preset, s.notifications), (HudPreset::Original, NotificationLevel::Off));
+    assert!(!s.advanced_telemetry && !s.free_roam_extras && !s.world_markers);
     assert_eq!((s.scale, s.palette), (1.25, HudPalette::Tritanopia), "options outside the preset stay");
-    s.apply_preset(HudPreset::Balanced);
-    assert_eq!(s.map_mode, MapMode::Centered);
-    assert_eq!(s.notifications, NotificationLevel::All);
+    s.apply_preset(HudPreset::Advanced);
+    assert!(s.world_markers && s.notifications == NotificationLevel::All);
 }
 
 #[test]
@@ -128,7 +122,7 @@ fn every_preset_covers_the_same_options() {
             l.race_info.is_some(),
             l.pursuit_info.is_some(),
             l.notifications.is_some(),
-            l.map_mode.is_some(),
+            l.world_markers.is_some(),
         ]
     };
     for preset in PRESETS {
@@ -139,7 +133,7 @@ fn every_preset_covers_the_same_options() {
             race_info: None,
             pursuit_info: None,
             notifications: None,
-            map_mode: None,
+            world_markers: None,
             ..preset.layer()
         };
         assert_eq!(rest, HudLayer::default(), "{preset} sets nothing else");
@@ -160,7 +154,7 @@ fn the_choices_round_trip_by_name_and_reject_others() {
     for v in [HudPalette::Default, HudPalette::Deuteranopia, HudPalette::Tritanopia] {
         assert_eq!(v.to_string().parse::<HudPalette>(), Ok(v));
     }
-    assert!("Minimal".parse::<HudPreset>().is_err());
+    assert!("Original".parse::<HudPreset>().is_err());
     assert!("center".parse::<MapMode>().is_err());
     assert!("some".parse::<NotificationLevel>().is_err());
     assert!("protanopia".parse::<HudPalette>().is_err());

@@ -18,7 +18,7 @@ fn the_filmic_curve_is_spelled_the_same_in_every_shader_that_has_it() {
 
 #[test]
 fn the_fused_entry_points_exist() {
-    let module = validate("treatment composite", treatment_composite::SOURCE);
+    let module = validate_composite();
     for entry in ["fs_main", "fs_main_tonemap"] {
         assert!(module.entry_points.iter().any(|e| e.name == entry), "treatment composite lacks {entry}");
     }
@@ -59,8 +59,8 @@ fn check_fused(backend: wgpu::Backends) {
                   return select(vec4<f32>(0.1, 0.2, 0.3, 1.0), vec4<f32>(4.0, 4.0, 4.0, 1.0), on);";
     let ramp = "return vec4<f32>(pos.x / 16.0, pos.y / 64.0, 0.5, 1.0);";
     for exposure in [0.5, 1.0, 2.0] {
-        let bloom = PostSettings { bloom_intensity: 1.0, tonemap: Tonemap::Aces, exposure, ..PostSettings::default() };
-        let treated = PostSettings { colour_treatment: 1.0, bloom_intensity: 0.0, ..bloom };
+        let bloom = PostSettings { physical_bloom: 1.0, tonemap: Tonemap::Aces, exposure, ..PostSettings::default() };
+        let treated = PostSettings { colour_treatment: 1.0, physical_bloom: 0.0, ..bloom };
         for (label, settings, names) in
             [("bloom", bloom, &["bloom", "tonemap"][..]), ("treatment", treated, &["scene treatment", "tonemap"][..])]
         {

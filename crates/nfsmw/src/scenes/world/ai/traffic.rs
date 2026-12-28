@@ -2,12 +2,8 @@
 //! Spec: `docs/specs/ai-traffic.md` (§3).
 
 use blackbox_driver::ramp;
-use blackbox_roads::{
-    Body, Occlusion, RandomSource, RoadNav, RoadNetwork, trail_curvature, update_occluded_position, zone,
-};
+use blackbox_roads::{Body, Neighbour, Occlusion, RandomSource, RoadNav, RoadNetwork, trail_curvature, zone};
 use glam::Vec3;
-
-use super::stop::StopLine;
 
 /// Ten ticks on the shared physics clock (6 Hz at 60 Hz). The original variable task's rate 0.1
 /// counts rendered frames, not seconds; this adapter keeps decisions independent of render rate.
@@ -27,8 +23,9 @@ const HIGHWAY_LANES: usize = 4;
 const TRAFFIC_LATERAL_G: f32 = 0.6;
 const COP_LATERAL_G: f32 = 1.6;
 const GRAVITY: f32 = 9.8;
-/// The speed a car on a free road may always ask for, so that a stopped car can pull away again. The
-/// original has no such floor and a car that has come to a halt stays on the brake.
+/// The speed a car that was parked may always ask for, so that it pulls away. Elsewhere the original's rule stands: a car
+/// that has come to a halt stays on the brake until the manager removes it
+/// (`docs/specs/traffic-race-driving.md`).
 const CREEP_SPEED: f32 = 1.0;
 /// A traffic car never asks for more than this much above its current speed per second.
 const ACCELERATION_CAP: f32 = 2.0;
@@ -50,16 +47,24 @@ fn decision_radius(speed: f32, dt: f32, radius: f32, blocked: bool) -> f32 {
     }
 }
 
-/// Refresh steering along an existing trail without advancing its cursor or choosing another road.
+/// Whether the sweep of `other` meets a traffic car's: squares around both cars whose half sizes are their sweeps, a sweep
+/// being the larger of the advertised radius and twice the speed. `mine` is the traffic car's own sweep. So a fast racer is
+/// seen long before it comes within the traffic car's own reach (`docs/specs/traffic-race-driving.md`).
+fn sweeps_meet(body: &Body, mine: f32, other: &Neighbour) -> bool {
+    let delta = other.body.position - body.position;
+    let reach = mine + other.radius.max(2.0 * other.body.velocity.length());
+    delta.x.abs() <= reach && delta.z.abs() <= reach
+}
+
+/// Refresh steering along an existing trail without advancing its cursor or choosing another road. `sweep` is the car's own.
 pub(super) fn steering_occlusion(
-    nav: &RoadNav,
+    nav: &mut RoadNav,
     body: &Body,
-    reach: f32,
-    others: impl IntoIterator<Item = Body>,
+    sweep: f32,
+    others: impl IntoIterator<Item: Into<Neighbour>>,
 ) -> Option<Occlusion> {
-    let near = others.into_iter().filter(|other| other.position.distance(body.position) < reach);
-    nav.trail()
-        .and_then(|trail| update_occluded_position(trail, body, nav.position, nav.forward, near, true, nav.half_width))
+    let near = others.into_iter().map(Into::into).filter(|other| sweeps_meet(body, sweep, other));
+    nav.update_traffic_occlusion(body, near)
 }
 
 /// How a car cruises: its speed on streets and on roads with four or more traffic lanes, and how hard it
@@ -71,22 +76,33 @@ pub struct Cruise {
     pub lateral_g: f32,
     /// A cop may accelerate as hard as it likes; traffic never asks for much more than it has.
     pub limit_acceleration: bool,
+    /// Pulls away from a standstill. Traffic of the original stays where it stopped.
+    pub sets_off: bool,
+    /// Scripted cars use a fixed speed and the direction of their target marker at junctions.
+    pub scripted_target: Option<Vec3>,
 }
 
 impl Cruise {
-    fn current_speed(&self, car: &CarState) -> f32 {
-        match self.limit_acceleration {
-            true => car.body.velocity.length(),
-            false => car.forward_speed,
+    pub fn traffic(street: f32, highway: f32) -> Self {
+        Self {
+            street,
+            highway,
+            lateral_g: TRAFFIC_LATERAL_G,
+            limit_acceleration: true,
+            sets_off: false,
+            scripted_target: None,
         }
     }
 
-    pub fn traffic(street: f32, highway: f32) -> Self {
-        Self { street, highway, lateral_g: TRAFFIC_LATERAL_G, limit_acceleration: true }
-    }
-
     pub fn patrol(street: f32, highway: f32) -> Self {
-        Self { street, highway, lateral_g: COP_LATERAL_G, limit_acceleration: false }
+        Self {
+            street,
+            highway,
+            lateral_g: COP_LATERAL_G,
+            limit_acceleration: false,
+            sets_off: false,
+            scripted_target: None,
+        }
     }
 }
 
@@ -96,11 +112,14 @@ impl Default for Cruise {
     }
 }
 
-/// The speed limit posted on the segment the cursor is on.
+/// The speed limit posted on the segment the cursor is on: the highway speed when either end of the segment has
+/// that many traffic lanes, both directions counted.
 pub fn posted_speed(net: &RoadNetwork, nav: &RoadNav, cruise: &Cruise) -> f32 {
-    let seg = net.segment(nav.segment);
-    let profile = net.profile_at(nav.segment, seg.nodes[0]);
-    let lanes = profile.zones.iter().filter(|z| z.kind == zone::TRAFFIC).count();
+    let traffic_lanes = |node: u16| {
+        let profile = net.profile_at(nav.segment, node);
+        profile.zones.iter().filter(|z| z.kind == zone::TRAFFIC).count()
+    };
+    let lanes = net.segment(nav.segment).nodes.into_iter().map(traffic_lanes).max().unwrap_or(0);
     match lanes >= HIGHWAY_LANES {
         true => cruise.highway,
         false => cruise.street,
@@ -123,8 +142,6 @@ pub struct CarState {
     /// Physical body mass; the following-distance calculation separately accounts for tractors.
     pub mass: f32,
     pub tractor: bool,
-    /// The next stop line of a signalled junction ahead, when lights are on and the car obeys them.
-    pub stop: Option<StopLine>,
 }
 
 /// The result of a think.
@@ -137,6 +154,8 @@ pub struct Think {
     pub blocked: bool,
     /// Obstacle-search radius retained until the next decision.
     pub avoidable_radius: f32,
+    /// The speed the road alone allows: the posted one, less in a bend, nothing at a dead end.
+    pub free: f32,
 }
 
 /// The stopping distance behind a car ahead: 3 m when slow up to 50 m at the top of the table.
@@ -153,35 +172,26 @@ fn following_mass(car: &CarState) -> f32 {
 }
 
 /// The other cars as a think reads them: every body of the step's snapshot (`simulation.rs`) except the thinking car
-/// `me`, in snapshot order, then the player. Nothing is copied; the snapshot is read in place.
-/// The other cars as a cop's or racer's neighbourhood test sees them: [`others`] with the avoidance radius each
-/// advertises (the player has the default).
+/// `me`, in snapshot order, then the player, with the avoidance radius each advertises (the player has the default).
+/// Nothing is copied; the snapshot is read in place.
 pub fn neighbours<'a>(
     bodies: &'a [(Body, bool)],
     radii: &'a [f32],
     me: usize,
     player: Option<Body>,
-) -> impl Iterator<Item = blackbox_roads::Neighbour> + Clone + 'a {
+) -> impl Iterator<Item = Neighbour> + Clone + 'a {
     let radius = |i: usize| radii.get(i).copied().unwrap_or(blackbox_roads::DEFAULT_AVOID_RADIUS);
     bodies
         .iter()
         .enumerate()
         .filter(move |&(i, _)| i != me)
-        .map(move |(i, b)| blackbox_roads::Neighbour { body: b.0, radius: radius(i) })
-        .chain(player.map(blackbox_roads::Neighbour::from))
-}
-
-pub fn others<'a>(
-    bodies: &'a [(Body, bool)],
-    me: usize,
-    player: Option<Body>,
-) -> impl Iterator<Item = Body> + Clone + 'a {
-    bodies.iter().enumerate().filter(move |&(i, _)| i != me).map(|(_, b)| b.0).chain(player)
+        .map(move |(i, b)| Neighbour { body: b.0, radius: radius(i) })
+        .chain(player.map(Neighbour::from))
 }
 
 /// The traffic think: keep the cursor ahead of the car, find the steering point past other cars and pick
 /// a speed. `was_blocked` is the result of the previous think (a blocked car looks further ahead). `others` are
-/// the other cars as bodies (see [`others`]).
+/// the other cars as bodies (see [`neighbours`]).
 #[cfg(test)]
 pub fn think(
     net: &RoadNetwork,
@@ -201,30 +211,28 @@ pub fn think_with_delta(
     net: &RoadNetwork,
     nav: &mut RoadNav,
     car: &CarState,
-    others: impl IntoIterator<Item = Body>,
+    others: impl IntoIterator<Item: Into<Neighbour>>,
     was_blocked: bool,
     rng: &mut impl RandomSource,
     cruise: &Cruise,
 ) -> Think {
-    let speed = cruise.current_speed(car).abs();
+    let speed = car.body.velocity.length();
     let look = decision_radius(speed, dt, car.radius, was_blocked);
     let ahead = cursor_ahead(nav, car.body.position);
     if !nav.dead_end && ahead < look {
-        nav.advance_with_lookahead(net, look - ahead, Vec3::ZERO, look, rng);
+        let toward =
+            cruise.scripted_target.map_or(Vec3::ZERO, |target| (target - car.body.position).normalize_or_zero());
+        nav.advance_with_lookahead(net, look - ahead, toward, look, rng);
     }
     let occlusion = steering_occlusion(nav, &car.body, look.max(2.0 * speed), others);
     let target = occlusion.as_ref().map_or(nav.position, |o| o.position);
     let blocked = occlusion.as_ref().is_some_and(|o| o.avoidable != 0);
-    Think {
-        target,
-        speed: compute_speed(net, nav, car, occlusion.as_ref(), cruise, dt),
-        blocked,
-        avoidable_radius: look,
-    }
+    let (speed, free) = compute_speed(net, nav, car, occlusion.as_ref(), cruise, dt);
+    Think { target, speed, free, blocked, avoidable_radius: look }
 }
 
-/// The wanted speed: the posted one, limited by the bends ahead, by the car in front and by a light that
-/// is red (or amber and still stoppable), nothing at a dead end, and never far above the current speed.
+/// The wanted speed: the posted one, limited by the bends ahead and by the car in front, nothing at a dead end, and never far
+/// above the current speed. With it comes the speed the road alone allows.
 fn compute_speed(
     net: &RoadNetwork,
     nav: &RoadNav,
@@ -232,17 +240,28 @@ fn compute_speed(
     occlusion: Option<&Occlusion>,
     cruise: &Cruise,
     dt: f32,
-) -> f32 {
+) -> (f32, f32) {
     if nav.dead_end {
-        return 0.0;
+        return (0.0, 0.0);
     }
     let posted = posted_speed(net, nav, cruise);
-    let current = cruise.current_speed(car);
+    let current = car.body.velocity.length();
     let mut desired = posted;
-    if let (Some(o), Some(trail)) = (occlusion, nav.trail()) {
-        let k = trail_curvature(trail.cookies(), o.current_index, car.body.position, o, nav.position, current);
+    let mut free = posted;
+    if cruise.scripted_target.is_none()
+        && let (Some(o), Some(trail)) = (occlusion, nav.trail())
+    {
+        let k = trail_curvature(
+            trail.cookies(),
+            o.current_index,
+            car.body.position,
+            o,
+            nav.position,
+            o.speed_along_aim(&car.body),
+        );
         let a = cruise.lateral_g * GRAVITY;
         desired = desired.min((a / (a / (posted * posted)).max(k.abs())).sqrt());
+        free = desired;
         if o.avoidable != 0 && !o.from_behind {
             let length = 2.0 * car.radius;
             let distance = (o.apex.distance(car.body.position) - length).max(0.0);
@@ -252,17 +271,16 @@ fn compute_speed(
             }
         }
     }
-    // A light that holds the car is an obstacle that stands at the stop line.
-    let light = car.stop.and_then(|stop| stop.speed_limit(current.max(0.0), car.mass));
-    desired = desired.min(light.unwrap_or(desired));
     if !cruise.limit_acceleration {
-        return desired;
+        return (desired, free);
     }
-    // The cap on how far the target may exceed the current speed would pin a stopped car to the brake (the
-    // pedals treat anything under 0.5 m/s as "stop"), so a free road always allows a walking pace. Not
-    // beyond what the light allows: at the line the car has to stay on the brake.
-    let floor = CREEP_SPEED.min(light.unwrap_or(CREEP_SPEED));
-    desired.min((current.max(0.0) + ACCELERATION_CAP * dt).max(floor))
+    let cap = current.max(0.0) + ACCELERATION_CAP * dt;
+    // The pedals read anything under 0.5 m/s as "stop", so the cap keeps a stopped car where it is.
+    let floor = match cruise.sets_off {
+        true => CREEP_SPEED,
+        false => 0.0,
+    };
+    (desired.min(cap.max(floor)), free)
 }
 
 #[cfg(test)]

@@ -51,7 +51,8 @@ impl Harness {
             mods: None,
             name: WORLD_MAP,
         };
-        WorldMapLogic { variant: MapVariant::Full, last_attached: None }.tick(&mut cx, 1.0 / 60.0);
+        WorldMapLogic { variant: MapVariant::Full, last_attached: None, route: false, free_pick: false, editor: None }
+            .tick(&mut cx, 1.0 / 60.0);
     }
 
     fn object(&self, guid: u32) -> ObjectRef {
@@ -212,4 +213,32 @@ fn the_remastered_map_hides_the_feng_list_and_card_for_the_themed_legend() {
     assert!(!h.hidden(pools::CURSOR), "the cursor still snaps onto the focused blip");
     assert!(h.hidden(pools::ROWS[0].text), "the FEng list row is hidden for the themed legend");
     assert!(h.hidden(pools::CARD), "the FEng card is hidden; the themed legend shows the distance");
+}
+
+#[test]
+#[ignore = "requires installed World Map package"]
+fn installed_rival_icon_uses_its_own_slot_and_can_be_selected() {
+    use crate::hud::RACE_RIVAL;
+    let mut h = Harness::open();
+    let mut map = frame(vec![blip(RACE_RIVAL, [0.5, 0.5])]);
+    map.session.filter = Filter::Races;
+    map.session.attached = Some(0);
+    h.tick(&map);
+    let slot = pools::slots(RACE_RIVAL)[0];
+    assert!(!h.hidden(slot));
+    assert_close(h.position(slot), [-111.0, 11.0]);
+    assert!(h.hidden(pools::slots(RACE_SPRINT)[0]));
+    assert_eq!(h.text(pools::CARD_TITLE), super::super::control::style_name(RACE_RIVAL));
+}
+
+#[test]
+#[ignore = "requires installed World Map package"]
+fn installed_free_roam_camera_does_not_consume_a_race_slot() {
+    use crate::hud::{RACE_SPEEDTRAP, SPEED_CAMERA};
+    let mut h = Harness::open();
+    let mut map = frame(vec![blip(SPEED_CAMERA, [0.5, 0.5])]);
+    map.session.filter = Filter::Races;
+    h.tick(&map);
+    assert!(!h.hidden(pools::slots(SPEED_CAMERA)[0]));
+    assert!(h.hidden(pools::slots(RACE_SPEEDTRAP)[0]));
 }

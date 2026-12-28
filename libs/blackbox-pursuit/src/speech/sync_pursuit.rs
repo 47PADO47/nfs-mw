@@ -50,7 +50,7 @@ impl Cx<'_> {
             self.core.quadrant = Quadrant::Reset;
             self.core.flags.setup_restarted = false;
             self.core.flags.pursuit_expired = false;
-            self.clear_queue();
+            self.effect(Effect::ClearWaiting);
             flows.pursuit.reacquire(self);
         }
         let out_of_contact = matches!(self.core.state, PursuitState::Searching | PursuitState::Inactive);
@@ -114,12 +114,13 @@ impl Cx<'_> {
             return;
         }
         let p = self.snap.pursuit;
-        let finished = !p.exists || p.evaded || (p.cooling_down && p.cooldown_remaining <= 0.0);
-        if !finished {
+        // The live pursuit must still be in cooldown at exactly zero for the
+        // reset branch. Only a released pursuit can also pass the expiry gate.
+        if p.exists && !(p.cooling_down && p.cooldown_remaining == 0.0) {
             return;
         }
-        if self.core.quadrant == Quadrant::Expired && (!p.exists || p.evaded) && !self.core.flags.pursuit_expired {
-            self.clear_queue();
+        if self.core.quadrant == Quadrant::Expired && !p.exists && !self.core.flags.pursuit_expired {
+            self.effect(Effect::ClearWaiting);
             self.disp_time_expired();
             self.core.quadrant = Quadrant::Reset;
             self.core.flags.pursuit_expired = true;
@@ -182,7 +183,7 @@ impl Cx<'_> {
             return;
         }
         let cops_visible = self.snap.cops.iter().any(|c| c.in_view);
-        self.clear_queue();
+        self.effect(Effect::ClearWaiting);
         if !cops_visible {
             let last = self.chan.last().map_or(0, |(_, speaker)| speaker);
             self.misc_lost_suspect(last);

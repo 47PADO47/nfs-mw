@@ -17,6 +17,8 @@ use super::rules::{Actor, Asked, Context, Env, Gone, Hold, Verdict, judge};
 pub const INTERRUPT_BONUS: i32 = 100;
 /// A line counts as heard (for the history) once it has been going this long, or when it ends.
 const HEARD_AFTER: f32 = 3.0;
+/// The event that has the number of `anytimeevents_collisionworld` but no sentence of its own.
+pub(super) const WITHOUT_SENTENCE: &str = "anytimeevents_collworld_spin";
 /// The dead air before the first line: long enough for any event's requirement.
 const NEVER_SPOKEN: f32 = 65535.0;
 
@@ -128,13 +130,15 @@ const DROPPED_KEPT: usize = 256;
 impl Dispatcher {
     /// A dispatcher for `events` (the template collection with number 0 is not an event).
     pub fn new(events: Vec<SpeechEvent>, tune: SpeechTune, rng: Rng) -> Self {
-        // Two collections can share a number (`collisionworld` and `collworld_spin`, both 98): the file has the one record,
-        // the sentence of the first, so the first keeps the number.
-        let mut by_id = HashMap::new();
+        // Two collections can share a number. The recordings have one sentence for it, so the collection whose arguments
+        // that sentence takes keeps the number, whatever the order of the database.
+        let mut by_id: HashMap<u32, SpeechEvent> = HashMap::new();
         let mut names = HashMap::new();
         for event in events.into_iter().filter(|e| e.id != 0) {
             names.insert(event.name.to_ascii_lowercase(), event.id);
-            by_id.entry(event.id).or_insert(event);
+            if by_id.get(&event.id).is_none_or(|kept| kept.name.eq_ignore_ascii_case(WITHOUT_SENTENCE)) {
+                by_id.insert(event.id, event);
+            }
         }
         let events = by_id;
         Self {
@@ -219,6 +223,11 @@ impl Dispatcher {
     pub fn playing(&self) -> Option<(u32, &Request)> {
         let current = self.current.as_ref().filter(|c| c.finished.is_none())?;
         Some((current.event, &current.request))
+    }
+
+    /// The event and the request the channel is busy with ([`Dispatcher::busy`]).
+    pub fn channel(&self) -> Option<(u32, &Request)> {
+        self.current.as_ref().map(|current| (current.event, &current.request))
     }
 
     /// The events whose lines ended since the last call, with their requests, oldest first.

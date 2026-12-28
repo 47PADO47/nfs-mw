@@ -78,6 +78,12 @@ fn pursuit_results_milestones_and_car_select_route_package_cues() {
     assert_eq!(take(), [110; 8]);
 }
 
+/// The message card posts `5C928AC2`; the table gave it no trigger, so the card opened in silence (AUDIO-036).
+#[test]
+fn the_message_cards_post_has_its_cue() {
+    assert_eq!(stock_trigger(0x5C92_8AC2), Some(14));
+}
+
 #[test]
 fn hud_cues_queue_apart_from_the_menu_sounds() {
     take();
@@ -113,10 +119,10 @@ fn equal_authored_events_survive_even_with_matching_input_feedback() {
 fn slider_gain_is_consumed_only_by_the_next_common_menu_cue() {
     let gain = blackbox_mixmap::q15_from_db(-1423);
     preview_common_level(0.5);
-    assert_eq!(class_gain(90, Group::Sfx), blackbox_mixmap::q15_from_db(-1534));
-    assert_eq!(class_gain(4, Group::Hud), 32767);
-    assert_eq!(class_gain(4, Group::Sfx), (gain * 16383) >> 15);
-    assert_eq!(class_gain(4, Group::Sfx), gain);
+    assert_eq!(class_gain(90, Group::Sfx, -1), blackbox_mixmap::q15_from_db(-1534));
+    assert_eq!(class_gain(4, Group::Hud, -1), 32767);
+    assert_eq!(class_gain(4, Group::Sfx, -1), (gain * 16383) >> 15);
+    assert_eq!(class_gain(4, Group::Sfx, -1), gain);
 }
 
 #[test]
@@ -254,14 +260,14 @@ fn installed_movie_gate_blocks_menu_cues_and_photo_keeps_them() {
     let fehud = blackbox_mixmap::ObjectRef { state: 0, instance: 0, object: 7 };
     mixer.attach(fehud, true);
     mixer.process(1.0 / 60.0);
-    assert_eq!(mixer.raw_slot(fehud, 1), Some(class_gain(4, Group::Sfx) as u16));
-    assert_eq!(mixer.raw_slot(fehud, 2), Some(class_gain(90, Group::Sfx) as u16));
+    assert_eq!(mixer.raw_slot(fehud, 1), Some(class_gain(4, Group::Sfx, -1) as u16));
+    assert_eq!(mixer.raw_slot(fehud, 2), Some(class_gain(90, Group::Sfx, -1) as u16));
     let mut audio = Audio::replay(dir, 48_000);
     let mut player = MenuPlayer::default();
-    audio.set_presentation_mix(false, true);
+    audio.set_presentation_mix(None, true);
     player.start(&mut audio, 4);
     assert!(player.active.is_empty());
-    audio.set_presentation_mix(true, false);
+    audio.set_presentation_mix(Some(true), false);
     player.start(&mut audio, 4);
     assert_eq!(player.active.len(), 1);
 }
@@ -373,4 +379,39 @@ fn installed_menu_trace_correlates_trigger_module_voice_and_silence_without_chan
     for (index, record) in records[..records.len() - 1].iter().enumerate() {
         assert_eq!(record["sequence"], index + 1);
     }
+}
+
+/// Letting go of a cue after its first tick must not shorten it: every trigger is heard as long as when its module is
+/// held until its voices have run out (the photo shutter once was cut this way). The HUD's own cues are audible.
+#[test]
+#[ignore = "needs the installed common and front-end banks (set NFSMW_GAME_DIR)"]
+fn installed_cues_are_not_cut_by_their_release() {
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let heard = |id: i32, hold: bool| {
+        let mut audio = Audio::replay(dir.clone(), 48_000);
+        let mut player = MenuPlayer::default();
+        player.start(&mut audio, id);
+        player.active.iter_mut().for_each(|cue| cue.hold |= hold);
+        let (mut last, mut peak) = (0, 0.0_f32);
+        for frame in 0..600 {
+            player.update(&mut audio, 1.0 / 60.0);
+            let loudest = audio.render_replay(800).iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+            peak = peak.max(loudest);
+            if loudest > 1e-4 {
+                last = frame + 1;
+            }
+        }
+        (last, peak)
+    };
+    let mut cut = Vec::new();
+    for id in (0..160).filter(|id| target(*id).1 != "PlayFrontEndSample_RS") {
+        let (released, peak) = heard(id, false);
+        let (held, _) = heard(id, true);
+        eprintln!("trigger {id}: {released} frames, held {held}, peak {peak:.4}");
+        if released + 1 < held {
+            cut.push((id, released, held));
+        }
+        assert!(peak > 0.001 || ![12, 14, 19].contains(&id), "the HUD's cue {id} is silent");
+    }
+    assert!(cut.is_empty(), "cut short (trigger, frames, frames held): {cut:?}");
 }

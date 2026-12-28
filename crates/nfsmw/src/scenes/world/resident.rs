@@ -3,23 +3,28 @@
 use std::collections::HashMap;
 
 use blackbox_gfx::{BlendMode, InstanceKey, MeshHandle, RenderBackend, Shading, TextureHandle};
-use blackbox_scene::{Aabb, Sidedness, blend_mode, upload_solid, upload_texture_predecoded_mips};
+use blackbox_scene::{Aabb, Sidedness, blend_mode, solid_mesh, upload_solid_mesh, upload_texture_predecoded_mips};
 use blackbox_scenery::LodModel;
 use blackbox_solid::Solid;
 use glam::Mat4;
 use nfsmw_data::world::{PropShape, SectionData};
 use std::sync::Arc;
+
+use super::texture_stream::TextureStream;
 mod cull;
 mod prepare;
 mod reflections;
 mod shadow_policy;
+mod streamed;
 pub(super) use cull::{CullEntry, CullTile, TileCull};
-pub(super) use prepare::{resolve_placed, take_prepared, worker_hook};
+pub(super) use prepare::{keep_prepared, model_spans, resolve_placed, take_prepared, take_spans, worker_hook};
 pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
-mod mesh_lifetime_tests;
+pub(super) mod mesh_lifetime_tests;
+pub(super) mod parked;
+mod parked_materials;
 
 /// One placed scenery object: up to four LOD meshes, chosen per frame
 /// (`docs/specs/scenery-lod.md`).
@@ -110,6 +115,8 @@ pub struct SectionResources {
     /// (`wet_reflections/cull.rs`).
     pub(super) reflection_cull: std::cell::OnceCell<super::wet_reflections::cull::RoadCull>,
     pub(super) normal_materials: super::materials::NormalMaterials,
+    parked_materials: parked_materials::ParkedMaterials,
+    parked_wheels: HashMap<MeshHandle, [glam::Vec3; 4]>,
     pub(super) window_materials: HashMap<[TextureHandle; 2], blackbox_gfx::WindowMaterialHandle>,
     pub materials: HashMap<u32, (TextureHandle, BlendMode)>,
     masked_fixture_texture: Option<TextureHandle>,
@@ -126,12 +133,20 @@ pub struct SectionResources {
     /// Animated textures defined here; frames may live here or in the shared sets.
     pub anims: Vec<blackbox_tpk::TextureAnim>,
     pub(super) scrolls: Vec<blackbox_tpk::TextureScroll>,
+    /// The enhanced ring shapes of the shared activity marker models, by model name hash (`effects/entry_rings.rs`).
+    pub(in crate::scenes::world) marker_shapes: HashMap<u32, super::effects::entry_rings::RingShape>,
     /// The cull data of the `Placed` list the residency keeps beside these resources, built on the first sweep after
     /// the list is final (`cull.rs`).
     pub(super) cull: std::cell::OnceCell<TileCull>,
     /// The frame (its texture hash) each animation in `anims` was last redirected to, so a frame that is still
     /// showing costs no renderer call. Filled by `animate`.
     shown_frames: std::cell::RefCell<Vec<Option<u32>>>,
+    /// The textures here that have their finest levels only near the camera; the shared sets' own (`texture_stream.rs`).
+    pub(super) stream: TextureStream,
+    /// Where the objects here wear textures of the shared sets' stream.
+    pub(super) texture_uses: Vec<super::texture_stream::Use>,
+    /// How far the textures stretch over the models here, by model; kept for the shared sets, whose models the tiles place.
+    pub(super) spans: HashMap<u32, Arc<[super::texture_stream::TexelSpan]>>,
 }
 
 impl SectionResources {
@@ -139,17 +154,25 @@ impl SectionResources {
         Self { texture_discard, ..Default::default() }
     }
 
-    pub fn upload_textures(&mut self, renderer: &mut dyn RenderBackend, data: &SectionData) {
-        self.upload_texture_list(renderer, &data.textures, &data.decoded);
-    }
-
     /// Upload textures whose hash is not resident yet. `decoded` is, per texture, the RGBA8 a loader thread made
     /// (`SectionData::decoded`); it is empty when none were made.
+    #[cfg(test)]
     pub fn upload_texture_list(
         &mut self,
         renderer: &mut dyn RenderBackend,
         textures: &[blackbox_tpk::Texture],
         decoded: &[Option<Vec<u8>>],
+    ) {
+        self.upload_coarse_list(renderer, textures, decoded, |_| 0);
+    }
+
+    /// The same for textures that may have come without some of their finest levels; `missing` says by name hash how many.
+    fn upload_coarse_list(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        textures: &[blackbox_tpk::Texture],
+        decoded: &[Option<Vec<u8>>],
+        missing: impl Fn(u32) -> u32,
     ) {
         for (i, t) in textures.iter().enumerate() {
             if self.materials.contains_key(&t.name_hash) {
@@ -158,7 +181,7 @@ impl SectionResources {
             let pixels = decoded.get(i).and_then(Option::as_deref);
             let discard = match t.name.starts_with("SKY") {
                 true => 0,
-                false => self.texture_discard,
+                false => self.texture_discard.saturating_sub(missing(t.name_hash)),
             };
             if let Some(handle) = upload_texture_predecoded_mips(renderer, t, pixels, discard) {
                 // Split even with street lights off: emission power, not the material, switches the glass, so
@@ -166,8 +189,11 @@ impl SectionResources {
                 if self.masked_fixture_texture.is_none() {
                     self.masked_fixture_texture = super::local_lights::lantern::upload(renderer, t, pixels, discard);
                 }
-                if let Some(cell) = super::materials::variation::cell(&t.name) {
-                    renderer.set_texture_variation(handle, cell);
+                if let Some(variation) = super::materials::variation::of_upload(&t.name, blend_mode(Some(t))) {
+                    renderer.set_texture_variation(handle, variation);
+                }
+                if t.name == "ROAD_STUD_OPTICS" {
+                    renderer.set_texture_retroreflective(handle);
                 }
                 self.materials.insert(t.name_hash, (handle, blend_mode(Some(t))));
                 self.sides.insert(t.name_hash, Sidedness::of(Some(t)));
@@ -237,6 +263,27 @@ impl SectionResources {
                 }
             }
             let name = solid.name.to_ascii_uppercase();
+            if name.starts_with("XS_") || name.starts_with("XO_") || name.starts_with("TRN_NEON") {
+                for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
+                    let Some(texture) = group.diffuse_texture(solid) else { continue };
+                    if group.effect_id == 0
+                        && (super::local_lights::city::sign(&name, texture).is_some()
+                            || super::local_lights::roadside::warning(&name, texture).is_some())
+                        && lookup(texture).is_some_and(|(_, blend)| blend == BlendMode::Opaque)
+                    {
+                        *material = Some(Shading::WorldEmissive);
+                    }
+                }
+            }
+            for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
+                // Added light shows only as far as its lamps have power, so it is gone by day.
+                let glowing = |(_, blend)| matches!(blend, BlendMode::Opaque | BlendMode::Additive);
+                if super::local_lights::carbon::glows(group)
+                    && group.diffuse_texture(solid).and_then(lookup).is_some_and(glowing)
+                {
+                    *material = Some(Shading::WorldEmissive);
+                }
+            }
             if night_building(&name) {
                 for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
                     let opaque = group
@@ -252,13 +299,20 @@ impl SectionResources {
                     }
                 }
             }
+            super::materials::plants::route(solid, &mut normal_materials);
             if let Some((_, glass_group)) = &split {
                 normal_materials[*glass_group] = Some(Shading::WorldEmissive);
             }
+            super::gps::arrow_material(&name, &mut normal_materials);
             let sky = solid.name.starts_with("SKY");
             let materials = super::materials::Lookup(&lookup, sky, normal_materials, &sides);
             let shading = shading_for(&solid.name);
-            if let Some(mesh) = upload_solid(renderer, solid, &materials, shading) {
+            let mut draws = solid_mesh(solid, &materials, shading);
+            self.parked_materials.apply(renderer, solid, &mut draws);
+            if let Some(mesh) = upload_solid_mesh(renderer, solid, draws) {
+                if let Some(wheels) = parked::wheels(solid) {
+                    self.parked_wheels.insert(mesh, wheels);
+                }
                 let mut fixture = super::local_lights::Fixture::read(original_solid);
                 fixture.iter_mut().for_each(|fixture| fixture.glass = use_mask);
                 if !fixture.is_empty() {
@@ -313,11 +367,41 @@ impl SectionResources {
         }
     }
 
-    pub fn mesh(&self, hash: u32, fallback: &SectionResources) -> Option<(MeshHandle, LodModel)> {
-        self.meshes.get(&hash).or_else(|| fallback.meshes.get(&hash)).map(|&(mesh, lod, _)| (mesh, lod))
+    /// The model called `hash` for what stands in section `section`: its own, else the shared one, and of those the one its city has
+    /// for itself (`city = ...` in a mod's replacement set).
+    pub fn mesh_in(
+        &self,
+        section: usize,
+        hash: u32,
+        fallback: &SectionResources,
+    ) -> Option<(MeshHandle, LodModel, MeshTraits)> {
+        let hash = self.key_in(section, hash, fallback);
+        self.meshes.get(&hash).or_else(|| fallback.meshes.get(&hash)).copied()
+    }
+
+    /// The hash that model is kept by.
+    pub fn key_in(&self, section: usize, hash: u32, fallback: &SectionResources) -> u32 {
+        let kept = |hash: &u32| self.meshes.contains_key(hash) || fallback.meshes.contains_key(hash);
+        crate::modding::content::replace::mesh_key(section, hash).filter(kept).unwrap_or(hash)
+    }
+
+    /// Forget what was worked out from the list of placed objects, because the list changed.
+    pub(super) fn forget_places(&mut self) {
+        self.cull.take();
+        self.reflection_cull.take();
+        self.fixture_places.take();
+    }
+
+    /// Free a mesh that was taken out of `meshes`, and what is known of it.
+    pub(super) fn free_mesh(&mut self, renderer: &mut dyn RenderBackend, mesh: MeshHandle) {
+        self.flare_markers.remove(&mesh);
+        self.local_fixtures.remove(&mesh);
+        self.parked_wheels.remove(&mesh);
+        renderer.destroy_mesh(mesh);
     }
 
     pub(super) fn release_normal_materials(&mut self, renderer: &mut dyn RenderBackend) {
+        self.parked_materials.release(renderer);
         for material in self.normal_materials.drain().map(|(_, handle)| handle) {
             renderer.destroy_normal_material(material);
         }
@@ -326,13 +410,15 @@ impl SectionResources {
         }
     }
 
-    pub fn release(self, renderer: &mut dyn RenderBackend) {
+    pub fn release(mut self, renderer: &mut dyn RenderBackend) {
+        self.stream.release(renderer);
         if let Some(texture) = self.masked_fixture_texture {
             renderer.destroy_texture(texture);
         }
         for (mesh, _, _) in self.meshes.into_values() {
             renderer.destroy_mesh(mesh);
         }
+        self.parked_materials.release(renderer);
         for material in self.normal_materials.into_values() {
             renderer.destroy_normal_material(material);
         }

@@ -73,8 +73,9 @@ original says nothing for it either **[install]**; the cop's own "negative backu
   first went and kept while the road keeps about the same line; on a road across the old one the car's heading chooses. **[inferred]**
 - **Off-road moment:** the id under the car comes from the parameter-map layer "Speech" (the `ParameterAccessor` named "Speech", integer field 1
   of the set at the car's position). The installed track has the layer: 26 sets, ids -1 (the default) and 0 to 27 without 8, 15 and 18
-  **[install]**. The table from that id to one of the 24 named places (`MiscSpeech::GetSPAMLocation`, a switch) was not available when this was
-  written, so the off-road moment does not use the layer yet. Dead air reads only the raw id (any place at all, id 0 or
+  **[install]**. The ids 0 to 23 are the 24 named places in the order of the parameter
+  `offroad_moment_id`; the others have no name **[decomp]**. Leaving an area counts as a change too, so a place is remarked on again after
+  the player has been away from it. Dead air reads only the raw id (any place at all, id 0 or
   more) to allow a location report (ai-pursuit-speech.md section 6.3).
 
 ## 4. What the port feeds
@@ -100,16 +101,16 @@ saw, and skips what happened before the chase began.
 | cop destroyed by a breaker | the cop is listed destroyed and inactive; the machine treats that as a wreck (`unitdisabled`) |
 
 Not raised, and why: the free-roam 911 call's smashes (`Smashed`; the cop manager's 911 state is another piece of work), the helicopter joining a
-roadblock (no sender), the guardrail, train and spin-out lines (no raiser), the off-road moment (id table), AI racers (`OtherTarget`,
-`racers_near`: this world has no racers).
+roadblock (no sender), the guardrail, train and spin-out lines (no raiser), `OtherTarget` (a racer's pursuit
+without one of the player's). `racers_near` is the nearest computer racer within `AIRacerProximity` of the camera **[decomp]**.
 
 ## 5. The radio's own sound (`GameSpeech`)
 
-For the record, since the port does not play it: **[decomp]** a line's *clarity* (0 to 10) is sent to the speech object of the dynamic mixer as
+**[decomp]** a line's *clarity* (0 to 10) is sent to the speech object of the dynamic mixer as
 `clarity / 10` in Q15 (input 3); the *pan* flag sets input 2, and the stream's azimuth is taken from the mixer's azimuth output 0; the volume of
 the stream is the mixer's output for the speaker (speaker 1: output 11, 2: output 10, 3 to 8: outputs 3 to 8, any other: output 14) as a
 percentage; the busted level (`TimeUntilBusted`, clamped to 0 to 1) goes to input 5 as Q15. The radio *chirp* is a static stitch (`AEMS_StichStatic`
-bank), played before a line (stitch 4 to 9 at random) and after it (a third of the time one of 0 to 3, else one of 7 to 21). The installed map
+bank), played before a line (stitch 4 to 9 at random) and after it (a third of the time one of 0 to 3, else one of 7 to 21); a new one is left out while the last still sounds, and a line that
+is cut off gets none after it. Its volume is output 13 of the speech object: -2 dB at rest, under the speech slider **[install]**. The installed map
 `MAPOUTPUT.dyn` names the objects involved ("Busted Meter Scaler", "Speech Ducker", "Cop Voice Pos", "@Cop Speech", "@RADIO volume") **[install]**.
-The speech object's number in the mixer map, its controllers and the stitch bank are not integrated, so none of it is applied: the speech sink
-only plays the line at the speech volume.
+The port plays the static and the levels ([stream-levels.md](stream-levels.md)); the filter, the pan and the busted muffling are not applied.

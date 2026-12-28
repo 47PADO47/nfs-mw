@@ -3,9 +3,8 @@
 
 use blackbox_feng::fe_hash_upper;
 use nfsmw_career::economy::aftermath::{CarSelectEntry, CarSelectInfo, CarStatus};
-use nfsmw_career::economy::cooling::{HeatMeter, Segment};
 
-use crate::frontend::logic::Cx;
+use crate::frontend::{heat_meter, logic::Cx};
 use crate::i18n::fmt::grouped;
 
 // Objects of `Car_Select.fng` by name hash (its dump, `nfsmw dump-screen Car_Select.fng`; the roles are the original's
@@ -32,9 +31,6 @@ const STRIKE_MARKERS: u32 = 0x39dc_21f9;
 const STRIKE_MARKER_COUNT: [u32; 2] = [0x5b87_5870, 0xea8a_ecd9];
 const RELEASE_MARKERS: u32 = 0xe998_fe99;
 const RELEASE_MARKER_COUNT: [u32; 2] = [0xcc59_b910, 0xb8f9_938a];
-/// The heat meter: its group, the multiplier image and its zoom twin, and the ten segments (`HEAT_BASE_LED_1..10`).
-const HEAT_GROUP: u32 = 0xf249_2598;
-const HEAT_X: [u32; 2] = [0x5ffe_e1d8, 0xe637_955c];
 
 // Scripts by name hash (`fe_hash_upper`, checked against the package).
 const SCRIPT_HIDE: u32 = 0x0016_a259;
@@ -42,9 +38,6 @@ const SCRIPT_SHOW: u32 = 0x001c_a7c0;
 const SCRIPT_ANIMATE: u32 = 0x5a8e_4ebe;
 const SCRIPT_APPEAR: u32 = 0x5079_c8f8;
 const SCRIPT_NORMAL: u32 = 0x6ebb_fb68;
-const SCRIPT_ON: u32 = 0x0000_063c;
-const SCRIPT_OFF: u32 = 0x0000_ccfa;
-const SCRIPT_COOL: u32 = 0x0013_ff6c;
 
 // Labels of the game's strings table.
 const LABEL_BOUNTY: u32 = 0x1757_4b0e;
@@ -152,7 +145,7 @@ fn set_text(cx: &mut Cx, name: u32, text: String) {
 }
 
 pub(super) fn hide_header(cx: &mut Cx) {
-    for name in [PIP_GROUP, STAMP_STRIP, STRIKE_MARKERS, RELEASE_MARKERS, HEAT_GROUP, FREE_ONLY] {
+    for name in [PIP_GROUP, STAMP_STRIP, STRIKE_MARKERS, RELEASE_MARKERS, heat_meter::GROUP, FREE_ONLY] {
         cx.hide(name, true);
     }
     cx.script(STAMP, SCRIPT_HIDE);
@@ -205,25 +198,6 @@ fn draw_count(cx: &mut Cx, group: u32, texts: [u32; 2], count: u32, visible: boo
     }
 }
 
-/// The meter: the multiplier icon (`HEAT_X<n>`) and the ten segments (`HEAT_BASE_LED_1..10`).
-fn draw_heat(cx: &mut Cx, meter: &HeatMeter) {
-    cx.hide(HEAT_GROUP, false);
-    let texture = fe_hash_upper(&format!("HEAT_X{}", meter.multiplier));
-    for name in HEAT_X {
-        if let Some(o) = cx.object(name) {
-            cx.rt.set_texture(o, texture);
-        }
-    }
-    for (i, segment) in meter.segments.iter().enumerate() {
-        let script = match segment {
-            Segment::Off => SCRIPT_OFF,
-            Segment::Cool => SCRIPT_COOL,
-            Segment::On => SCRIPT_ON,
-        };
-        cx.script(fe_hash_upper(&format!("HEAT_BASE_LED_{}", i + 1)), script);
-    }
-}
-
 /// The title of this mode's header: "Career" (the label the lot's owned tab uses too).
 pub(super) const LABEL_TITLE: u32 = 0x5415_c3f1;
 
@@ -244,6 +218,13 @@ pub(super) fn money_of(amount: u64) -> String {
     grouped(i64::from(u32::try_from(amount).unwrap_or(u32::MAX)))
 }
 
+/// The trade-in question takes a preformatted half-price string.
+pub(super) fn sale_question(price: u32) -> Option<crate::ui::Text> {
+    let template = crate::i18n::game(0xb4a4_0135)?;
+    let amount = money_of(u64::from(nfsmw_career::economy::sale_proceeds(price)));
+    Some(crate::ui::Text::Literal(blackbox_text::printf::fill(&template, &[&amount])))
+}
+
 /// Draws the header, the marker counts and the heat meter of a car.
 pub(super) fn draw_car(
     cx: &mut Cx,
@@ -262,7 +243,7 @@ pub(super) fn draw_car(
     cx.hide(FREE_ONLY, !free);
     draw_count(cx, STRIKE_MARKERS, STRIKE_MARKER_COUNT, strike_markers, free && strike_markers > 0);
     draw_count(cx, RELEASE_MARKERS, RELEASE_MARKER_COUNT, release_markers, !free && release_markers > 0);
-    draw_heat(cx, &HeatMeter::of(info.heat));
+    heat_meter::draw(cx, info.heat, info.heat);
 }
 
 #[cfg(test)]

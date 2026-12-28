@@ -152,3 +152,36 @@ A recording of the original game (one pursuit from heat 1 to 5: the helicopter's
 the request at heat 4, the placement distance and lift, the fuel times, the respawn wait, the unnormalised fly-out
 direction and the out-of-play removal of a hovering helicopter
 ([ai-helicopter-presence.md](../specs/ai-helicopter-presence.md) section 4). The recording is not part of the repository.
+
+## Highway approaches and terrain clearance
+
+The stock PC straight-line pursuit, height-sheet and driving routines were
+exercised in isolation with synthetic player and helicopter states. See
+[flight control and follow](../specs/ai-helicopter.md) sections 4 and 6.
+The lead retains the car's pitch. The helicopter chooses height from spatial
+distance and projects target velocity onto the horizontal approach direction.
+
+For a 12 m rise, 20 m/s travel along X and a destination 300 m ahead and
+12 m up, the flight controller keeps the 9 m working offset. It redirects
+the body to (12, 16, 0) m/s and requests approximately (76.03, 188.48, 0)
+m/s before the flight model applies its speed limit. A surface normal with
+horizontal component 0.6 along Z adds 1.296 m/s of lateral body velocity.
+A slope along the flight path contributes none. The probes supplied floor
+samples and disabled camera interference. Capture data and tooling stay private.
+
+A stock PC highway flight supplied 2,437 adjacent samples of body position, speed, terrain queries
+and the velocity written before integration. Using the observed terrain hits, the full correction agreed
+within 0.01 m/s on all samples. Restoring the previous speed missed 180. There were 145 losses of more
+than 0.1 m/s and two gains of that size. The separate far steering blend still uses a unit direction.
+
+A whole-map lookup would have introduced 181 extra short-lead corrections on the same flight. Of 2,437
+queries, 1,973 stayed inside the previous triangle. For the other 464 the drivable section at the query
+was loaded on 187 hits and absent on 277 misses. The observed loaded list and one cached triangle per
+probe account for all of them. The game's own streaming schedule can differ from the recording.
+With the two lead probes restricted to resident terrain, 32 requested velocities still differed.
+Applying the same rule to the destination matched all 2,437 within 0.01 m/s. Search, joined-city
+terrain, distance threshold and flight speed limit are unchanged.
+The user requested continued air support during ground contact under Enhanced
+police limits. That exception is specific to the remake and uses the existing
+ground observation timer. The departure log includes age, remaining fuel, mode, distance,
+speed and the most recent ground observation for diagnosing individual cases.
