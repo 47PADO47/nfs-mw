@@ -153,7 +153,7 @@ developer console and the performance overlay:
   Noto Emoji          — SIL Open Font License 1.1
   emoji-icon-font     — MIT
 The licence texts are in the epaint_default_fonts crate (fonts/*.txt) and are
-included in the generated third-party licence file of binary releases.
+included in the NOTICE file of binary releases.
 
 VP6 video decoder, linked as a git dependency of libs/blackbox-movie (not vendored):
   ruffle-rs/nihav-vp6 — https://github.com/ruffle-rs/nihav-vp6 — MIT

@@ -8,7 +8,7 @@ access. Only the job that creates the draft has write access. Review the files, 
 before publishing. Pick a stable, increasing version and check the target revision.
 
 [The packager](../tools/release_windows.py) reads only the two executables, the project's MIT and
-Apache-2.0 licences, NOTICE and the Streamline header and two SIL Open Font notices appended to it. It ignores
+Apache-2.0 licences, NOTICE and the Streamline header notice, two SIL Open Font notices and the license texts of the Rust crates appended to it. It ignores
 everything else in the build directory. It writes a flat `nfsmw-windows-x64.zip` with these five
 files and `release.json`. The latter contains the stable version without its v prefix, the full
 Git revision, and each payload file's name, byte size and SHA-256. The launcher reads the installed

@@ -8,6 +8,11 @@ import re
 import tempfile
 import zipfile
 
+try:
+    from tools import third_party_notices
+except ImportError:  # Run as a script.
+    import third_party_notices
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = ("nfsmw.exe", "nfsmw-launcher.exe")
@@ -22,7 +27,7 @@ def check_tag(tag):
         raise ValueError("Expected a stable version tag like v1.2.3")
 
 
-def build(binary_dir, output, tag, revision):
+def build(binary_dir, output, tag, revision, crates):
     check_tag(tag)
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("Expected a full Git revision")
@@ -34,6 +39,7 @@ def build(binary_dir, output, tag, revision):
     notice += b"\n\n" + (ROOT / "docs/streamline-header-notice.md").read_bytes()
     for name in FONTS:
         notice += b"\n\n" + (ROOT / "assets/fonts" / name).read_bytes()
+    notice += b"\n\n" + crates.encode()
     files = []
     total = 0
     with tempfile.TemporaryDirectory(dir=output) as temp:
@@ -72,4 +78,5 @@ if __name__ == "__main__":
     parser.add_argument("--tag", required=True)
     parser.add_argument("--revision", required=True)
     args = parser.parse_args()
-    print(build(args.bin, args.out, args.tag, args.revision))
+    crates = third_party_notices.notices(third_party_notices.metadata())
+    print(build(args.bin, args.out, args.tag, args.revision, crates))
