@@ -113,9 +113,11 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     var lamps = vec3(0.0);
     let eye = globals.camera_pos.xyz - in.world;
     if globals.fog_range.w < 0.5 {
-        let reached = local_lights(in.world, receiver, eye, film.power, in.normal, film.power, 0.0, 0.0, vec2(film.streak, 0.0));
+        // The plain highlight, not the glint: this shader covers most of the screen, and carrying the code for streaks and
+        // mirrored lamps slows it even in dry weather.
+        let reached = local_lights(in.world, receiver, eye, film.power, receiver, 0.0, 0.0, 0.0, vec2(0.0));
         local = reached.diffuse;
-        lamps = reached.glint;
+        lamps = reached.specular;
     }
     // Daytime in-scattering can otherwise light far scenery as if the sun were still up.
     var rgb = 2.0 * texel.rgb * (light + local);

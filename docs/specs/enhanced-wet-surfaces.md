@@ -60,19 +60,21 @@ travels in the fraction of `TextureVariation::layer_code`:
 - **Porous** (the rule: concrete, brick, rock, soil, bark): clearly darker, a little more saturated, a soft sheen at low
   angles. Near-white parts of such a picture, mostly painted lines, have no pores and keep their brightness.
 - **Hard** (metal, paint, plastic, tiles, signs): hardly darker, with a tighter reflection of lamps, sun and sky.
-- **Plant** (grass and all leaf materials): slightly darker, a very faint sheen, no lamp highlights.
+- **Plant** (grass and all leaf materials): slightly darker, a very faint sheen, no lamp highlights. Crowns only darken, by one
+  factor and without looking for a roof: they overlap over much of the screen.
 - **Never**: water, neon, lamps and backdrops.
 
 Level surfaces take the full dampness, walls about three fifths of it, in broad soft runs of world-anchored noise, and
 undersides none. Level porous ground also gets thin patches of standing water: the road's threshold raised by 0.24, so there
 are fewer. Sidewalks and plazas of the reflective family keep the road's puddles and get three fifths of the darkening on top.
-The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. It reflects a smooth sky of the horizon colour, which is darker near the horizon where buildings and trees
-stand; it is no picture of the surroundings. Normal variance inside a pixel widens the highlights, and nothing moves with
-time, so they do not sparkle.
+The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. It
+reflects a smooth sky of the horizon colour, which is darker near the horizon where buildings and trees stand; it is no
+picture of the surroundings. Normal variance inside a pixel widens the highlights, and nothing moves with time, so they do
+not sparkle. Normal-mapped scenery stretches lamps towards the eye on level ground as the road does; the plain world material
+shows a simple highlight, because the longer code slowed that shader even in dry weather.
 
 The tunnel, garage and overpass zones of the region data are the roofs (`RenderBackend::set_rain_roofs`, the 16
-nearest within 250 m):
-scenery below the ceiling is dry from five metres inside the outline, and above it wet. Awnings, canopies and porches are not
+nearest within 250 m): scenery below the ceiling is dry from five metres inside the outline, and above it wet. Awnings, canopies and porches are not
 in that data, so the ground under them gets wet.
 
 ## Contact effects and limits
