@@ -12,7 +12,7 @@ use crate::{job::Progress, safe_path};
 
 mod alternative;
 pub mod batch;
-mod net;
+pub(crate) mod net;
 mod package;
 pub mod repair;
 pub mod saved;

@@ -1,7 +1,7 @@
 //! Whether there is a newer version, and what changed: asked of GitHub's public API, for the repository and branch this build came from.
 //!
 //! The question holds the repository, the branch and this build's own revision, and a fixed program name. Nothing about the player or the
-//! PC is in it. Nothing is downloaded or installed: the page opens in the browser.
+//! PC is in it. A check only reads metadata. Package downloads need an explicit click.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use ureq::Agent;
 use ureq::tls::{TlsConfig, TlsProvider};
 
 /// Where this project lives when the build does not say.
-const REPOSITORY: &str = "47PADO47/nfs-mw";
+pub(crate) const REPOSITORY: &str = "47PADO47/nfs-mw";
 const BRANCH: &str = "main";
 /// The value of "follow" that means the releases instead of a branch.
 pub const RELEASES: &str = "releases";
@@ -24,6 +24,7 @@ const LISTED: u64 = 60;
 pub struct Build {
     /// The commit it was built from.
     pub revision: Option<String>,
+    pub version: Option<String>,
     pub repository: Option<String>,
     pub follow: Option<String>,
     /// The mods folder that comes with the build, until the player picks one.
@@ -36,11 +37,15 @@ pub struct Build {
 
 impl Build {
     pub fn read(folder: &Path) -> Self {
+        let release = crate::updater::package::Manifest::read(folder).ok();
         let text = std::fs::read_to_string(folder.join("BUILD.json")).unwrap_or_default();
         let json: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
         let text = |value: &Value| value.as_str().map(str::to_owned);
         Self {
-            revision: text(&json["revision"]).filter(|revision| is_revision(revision)),
+            revision: text(&json["revision"])
+                .filter(|revision| is_revision(revision))
+                .or_else(|| release.as_ref().map(|m| m.revision.clone())),
+            version: release.map(|m| m.version),
             repository: text(&json["update"]["repository"]),
             follow: text(&json["update"]["follow"]),
             mods_dir: text(&json["launcher"]["mods_dir"]).map(|dir| folder.join(dir)),
@@ -49,6 +54,13 @@ impl Build {
                 .and_then(|dir| std::path::absolute(folder.join(dir)).ok())
                 .filter(|dir| dir.is_dir()),
         }
+    }
+
+    pub fn label(&self) -> String {
+        if let Some(version) = &self.version {
+            return format!("Version {version}");
+        }
+        self.short().map_or_else(|| "Most Wanted".to_string(), |short| format!("Version {short}"))
     }
 
     /// The first letters of the revision, as people write it.
@@ -134,16 +146,35 @@ fn is_revision(text: &str) -> bool {
 }
 
 /// Ask GitHub.
-pub fn check(source: &Source, build: &Build) -> Result<Answer> {
-    source.check()?;
-    let revision = build.revision.as_deref().context("this build does not say which version it is (no BUILD.json)")?;
+pub struct News {
+    pub answer: Result<Answer, String>,
+    pub release: Result<Option<crate::updater::Release>, String>,
+}
+
+pub fn check(source: &Source, build: &Build) -> News {
     let agent = agent();
+    let answer = branch(source, build, &agent).map_err(|e| e.to_string());
+    let release = match (&build.version, source.repository.as_str(), source.follow.as_str()) {
+        (Some(current), REPOSITORY, BRANCH | RELEASES) if cfg!(windows) => {
+            crate::updater::latest(current, &agent).map_err(|e| e.to_string())
+        }
+        _ => Ok(None),
+    };
+    News { answer, release }
+}
+
+fn branch(source: &Source, build: &Build, agent: &Agent) -> Result<Answer> {
+    source.check()?;
+    let revision = build
+        .revision
+        .as_deref()
+        .context("This copy has no version information. Get a complete release to check for changes.")?;
     let api = format!("https://api.github.com/repos/{}", source.repository);
     let site = format!("https://github.com/{}", source.repository);
     let (target, name, page) = match source.follow == RELEASES {
         true => {
-            let Some(release) = get(&agent, &format!("{api}/releases/latest"))? else {
-                bail!("{} has no releases yet. Follow a branch instead.", source.repository);
+            let Some(release) = get(agent, &format!("{api}/releases/latest"))? else {
+                bail!("There is no download yet.");
             };
             let tag = release["tag_name"].as_str().context("the release has no name")?.to_owned();
             let page = format!("{site}/releases/tag/{tag}");
@@ -153,7 +184,7 @@ pub fn check(source: &Source, build: &Build) -> Result<Answer> {
     };
     // The first page of an answer carries every changed file, so the number of changes is asked with an empty second page.
     let compare = |per_page: u64, page: u64| {
-        get(&agent, &format!("{api}/compare/{revision}...{target}?per_page={per_page}&page={page}"))
+        get(agent, &format!("{api}/compare/{revision}...{target}?per_page={per_page}&page={page}"))
     };
     let Some(summary) = compare(1, 2)? else { return Ok(Answer::Unknown { page }) };
     let count = summary["ahead_by"].as_u64().context("GitHub gave an answer this version does not know")?;
@@ -170,6 +201,7 @@ fn agent() -> Agent {
     let config = Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
+        .max_redirects(0)
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(20)))
         .user_agent("nfsmw-launcher")
@@ -178,7 +210,7 @@ fn agent() -> Agent {
 }
 
 /// The answer at `url`; `None` when there is nothing there.
-fn get(agent: &Agent, url: &str) -> Result<Option<Value>> {
+pub(crate) fn get(agent: &Agent, url: &str) -> Result<Option<Value>> {
     let request = agent.get(url).header("Accept", "application/vnd.github+json");
     let mut answer = request.call().context("GitHub cannot be reached. Is the PC online?")?;
     match answer.status().as_u16() {

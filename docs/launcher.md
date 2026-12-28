@@ -118,11 +118,18 @@ See [disc and texture formats](formats/xbox-art.md) for edition checks and the s
 
 ## Updates
 
-Nothing is asked until the player presses the button, or switches on the check at each start. The launcher asks the public GitHub API which commits
-come after the revision this build was made from, and shows their titles. The request holds the repository, the branch
-and that revision, and a fixed client name. It installs nothing.
+Windows packages follow **47PADO47/nfs-mw**, branch **main**. Press **Check for updates** on Play
+or enable the check at startup under Updates. The public GitHub API receives the repository, branch,
+installed revision and client name. Play shows the latest changes. Updates shows the longer list.
+Branch changes can appear before there is a new download.
 
-The revision comes from `BUILD.json` beside the launcher. That file can also set where a build looks:
+**Update** appears for a newer published Windows package. It downloads the game and launcher together,
+checks the archive and each file, keeps the previous version and restarts the launcher. Close the game
+first. **Go back to version …** under Updates restores the previous package without a download.
+These actions leave your settings, saves and mods alone. See [Windows releases](windows-releases.md).
+
+The release version and revision come from `release.json`. A separate `BUILD.json` can override where
+a local build looks:
 
 ```json
 {
@@ -138,6 +145,8 @@ win, and are the only ones saved. `profile_dir` is for a set of builds that shar
 `BLACKBOX_PROFILE_DIR` is not set, the launcher starts itself again with it, so the program can be opened directly.
 
 `follow` is a branch, or `releases` for the newest published release. The player can change both.
+Other repositories and branches are for reading changes only. Only the official main branch and
+releases setting offer executable downloads, and only for a complete Windows release package.
 
 ## Pictures for checking the look
 

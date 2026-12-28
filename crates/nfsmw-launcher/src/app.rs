@@ -147,7 +147,8 @@ pub struct App {
     pub loading_picture: Option<Job<Option<eframe::egui::ColorImage>>>,
     pub dialog: Option<Dialog>,
     pub message: Option<(Mark, String)>,
-    pub checking: Option<Job<Result<Answer, String>>>,
+    pub checking: Option<Job<updates::News>>,
+    pub upgrade: ui::updates::Upgrade,
     pub answer: Option<Result<Answer, String>>,
     pub repository: String,
     pub follow: String,
@@ -199,6 +200,7 @@ impl App {
             dialog: None,
             message: None,
             checking: None,
+            upgrade: ui::updates::Upgrade::new(&paths.build),
             answer: None,
             repository: source.repository,
             follow: source.follow,
@@ -299,9 +301,7 @@ impl App {
             let name = path.display().to_string();
             *slot = picture.map(|picture| ctx.load_texture(name, picture, TextureOptions::LINEAR));
         }
-        if let Some(answer) = take(&mut self.checking) {
-            self.answer = Some(answer);
-        }
+        self.collect_update(ctx);
         self.collect_actions(ctx);
         self.collect_xbox(ctx);
         self.collect_sources(ctx);
@@ -381,6 +381,7 @@ impl App {
         self.searching.is_some()
             || self.reading.is_some()
             || self.checking.is_some()
+            || self.upgrade.busy()
             || self.art.is_none()
             || self.adding.is_some()
             || self.xbox.checking.is_some()
@@ -421,7 +422,7 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.collect(ctx);
-        if self.gallery.is_some() {
+        if self.gallery.is_some() || self.upgrade.busy() {
             return;
         }
         self.keys(ctx);
@@ -445,9 +446,10 @@ impl eframe::App for App {
                 return;
             }
             ui.scope_builder(UiBuilder::new().max_rect(menu), |ui| {
-                ui.add_enabled_ui(self.xbox.installing.is_none() && !self.browser.installing(), |ui| {
-                    self.show_menu(ui)
-                });
+                ui.add_enabled_ui(
+                    self.xbox.installing.is_none() && !self.browser.installing() && !self.upgrade.busy(),
+                    |ui| self.show_menu(ui),
+                );
             });
             ui.scope_builder(UiBuilder::new().max_rect(page), |ui| match self.page {
                 Page::Play => self.show_home(ui),
@@ -465,7 +467,7 @@ impl eframe::App for App {
         }
         let busy = self.is_busy();
         if let Some(shot) = &mut self.shot {
-            shot.step(ui.ctx(), busy, self.browser.show_progress());
+            shot.step(ui.ctx(), busy, self.browser.show_progress() || self.upgrade.show_progress());
         }
     }
 }

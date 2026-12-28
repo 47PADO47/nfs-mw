@@ -1,0 +1,65 @@
+name: Draft Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version tag, for example v1.2.3
+        type: string
+        required: true
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      TAG: ${{ inputs.version || github.ref_name }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - id: version
+        shell: pwsh
+        run: |
+          python -c "from tools.release_windows import check_tag; import os; check_tag(os.environ['TAG'])"
+          if ($LASTEXITCODE) { exit 1 }
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
+      - name: Build native game and launcher
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p nfsmw --bin nfsmw --no-default-features --features mimalloc,multiplayer
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --locked --release -p nfsmw-launcher
+      - name: Package verified files
+        run: python tools/release_windows.py --tag "$env:TAG" --revision "$env:GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/nfsmw-windows-x64.zip
+          if-no-files-found: error
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          gh release create "$TAG" nfsmw-windows-x64.zip --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "Most Wanted $TAG" --generate-notes

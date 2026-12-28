@@ -24,6 +24,7 @@ mod safe_path;
 mod shot;
 mod sources;
 mod ui;
+mod updater;
 mod updates;
 mod versions;
 mod xbox;
@@ -33,7 +34,15 @@ use std::process::Command;
 use eframe::egui::{ViewportBuilder, vec2};
 
 fn main() -> anyhow::Result<()> {
-    let shot = shot::Shot::from_arguments(std::env::args().skip(1))?;
+    let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--finish-update") {
+        return updater::transaction::worker();
+    }
+    let updated = mode.as_deref() == Some("--updated");
+    let shot = shot::Shot::from_arguments(std::env::args().skip(1 + usize::from(updated)))?;
+    if !updated && let Some(root) = std::env::current_exe()?.parent() {
+        updater::transaction::recover(root)?;
+    }
     if let Some(profile) = profile() {
         return restart(&profile, shot.is_some());
     }
@@ -52,7 +61,13 @@ fn main() -> anyhow::Result<()> {
     let run = eframe::run_native(
         "nfsmw-launcher",
         options,
-        Box::new(move |created| Ok(Box::new(app::App::new(&created.egui_ctx, paths, shot)))),
+        Box::new(move |created| {
+            let app = app::App::new(&created.egui_ctx, paths, shot);
+            if updated {
+                updater::transaction::ready(&app.paths.build)?;
+            }
+            Ok(Box::new(app))
+        }),
     );
     run.map_err(|error| anyhow::anyhow!("the window did not open: {error}"))
 }
