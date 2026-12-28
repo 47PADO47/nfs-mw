@@ -113,6 +113,30 @@ pub fn row_at(point: Vec2, list: &MenuList, aspect: f32, text_size: f32) -> Opti
 }
 
 impl Parts<'_, '_> {
+    /// Keep the car clear in the centre. Only the identity and the live bindings sit on the foot shade.
+    pub(super) fn showcase(&mut self, list: &MenuList) {
+        let frame = self.frame();
+        let sizing = frame.sizing();
+        let window = frame.window();
+        let ink = self.colour(keys::INK, 1.0);
+        let bottom = window.max_y();
+        let top = bottom - sizing.units(170.0);
+        let bounds = edges(window.min_x(), top, window.max_x(), bottom);
+        let [strength, ..] = self.shade(Kind::Showroom, [0.0; 4]);
+        self.shape(
+            Shape::new().upright().down(bounds, clear(ink), fade(ink, 0.92)).named(Kind::Showroom.name(), strength),
+        );
+        let come = ease_out(self.pace().open, COME_SECS);
+        let left = frame.text_left();
+        let room = frame.safe().max_x() - left;
+        let y = frame.footer_y() + sizing.units(8.0) * (1.0 - come);
+        let maker = Label::heading(list.message.to_uppercase(), MAKER_SIZE).colour(keys::ACCENT).fitted(room, sizing);
+        let model = Label::stencil(list.title.to_uppercase(), 40.0).fitted(room, sizing);
+        self.text(maker.opacity(come), (left, y - sizing.units(76.0)), Align::Left);
+        self.text(model.opacity(come), (left, y - sizing.units(48.0)), Align::Left);
+        self.footer(&list.hints);
+    }
+
     /// The showroom, its bars at `bars`.
     pub(super) fn showroom(&mut self, list: &MenuList, bars: [f32; 3]) {
         let Some((name, card)) = shown(list) else { return };

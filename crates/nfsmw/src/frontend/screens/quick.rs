@@ -228,6 +228,7 @@ impl Screens {
                 | MenuStyle::Blacklist
                 | MenuStyle::Rival
                 | MenuStyle::Showroom
+                | MenuStyle::Showcase
                 | MenuStyle::Shop
                 | MenuStyle::Inbox
                 | MenuStyle::Palette

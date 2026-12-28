@@ -25,6 +25,33 @@ pub(super) fn page(title: String, name: String, card: CarCard) -> MenuList {
     }
 }
 
+/// The car alone with the orbit controls. The name and maker use the same labels as the selector.
+pub(super) fn showcase((name, maker): (String, String)) -> MenuList {
+    let title = match name.split_at_checked(maker.len()) {
+        Some((brand, model))
+            if !maker.is_empty()
+                && brand.eq_ignore_ascii_case(&maker)
+                && model.starts_with(char::is_whitespace)
+                && !model.trim().is_empty() =>
+        {
+            model.trim_start().to_owned()
+        }
+        _ => name,
+    };
+    MenuList {
+        title,
+        message: maker,
+        entries: Vec::new(),
+        selected: 0,
+        first: 0,
+        hints: Vec::new(),
+        style: MenuStyle::Showcase,
+        nudge: None,
+        scroll: 0.0,
+        aspect: DEFAULT_ASPECT,
+    }
+}
+
 /// The written name of a car of the pool and of its maker.
 pub(super) fn names(car: &PoolCar) -> (String, String) {
     let maker = car.manufacturer.and_then(text::manufacturer).unwrap_or_default();
@@ -72,6 +99,21 @@ pub(super) fn press(row: usize, pick: Pick) -> Option<Press> {
 mod tests {
     use super::*;
     use crate::frontend::logic::Way;
+
+    #[test]
+    fn showcase_splits_an_included_brand_once() {
+        for (name, maker, model) in [
+            ("Lexus IS300", "LEXUS", "IS300"),
+            ("IS300", "LEXUS", "IS300"),
+            ("BMW", "BMW", "BMW"),
+            ("BMW325", "BMW", "BMW325"),
+            ("911 Turbo", "", "911 Turbo"),
+        ] {
+            let card = showcase((name.into(), maker.into()));
+            assert_eq!(card.title, model);
+            assert_eq!(card.message, maker);
+        }
+    }
 
     #[test]
     fn a_press_steps_or_opens_a_list_and_passing_over_does_nothing() {

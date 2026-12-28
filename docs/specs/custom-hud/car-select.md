@@ -58,3 +58,11 @@ the race beside the car (`CarCard::race`, `ListScreen::Brief`, `frontend/quick_p
 A press on an arrow steps, a press on a list opens it (`showroom::row_at`, `frontend/car_card.rs`). The pointer passing over
 a part does nothing, since it would change the car on its way to something else. The hints at the foot are pressed as on
 every menu.
+
+## Showcase
+
+**[host]** In Custom, the garage, the car lot and Custom Race share a view of the car with just the
+maker and model at the lower left and the binding-aware View Car, Zoom and Back controls at the foot.
+The car fills the stage. There are no browser rows, list arrows, counter, ratings or package brackets.
+The original interface and a mod theme keep their authored layouts. The garage can show the current
+unsaved preview, including during career customization. The lot retains its selected row and room.
