@@ -115,7 +115,12 @@ impl Running {
 }
 
 /// The last lines of a log, without colour codes.
-pub fn tail(path: &Path) -> Vec<String> {
+fn tail(path: &Path) -> Vec<String> {
+    recent(path, SHOWN_LINES)
+}
+
+/// A long backtrace can push the panic itself off the short crash screen.
+pub fn recent(path: &Path, count: usize) -> Vec<String> {
     let Ok(mut file) = File::open(path) else { return Vec::new() };
     let length = file.metadata().map_or(0, |m| m.len());
     let mut bytes = Vec::new();
@@ -127,7 +132,7 @@ pub fn tail(path: &Path) -> Vec<String> {
     }
     let text = String::from_utf8_lossy(&bytes);
     let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(SHOWN_LINES)..].iter().map(|line| plain(line)).collect()
+    lines[lines.len().saturating_sub(count)..].iter().map(|line| plain(line)).collect()
 }
 
 fn plain(line: &str) -> String {

@@ -1,9 +1,12 @@
-//! Logs can contain arbitrary mod output, command lines, player names and save data.
-//! Retain only known levels, components and events. Never copy a substring of a line.
+//! Keep actionable diagnostics and a short trace from our crates. Every line
+//! still passes through the privacy filter, including the text after a panic.
+use super::privacy::Filter;
 use crate::play;
+use regex::Regex;
 use std::path::Path;
+use std::sync::LazyLock;
 
-pub(super) fn last(folder: &Path) -> String {
+pub(super) fn last(folder: &Path, filter: Option<&Filter>) -> String {
     let status = folder.join(play::EXIT);
     let code = std::fs::metadata(&status)
         .ok()
@@ -21,7 +24,7 @@ pub(super) fn last(folder: &Path) -> String {
             (meta.len() > 0).then_some((meta.modified().ok()?, path))
         })
         .max_by_key(|(time, _)| *time);
-    let lines = log.map(|(_, path)| play::tail(&path)).unwrap_or_default();
+    let lines = log.map(|(_, path)| play::recent(&path, 512)).unwrap_or_default();
     let panic = lines.iter().any(|line| line.contains("panicked at"));
     let dump = dumps(folder)
         || std::env::var_os("LOCALAPPDATA").is_some_and(|root| dumps(&Path::new(&root).join("CrashDumps")));
@@ -31,7 +34,8 @@ pub(super) fn last(folder: &Path) -> String {
         (false, true) => "Dump found",
         _ => "None found",
     };
-    format!("Last game exit code: {exit}\nCrash data: {data}\n\nLast log (filtered)\n{}", filtered(&lines))
+    let text = filter.map_or_else(|| "Log omitted for privacy".to_owned(), |filter| filtered(&lines, filter));
+    format!("Last game exit code: {exit}\nCrash data: {data}\n\nLast log (filtered)\n{text}")
 }
 
 fn dumps(dir: &Path) -> bool {
@@ -41,68 +45,82 @@ fn dumps(dir: &Path) -> bool {
     })
 }
 
-pub(super) fn filtered(lines: &[String]) -> String {
+pub(super) fn filtered(lines: &[String], filter: &Filter) -> String {
+    static HEADER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)^\[?(?:\d{4}-\d\d-\d\dT[\d:.+Z-]+\s+)?(warn|error|info)\b").unwrap());
+    static FRAME: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^\s*(\d+):\s+(?:0x[\da-fA-F]+\s+-\s+)?(<?(?:nfsmw\w*|blackbox_\w+|game_install|save_store|ea_\w+)::.+)",
+        )
+        .unwrap()
+    });
+    static NUMBERED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d+:\s").unwrap());
+    static HASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"::h[0-9a-f]{16}$").unwrap());
     let mut events = Vec::new();
-    for line in &lines[lines.len().saturating_sub(24)..] {
-        let lower = line.to_ascii_lowercase();
-        let event = describe(&lower);
-        if events.last() != Some(&event) {
-            events.push(event);
+    let mut panic_text = 0;
+    let mut in_trace = false;
+    let mut frames = 0;
+    let mut own_frame = false;
+    for line in lines {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        let level = HEADER.captures(&lower).and_then(|caps| caps.get(1)).map(|m| m.as_str());
+        match level {
+            _ if lower.contains("panicked at") || lower.starts_with("panic:") => {
+                panic_text = 3;
+                in_trace = false;
+                frames = 0;
+            }
+            Some(level) => {
+                panic_text = 0;
+                in_trace = false;
+                if level == "info" && !startup(&lower) {
+                    continue;
+                }
+            }
+            None if lower.starts_with("stack backtrace:") || lower.starts_with("backtrace:") => {
+                in_trace = true;
+                own_frame = false;
+                panic_text = 0;
+                continue;
+            }
+            None if in_trace => {
+                if NUMBERED.is_match(line) {
+                    own_frame = false;
+                    if frames < 5
+                        && let Some(frame) = FRAME.captures(line)
+                    {
+                        let symbol = HASH.replace(&frame[2], "");
+                        if let Some(clean) = filter.clean(&format!("{}: {symbol}", &frame[1])) {
+                            events.push(clean);
+                            frames += 1;
+                            own_frame = true;
+                        }
+                    }
+                    continue;
+                }
+                if !own_frame || !lower.starts_with("at ") || !lower.contains(".rs:") {
+                    continue;
+                }
+                own_frame = false;
+            }
+            None if panic_text > 0 && !lower.starts_with("note:") => panic_text -= 1,
+            None => continue,
+        }
+        if let Some(clean) = filter.clean(trimmed)
+            && events.last() != Some(&clean)
+        {
+            events.push(clean);
         }
     }
     if events.is_empty() {
         return "No log available".into();
     }
-    events.join("\n")
+    events[events.len().saturating_sub(24)..].join("\n")
 }
 
-fn describe(line: &str) -> String {
-    let has = |needle: &&str| line.contains(*needle);
-    let level =
-        line.split(|c: char| !c.is_ascii_alphabetic()).filter(|word| !word.is_empty()).take(10).find_map(|word| {
-            match word {
-                "error" => Some("ERROR"),
-                "warn" => Some("WARN"),
-                "info" => Some("INFO"),
-                "debug" => Some("DEBUG"),
-                "trace" => Some("TRACE"),
-                _ => None,
-            }
-        });
-    let area = ["wgpu", "vulkan", "dx12", "dlss", "fsr", "renderer", "audio", "frontend", "world", "mods", "nfsmw"]
-        .into_iter()
-        .find(has);
-    let event = [
-        ("panicked at", "Panic"),
-        ("access violation", "Access violation"),
-        ("out of memory", "Out of memory"),
-        ("outofmemory", "Out of memory"),
-        ("device_lost", "Device lost"),
-        ("device lost", "Device lost"),
-        ("devicelost", "Device lost"),
-        ("dxgi_error_device_removed", "Device removed"),
-        ("dxgi_error_device_hung", "Device hung"),
-        ("validation error", "Validation error"),
-        ("shader", "Shader"),
-        ("permission denied", "Permission denied"),
-        ("access is denied", "Access denied"),
-        ("not found", "Not found"),
-        ("no such file", "Missing file"),
-        ("cannot find", "Missing file"),
-        ("timed out", "Timeout"),
-        ("failed to load", "Load failed"),
-        ("failed to open", "Open failed"),
-        ("install:", "Install <game folder>"),
-        ("log file:", "Log <log folder>"),
-        ("adapter", "Graphics adapter"),
-        ("pipeline", "Pipeline"),
-        ("swapchain", "Swap chain"),
-        ("loading", "Loading"),
-        ("loaded", "Loaded"),
-        ("starting", "Starting"),
-        ("exiting", "Exiting"),
-    ]
-    .into_iter()
-    .find_map(|(pattern, label)| line.contains(pattern).then_some(label));
-    [level, area, Some(event.unwrap_or("<text omitted>"))].into_iter().flatten().collect::<Vec<_>>().join("  ")
+fn startup(line: &str) -> bool {
+    ["install:", "log file:", "renderer:", "graphics:", "adapter", "backend:", "resolution:", "upscaler:", "window:"]
+        .iter()
+        .any(|key| line.contains(key))
 }

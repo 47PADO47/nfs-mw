@@ -40,8 +40,10 @@ download. See [optional graphics files](windows-releases.md#optional-graphics-fi
 
 Choose **Report a bug** below the menu or beside **Try again** after a crash. Check the preview
 for personal information. It lists system details, settings, enabled mods, the last exit code
-and any sign of a crash. The end of the log shows recognized events only. Free text is left out
-because it can contain personal details. **Copy raw log** on the crash screen skips this filter.
+and any sign of a crash. It keeps recent warnings, errors, startup details and the first few
+game frames of a panic. The launcher filters paths, account and profile names, addresses and
+credentials, but messages can still contain personal details. Review them before sharing.
+**Copy raw log** on the crash screen skips this filter.
 
 **Copy** and **Save to file** use the text in the preview. **Open GitHub** copies that text and
 opens the project's bug form with the version and short system summary in the link. Paste the

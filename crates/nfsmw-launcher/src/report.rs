@@ -13,6 +13,9 @@ use toml::Table;
 
 mod log;
 #[cfg(test)]
+mod log_tests;
+mod privacy;
+#[cfg(test)]
 mod tests;
 #[cfg(windows)]
 mod windows;
@@ -76,12 +79,17 @@ struct Hardware {
 struct Private(Vec<String>);
 
 impl Private {
-    fn local() -> Self {
-        let names = ["USERNAME", "COMPUTERNAME", "USER", "HOSTNAME"]
+    fn local(settings: &Table) -> Self {
+        let names = ["USERNAME", "COMPUTERNAME", "USER", "HOSTNAME", "NFSMW_NET_NAME"]
             .into_iter()
             .filter_map(|key| std::env::var(key).ok())
             .chain(
                 std::env::var_os("USERPROFILE").and_then(|root| Some(Path::new(&root).file_name()?.to_str()?.into())),
+            )
+            .chain(
+                ["net_name", "player", "player_name", "profile_name", "save_name", "alias"]
+                    .into_iter()
+                    .filter_map(|key| config::text(settings, key).map(str::to_owned)),
             )
             .filter(|s| !s.is_empty())
             .map(|s| s.to_lowercase())
@@ -164,12 +172,7 @@ fn resolution(config: &Table) -> String {
 }
 
 fn graphics(config: &Table, took: &Table, force_rays: bool) -> String {
-    let style = match config::text(config, "ui_style").or_else(|| config::text(config, "radio_hud")) {
-        Some("custom") => "Custom",
-        Some("remastered") => "Remastered",
-        Some("original" | "ea_trax" | "ea-trax") | None => "Original",
-        _ => "Unknown",
-    };
+    let style = crate::ui::settings::interface_name(config);
     let rays = quality::rays(config, force_rays).map_or("Custom", |at| quality::RAYS[at]);
     format!(
         "Resolution: {}   /   Interface: {style}\nUpscaler: {}   /   Quality: {}\nRay tracing: {rays}",
@@ -197,7 +200,7 @@ fn original(folder: Option<&Path>) -> String {
 
 /// Take a snapshot before doing the slower work away from the UI.
 pub fn collect(app: &App) -> impl FnOnce() -> Report + Send + 'static {
-    let private = Private::local();
+    let mut private = Private::local(&app.config);
     let version = version(&app.build);
     let api = choice(&app.config, &app.took, "backend");
     let settings = graphics(&app.config, &app.took, app.own.asks_for_rays(&app.config));
@@ -207,15 +210,17 @@ pub fn collect(app: &App) -> impl FnOnce() -> Report + Send + 'static {
         .iter()
         .map(|item| &item.row)
         .filter(|row| row.enabled)
-        .map(|row| private.modification(&row.id, &row.version))
+        .map(|row| (row.id.clone(), row.version.clone()))
         .collect::<Vec<_>>();
-    let mods = match mods.is_empty() {
-        true => "None".to_owned(),
-        false => mods.join(", "),
-    };
     let folder = app.game_dir().map(Path::to_owned);
-    let logs = app.paths.logs.clone();
+    let paths = app.paths.clone();
+    let mods_dir = paths.mods(app.own.mods_dir.as_deref());
     move || {
+        private.include_profile(&paths.config);
+        let mods = match mods.is_empty() {
+            true => "None".to_owned(),
+            false => mods.iter().map(|(id, version)| private.modification(id, version)).collect::<Vec<_>>().join(", "),
+        };
         #[cfg(windows)]
         let hardware = windows::read(&private);
         #[cfg(not(windows))]
@@ -226,7 +231,8 @@ pub fn collect(app: &App) -> impl FnOnce() -> Report + Send + 'static {
             gpu: Vec::new(),
         };
         let original = original(folder.as_deref());
-        let last = log::last(&logs);
+        let filter = privacy::Filter::new(&private, &paths, folder.as_deref(), &mods_dir);
+        let last = log::last(&paths.logs, filter.as_ref());
         let details = format!("{settings}\nOriginal game: {original}\nEnabled mods: {mods}\n{last}");
         Report::new(version, hardware, &api, &details)
     }

@@ -2,44 +2,46 @@ use super::*;
 use std::fs;
 
 #[test]
-fn no_free_text_from_the_log_survives() {
-    let events = [
-        r"[INFO nfsmw] install: D:\Users\Jane Doe\OneDrive - My Company\Game Data",
-        r"ERROR renderer failed to open e:/uSeRs/JANE DOE/OneDrive /Documents/Game/profile",
-        r"warn audio not found \\MY-PC\My Share\Private Name/a.mp3",
-        "[WARN renderer] pipeline validation error",
-        r"info mods loaded /home/Jane Doe/.local/data/save.sav",
-        "Player: Wild Racer / e-mail: jane@example.net / IPv4 192.0.2.1 / IPv6 2001:db8::1",
-        "Authorization: Bearer ghp_123456abcdef\nsave contents are private",
-        "https://example.net/private?token=abcdef&body=unsafe",
-        "thread 'Jane' panicked at C:/WoRk/Secret.rs:23:4",
-    ]
-    .map(String::from);
-    assert_eq!(
-        log::filtered(&events),
-        "INFO  nfsmw  Install <game folder>\nERROR  renderer  Open failed\nWARN  audio  Not found\nWARN  renderer  Validation error\nINFO  mods  Loaded\n<text omitted>\nPanic"
-    );
+fn the_interface_matches_settings_for_a_fresh_profile_legacy_and_game_choices() {
+    for (input, style) in [
+        ("", "Original"),
+        ("ui_style='original'", "Original"),
+        ("ui_style='custom'", "Custom"),
+        ("radio_hud='custom'", "Custom"),
+        ("ui_style='remastered'", "Remastered"),
+    ] {
+        let config: Table = input.parse().unwrap();
+        assert_eq!(crate::ui::settings::interface_name(&config), style);
+        assert!(graphics(&config, &Table::new(), false).contains(&format!("Interface: {style}")));
+    }
 }
 
 #[test]
 fn the_latest_log_is_bounded_and_only_the_exit_number_and_crash_presence_are_kept() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    assert!(log::last(dir).contains("No log available"));
+    let filter = privacy::Filter::default();
+    assert!(log::last(dir, Some(&filter)).contains("No log available"));
     fs::write(dir.join(crate::play::EXIT), "private").unwrap();
-    assert!(log::last(dir).contains("exit code: Unknown"));
+    assert!(log::last(dir, Some(&filter)).contains("exit code: Unknown"));
     fs::write(dir.join(crate::play::EXIT), "-1073741819").unwrap();
     fs::write(dir.join("nfsmw.exe.1234.dmp"), "private dump").unwrap();
     fs::write(dir.join("nfsmw.log"), format!("{}[ERROR wgpu] device lost\n", "permission denied\n".repeat(9000)))
         .unwrap();
-    let text = log::last(dir);
+    let text = log::last(dir, Some(&filter));
     assert!(text.contains("0xC0000005"));
     assert!(text.contains("Dump found"));
-    assert!(text.ends_with("ERROR  wgpu  Device lost"));
+    assert!(text.ends_with("[ERROR wgpu] device lost"));
     assert!(!text.contains("private") && !text.contains("1234"));
     assert!(
-        !log::filtered(&["Starting".into()].into_iter().chain(vec!["Loaded".into(); 24]).collect::<Vec<_>>())
-            .contains("Starting")
+        !log::filtered(
+            &["WARN Starting".into()]
+                .into_iter()
+                .chain((1..=24).map(|n| format!("WARN issue {n}")))
+                .collect::<Vec<_>>(),
+            &filter
+        )
+        .contains("Starting")
     );
 }
 
