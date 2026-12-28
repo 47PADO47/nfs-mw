@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   package:
+    if: github.repository == '47PADO47/nfs-mw'
     runs-on: windows-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -48,6 +49,7 @@ jobs:
           path: dist/nfsmw-windows-x64.zip
           if-no-files-found: error
   draft:
+    if: github.repository == '47PADO47/nfs-mw'
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -61,5 +63,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.package.outputs.tag }}
         run: |
-          gh release create "$TAG" nfsmw-windows-x64.zip --repo "$GITHUB_REPOSITORY" \
+          gh release create "$TAG" nfsmw-windows-x64.zip --repo 47PADO47/nfs-mw \
             --draft --target "$GITHUB_SHA" --title "Most Wanted $TAG" --generate-notes
