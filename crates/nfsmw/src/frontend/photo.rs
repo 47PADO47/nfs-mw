@@ -185,6 +185,16 @@ impl PhotoLogic {
             RIVAL_GROUP => (RIVAL_CASH, RIVAL_TIME),
             _ => (SPRINT_CASH, SPRINT_TIME),
         };
+        if let Some((title, gap)) = p.kind.trial_summary() {
+            cx.text_object(0xECAC_25A7, &title.to_uppercase());
+            let mut line = super::custom_race::records::time_text(Some(p.time));
+            if let Some(gap) = gap {
+                line.push_str("   ");
+                line.push_str(&gap);
+            }
+            cx.text_object(time, &line);
+            return;
+        }
         let value = speed(p.speed, units);
         let line = match p.kind {
             PhotoKind::SpeedTotal => format!("{}: {value}", i18n::game_or_error(0x7F54_569D)),

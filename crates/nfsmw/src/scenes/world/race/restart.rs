@@ -190,6 +190,7 @@ mod tests {
             map_route: None,
             shortcuts: Vec::new(),
             shortcut_seed: 0,
+            trial: None,
             restarted: false,
             map: crate::hud::MapSource::default(),
             walls: Default::default(),

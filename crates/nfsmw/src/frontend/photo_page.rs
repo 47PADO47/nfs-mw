@@ -49,6 +49,13 @@ impl PhotoLogic {
         let photo = &self.photo;
         let mut headline = Headline { won: true, ..Headline::default() };
         let label = match photo.kind {
+            PhotoKind::TimeTrial { .. } => {
+                headline.figure = crate::frontend::custom_race::records::time_text(Some(photo.time));
+                if let Some((_, Some(gap))) = photo.kind.trial_summary() {
+                    headline.facts.push(("vs. Personal Best".into(), gap));
+                }
+                "Time Trial".into()
+            }
             PhotoKind::SpeedTotal => {
                 headline.figure = speed_number(photo.speed, self.units);
                 headline.of = self.unit();
@@ -73,7 +80,10 @@ impl PhotoLogic {
         let trap = self.photo.kind == PhotoKind::SpeedTrap;
         let (title, message, entry) = match trap {
             true => (String::new(), Text::Game(CAMERA).show(), self.trap()),
-            false => (word(WINNER), String::new(), self.win()),
+            false => {
+                let title = self.photo.kind.trial_summary().map_or_else(|| word(WINNER), |(title, _)| title.into());
+                (title, String::new(), self.win())
+            }
         };
         MenuList {
             title,
@@ -101,6 +111,18 @@ mod tests {
             MenuValue::Headline(headline) => headline.clone(),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn time_trial_photo_keeps_the_improvement_and_ordinary_photos_have_no_delta() {
+        let kind = PhotoKind::TimeTrial { saved: true, delta_ms: Some(-2360) };
+        let photo = PhotoReport { kind, time: 72.45, cash: 0, ..PhotoReport::sample() };
+        let logic = PhotoLogic::for_race(photo, RaceReport::sample());
+        assert_eq!(logic.page().title, "New Personal Best");
+        let headline = shown(photo);
+        assert_eq!(headline.figure, "1:12.45");
+        assert_eq!(headline.facts[0].1, "-2.36 s");
+        assert!(PhotoKind::Sprint.trial_summary().is_none());
     }
 
     #[test]

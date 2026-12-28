@@ -59,7 +59,9 @@ impl WorldScene {
             return Ok(());
         }
         let Some(preset) = car.preset else { return Ok(()) };
-        self.equip_preset(&preset)
+        self.equip_preset(&preset)?;
+        self.drive_preset = Some(preset);
+        Ok(())
     }
 
     #[cfg(test)]
@@ -142,6 +144,7 @@ impl WorldScene {
         if let Some(point) = self.career.pending_jump.take() {
             self.move_to_point(point);
         }
+        self.drive_preset = None;
         self.last_car = name;
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.reset_primary_target_road(super::players::LEAD.0);

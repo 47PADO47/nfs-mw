@@ -91,6 +91,18 @@ impl WidgetMenu {
         }
     }
 
+    /// The trial toggle changes which choices apply. Keep focus on the same setting
+    /// when the row moves, including after resetting the race options.
+    pub(super) fn reload_choices(&mut self, cx: &mut Cx) {
+        let focused = self.rows.get(self.selected).map(|row| row.setting);
+        self.load_rows(cx);
+        self.selected = self.rows.iter().position(|row| Some(row.setting) == focused).unwrap_or_default();
+        self.top = 0;
+        self.nudge = None;
+        self.refresh(cx);
+        self.layout_rows(cx);
+    }
+
     fn find_rows(&mut self, cx: &mut Cx) {
         for n in 1.. {
             let Some(name) = cx.named(&format!("OPTION_NAME_{n}")) else { break };

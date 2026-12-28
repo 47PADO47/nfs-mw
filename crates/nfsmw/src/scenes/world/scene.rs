@@ -106,7 +106,7 @@ impl Scene for WorldScene {
 
     /// Whether a panel has something to draw (`ui_panels::Panels`). The readout line is the metrics overlay's, asked there.
     fn wants_ui(&self) -> bool {
-        self.panels().any()
+        self.panels().any() || self.trial_notice().is_some()
     }
     fn fullscreen(&mut self) -> Option<Fullscreen> {
         self.story_picture()

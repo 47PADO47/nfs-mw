@@ -140,6 +140,9 @@ impl WorldScene {
                 },
             ));
         }
+        if let Some(trial) = &mut session.trial {
+            trial.tick(self, engine, dt);
+        }
         events.extend(self.step_racers(session, dt));
         events.extend(self.coop_dnf(session));
         self.count_collisions(session, &events);
@@ -303,7 +306,9 @@ impl WorldScene {
                 RaceEvent::Lap { racer: 0, .. } => {
                     if let Some(now) = session.engine.as_ref().map(Race::elapsed) {
                         let lap = now - std::mem::replace(&mut session.lap_mark, now);
-                        crate::frontend::custom_race::records::note_lap(&session.event, lap);
+                        if session.trial.is_none() {
+                            crate::frontend::custom_race::records::note_lap(&session.event, lap);
+                        }
                         super::lines::lap(session, lap);
                     }
                 }
