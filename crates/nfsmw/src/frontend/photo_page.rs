@@ -52,9 +52,9 @@ impl PhotoLogic {
             PhotoKind::TimeTrial { .. } => {
                 headline.figure = crate::frontend::custom_race::records::time_text(Some(photo.time));
                 if let Some((_, Some(gap))) = photo.kind.trial_summary() {
-                    headline.facts.push(("vs. Personal Best".into(), gap));
+                    headline.facts.push((t!("hud-trial-vs-best"), gap));
                 }
-                "Time Trial".into()
+                t!("options-time-trial")
             }
             PhotoKind::SpeedTotal => {
                 headline.figure = speed_number(photo.speed, self.units);
@@ -81,7 +81,7 @@ impl PhotoLogic {
         let (title, message, entry) = match trap {
             true => (String::new(), Text::Game(CAMERA).show(), self.trap()),
             false => {
-                let title = self.photo.kind.trial_summary().map_or_else(|| word(WINNER), |(title, _)| title.into());
+                let title = self.photo.kind.trial_summary().map_or_else(|| word(WINNER), |(title, _)| title);
                 (title, String::new(), self.win())
             }
         };

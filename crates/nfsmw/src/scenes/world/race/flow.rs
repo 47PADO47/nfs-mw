@@ -421,7 +421,7 @@ pub(super) fn flash(banner: &mut Banner, text: String, secs: f32) {
 }
 
 /// Presentation identities survive race restarts and stay below the reserved result-message range.
-fn next_banner_serial() -> u32 {
+pub(in crate::scenes::world) fn next_banner_serial() -> u32 {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed) & ((1 << 30) - 1)

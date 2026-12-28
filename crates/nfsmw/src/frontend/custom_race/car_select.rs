@@ -26,6 +26,7 @@ use crate::frontend::logic::{Args, Command, CustomStart, Cx, Footer, ListScreen,
 use crate::frontend::look::Look;
 use crate::frontend::quick_play::fill::logo_textures;
 use crate::frontend::quick_play::pool::{self, CarPool, PROLOGUE_STAGE};
+use crate::i18n::t;
 use crate::settings::Transmission;
 use crate::ui::theme::MenuList;
 use crate::ui::{Text, UiAssets};
@@ -245,7 +246,13 @@ impl CarSelect {
             cx.script(LOCKED_GROUP, SCRIPT_SHOW);
             cx.text_object(
                 LOCKED_TEXT,
-                &format!("Track Best  {}     This Car  {}", times.track_text(), times.car_text()),
+                &format!(
+                    "{}  {}     {}  {}",
+                    t!("trial-track-best"),
+                    times.track_text(),
+                    t!("trial-car-best"),
+                    times.car_text()
+                ),
             );
             return;
         }

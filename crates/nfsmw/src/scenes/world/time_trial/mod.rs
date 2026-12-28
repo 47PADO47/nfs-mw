@@ -122,6 +122,15 @@ impl Trial {
         self.cross(time, race.racers()[0].percent);
     }
 
+    pub fn hud_target(&self) -> crate::hud::TrialTarget {
+        use crate::hud::TrialTarget;
+        match (&self.reference, self.target) {
+            (None, _) => TrialTarget::FirstRun,
+            (Some(reference), Ghost::LastRun) => TrialTarget::LastRun(reference.seconds),
+            (Some(reference), _) => TrialTarget::PersonalBest(reference.seconds),
+        }
+    }
+
     fn cross(&mut self, time: f32, percent: f32) {
         let passed = (percent * self.segments as f32 / 100.) as usize;
         while self.record.splits.len() < passed.min(self.segments - 1) {

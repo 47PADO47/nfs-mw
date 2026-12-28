@@ -196,6 +196,14 @@ const MESSAGE_GLOW: u32 = 0xCAEC_9D04;
 const TAKEDOWN_ICON_SCRIPT: u32 = 0x0013_FF94;
 const ICON_REST: u32 = 0x0016_A259;
 
+/// Only a Time Trial has a target. The first run has no earlier time to show.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrialTarget {
+    FirstRun,
+    PersonalBest(f32),
+    LastRun(f32),
+}
+
 /// What the race part of the HUD shows. `None` in `HudState` means no race.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RaceHud {
@@ -216,6 +224,11 @@ pub struct RaceHud {
 /// The name hashes of the roots the race part shows.
 pub(super) fn root_hashes() -> [u32; 4] {
     [INFO_GROUP, fe_hash_upper(CLOCK), fe_hash_upper(CLOCK_ICON), fe_hash_upper(POSITION_GROUP)]
+}
+
+/// The position and its separate backing occupy the left end of the readout.
+pub(super) fn position_hashes() -> [u32; 2] {
+    [fe_hash_upper(POSITION_GROUP), 0x4113_01E3]
 }
 
 /// The roots that show while a line is up: the message group, and the icon and its glow beside it (their own scripts
@@ -317,6 +330,14 @@ impl Binding {
             );
         }
         self.message_left > 0.0
+    }
+
+    /// The split scripts animate position and opacity. Change only the tint on
+    /// the script player so the shadow, fade keys and both text faces stay intact.
+    pub fn trial_colour(&self, rt: &mut Runtime, state: &super::HudState) {
+        let Some(player) = self.message_player else { return };
+        let Some(MessageKind::Split { ahead }) = state.message.as_ref().map(|message| message.kind) else { return };
+        rt.set_colour(player, if ahead { [80, 255, 140] } else { [255, 98, 85] });
     }
 
     /// Puts a line up when its serial is new, and keeps the group at full alpha while it plays.

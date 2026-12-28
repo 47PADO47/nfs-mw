@@ -140,6 +140,8 @@ pub struct HudState {
     pub milestone_board: Option<super::MilestoneBoard>,
     /// The race the player runs: the place, lap, clock and countdown. `None` outside a race.
     pub race: Option<super::race::RaceHud>,
+    /// The target of a single-player Custom Race time trial.
+    pub trial: Option<super::race::TrialTarget>,
     /// A pursuit event uses the chase board even though a race session owns its start.
     pub pursuit_event: bool,
     /// The leaderboard of the race (`HUD_SingleRace.fng`'s `LeaderBoardGroup`); `None` outside a race.
@@ -215,6 +217,7 @@ impl Default for HudState {
             total_bounty: None,
             milestone_board: None,
             race: None,
+            trial: None,
             pursuit_event: false,
             leaders: None,
             drag: false,

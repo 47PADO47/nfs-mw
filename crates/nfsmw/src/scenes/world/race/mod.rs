@@ -66,6 +66,7 @@ mod wrong_way;
 
 pub(crate) use adaptive::base_skill;
 pub(super) use command::race_command;
+pub(super) use flow::next_banner_serial;
 pub use grid::MAX_RACERS;
 pub(super) use restart::Kit as RestartKit;
 pub(in crate::scenes::world) use setup::Opponent;

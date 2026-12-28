@@ -273,6 +273,7 @@ impl HudBinding {
             pursuit: chase.is_some(),
             cooldown: chase.is_some_and(|p| p.cooldown_shown()),
             race: s.race_board() && !s.race_info_hidden,
+            trial: s.trial.is_some(),
             countdown: s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
@@ -329,6 +330,9 @@ impl HudBinding {
         self.pursuit_meter.finish_frame(rt, s.pursuit_board());
         if s.race_board() {
             self.layout.hide_chase_board(rt);
+        }
+        if s.trial.is_some() {
+            self.race.trial_colour(rt, s);
         }
         self.gauge_colors.apply(rt, s.gauge_colors);
         self.launch_needle.apply(rt, self.needle, s.perfect_launch_range, s.gauge_colors[1]);

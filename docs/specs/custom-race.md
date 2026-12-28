@@ -286,6 +286,9 @@ Career, Quick Play, split screen and the stock rules do not start a trial.
 - **Personal Best** follows this model's fastest completed run. **Last Run** follows the latest
   finish. **Off** hides the car and keeps the splits against the personal best. A first run has
   no reference. Quitting or restarting leaves both slots alone.
+- The Custom HUD shows the reference time in place of the position, or only progress and time on a
+  first run. The Original HUD hides the position and its backing. Both use their regular center
+  messages for splits and the finish. Color blind palettes add the words ahead or behind.
 - Splits compare elapsed times at quarters of a Sprint and every half lap of a Circuit, excluding
   the finish. Negative green means ahead, positive red means behind. The finish compares against
   the personal best even when following the last run.

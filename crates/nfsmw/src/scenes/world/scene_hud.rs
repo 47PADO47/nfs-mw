@@ -71,9 +71,6 @@ impl WorldScene {
                 self.show_race_card(ctx);
             }
         }
-        if let Some(notice) = self.trial_notice() {
-            notice.show(ctx);
-        }
         self.show_race_message_card(ctx);
         self.show_nis_bars(ctx);
         self.show_story_movie(ctx);

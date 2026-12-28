@@ -38,6 +38,9 @@ impl WorldScene {
         if racer > 0 {
             return self.other_racer_message(session, racer);
         }
+        if let Some(message) = self.trial_message() {
+            return Some(message);
+        }
         if let (Stage::Results { .. }, Some(result)) = (&session.stage, session.result) {
             if session.trial.is_some() {
                 return None;

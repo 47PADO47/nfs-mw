@@ -36,8 +36,8 @@ impl CarSelect {
         let (name, maker) = names(&entry.car);
         let mut facts = Vec::new();
         if let Some(times) = &self.trial {
-            facts.push(fact("Track Best".into(), times.track_text()));
-            facts.push(fact("This Car".into(), times.car_text()));
+            facts.push(fact(t!("trial-track-best"), times.track_text()));
+            facts.push(fact(t!("trial-car-best"), times.car_text()));
         }
         facts.extend(owner(entry));
         let card = CarCard {
