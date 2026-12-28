@@ -1,7 +1,7 @@
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::logic::Category;
 use super::options::{Control, Data, Setting, Title, rows};
-use crate::settings::{Partial, Settings};
+use crate::settings::{Partial, Settings, VisualStyle};
 
 #[test]
 fn the_advanced_page_has_one_exhaust_flames_row_after_the_vehicle_effects() {
@@ -9,8 +9,9 @@ fn the_advanced_page_has_one_exhaust_flames_row_after_the_vehicle_effects() {
     let at = video.iter().position(|r| r.setting == Setting::ExhaustFlames).expect("a row");
     assert_eq!(video[at].title, Title::Key("options-exhaust-flames"));
     assert_eq!(video[at - 1].setting, Setting::CollisionSparks);
+    assert_eq!(video[at + 1].setting, Setting::EnhancedExhaust);
     let trails = video.iter().position(|r| r.setting == Setting::SpeedTrails).expect("a row");
-    assert_eq!(trails, at + 1);
+    assert_eq!(trails, at + 2);
     assert_eq!(video[trails + 1].setting, Setting::SpeedTrailStyle);
     // The pause menu shows the same rows as the main menu.
     assert_eq!(video.iter().filter(|r| r.setting == Setting::ExhaustFlames).count(), 1);
@@ -36,6 +37,24 @@ fn the_row_toggles_both_ways_and_records_only_its_own_change() {
             assert_eq!(Setting::ExhaustFlames.data(&settings), Data::Label(label));
         }
     }
+}
+
+#[test]
+fn the_enhanced_row_needs_the_flames_and_is_on_until_original_pc_is_chosen() {
+    let caps = crate::settings::test_caps::native();
+    let mut settings = Settings::from(Partial::default());
+    assert_eq!(Setting::EnhancedExhaust.data(&settings), Data::Label(LABEL_ON), "the default is on");
+    assert!(Setting::EnhancedExhaust.enabled_in(&settings, &caps));
+    settings.exhaust_flames = false;
+    assert!(!Setting::EnhancedExhaust.enabled_in(&settings, &caps));
+    settings.select_visual_style(VisualStyle::OriginalPc);
+    assert!(!settings.enhanced_exhaust);
+    let saved = Settings::from(settings.appearance_layer());
+    assert!(!saved.enhanced_exhaust, "the choice is saved with the style");
+    let original = Partial { appearance: Some(settings.appearance), ..Partial::default() };
+    assert!(!Settings::from(original).enhanced_exhaust, "an Original PC profile that never chose keeps the sprites");
+    settings.select_visual_style(VisualStyle::Enhanced);
+    assert!(settings.enhanced_exhaust);
 }
 
 #[test]

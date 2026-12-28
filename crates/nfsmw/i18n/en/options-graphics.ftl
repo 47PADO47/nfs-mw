@@ -187,3 +187,4 @@ options-speed-trail-style = Speed Trail Style
 options-speed-trails-streaks = Speed Streaks
 options-speed-trails-car = Car Only
 options-exhaust-flames = Exhaust Flames
+options-enhanced-exhaust = Enhanced Exhaust
