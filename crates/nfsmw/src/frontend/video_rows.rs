@@ -32,6 +32,8 @@ fn offered(rows: Vec<Row>, caps: &Capabilities) -> Vec<Row> {
         Setting::Page(setting) => setting.shown(caps),
         Setting::Graphics(setting) => setting.shown(caps),
         Setting::Renderer(setting) => setting.shown(caps),
+        // Only the native renderer draws the volumetric flames.
+        Setting::EnhancedExhaust => caps.renderer == "blackbox",
         _ => true,
     };
     rows.into_iter().filter(shown).collect()
@@ -109,6 +111,7 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         row(Setting::SkidMarks, Title::Key("options-skid-marks")),
         row(Setting::CollisionSparks, Title::Key("options-collision-sparks")),
         row(Setting::ExhaustFlames, Title::Key("options-exhaust-flames")),
+        row(Setting::EnhancedExhaust, Title::Key("options-enhanced-exhaust")),
         row(Setting::SpeedTrails, Title::Key("options-speed-trails")),
         row(Setting::SpeedTrailStyle, Title::Key("options-speed-trail-style")),
         page(PageSetting::TailTrails),
@@ -172,6 +175,7 @@ pub(super) fn group_of(setting: Setting) -> Option<Group> {
         | Setting::SkidMarks
         | Setting::CollisionSparks
         | Setting::ExhaustFlames
+        | Setting::EnhancedExhaust
         | Setting::SpeedTrails
         | Setting::SpeedTrailStyle => Some(Group::Effects),
         Setting::Metrics | Setting::Page(PageSetting::AllSettings) => Some(Group::Extras),

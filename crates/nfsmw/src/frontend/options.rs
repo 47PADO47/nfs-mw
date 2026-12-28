@@ -42,6 +42,8 @@ pub enum Setting {
     SpeedTrails,
     SpeedTrailStyle,
     ExhaustFlames,
+    /// The volumetric flames in place of the game's sprites (`enhanced_exhaust`, `docs/enhanced-exhaust.md`).
+    EnhancedExhaust,
     TurnSignals,
     TrafficLights,
     BootToMenu,
@@ -376,6 +378,7 @@ impl Setting {
                 changed.speed_trail_style = Some(s.speed_trail_style);
             }
             Setting::ExhaustFlames => toggle!(s, changed, exhaust_flames),
+            Setting::EnhancedExhaust => toggle!(s, changed, enhanced_exhaust),
             Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
             Setting::Ug2Bonus => toggle!(s, changed, ug2_bonus),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),

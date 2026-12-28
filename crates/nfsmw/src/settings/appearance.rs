@@ -190,6 +190,8 @@ impl Settings {
         if style == VisualStyle::Custom {
             return;
         }
+        // The volumetric flames are part of the enhanced look; Original PC keeps the game's sprites.
+        self.enhanced_exhaust = style == VisualStyle::Enhanced;
         let old = self.appearance;
         if style == VisualStyle::Enhanced && self.renderer == super::RendererKind::Blackbox {
             self.wear(&super::look::standard());

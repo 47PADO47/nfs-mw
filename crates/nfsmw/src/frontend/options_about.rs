@@ -58,6 +58,7 @@ pub fn about(setting: Setting) -> String {
         Setting::SpeedTrails => t!("options-about-speed-trails"),
         Setting::SpeedTrailStyle => t!("options-about-speed-trail-style"),
         Setting::ExhaustFlames => t!("options-about-exhaust-flames"),
+        Setting::EnhancedExhaust => t!("options-about-enhanced-exhaust"),
         Setting::Graphics(GraphicsSetting::Style) => t!("options-about-visual-style"),
         Setting::Graphics(GraphicsSetting::Quality) => t!("options-about-overall-quality"),
         Setting::Graphics(GraphicsSetting::Hdr) => t!("options-about-hdr"),

@@ -2,7 +2,11 @@
 
 The native renderer can replace the installed flame sprites with a small animated
 volume at each original exhaust marker. `enhanced_exhaust = false` retains the
-original path. `exhaust_flames = false` disables either appearance. F8 exposes both
+original path. `exhaust_flames = false` disables either appearance.
+
+It is **on by default**, also for a profile that never chose it. **Options > Video > Advanced > Enhanced Exhaust** turns
+it off (the row is there on the native renderer only, and needs Exhaust Flames on). The **Original PC** visual style
+turns it off too, and **Enhanced** turns it back on. F8 exposes both
 switches; snapshots and the normal settings file retain them independently of the
 global graphics style and quality. The console accepts `set enhanced_exhaust on`
 and `set enhanced_exhaust off`. The environment override is `NFSMW_ENHANCED_EXHAUST`.

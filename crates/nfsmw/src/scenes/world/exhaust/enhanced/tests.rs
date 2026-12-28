@@ -103,7 +103,8 @@ fn nitrous_flow_accelerates_with_vehicle_speed_without_changing_activation() {
 #[test]
 fn enhanced_appearance_is_independent_and_round_trips_to_saved_settings() {
     use crate::settings::{Partial, Settings, WorldTuning, file, write};
-    assert!(!Settings::from(Partial::default()).enhanced_exhaust);
+    assert!(Settings::from(Partial::default()).enhanced_exhaust);
+    assert!(!Settings::from(file::parse("enhanced_exhaust = false", "test")).enhanced_exhaust);
     let layer = file::parse("enhanced_exhaust = true\nexhaust_flames = true", "test");
     let settings = Settings::from(layer);
     assert!(WorldTuning::from(&settings).enhanced_exhaust);

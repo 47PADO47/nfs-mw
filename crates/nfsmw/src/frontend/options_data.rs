@@ -65,6 +65,7 @@ impl Setting {
             Setting::SpeedTrails => on_off(s.speed_trails),
             Setting::SpeedTrailStyle => Data::Text(s.speed_trail_style.label()),
             Setting::ExhaustFlames => on_off(s.exhaust_flames),
+            Setting::EnhancedExhaust => on_off(s.enhanced_exhaust),
             Setting::BootToMenu => on_off(s.boot_to_menu),
             Setting::Ug2Bonus => on_off(s.ug2_bonus),
             Setting::TurnSignals => on_off(s.turn_signals),
