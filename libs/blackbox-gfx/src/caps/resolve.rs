@@ -5,7 +5,7 @@
 //! 1. The request is sanitised (clamped) first, silently.
 //! 2. A tone-mapping curve or bloom the renderer lacks is turned off.
 //! 3. An unavailable upscaler falls back along `fsr4 > fsr3 > fsr1 > bilinear > off` and
-//!    `dlss > fsr3 > fsr1 > bilinear > off`.
+//!    `dlss > fsr3 > fsr1 > bilinear > off`. `auto` is not a fallback: it takes `dlss > fsr3 > off`, and says nothing.
 //! 4. A temporal upscaler (FSR 3, FSR 4, DLSS) replaces anti-aliasing: it is turned off, with a downgrade
 //!    saying so. Otherwise an unavailable method falls back: `taa > fxaa > off`, `smaa > fxaa > off`.
 //! 5. The render scale: a requested temporal upscaler lets its quality mode decide; `Upscaler::Off` draws
@@ -154,6 +154,7 @@ fn upscaler_chain(requested: Upscaler) -> &'static [Upscaler] {
         Fsr3 => &[Fsr3, Fsr1, Bilinear, Off],
         Fsr4 => &[Fsr4, Fsr3, Fsr1, Bilinear, Off],
         Dlss => &[Dlss, Fsr3, Fsr1, Bilinear, Off],
+        Auto => &[Dlss, Fsr3, Off],
     }
 }
 
@@ -161,7 +162,7 @@ fn upscaler(out: &mut Resolved, caps: &Capabilities, requested: Upscaler) {
     let available = |u: &Upscaler| *u == Upscaler::Off || caps.upscalers.contains(*u);
     let chosen = upscaler_chain(requested).iter().copied().find(available).unwrap_or(Upscaler::Off);
     out.effective.upscaler = chosen;
-    if chosen == requested {
+    if chosen == requested || requested == Upscaler::Auto {
         return;
     }
     out.downgrade(Setting::Upscaler, requested.name(), chosen.name(), unsupported(caps));
@@ -194,7 +195,10 @@ fn antialiasing(out: &mut Resolved, caps: &Capabilities) {
 
 fn render_scale(out: &mut Resolved, caps: &Capabilities, requested: &GraphicsSettings) {
     let asked = requested.render_scale;
-    let from_quality = requested.upscaler.is_temporal();
+    let from_quality = match requested.upscaler {
+        Upscaler::Auto => out.effective.upscaler.is_temporal(),
+        asked => asked.is_temporal(),
+    };
     let mut scale = match from_quality {
         true => requested.upscale_quality.render_scale(),
         false => asked,

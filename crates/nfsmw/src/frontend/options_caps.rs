@@ -15,7 +15,7 @@ impl Setting {
     pub fn enabled_in(self, s: &Settings, caps: &Capabilities) -> bool {
         // Ray tracing's own row on the native renderer knows the session; what runs says nothing about it.
         if let Setting::Page(_) = self {
-            return self.enabled(s);
+            return self.enabled(&s.with_upscaler(caps));
         }
         if self == Setting::RenderScale {
             // Even a temporal request falling back to FSR 1 takes its size from Upscale Quality.

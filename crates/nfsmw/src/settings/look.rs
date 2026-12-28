@@ -1,25 +1,50 @@
-//! The look of a new profile (docs/graphics-menu.md): `standard_look.toml` in `nfsmw-config`, a layer under what the player set and
-//! over the built-in defaults. A profile from before it keeps the built-in defaults, so an update never changes a look
-//! the player is used to. A file says which of the two it is by a mark, written with its first settings.
+//! The look of a new profile (docs/graphics-menu.md): `standard_look.toml` and `new_profile.toml` in `nfsmw-config`, a layer under
+//! what the player set and over the built-in defaults. A profile from before them keeps what it had, so an update never
+//! changes a look the player is used to. A file says which it is by a mark, written with its first settings.
 
 use std::path::Path;
 use std::sync::OnceLock;
 
-use nfsmw_config::settings::look::{TEXT, has_look, mark};
+use nfsmw_config::settings::look::{first, has_look, mark, of, table};
 use toml::Table;
 
-use super::{Partial, Settings, file};
+use super::{Partial, Settings, UpscaleMode, file};
 
-/// The look as a layer.
+fn read(look: &Table) -> Partial {
+    file::parse(&look.to_string(), "the standard look")
+}
+
+/// The look of a profile that starts now, as a layer.
 pub fn layer() -> Partial {
     static LAYER: OnceLock<Partial> = OnceLock::new();
-    *LAYER.get_or_init(|| file::parse(TEXT, "the standard look"))
+    *LAYER.get_or_init(|| read(table()))
+}
+
+/// The look profiles started with before.
+fn first_layer() -> Partial {
+    static LAYER: OnceLock<Partial> = OnceLock::new();
+    *LAYER.get_or_init(|| read(first()))
 }
 
 /// The built-in defaults with the look over them: what "back to the default" means.
 pub fn standard() -> Settings {
     static SETTINGS: OnceLock<Settings> = OnceLock::new();
     *SETTINGS.get_or_init(|| layer().into())
+}
+
+/// The same for the look profiles started with before.
+pub fn first_standard() -> Settings {
+    static SETTINGS: OnceLock<Settings> = OnceLock::new();
+    *SETTINGS.get_or_init(|| first_layer().into())
+}
+
+/// The look that goes with this settings file.
+pub(super) fn of_file(file: &Table) -> Partial {
+    match of(file) {
+        Some(look) if look == table() => layer(),
+        Some(_) => first_layer(),
+        None => Partial::default(),
+    }
 }
 
 /// The text of a settings file that is about to be written, marked as one with the standard look when it is new.
@@ -33,18 +58,18 @@ pub(super) fn marked(text: String) -> String {
     }
 }
 
-/// The layer under the settings file at `path`: the look, or nothing for a profile from before it.
+/// The layer under the settings file at `path`: its look, or nothing for a profile from before that.
 pub(super) fn under(path: Option<&Path>) -> Partial {
     let text = path.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
-    match text.parse::<Table>() {
-        Ok(table) if has_look(&table) => layer(),
-        _ => Partial::default(),
-    }
+    text.parse().map(|file| of_file(&file)).unwrap_or_default()
 }
 
 /// `set`, with the look under it. A named preset on the command line or in the file goes between them.
 pub(super) fn resolve(set: Partial, look: Partial) -> Settings {
-    let preset = set.graphics_preset.unwrap_or_default().layer();
+    let mut preset = set.graphics_preset.unwrap_or_default().layer();
+    if look.upscaler == Some(UpscaleMode::Auto) && preset.is_full_size() {
+        preset.upscaler = None;
+    }
     set.or(preset).or(look).into()
 }
 

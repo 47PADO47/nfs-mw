@@ -51,8 +51,8 @@ fn asked(key: &str, settings: &Settings, caps: &Capabilities) -> Option<Asked> {
         },
         "upscaler" => Asked {
             value: g.upscaler.name().to_owned(),
-            possible: g.upscaler == Upscaler::Off || caps.upscalers.contains(g.upscaler),
-            available: caps.upscalers.iter().map(Upscaler::name).collect(),
+            possible: matches!(g.upscaler, Upscaler::Off | Upscaler::Auto) || caps.upscalers.contains(g.upscaler),
+            available: [Upscaler::Auto].into_iter().chain(caps.upscalers.iter()).map(Upscaler::name).collect(),
         },
         "post_tonemap" => Asked {
             value: g.post.tonemap.name().to_owned(),
@@ -141,7 +141,7 @@ mod tests {
         let s = Settings { upscaler: UpscaleMode::Dlss, ..settings() };
         assert_eq!(
             check("upscaler", &s, &caps).unwrap_err(),
-            "dlss is not available with the blackbox renderer (available: off, bilinear, fsr1)"
+            "dlss is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)"
         );
         let ok = Settings { upscaler: UpscaleMode::Bilinear, ..s };
         assert!(check("upscaler", &ok, &caps).is_ok());
@@ -158,7 +158,11 @@ mod tests {
         for (key, s, error) in [
             ("post_aa", taa, "taa is not available with the blackbox renderer (available: off, fxaa, smaa)"),
             ("ray_tracing", rt, "low is not available with the blackbox renderer (available: off)"),
-            ("upscaler", fsr4, "fsr4 is not available with the blackbox renderer (available: off, bilinear, fsr1)"),
+            (
+                "upscaler",
+                fsr4,
+                "fsr4 is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)",
+            ),
         ] {
             assert_eq!(check(key, &s, &caps).unwrap_err(), error);
         }
@@ -218,7 +222,7 @@ mod tests {
         assert!(check("upscaler", &s, &dlss).is_ok() && check("ray_tracing", &s, &dlss).is_ok());
         assert_eq!(
             check("upscaler", &with(UpscaleMode::Fsr3), &dlss).unwrap_err(),
-            "fsr3 is not available with the bevy renderer (available: off, bilinear, fsr1, dlss)"
+            "fsr3 is not available with the bevy renderer (available: auto, off, bilinear, fsr1, dlss)"
         );
         assert_eq!(
             check("ray_tracing", &with(UpscaleMode::Dlss), &native).unwrap_err(),

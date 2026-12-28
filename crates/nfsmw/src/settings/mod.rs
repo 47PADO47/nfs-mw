@@ -135,6 +135,7 @@ pub(crate) mod test_caps;
 mod tire_tests;
 pub mod traffic_policy;
 pub use traffic_policy::{PopulationPreset, TrafficPolicy, TrafficPreset};
+mod auto_upscale;
 mod custom_hud_skin;
 #[cfg(test)]
 mod traffic_compat;
@@ -159,6 +160,7 @@ pub mod xenon_effects;
 pub use xenon_effects::XenonEffects;
 mod window;
 pub(crate) mod write;
+pub use auto_upscale::{output as picture_size, settle as settle_upscaling, tell as tell_launcher};
 pub use bike_steering::BikeSteering;
 use blackbox_gfx::GraphicsApi;
 pub use blackbox_gfx::reflection::{MirrorTint, ReflectionSize};

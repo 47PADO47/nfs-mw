@@ -16,8 +16,7 @@ pub(super) fn all() -> impl Iterator<Item = &'static Setting> {
 
 /// The settings a file gives, as the game loads them.
 pub(super) fn load(table: &Table) -> Settings {
-    let look = if look::has_look(table) { super::look::layer() } else { Partial::default() };
-    super::look::resolve(file::parse(&toml::to_string(table).unwrap(), "test"), look)
+    super::look::resolve(file::parse(&toml::to_string(table).unwrap(), "test"), super::look::of_file(table))
 }
 
 /// Every graphics setting, with a dot between a table and what is in it.

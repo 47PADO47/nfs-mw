@@ -112,6 +112,13 @@ mod tests {
         assert_eq!(upscaler.read(&table).as_deref(), Some("bilinear"));
         upscaler.put(&mut table, &upscaler.choices[2]);
         assert_eq!(upscaler.chosen(&table), Some(2));
+        for (text, upscales) in [
+            ("graphics_look = 2\ngraphics_preset = \"high\"", "auto"),
+            ("graphics_look = 1\ngraphics_preset = \"high\"", "fsr1"),
+            ("graphics_look = 2\ngraphics_preset = \"low\"", "bilinear"),
+        ] {
+            assert_eq!(upscaler.read(&text.parse().unwrap()).as_deref(), Some(upscales), "{text}");
+        }
     }
 
     #[test]
@@ -133,8 +140,8 @@ mod tests {
     #[test]
     fn a_setting_says_what_it_needs() {
         let frames = setting("frame_generation");
-        assert_eq!(frames.missing(&Table::new()).map(|needs| needs.key), Some("vsync"));
-        assert_eq!(frames.missing(&"vsync = false".parse().unwrap()), None);
+        assert_eq!(frames.missing(&"vsync = true".parse().unwrap()).map(|needs| needs.key), Some("vsync"));
+        assert_eq!(frames.missing(&Table::new()), None, "a new profile has it off");
         for setting in advanced::settings().filter_map(|setting| setting.needs) {
             let other = Setting::with_key(setting.key).unwrap();
             let known = |value: &&str| other.choices.iter().any(|choice| choice.value == *value);

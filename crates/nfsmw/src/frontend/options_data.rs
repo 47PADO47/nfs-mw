@@ -53,12 +53,8 @@ impl Setting {
             Setting::RenderScale => Data::Text(crate::i18n::fmt::percent(i64::from(s.render_scale.percent()))),
             Setting::Upscaler => match s.upscaler {
                 UpscaleMode::Off => Data::Label(LABEL_OFF),
-                UpscaleMode::Bilinear => message("options-upscaler-bilinear"),
-                // The upscalers' names are not language.
-                UpscaleMode::Fsr1 => Data::Text("FSR 1".into()),
-                UpscaleMode::Fsr3 => Data::Text("FSR 3".into()),
-                UpscaleMode::Fsr4 => Data::Text("FSR 4".into()),
-                UpscaleMode::Dlss => Data::Text("DLSS".into()),
+                UpscaleMode::Auto => Data::Label(LABEL_AUTO),
+                upscaler => Data::Text(crate::frontend::renderer_options::upscaler_name(upscaler)),
             },
             Setting::Vsync => on_off(s.vsync),
             Setting::Hud => on_off(s.hud),

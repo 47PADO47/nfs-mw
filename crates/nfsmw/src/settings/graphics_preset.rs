@@ -96,6 +96,13 @@ impl GraphicsPreset {
     }
 }
 
+impl Partial {
+    /// Whether this preset names FSR 1 at full size, where it does nothing: an automatic upscaler does not go against it.
+    pub(super) fn is_full_size(&self) -> bool {
+        self.upscaler == Some(UpscaleMode::Fsr1) && self.render_scale == RenderScale::new(100)
+    }
+}
+
 impl Settings {
     /// The settings a preset covers, as a layer, for comparing with [`GraphicsPreset::layer`].
     pub(super) fn preset_keys(&self) -> Partial {
@@ -116,7 +123,7 @@ impl Settings {
     }
 
     /// Choose `preset` at run time (the menu row, the console): its settings replace the current ones.
-    /// `Custom` only names the state and changes nothing else.
+    /// `Custom` only names the state and changes nothing else. An automatic upscaler stays, see [`Partial::is_full_size`].
     pub fn apply_preset(&mut self, preset: GraphicsPreset) {
         self.graphics_preset = preset;
         let l = preset.layer();
@@ -128,7 +135,9 @@ impl Settings {
         self.post_tonemap = l.post_tonemap.unwrap_or(self.post_tonemap);
         self.post_aa = l.post_aa.unwrap_or(self.post_aa);
         self.render_scale = l.render_scale.unwrap_or(self.render_scale);
-        self.upscaler = l.upscaler.unwrap_or(self.upscaler);
+        if !(self.upscaler == UpscaleMode::Auto && l.is_full_size()) {
+            self.upscaler = l.upscaler.unwrap_or(self.upscaler);
+        }
         self.ray_tracing = l.ray_tracing.unwrap_or(self.ray_tracing);
         self.tire_smoke = l.tire_smoke.unwrap_or(self.tire_smoke);
         self.skid_marks = l.skid_marks.unwrap_or(self.skid_marks);
@@ -141,7 +150,11 @@ impl Settings {
     /// changed the preset becomes `Custom`. Returns whether it did.
     pub fn settle_preset(&mut self) -> bool {
         let has_bloom = self.appearance.optics.physical_bloom > 0.0 || !self.graphics_preset.has_bloom();
-        let matches = has_bloom && self.preset_keys() == self.graphics_preset.layer();
+        let (mut own, preset) = (self.preset_keys(), self.graphics_preset.layer());
+        if own.upscaler == Some(UpscaleMode::Auto) && preset.is_full_size() {
+            own.upscaler = preset.upscaler;
+        }
+        let matches = has_bloom && own == preset;
         if self.graphics_preset == GraphicsPreset::Custom || matches {
             return false;
         }

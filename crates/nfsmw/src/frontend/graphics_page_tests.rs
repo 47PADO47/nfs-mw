@@ -47,6 +47,8 @@ fn every_row_saves_what_it_changed() {
 #[test]
 fn the_motion_blur_row_steps_through_the_styles_and_each_has_its_own_strength() {
     let (mut s, mut changed) = fresh();
+    s.modern_blur = Default::default();
+    changed.modern_blur = Some(s.modern_blur);
     let (row, strength) = (PageSetting::MotionBlur, PageSetting::MotionBlurStrength);
     assert_eq!((row.data(&s), strength.data(&s)), (shown("Original"), shown("20%")));
     row.step(&mut s, &mut changed, true);

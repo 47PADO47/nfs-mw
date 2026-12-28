@@ -25,9 +25,13 @@ pub enum Upscaler {
     Fsr4,
     /// NVIDIA DLSS Super Resolution: temporal, RTX GPUs under Vulkan.
     Dlss,
+    /// The best temporal upscaler the renderer has, or none: DLSS, else FSR 3, else [`Off`](Self::Off). Only a request:
+    /// `resolve` puts one of the others in its place, and no renderer lists it.
+    Auto,
 }
 
 impl Upscaler {
+    /// What a renderer can have.
     pub const ALL: [Upscaler; 6] =
         [Upscaler::Off, Upscaler::Bilinear, Upscaler::Fsr1, Upscaler::Fsr3, Upscaler::Fsr4, Upscaler::Dlss];
 
@@ -39,6 +43,7 @@ impl Upscaler {
             Self::Fsr3 => "fsr3",
             Self::Fsr4 => "fsr4",
             Self::Dlss => "dlss",
+            Self::Auto => "auto",
         }
     }
 
@@ -52,7 +57,8 @@ impl Upscaler {
 /// How far a temporal upscaler renders below the output: the quality modes of FSR 3/4 and DLSS.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum UpscaleQuality {
-    /// Let the renderer pick; today that is [`Quality`](Self::Quality).
+    /// What suits the output size, see [`for_output`](Self::for_output). A renderer that gets it as it is takes
+    /// [`Quality`](Self::Quality).
     Auto,
     /// Render at the output size (temporal anti-aliasing only: FSR native AA, DLAA).
     Native,
@@ -72,6 +78,16 @@ impl UpscaleQuality {
         UpscaleQuality::Performance,
         UpscaleQuality::UltraPerformance,
     ];
+
+    /// The mode for an output of this size: native up to 1080p, quality up to 1440p, balanced above. Wide screens go by
+    /// their number of pixels: 2560x1080 is native, 3440x1440 and 3840x1600 are quality, 5120x1440 is balanced like 4K.
+    pub fn for_output([width, height]: [u32; 2]) -> Self {
+        match u64::from(width) * u64::from(height) {
+            ..3_000_000 => Self::Native,
+            3_000_000..7_000_000 => Self::Quality,
+            _ => Self::Balanced,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -233,6 +249,26 @@ mod tests {
         assert_eq!(suggested_temporal_texture_lod_bias(f32::NAN), -1.0);
         for scale in [1.0, 0.67, 0.5, 0.33] {
             assert_eq!(suggested_temporal_texture_lod_bias(scale), suggested_texture_lod_bias(scale) - 1.0);
+        }
+    }
+
+    #[test]
+    fn the_output_size_picks_a_quality_mode() {
+        use UpscaleQuality::{Balanced, Native, Quality};
+        for (width, height, mode) in [
+            (1280, 720, Native),
+            (1920, 1080, Native),
+            (1920, 1200, Native),
+            (2560, 1080, Native),
+            (2560, 1440, Quality),
+            (2560, 1600, Quality),
+            (3440, 1440, Quality),
+            (3840, 1600, Quality),
+            (5120, 1440, Balanced),
+            (3840, 2160, Balanced),
+            (7680, 4320, Balanced),
+        ] {
+            assert_eq!(UpscaleQuality::for_output([width, height]), mode, "{width}x{height}");
         }
     }
 

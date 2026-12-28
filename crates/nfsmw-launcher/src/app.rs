@@ -7,6 +7,7 @@ use std::time::Duration;
 use eframe::egui::{Color32, Context, Key, RawInput, Rect, TextureHandle, TextureOptions, Ui, UiBuilder, pos2, vec2};
 use nfsmw_config::modding::other_games::{self, Place};
 use nfsmw_config::modding::policy;
+use nfsmw_config::settings::advanced::TOOK;
 use nfsmw_data::game::SPEC;
 use toml::Table;
 
@@ -115,6 +116,8 @@ pub struct App {
     pub build: Build,
     /// The game's config file as it was last read, or why it does not read.
     pub config: Table,
+    /// What the game took for the settings on Auto when it last ran.
+    pub took: Table,
     pub config_error: Option<String>,
     pub page: Page,
     /// The Settings page shows its second part.
@@ -168,6 +171,7 @@ impl App {
             own,
             build,
             config: Table::new(),
+            took: Table::new(),
             config_error: None,
             page: Page::Play,
             advanced: false,
@@ -247,6 +251,7 @@ impl App {
 
     /// Read the config file again, and everything that follows from it.
     pub fn reload(&mut self, ctx: &Context) {
+        self.took = config::read(&self.paths.config.with_file_name(TOOK)).unwrap_or_default();
         match config::read(&self.paths.config) {
             Ok(table) => (self.config, self.config_error) = (table, None),
             Err(error) => self.config_error = Some(format!("{error:#}")),

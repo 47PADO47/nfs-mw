@@ -3,7 +3,7 @@
 
 use toml::{Table, Value};
 
-use super::known::{now, old_preset, part, put, same};
+use super::known::{now, old_preset, part, put, same, yields};
 
 /// The presets, from the lightest: the name in the file and the one the player reads.
 pub const PRESETS: [(&str, &str); 4] =
@@ -139,6 +139,9 @@ pub fn preset(table: &Table) -> Option<usize> {
 pub fn put_preset(table: &mut Table, step: usize) {
     // What an older preset stood for besides quality stays as it was.
     for (key, value) in old_preset(table).into_iter().flatten() {
+        if yields(table, key, value) {
+            continue;
+        }
         table.entry(key).or_insert_with(|| value.clone());
     }
     put(table, "graphics_preset", "custom".into());

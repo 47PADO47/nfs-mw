@@ -3,7 +3,7 @@
 
 use super::graphics_options::GraphicsSetting;
 use super::logic::Category;
-use super::options::{Setting, rows, shown};
+use super::options::{Data, Setting, rows, shown};
 use super::post_options::PostSetting;
 use super::renderer_options::RendererSetting;
 use crate::settings::test_caps;
@@ -95,12 +95,12 @@ fn the_upscaler_row_cycles_only_what_the_native_renderer_runs() {
     let (mut s, mut c, caps) = (defaults(), Partial::default(), test_caps::native());
     let row = Setting::Upscaler;
     assert_eq!(row.data_in(&s, &caps), shown("FSR 1"));
-    for name in ["Off", "Bilinear", "FSR 1", "Off"] {
+    for name in ["Auto (Off)", "Off", "Bilinear", "FSR 1", "Auto (Off)"] {
         assert!(row.advance(&mut s, &mut c, true, &caps));
         assert_eq!(row.data_in(&s, &caps), shown(name));
     }
     row.advance(&mut s, &mut c, false, &caps);
-    assert_eq!(s.upscaler, UpscaleMode::Fsr1, "left from off skips fsr3, fsr4 and dlss");
+    assert_eq!(s.upscaler, UpscaleMode::Fsr1, "left from auto skips fsr3, fsr4 and dlss");
     assert_eq!(c.upscaler, Some(UpscaleMode::Fsr1));
 }
 
@@ -110,7 +110,7 @@ fn a_native_renderer_with_fsr3_cycles_it_and_shows_the_quality_mode() {
     let video = titles(Category::Video, &caps);
     assert!(video.contains(&text("Upscale Quality")), "a temporal upscaler brings its quality row");
     let (mut s, mut c) = (defaults(), Partial::default());
-    for name in ["FSR 3", "Off", "Bilinear", "FSR 1"] {
+    for name in ["FSR 3", "Auto (FSR 3)", "Off", "Bilinear", "FSR 1"] {
         assert!(Setting::Upscaler.advance(&mut s, &mut c, true, &caps));
         assert_eq!(Setting::Upscaler.data_in(&s, &caps), shown(name));
     }
@@ -119,12 +119,19 @@ fn a_native_renderer_with_fsr3_cycles_it_and_shows_the_quality_mode() {
     s.upscaler = UpscaleMode::Fsr3;
     assert!(Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &caps));
     assert!(!Setting::Post(PostSetting::Aa).enabled_in(&s, &caps), "FSR 3 does its own anti-aliasing");
+    s.upscaler = UpscaleMode::Auto;
+    assert!(Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &caps), "Auto takes FSR 3");
+    assert!(
+        !Setting::Renderer(RendererSetting::UpscaleQuality).enabled_in(&s, &test_caps::native()),
+        "nothing to take"
+    );
+    assert!(Setting::Post(PostSetting::Aa).enabled_in(&s, &test_caps::native()), "the normal anti-aliasing is on then");
 }
 
 #[test]
-fn the_upscaler_row_cycles_all_six_on_a_full_renderer() {
+fn the_upscaler_row_cycles_every_value_on_a_full_renderer() {
     let (mut s, mut c, caps) = (defaults(), Partial::default(), test_caps::full());
-    for name in ["FSR 3", "FSR 4", "DLSS", "Off", "Bilinear", "FSR 1"] {
+    for name in ["FSR 3", "FSR 4", "DLSS", "Auto (DLSS)", "Off", "Bilinear", "FSR 1"] {
         Setting::Upscaler.advance(&mut s, &mut c, true, &caps);
         assert_eq!(Setting::Upscaler.data_in(&s, &caps), shown(name));
     }
@@ -137,13 +144,13 @@ fn a_dlss_renderer_shows_the_temporal_rows_and_cycles_only_what_it_runs() {
     assert!(video.contains(&text("Upscale Quality")) && video.contains(&text("Ray Tracing")));
     let (mut s, mut c) = (defaults(), Partial::default());
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         Setting::Upscaler.advance(&mut s, &mut c, true, &dlss);
         seen.push(Setting::Upscaler.data_in(&s, &dlss));
     }
     assert_eq!(
         seen,
-        [shown("DLSS"), shown("Off"), shown("Bilinear"), shown("FSR 1")],
+        [shown("DLSS"), shown("Auto (DLSS)"), shown("Off"), shown("Bilinear"), shown("FSR 1")],
         "FSR 3 and FSR 4 are skipped: the DLSS mock's caps do not list them"
     );
 }
@@ -212,7 +219,11 @@ fn the_renderer_rows_cycle_and_record_only_their_own_change() {
     assert_eq!(quality.data_in(&s, &full), shown("Quality"));
     for name in ["Balanced", "Performance", "Ultra Performance", "Auto", "DLAA", "Quality"] {
         quality.advance(&mut s, &mut c, true, &full);
-        assert_eq!(quality.data_in(&s, &full), shown(name));
+        // What Auto takes depends on the size of the picture, which another test may have set.
+        match quality.data_in(&s, &full) {
+            Data::Text(text) if name == "Auto" && text.starts_with("Auto (") => {}
+            data => assert_eq!(data, shown(name)),
+        }
     }
     assert_eq!(c, Partial { upscale_quality: Some(UpscaleQuality::Quality), ..Partial::default() });
 

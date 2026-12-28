@@ -333,23 +333,31 @@ impl Settings {
         }
         let mut expected = *self;
         expected.select_visual_style(style);
+        // A profile that started with the first look has that one, untouched.
+        let mut first = *self;
+        first.wear(&super::look::first_standard());
+        first.select_levels(self.appearance.quality);
+        let is_first = style == VisualStyle::Enhanced && self.has_levels() && self.looks_like(&first);
+        match is_first || self.looks_like(&expected) {
+            true => style,
+            false => VisualStyle::Custom,
+        }
+    }
+
+    fn looks_like(&self, expected: &Settings) -> bool {
         let mut lighting = self.appearance.lighting;
         lighting.freeze_sun = expected.appearance.lighting.freeze_sun;
         lighting.lighting_debug = expected.appearance.lighting.lighting_debug;
-        if self.appearance.treatment_strength != expected.appearance.treatment_strength
-            || self.appearance.auto_exposure != expected.appearance.auto_exposure
-            || lighting != expected.appearance.lighting
-            || self.car_shading != expected.car_shading
-            || self.visual_treatment != expected.visual_treatment
-            || self.post_tonemap != expected.post_tonemap
-            || self.post_aa != expected.post_aa
-            || self.reflections != expected.reflections
-            || self.ao != expected.ao
-            || self.ao_intensity != expected.ao_intensity
-        {
-            return VisualStyle::Custom;
-        }
-        style
+        self.appearance.treatment_strength == expected.appearance.treatment_strength
+            && self.appearance.auto_exposure == expected.appearance.auto_exposure
+            && lighting == expected.appearance.lighting
+            && self.car_shading == expected.car_shading
+            && self.visual_treatment == expected.visual_treatment
+            && self.post_tonemap == expected.post_tonemap
+            && self.post_aa == expected.post_aa
+            && self.reflections == expected.reflections
+            && self.ao == expected.ao
+            && self.ao_intensity == expected.ao_intensity
     }
     /// Fields owned by graphics profiles, deliberately excluding world and gameplay preferences.
     pub fn appearance_layer(&self) -> Partial {

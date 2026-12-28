@@ -57,6 +57,7 @@ fn upscaler(u: Upscaler) -> UpscaleMode {
         Upscaler::Fsr3 => UpscaleMode::Fsr3,
         Upscaler::Fsr4 => UpscaleMode::Fsr4,
         Upscaler::Dlss => UpscaleMode::Dlss,
+        Upscaler::Auto => UpscaleMode::Auto,
     }
 }
 

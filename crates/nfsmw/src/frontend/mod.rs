@@ -72,7 +72,7 @@ mod pursuit_results;
 mod quick_play;
 pub(crate) use quick_play::text::mode_icon;
 mod quick_race;
-mod renderer_options;
+pub(crate) mod renderer_options;
 mod rewards;
 mod room;
 mod room_floor;

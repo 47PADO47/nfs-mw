@@ -75,6 +75,8 @@ pub enum UpscaleMode {
     Fsr4,
     /// NVIDIA DLSS Super Resolution: RTX GPUs under Vulkan or DX12.
     Dlss,
+    /// DLSS where the renderer has it, else FSR 3, else none. What a new profile starts with.
+    Auto,
 }
 
 impl UpscaleMode {
@@ -87,6 +89,7 @@ impl UpscaleMode {
             Self::Fsr3 => Upscaler::Fsr3,
             Self::Fsr4 => Upscaler::Fsr4,
             Self::Dlss => Upscaler::Dlss,
+            Self::Auto => Upscaler::Auto,
         }
     }
 }
@@ -102,7 +105,8 @@ impl FromStr for UpscaleMode {
             "fsr3" | "fsr-3" => Ok(Self::Fsr3),
             "fsr4" | "fsr-4" => Ok(Self::Fsr4),
             "dlss" => Ok(Self::Dlss),
-            _ => Err(format!("expected off, bilinear, fsr1, fsr3, fsr4 or dlss, got {s:?}")),
+            "auto" => Ok(Self::Auto),
+            _ => Err(format!("expected auto, off, bilinear, fsr1, fsr3, fsr4 or dlss, got {s:?}")),
         }
     }
 }
@@ -116,6 +120,7 @@ impl fmt::Display for UpscaleMode {
             Self::Fsr3 => "fsr3",
             Self::Fsr4 => "fsr4",
             Self::Dlss => "dlss",
+            Self::Auto => "auto",
         })
     }
 }

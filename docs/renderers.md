@@ -84,8 +84,8 @@ a warning and the next layer decides.
 | Renderer | `renderer` | `NFSMW_RENDERER` | `--renderer` | `blackbox`, `bevy` | `blackbox` |
 | Graphics API | `backend` | `NFSMW_BACKEND` | `--backend` | `auto`, `vulkan`, `dx12`, `gl` | `auto` |
 | Anti-aliasing | `post_aa` | `NFSMW_POST_AA` | `--post-aa` | `off`, `fxaa`, `smaa`, `taa` | `off` |
-| Upscaler | `upscaler` | `NFSMW_UPSCALER` | `--upscaler` | `off`, `bilinear`, `fsr1`, `fsr3`, `fsr4`, `dlss` | `fsr1` |
-| Upscale quality | `upscale_quality` | `NFSMW_UPSCALE_QUALITY` | `--upscale-quality` | `auto`, `native`, `quality`, `balanced`, `performance`, `ultra_performance` | `quality` |
+| Upscaler | `upscaler` | `NFSMW_UPSCALER` | `--upscaler` | `auto`, `off`, `bilinear`, `fsr1`, `fsr3`, `fsr4`, `dlss` | `auto` in a new profile, else `fsr1` |
+| Upscale quality | `upscale_quality` | `NFSMW_UPSCALE_QUALITY` | `--upscale-quality` | `auto`, `native`, `quality`, `balanced`, `performance`, `ultra_performance` | `auto` in a new profile, else `quality` |
 | Render scale | `render_scale` | `NFSMW_RENDER_SCALE` | `--render-scale` | `50` to `200` (percent) | `100` |
 | Upscale sharpness | `upscale_sharpness` | `NFSMW_UPSCALE_SHARPNESS` | `--upscale-sharpness` | `0` to `100` | `80` |
 | Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` | `off` |
@@ -93,7 +93,8 @@ a warning and the next layer decides.
 | Ray tracing | `ray_tracing` | `NFSMW_RAY_TRACING` | `--ray-tracing` | `off`, `low`, `medium`, `high` | `off` |
 | Preset | `graphics_preset` | `NFSMW_GRAPHICS_PRESET` | `--graphics-preset` | `custom`, `low`, `medium`, `high`, `ultra` | `custom` |
 
-- `upscaler` is the default `fsr1`, which does nothing at a render scale of 100.
+- `upscaler` as `auto` takes `dlss`, else `fsr3`, else `off` ([upscaling.md](upscaling.md#auto)). `fsr1` does nothing at a
+  render scale of 100.
 - `upscale_quality` sets the render size of the **temporal** upscalers (`fsr3`, `fsr4`, `dlss`):
   `native` 100 %, `quality` 67 %, `balanced` 59 %, `performance` 50 %, `ultra_performance` 33 %
   (`auto` is `quality`). They take their size from it and ignore `render_scale`. `render_scale` and
@@ -166,7 +167,7 @@ settings (requested -> effective):
 
 ```text
 > set upscaler dlss
-dlss is not available with the blackbox renderer (available: off, bilinear, fsr1)
+dlss is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)
 ```
 
 **The menus only offer what works.** A menu row has no greyed-out state, so rows the renderer cannot do

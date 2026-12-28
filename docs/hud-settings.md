@@ -51,7 +51,7 @@ sounds = false             # the HUD's own sounds
 | `motion_reduction` | `true`, `false` | `false` | Calmer HUD animation. |
 | `camera_shake` | 0 to 1 | 1.0 | Multiplies the contact shake of every camera and the original cameras' terrain and vehicle noise; 0 is a steady camera. |
 | `fov_intensity` | 0 to 1 | 1.0 | Multiplies how far the Dynamic FOV camera widens with speed; 0 keeps its rest FOV. |
-| `haptics` | `true`, `false` | `false` | Controller rumble for HUD events, only when the player turns it on. |
+| `haptics` | `true`, `false` | `false` | Controller rumble for HUD events. On in a new profile. |
 | `hud_volume` | 0 to 1 | 0.8 | The volume of the HUD's own sounds, while they are on. |
 
 `[hud_extras]`, everything off by default:
