@@ -133,7 +133,15 @@ impl WorldScene {
         {
             *spot = placed;
             if opening && !matches!(target, Target::Spawned(_)) {
-                memory.flights.follow(target, spot, &mut travel, (treads, scale), (!released, dt));
+                let spec = match target {
+                    Target::Player => self.players.lead().and_then(|p| p.sim()).map(|sim| sim.scene_spec()),
+                    Target::Traffic(i) => self.traffic.as_ref().and_then(|traffic| traffic.scene_spec(i)),
+                    Target::Spawned(_) => None,
+                };
+                if memory.flights.follow(target, spot, &mut travel, (treads, scale), (!released, dt), spec) {
+                    memory.sprung.forget(target);
+                    return travel;
+                }
             }
             match released {
                 true => memory.sprung.forget(target),

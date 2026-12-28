@@ -37,6 +37,10 @@ impl TrafficWorld {
         Some(self.cars.get(index)?.scene_treads(pose))
     }
 
+    pub(in crate::scenes::world) fn scene_spec(&self, index: usize) -> Option<&blackbox_vehicle::VehicleSpec> {
+        self.cars.get(index).map(AiCar::scene_spec)
+    }
+
     pub(in crate::scenes::world) fn nis_sim(&mut self, index: usize) -> Option<&mut super::super::drive::CarSim> {
         self.cars.get_mut(index).map(AiCar::scene_sim)
     }

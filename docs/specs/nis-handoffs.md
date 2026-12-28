@@ -152,6 +152,23 @@ The road holds the rear up but never throws it: a touch does not stop the
 turn. When the front lands, the rear falls to the road. A wheel hangs 10 cm
 down at most. Clear the arc at a cut, detachment or landing.
 
+### Landing on a downhill grade
+
+[PC observation](../provenance/nis-landing.md) The channel steers the
+two racers across the junction. Their pitch rates stay nearly constant
+in the air even where the planar path slows down. The first tyre to
+touch can turn the car about both the longitudinal and transverse axes.
+The body can rebound before all four wheels settle.
+
+[Ours] Keep the existing ramp launch. On a drop, once both axles clear
+the road beyond wheel droop, carry vertical speed and pitch rate from
+takeoff. Do not copy the bank below the car through the air. Let the
+four contacts compress and extend separately. Apply spring, damper and
+anti-roll forces to height and tilt, and let sideways tyre friction act
+about the roll centre. Keep the channel's planar motion and heading.
+Return to road support as the springs settle. Discard the response at
+a relocation or release. Only grounded tyres can mark the road.
+
 ## Street furniture in the opening
 
 [PC pictures] The cars on their clips knock over what they drive into: the

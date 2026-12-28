@@ -7,15 +7,15 @@ use super::sprung::keep_tyres;
 use glam::{Quat, Vec3};
 
 /// The observed acceleration includes gravity and the chase's aerodynamic load.
-const FALL: f32 = 23.5;
+pub(super) const FALL: f32 = 23.5;
 /// A car that moves farther than this in one frame was cut to another place, and a road this far below is another deck.
 const CUT_JUMP: f32 = 5.0;
-const DECK: f32 = 3.0;
+pub(super) const DECK: f32 = 3.0;
 /// The steepest climb a car leaves the road with, and the fastest a car drives (m/s): beyond them the clip jumped.
 const STEEPEST: f32 = 0.25;
 const FASTEST: f32 = 120.0;
 /// How far a wheel hangs down in the air, and how high an axle counts as off the road, in metres.
-const DROOP: f32 = 0.1;
+pub(super) const DROOP: f32 = 0.1;
 const CLEAR: f32 = 0.05;
 /// The slowest a car turns for in the air (m/s): the rear follows the front's arc a wheelbase later.
 const SLOWEST: f32 = 15.0;
@@ -32,6 +32,9 @@ struct Flight {
     /// The rise of the body from the rear to the front axle while the front is clear of the road.
     tip: Option<f32>,
     clear: bool,
+    /// Bank at the lip and pitch rate as the front axle leaves a descending road.
+    departure: Option<(f32, f32)>,
+    landing: Option<super::landing::Landing>,
 }
 
 #[derive(Debug, Default)]
@@ -42,8 +45,16 @@ impl Flights {
         self.0.iter().any(|flight| flight.target == target && flight.clear)
     }
 
+    pub(super) fn grounded(&self, target: Target) -> [bool; 4] {
+        self.0
+            .iter()
+            .find(|f| f.target == target)
+            .and_then(|f| f.landing.as_ref())
+            .map_or([true; 4], super::landing::Landing::contacts)
+    }
+
     /// Lets the car `target`, stood on the road at `spot` with its tyres at `travel`, fly where the road fell away in the `dt`
-    /// scene seconds since the last frame.
+    /// scene seconds since the last frame. True when the landing already accounts for the springs.
     pub(super) fn follow(
         &mut self,
         target: Target,
@@ -51,20 +62,43 @@ impl Flights {
         travel: &mut [f32; 4],
         (treads, scale): ([Vec3; 4], f32),
         (attached, dt): (bool, f32),
-    ) {
+        spec: Option<&blackbox_vehicle::VehicleSpec>,
+    ) -> bool {
         let axles = [treads[0].x + treads[1].x, treads[2].x + treads[3].x].map(|x| x * 0.5);
         let forward = spot.rotation * Vec3::X;
         let road = axles.map(|x| spot.position.z + forward.z * x);
         let along = forward.truncate();
         let slope = forward.z / along.length().max(0.1);
-        let fresh = Flight { target, at: spot.position, slope, height: road, air: [None; 2], tip: None, clear: false };
+        let fresh = Flight {
+            target,
+            at: spot.position,
+            slope,
+            height: road,
+            air: [None; 2],
+            tip: None,
+            clear: false,
+            departure: None,
+            landing: None,
+        };
         let known = self.0.iter_mut().find(|flight| flight.target == target);
-        let Some(flight) = known else { return self.0.push(fresh) };
+        let Some(flight) = known else {
+            self.0.push(fresh);
+            return false;
+        };
         let moved = (spot.position - flight.at).truncate();
         let run = moved.dot(along.normalize_or_zero());
         if !attached || axles[0] - axles[1] < 1.0 || moved.length() > CUT_JUMP.min(FASTEST * dt.max(1e-3)) {
             *flight = fresh;
-            return;
+            return false;
+        }
+        if let (Some(landing), Some(spec)) = (&mut flight.landing, spec) {
+            flight.at = spot.position;
+            if let Some(clear) = landing.step(spot, travel, (treads, scale), moved, dt, spec) {
+                flight.clear = clear;
+                return true;
+            }
+            *flight = fresh;
+            return false;
         }
         if dt > 0.0 {
             let base = axles[0] - axles[1];
@@ -74,6 +108,11 @@ impl Flights {
                 (height > road[axle] && height - road[axle] < DECK).then_some((height, speed - FALL * dt))
             };
             let climb = (run / dt * flight.slope).min(run.abs() / dt * STEEPEST);
+            if flight.air[0].is_none() {
+                let bank = (spot.rotation * Vec3::Y).z;
+                flight.departure =
+                    (spec.is_some() && climb < 0.0 && run > SLOWEST * dt).then(|| (bank, -FALL * dt / run));
+            }
             let front = fly(0, flight.air[0].unwrap_or(climb));
             flight.height[0] = front.map_or(road[0], |f| f.0);
             flight.air[0] = front.map(|f| f.1);
@@ -81,7 +120,8 @@ impl Flights {
                 (None, _) => None,
                 (Some((height, _)), None) if height - road[0] <= CLEAR => None,
                 (Some(_), tip) => {
-                    Some(tip.unwrap_or((before[0] - before[1]) / base) - FALL / (run / dt).max(SLOWEST) * dt)
+                    let rate = flight.departure.map_or_else(|| -FALL / (run / dt).max(SLOWEST), |(_, rate)| rate);
+                    Some(tip.unwrap_or((before[0] - before[1]) / base) + rate * dt)
                 }
             };
             // The road only ever holds the rear up: a touch does not throw it and does not stop the turn.
@@ -97,7 +137,21 @@ impl Flights {
             flight.clear = (0..2).all(|axle| flight.height[axle] - road[axle] > CLEAR);
         }
         if flight.air == [None; 2] {
-            return;
+            return false;
+        }
+        if let (Some((bank, rate)), Some(speed), Some(tip), Some(spec)) =
+            (flight.departure, flight.air[0], flight.tip, spec)
+            && (0..2).all(|i| flight.height[i] - road[i] > DROOP)
+        {
+            let at = Vec3::new(flight.height[0] - axles[0] * tip, tip, bank);
+            let velocity = Vec3::new(speed - axles[0] * rate, rate, 0.0);
+            let mut landing = super::landing::Landing::new(at, velocity, *spot, *travel);
+            let clear = landing.step(spot, travel, (treads, scale), moved, 0.0, spec);
+            if let Some(clear) = clear {
+                flight.clear = clear;
+                flight.landing = Some(landing);
+                return true;
+            }
         }
         let [front, rear] = flight.height;
         let rise = ((front - rear) / (axles[0] - axles[1])).clamp(-0.5, 0.5);
@@ -105,6 +159,7 @@ impl Flights {
         spot.position.z = rear - rise * axles[1];
         spot.rotation *= Quat::from_rotation_y(forward.z.asin() - rise.asin());
         keep_tyres(spot, travel, rest, (treads, scale), DROOP);
+        false
     }
 }
 
@@ -131,7 +186,7 @@ mod tests {
                 let rise = (front - rear) / 2.7;
                 let rotation = Quat::from_rotation_y(-rise.asin());
                 let mut spot = CarSpot { position: Vec3::new(x, 0.0, rear + rise * 1.3), rotation };
-                flights.follow(Target::Player, &mut spot, &mut [0.0; 4], (TREADS, 1.0), (true, dt));
+                flights.follow(Target::Player, &mut spot, &mut [0.0; 4], (TREADS, 1.0), (true, dt), None);
                 (spot.position.z, (spot.rotation * Vec3::X).z.asin().to_degrees())
             })
             .collect()
@@ -178,9 +233,47 @@ mod tests {
         let climbing = Quat::from_rotation_y(-0.14);
         for x in [0.0, 100.0] {
             let mut spot = CarSpot { position: Vec3::X * x, rotation: climbing };
-            flights.follow(Target::Player, &mut spot, &mut [0.0; 4], (TREADS, 1.0), (true, 0.01));
+            flights.follow(Target::Player, &mut spot, &mut [0.0; 4], (TREADS, 1.0), (true, 0.01), None);
             assert_eq!(spot.position.z, 0.0);
         }
         assert!(!flights.airborne(Target::Player));
+    }
+
+    #[test]
+    fn dropping_away_after_a_gentle_descent_keeps_the_takeoff_rate_until_contact() {
+        let spec = blackbox_vehicle::VehicleSpec::example();
+        for hz in [30, 60, 120, 144] {
+            let dt = 1.0 / hz as f32;
+            let mut flights = Flights::default();
+            let mut airborne = 0;
+            let mut previous = None;
+            let road = |x: f32| -0.01 * x - (x - 10.0).max(0.0) * 0.18;
+            let mut x = 0.0;
+            for step in 0..hz {
+                let t = step as f32 * dt;
+                x += dt * if t < 0.38 { SPEED } else { SPEED * 0.5 };
+                let (front, rear) = (road(x + 1.4), road(x - 1.3));
+                let rise = (front - rear) / 2.7;
+                let rotation = Quat::from_rotation_y(-rise.asin());
+                let mut spot = CarSpot { position: Vec3::new(x, 0.0, rear + rise * 1.3), rotation };
+                flights.follow(Target::Player, &mut spot, &mut [0.0; 4], (TREADS, 1.0), (true, dt), Some(&spec));
+                if !(0.33..0.51).contains(&t) {
+                    continue;
+                }
+                assert!(flights.airborne(Target::Player));
+                let tip = (spot.rotation * Vec3::X).z;
+                if let Some(last) = previous {
+                    let rate: f32 = (tip - last) / dt;
+                    assert!((rate + FALL / SPEED).abs() < 0.01, "{hz} Hz, t={t}, rate {rate}");
+                }
+                previous = Some(tip);
+                airborne += 1;
+            }
+            assert!(airborne > 2);
+            let mut cut = CarSpot { position: Vec3::new(200.0, 5.0, 0.0), rotation: Quat::IDENTITY };
+            assert!(!flights.follow(Target::Player, &mut cut, &mut [0.0; 4], (TREADS, 1.0), (true, dt), Some(&spec)));
+            assert!(!flights.airborne(Target::Player));
+            assert_eq!(cut.position.z, 0.0);
+        }
     }
 }

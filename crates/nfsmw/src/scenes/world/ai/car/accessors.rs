@@ -20,6 +20,10 @@ impl AiCar {
         self.rig.scene_treads(&self.sim, pose)
     }
 
+    pub(in crate::scenes::world::ai) fn scene_spec(&self) -> &blackbox_vehicle::VehicleSpec {
+        self.sim.scene_spec()
+    }
+
     pub(in crate::scenes::world::ai) fn scene_sim(&mut self) -> &mut CarSim {
         &mut self.sim
     }
