@@ -32,6 +32,7 @@ mod flight;
 mod handlers;
 mod intro_grid;
 mod kind;
+mod landing;
 mod light;
 mod loading;
 mod object_cues;

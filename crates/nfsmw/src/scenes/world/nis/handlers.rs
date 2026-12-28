@@ -370,6 +370,10 @@ impl WorldScene {
                 }
                 Some(Request::Rain(amount)) => self.rain.set_nis_override(amount),
                 Some(Request::Lighting(light)) => {
+                    // On PC the opening keeps the race's evening sun across all six cuts (time-of-day.md).
+                    if self.nis.playing_name().is_some_and(|name| name.eq_ignore_ascii_case("IntroNisDD")) {
+                        continue;
+                    }
                     self.nis_lighting(light);
                     if crate::parity::career_trace::enabled() {
                         crate::parity::career_trace::record(

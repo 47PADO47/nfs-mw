@@ -13,6 +13,10 @@ use super::{BodyGeometryFrame, Impact, PropWorld};
 pub(super) type Saved = (ControlConfig, Option<SimpleChassisConfig>, bool);
 
 impl super::CarSim {
+    pub(in crate::scenes::world) fn scene_spec(&self) -> &blackbox_vehicle::VehicleSpec {
+        self.vehicle.spec()
+    }
+
     /// Temporary collision car for an actor borrowed from a race. Use its actual
     /// tuned chassis and model dimensions without moving or damaging the live car.
     pub(in crate::scenes::world) fn scene_copy(&self) -> Self {

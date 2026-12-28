@@ -91,7 +91,14 @@ impl WorldScene {
         };
         let ((_, _, driven), pose) = geometry?;
         let slide = Slide { driven, locked, burnout: motion.burnout, velocity, yaw_rate, steer: pose.wheels[0].steer };
-        let contacts = slide.contacts(spot, treads);
+        let mut contacts = slide.contacts(spot, treads);
+        if let Some(memory) = self.nis.car_memory() {
+            for (contact, grounded) in contacts.iter_mut().zip(memory.support.flights.grounded(target)) {
+                if !grounded {
+                    *contact = None;
+                }
+            }
+        }
         let haze = self.nis.playing_name().is_some_and(|name| name.eq_ignore_ascii_case("IntroNisDD"));
         self.players.lead_mut()?.effects.scene_smoke(slot, contacts, velocity, dt, haze);
         let on_road = contacts.map(|contact| {
