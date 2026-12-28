@@ -209,7 +209,8 @@ const LABEL_MANUAL: u32 = 0x317D_3005;
 
 /// Frame limits the row cycles through.
 const FRAME_LIMITS: [&str; 6] = ["unlocked", "30", "60", "120", "144", "240"];
-const UPSCALERS: [UpscaleMode; 6] = [
+const UPSCALERS: [UpscaleMode; 7] = [
+    UpscaleMode::Auto,
     UpscaleMode::Off,
     UpscaleMode::Bilinear,
     UpscaleMode::Fsr1,

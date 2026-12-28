@@ -144,6 +144,8 @@ fn files() -> Vec<Table> {
         "",
         OLD,
         "graphics_look = 1\nvsync = false",
+        "graphics_look = 2\nmax_fps = \"60\"",
+        "graphics_look = 2\ngraphics_preset = \"high\"",
         "master_volume = 40\n[appearance]\nstyle = \"enhanced\"\nquality = \"balanced\"",
         "graphics_preset = \"high\"\n[appearance]\nstyle = \"enhanced\"",
         "graphics_look = 1\ngraphics_preset = \"low\"",

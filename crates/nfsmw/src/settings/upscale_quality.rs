@@ -6,11 +6,11 @@ use blackbox_gfx::UpscaleQuality as Mode;
 /// The quality mode of a temporal upscaler; it sets the render size.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum UpscaleQuality {
-    /// Let the renderer pick (quality today).
+    /// What suits the size of the picture (`auto_upscale.rs`). What a new profile starts with.
     Auto,
     /// The output size: temporal anti-aliasing only, no upscaling.
     Native,
-    /// 1.5 times smaller per axis (67 %). The default.
+    /// 1.5 times smaller per axis (67 %). What a file means that says nothing.
     #[default]
     Quality,
     /// 1.7 times smaller (59 %).

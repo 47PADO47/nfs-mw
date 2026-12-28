@@ -2,7 +2,9 @@
 //! graphics card. The launcher draws what it finds here, and a test of the game reads every value back. The quality choices and ray
 //! tracing are in [`super::quality`].
 
-use super::setting::{Needs, ON_OFF, PLAIN, Setting, choice};
+use toml::Table;
+
+use super::setting::{Choice, Needs, ON_OFF, PLAIN, Setting, choice};
 
 /// Settings that stand together under one name.
 pub struct Group {
@@ -12,8 +14,8 @@ pub struct Group {
     pub settings: &'static [Setting],
 }
 
-const SMART: &[&str] = &["dlss", "fsr3"];
-const SIMPLE: &[&str] = &["bilinear", "fsr1"];
+const SMART: &[&str] = &["auto", "dlss", "fsr3"];
+const SIMPLE: &[&str] = &["auto", "bilinear", "fsr1"];
 
 pub const GROUPS: &[Group] = &[
     Group {
@@ -23,8 +25,9 @@ pub const GROUPS: &[Group] = &[
             Setting {
                 key: "upscaler",
                 label: "Upscaler",
-                help: "Draws fewer pixels and fills in the rest. DLSS looks best and needs an NVIDIA RTX card; FSR 3 works on most cards.",
+                help: "Draws fewer pixels and fills in the rest. Auto takes DLSS on an NVIDIA RTX card and FSR 3 on most others.",
                 choices: &[
+                    choice("auto", "Auto"),
                     choice("bilinear", "None"),
                     choice("fsr1", "FSR 1"),
                     choice("fsr3", "FSR 3"),
@@ -35,8 +38,9 @@ pub const GROUPS: &[Group] = &[
             Setting {
                 key: "upscale_quality",
                 label: "Upscale quality",
-                help: "Native is the sharpest. Performance is the fastest that still looks good at 4K.",
+                help: "Auto takes Balanced at 4K, Quality at 1440p and Native at 1080p. Native is the sharpest, Performance the fastest that still looks good at 4K.",
                 choices: &[
+                    choice("by-resolution", "Auto"),
                     choice("native", "Native"),
                     choice("quality", "Quality"),
                     choice("balanced", "Balanced"),
@@ -116,4 +120,48 @@ pub const GROUPS: &[Group] = &[
 
 pub fn settings() -> impl Iterator<Item = &'static Setting> {
     GROUPS.iter().flat_map(|group| group.settings)
+}
+
+/// The file beside the config file in which the game says what it took for the upscaling settings on Auto: only a running game knows
+/// what the graphics card can do and how big the picture is.
+pub const TOOK: &str = "auto-upscaling.toml";
+
+/// The label of a choice. Auto says what the game took the last time it ran, such as "Auto (DLSS)".
+pub fn label(setting: &Setting, choice: &Choice, took: &Table) -> String {
+    let told = |key: &str| took.get(key)?.as_str();
+    let name = || {
+        let value = told(setting.key)?;
+        match (setting.key, value) {
+            ("upscaler", "off") => Some("None"),
+            ("upscale_quality", "native") if told("upscaler") == Some("dlss") => Some("DLAA"),
+            _ => setting.choices.iter().find(|choice| choice.value == value).map(|choice| choice.label),
+        }
+    };
+    match choice.label == "Auto" {
+        true => name().map_or_else(|| choice.label.to_owned(), |name| format!("{} ({name})", choice.label)),
+        false => choice.label.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_says_what_the_game_took() {
+        let first = |key: &str, took: &str| {
+            let setting = Setting::with_key(key).unwrap();
+            label(setting, &setting.choices[0], &took.parse().unwrap())
+        };
+        let took = "upscaler = \"dlss\"\nupscale_quality = \"native\"";
+        assert_eq!(
+            (first("upscaler", took), first("upscale_quality", took)),
+            ("Auto (DLSS)".into(), "Auto (DLAA)".into())
+        );
+        assert_eq!(first("upscale_quality", "upscaler = \"fsr3\"\nupscale_quality = \"balanced\""), "Auto (Balanced)");
+        assert_eq!(
+            (first("upscaler", "upscaler = \"off\""), first("upscaler", "")),
+            ("Auto (None)".into(), "Auto".into())
+        );
+    }
 }

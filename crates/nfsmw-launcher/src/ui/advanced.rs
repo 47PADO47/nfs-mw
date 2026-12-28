@@ -1,7 +1,7 @@
 //! The second page of settings: advanced graphics. What is on it comes from `nfsmw_config::settings::advanced` and `quality`.
 
 use eframe::egui::{Align, Layout, ScrollArea, Ui};
-use nfsmw_config::settings::advanced::GROUPS;
+use nfsmw_config::settings::advanced::{self, GROUPS};
 use nfsmw_config::settings::setting::Setting;
 
 use super::settings::columns;
@@ -56,8 +56,9 @@ impl App {
             return;
         }
         widgets::strong(ui, setting.label);
-        let labels = setting.choices.iter().map(|choice| choice.label);
-        if let Some(at) = widgets::choices(ui, labels, chosen) {
+        let labels: Vec<_> =
+            setting.choices.iter().map(|choice| advanced::label(setting, choice, &self.took)).collect();
+        if let Some(at) = widgets::choices(ui, labels.iter().map(String::as_str), chosen) {
             self.set(&ui.ctx().clone(), setting, &setting.choices[at]);
         }
         self.set_elsewhere(ui, setting);

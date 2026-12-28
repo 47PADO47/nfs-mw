@@ -19,7 +19,7 @@ use super::{
 };
 use super::{
     Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
-    UpscaleQuality, WindowMode,
+    WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -236,7 +236,9 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         }),
         upscaler: field(&table, origin, "upscaler", |v| UpscaleMode::from_str(text_of(v)?)),
         upscale_sharpness: field(&table, origin, "upscale_sharpness", percent),
-        upscale_quality: field(&table, origin, "upscale_quality", |v| UpscaleQuality::from_str(text_of(v)?)),
+        upscale_quality: field(&table, origin, "upscale_quality", |v| {
+            super::auto_upscale::quality_in_file(text_of(v)?)
+        }),
         ray_tracing: field(&table, origin, "ray_tracing", |v| RayTracingLevel::from_str(text_of(v)?)),
         paddle_up: field(&table, origin, "paddle_up", button_code),
         paddle_down: field(&table, origin, "paddle_down", button_code),

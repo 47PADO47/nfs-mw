@@ -13,7 +13,7 @@ fn video_vsync_control_is_live_and_participates_in_comparison_and_reset() {
         profile_path: None,
         ..Default::default()
     };
-    let mut settings = Settings::from(Partial::default());
+    let mut settings = crate::settings::look::standard();
     let original = settings.vsync;
     click(&ctx, &mut lab, &mut settings, "Store A");
     click(&ctx, &mut lab, &mut settings, "VSync");

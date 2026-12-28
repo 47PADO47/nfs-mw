@@ -25,20 +25,20 @@ setting.
 | Setting | Config key | Environment | CLI | Default |
 |---|---|---|---|---|
 | Render scale | `render_scale = 67` | `NFSMW_RENDER_SCALE=67` | `--render-scale 67` | `100` |
-| Upscaler | `upscaler = "fsr1"` | `NFSMW_UPSCALER=fsr1` | `--upscaler fsr1` | `fsr1` |
+| Upscaler | `upscaler = "auto"` | `NFSMW_UPSCALER=auto` | `--upscaler auto` | `auto` in a new profile, else `fsr1` |
 | Upscale sharpness | `upscale_sharpness = 80` | `NFSMW_UPSCALE_SHARPNESS=80` | `--upscale-sharpness 80` | `80` |
-| Upscale quality | `upscale_quality = "quality"` | `NFSMW_UPSCALE_QUALITY=quality` | `--upscale-quality quality` | `quality` |
+| Upscale quality | `upscale_quality = "by-resolution"` | `NFSMW_UPSCALE_QUALITY=auto` | `--upscale-quality auto` | Auto in a new profile, else `quality` |
 
 - **Render scale** is the scene's width and height as a percent of the window's, 50 to 200. `67`,
   `67%` and `0.67` all mean the same.
-- **Upscaler** is `fsr1`, `bilinear`, `off` or `fsr3` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
+- **Upscaler** is `auto`, `fsr1`, `bilinear`, `off` or `fsr3` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
   storage limits it needs: 4 storage textures and 8 storage buffers per stage; not OpenGL). The Bevy renderer has
   `fsr3` in the default build (the `fsr3` feature) and `dlss` with the `dlss` or `dlss-mock` feature. `fsr4` is not
   built yet. A renderer without the one asked for runs the next best along the fallback chain at the render size of
   its quality mode, and logs the downgrade (`dlss` on the native renderer is `fsr3`, or `fsr1` without the limits). See
   [renderers.md](renderers.md).
 - **Upscale quality** is `auto`, `native`, `quality`, `balanced`, `performance` or `ultra_performance`. It only
-  matters for the temporal upscalers, whose render size it sets (100, 67, 59, 50 and 33 %; `auto` is `quality`);
+  matters for the temporal upscalers, whose render size it sets (100, 67, 59, 50 and 33 %);
   `render_scale` is then ignored. So `dlss` at `quality` on a native renderer without FSR 3 is `fsr1` at 67 %.
 - **Upscale sharpness** is 0 to 100. It affects `fsr1` and `fsr3` (DLSS has no sharpening pass here); 0 turns the
   sharpening pass off. The menu row, Sharpening, steps through Off (0), Medium (50) and High (80).
@@ -51,6 +51,22 @@ Resolution and Ray Reconstruction only) nor `fsr3-wgpu` has it yet. The Upscaler
 saved when you leave the settings screen. In the F12 console, `get render_scale`,
 `set render_scale 67`, `set upscaler bilinear` and `set upscale_sharpness 50` read or change the
 same settings for the run. `--screenshot` captures the final, upscaled image.
+
+## Auto
+
+The upscaler on Auto takes DLSS where the renderer has it, else FSR 3, else none, with the normal anti-aliasing (`post_aa`)
+in its place. It never takes FSR 1. The quality on Auto goes by the number of pixels of the picture, and follows a new
+resolution, window size or monitor at once:
+
+| Picture | Quality | Such as |
+|---|---|---|
+| below 3 million pixels | Native (DLAA with DLSS) | 1920x1080, 1920x1200, 2560x1080 |
+| below 7 million | Quality | 2560x1440, 2560x1600, 3440x1440, 3840x1600 |
+| 7 million and up | Balanced | 5120x1440, 3840x2160 and larger |
+
+The menu, the F8 panel and the launcher show what it took, such as *Auto (DLSS)*. In a settings file the quality on Auto is
+`by-resolution`. The word `auto` there is older: it meant quality, and still does, so an existing profile keeps its render
+size. A profile from before Auto keeps its upscaler too ([graphics-menu.md](graphics-menu.md#new-and-existing-profiles)).
 
 ## What each choice does
 

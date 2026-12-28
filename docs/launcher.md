@@ -51,12 +51,18 @@ choice in the launcher gives the same settings as the one in the game, and that 
 ## New and existing profiles
 
 A profile without settings has the standard look. The first setting the launcher saves in it also writes
-`graphics_look = 1`, as the game does, so the look stays. The game reads the tables `appearance` and `detail` whole, from
+`graphics_look = 2`, as the game does, so the look stays. The game reads the tables `appearance` and `detail` whole, from
 the file or from the look. So the first change inside such a table copies the rest of the look's table into the file.
 
 A profile from before the look keeps the picture it had: the launcher adds no mark and writes only what the player changes.
 For such a profile `BUILD.json` or `launcher.toml` can ask for ray tracing at each start (below). That ends when the
 player chooses what to trace in the launcher; from then on the settings file says it.
+
+## Auto
+
+Upscaler and Upscale quality have the choice Auto. Only a running game knows what the graphics card can do and how big the
+picture is, so it writes what it took to `auto-upscaling.toml` beside the config file, and the launcher shows that: *Auto
+(DLSS)*. Before the first run it says only *Auto*.
 
 ## Export and import
 

@@ -1,6 +1,7 @@
 //! Window, pacing and reconstruction controls; renderer selection stays in Video options.
 use super::kit::{self, Fmt};
 use super::{GraphicsLab, profiles};
+use crate::frontend::renderer_options::{quality_choice, upscaler_choice, upscaler_name};
 use crate::settings::appearance::reconstruction::ReconstructionPreset;
 use crate::settings::{Monitor, RenderScale, Resolution, Settings, UpscaleMode, UpscaleQuality, WindowMode};
 
@@ -20,7 +21,7 @@ const SIZES: [(u32, u32); 11] = [
 ];
 
 pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
-    let d = Settings::from(crate::settings::Partial::default());
+    let d = crate::settings::look::standard();
     kit::heading(ui, "Upscaling");
     upscaling(ui, lab, settings, &d);
     kit::heading(ui, "Frame rate");
@@ -110,18 +111,25 @@ fn pacing(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Set
 fn upscaling(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Settings) {
     let offered = upscalers(lab.caps.as_ref());
     let help = "Renders fewer pixels and builds the full picture from them. DLSS and FSR 3 also smooth the edges.";
-    kit::pick(ui, "Upscaler", &mut settings.upscaler, &offered, d.upscaler, help);
-    let running = lab.caps.map_or(*settings, |caps| settings.effective(&caps));
+    let run = |settings: &Settings| lab.caps.map_or(*settings, |caps| settings.effective(&caps));
+    let auto = run(&Settings { upscaler: UpscaleMode::Auto, ..*settings });
+    let name = |upscaler: &UpscaleMode| upscaler_choice(*upscaler, &auto);
+    kit::pick_named(ui, "Upscaler", &mut settings.upscaler, &offered, d.upscaler, name, help);
+    let running = run(settings);
+    let chosen = lab.caps.map_or(*settings, |caps| settings.with_upscaler(&caps)).upscaler;
     if !offered.contains(&settings.upscaler) {
-        kit::warn(ui, &format!("{} is not available here; {} runs instead.", settings.upscaler, running.upscaler));
+        let (asked, runs) = (upscaler_name(settings.upscaler), upscaler_name(running.upscaler));
+        kit::warn(ui, &format!("{asked} is not available here; {runs} runs instead."));
     }
-    let temporal = settings.upscaler.upscaler().is_temporal();
+    let temporal = chosen.upscaler().is_temporal();
     kit::needs(ui, temporal, "For DLSS and FSR 3.", |ui| {
-        let help = "How many pixels are rendered. Native renders them all (DLAA with DLSS). High frame rate cost: about a third more work from Performance to Quality.";
+        let help = "How many pixels are rendered. Auto goes by the resolution. Native renders them all (DLAA with DLSS). High frame rate cost: about a third more work from Performance to Quality.";
         let all = &UpscaleQuality::ALL;
-        kit::pick(ui, "Upscale quality", &mut settings.upscale_quality, all, d.upscale_quality, help);
+        let output = Some(lab.output_size).filter(|[width, height]| *width > 0 && *height > 0);
+        let name = |quality: &UpscaleQuality| quality_choice(*quality, &running, output);
+        kit::pick_named(ui, "Upscale quality", &mut settings.upscale_quality, all, d.upscale_quality, name, help);
     });
-    let dlss = matches!(settings.upscaler, UpscaleMode::Dlss);
+    let dlss = chosen == UpscaleMode::Dlss;
     kit::needs(ui, dlss, "For DLSS.", |ui| {
         let help = "Auto follows NVIDIA's choice for each quality. Hardly any frame rate cost. The NVIDIA app can overrule it.";
         let model = &mut settings.appearance.dlss_model;
@@ -144,7 +152,7 @@ fn upscaling(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &
             help,
         );
     });
-    let scaled = matches!(settings.upscaler, UpscaleMode::Bilinear | UpscaleMode::Fsr1);
+    let scaled = matches!(chosen, UpscaleMode::Bilinear | UpscaleMode::Fsr1);
     kit::needs(ui, scaled, "For the bilinear and FSR 1 upscalers.", |ui| {
         let mut scale = settings.render_scale.percent();
         let help = "Above 100% renders more pixels than the screen has.";
@@ -164,7 +172,7 @@ fn reconstruction_needs(lab: &GraphicsLab, settings: &Settings) -> Option<&'stat
     if !lab.stats.ray_reconstruction {
         return Some("Ray Reconstruction needs an RTX card and the DLSS files beside the game.");
     }
-    if settings.upscaler != UpscaleMode::Dlss {
+    if lab.caps.map_or(*settings, |caps| settings.with_upscaler(&caps)).upscaler != UpscaleMode::Dlss {
         return Some("Ray Reconstruction needs DLSS as the upscaler.");
     }
     if !lab.options.ray_sun_shadows {
@@ -198,6 +206,7 @@ fn ray_reconstruction(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Setti
 
 pub(super) fn upscalers(caps: Option<&blackbox_gfx::Capabilities>) -> Vec<UpscaleMode> {
     [
+        UpscaleMode::Auto,
         UpscaleMode::Off,
         UpscaleMode::Bilinear,
         UpscaleMode::Fsr1,
@@ -206,12 +215,15 @@ pub(super) fn upscalers(caps: Option<&blackbox_gfx::Capabilities>) -> Vec<Upscal
         UpscaleMode::Dlss,
     ]
     .into_iter()
-    .filter(|mode| *mode == UpscaleMode::Off || caps.is_some_and(|c| c.upscalers.contains(mode.upscaler())))
+    .filter(|mode| {
+        matches!(mode, UpscaleMode::Auto | UpscaleMode::Off)
+            || caps.is_some_and(|c| c.upscalers.contains(mode.upscaler()))
+    })
     .collect()
 }
 
 pub(super) fn reset(settings: &mut Settings) {
-    let defaults = Settings::from(crate::settings::Partial::default());
+    let defaults = crate::settings::look::standard();
     settings.window_mode = defaults.window_mode;
     settings.monitor = defaults.monitor;
     settings.resolution = defaults.resolution;

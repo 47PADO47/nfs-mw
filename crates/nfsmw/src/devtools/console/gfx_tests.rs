@@ -41,7 +41,7 @@ fn an_unavailable_value_is_refused_with_what_the_native_renderer_has() {
     let before = settings;
     assert_eq!(
         set(&mut settings, &mut host, "set upscaler dlss").unwrap_err(),
-        "dlss is not available with the blackbox renderer (available: off, bilinear, fsr1)"
+        "dlss is not available with the blackbox renderer (available: auto, off, bilinear, fsr1)"
     );
     assert_eq!(
         set(&mut settings, &mut host, "post_aa taa").unwrap_err(),

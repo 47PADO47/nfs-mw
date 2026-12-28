@@ -9,7 +9,53 @@ use blackbox_gfx::{Capabilities, GraphicsApi, Upscaler};
 use super::ids::LABEL_OFF;
 use super::options::{Data, LABEL_AUTO, Title, message};
 use super::post_options::pick;
+use crate::i18n::t;
 use crate::settings::{Partial, RayTracingLevel, RendererKind, Settings, UpscaleMode, UpscaleQuality};
+
+/// The name of an upscaler. FSR and DLSS are not language.
+pub(crate) fn upscaler_name(upscaler: UpscaleMode) -> String {
+    match upscaler {
+        UpscaleMode::Off => t!("options-off"),
+        UpscaleMode::Bilinear => t!("options-upscaler-bilinear"),
+        UpscaleMode::Fsr1 => "FSR 1".into(),
+        UpscaleMode::Fsr3 => "FSR 3".into(),
+        UpscaleMode::Fsr4 => "FSR 4".into(),
+        UpscaleMode::Dlss => "DLSS".into(),
+        UpscaleMode::Auto => t!("options-auto"),
+    }
+}
+
+/// The name of an upscale quality with this upscaler.
+pub(crate) fn quality_name(quality: UpscaleQuality, upscaler: UpscaleMode) -> String {
+    match quality {
+        UpscaleQuality::Auto => t!("options-auto"),
+        // DLSS at the output size is DLAA: it anti-aliases and does not upscale.
+        UpscaleQuality::Native if upscaler == UpscaleMode::Dlss => "DLAA".into(),
+        UpscaleQuality::Native => t!("options-upscale-native"),
+        UpscaleQuality::Quality => t!("options-upscale-quality-mode"),
+        UpscaleQuality::Balanced => t!("options-upscale-balanced"),
+        UpscaleQuality::Performance => t!("options-upscale-performance"),
+        UpscaleQuality::UltraPerformance => t!("options-upscale-ultra-performance"),
+    }
+}
+
+/// An upscaler as a choice: Auto says what it takes here. `running`: the same settings as the renderer runs them.
+pub(crate) fn upscaler_choice(upscaler: UpscaleMode, running: &Settings) -> String {
+    match upscaler {
+        UpscaleMode::Auto => t!("options-auto-picked", choice = upscaler_name(running.upscaler)),
+        upscaler => upscaler_name(upscaler),
+    }
+}
+
+/// An upscale quality as a choice: Auto says what it takes for a picture of the size there is now.
+pub(crate) fn quality_choice(quality: UpscaleQuality, running: &Settings, output: Option<[u32; 2]>) -> String {
+    match (quality, output) {
+        (UpscaleQuality::Auto, Some(output)) => {
+            t!("options-auto-picked", choice = quality_name(quality.at(output), running.upscaler))
+        }
+        _ => quality_name(quality, running.upscaler),
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RendererSetting {
@@ -57,13 +103,7 @@ impl RendererSetting {
             },
             Self::UpscaleQuality => match s.upscale_quality {
                 UpscaleQuality::Auto => Data::Label(LABEL_AUTO),
-                // DLSS at the output size is DLAA: it anti-aliases and does not upscale.
-                UpscaleQuality::Native if s.upscaler == UpscaleMode::Dlss => Data::Text("DLAA".into()),
-                UpscaleQuality::Native => message("options-upscale-native"),
-                UpscaleQuality::Quality => message("options-upscale-quality-mode"),
-                UpscaleQuality::Balanced => message("options-upscale-balanced"),
-                UpscaleQuality::Performance => message("options-upscale-performance"),
-                UpscaleQuality::UltraPerformance => message("options-upscale-ultra-performance"),
+                quality => Data::Text(quality_name(quality, s.upscaler)),
             },
             Self::FrameGeneration => match s.frame_generation.0 {
                 0 => Data::Label(LABEL_OFF),

@@ -34,14 +34,21 @@ pub(super) fn old_preset(table: &Table) -> Option<&'static Table> {
     part("presets")?.get(&name)?.as_table()
 }
 
+/// Whether `value` of an older preset gives way to the look: one with a better upscaler keeps it, since those presets name FSR 1 at
+/// full size, where it does nothing.
+pub(super) fn yields(table: &Table, key: &str, value: &Value) -> bool {
+    key == "upscaler" && value.as_str() == Some("fsr1") && look::of(table).is_some_and(|look| look.contains_key(key))
+}
+
 /// What the game makes of `key` with this file: the file itself, then an older preset, the standard look, and the built-in default.
 pub fn now<'a>(table: &'a Table, key: &str) -> Option<&'a Value> {
     let standard = || {
         // The game takes a table such as `appearance` whole, from the file or from the look.
         let whole = table.contains_key(key.split('.').next()?);
-        (!whole && look::has_look(table)).then(|| at(look::table(), key))?
+        (!whole).then(|| at(look::of(table)?, key))?
     };
-    at(table, key).or_else(|| old_preset(table)?.get(key)).or_else(standard).or_else(|| part("usual")?.get(key))
+    let preset = || old_preset(table)?.get(key).filter(|value| !yields(table, key, value));
+    at(table, key).or_else(preset).or_else(standard).or_else(|| part("usual")?.get(key))
 }
 
 /// Set the value at `key`. A new file gets the mark of the standard look first, and with the first value inside a table the rest of what
@@ -50,8 +57,8 @@ pub fn put(table: &mut Table, key: &str, value: Value) {
     look::mark(table);
     let mut parts: Vec<&str> = key.split('.').collect();
     let last = parts.pop().unwrap_or_default();
-    if let Some(first) = parts.first().filter(|first| look::has_look(table) && !table.contains_key(**first))
-        && let Some(whole) = look::table().get(*first)
+    if let Some(first) = parts.first().filter(|first| !table.contains_key(**first))
+        && let Some(whole) = look::of(table).and_then(|look| look.get(*first))
     {
         table.insert((*first).to_owned(), whole.clone());
     }

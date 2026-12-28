@@ -319,7 +319,7 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
         put("upscale_sharpness", Value::Integer(i64::from(v.0)));
     }
     if let Some(v) = changes.upscale_quality {
-        put("upscale_quality", Value::String(v.to_string()));
+        put("upscale_quality", Value::String(super::auto_upscale::quality_to_file(v)));
     }
     if let Some(v) = changes.ray_tracing {
         put("ray_tracing", Value::String(v.to_string()));

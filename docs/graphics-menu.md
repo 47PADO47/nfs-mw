@@ -18,15 +18,22 @@ lights, surfaces, ambient occlusion, world, cars and smoke. They leave taste alo
 bloom, vignette, night brightness, road wear and ray tracing stay as they are. A choice reads *Custom* when a value inside it
 was tuned in the panel, and the preset row then says *changed*.
 
-Ultra is the standard look itself (`crates/nfsmw-config/src/settings/standard_look.toml`); the lower levels are cuts from it in
+Ultra is the standard look itself (`standard_look.toml` and `new_profile.toml` in `crates/nfsmw-config/src/settings`); the lower levels are cuts from it in
 `settings/levels.rs`. The Original PC style and the Bevy renderer keep their own budgets.
 
 ## New and existing profiles
 
-`Settings::load` puts the standard look under a config file that has no graphics of its own yet. The first save then
-writes `graphics_look = 1`, so the profile keeps the look. A file with settings and without that mark is from before the
-look: it keeps the old defaults for everything it does not say, so an existing profile shows the same picture as before.
-A program that writes the first setting has to put `graphics_look = 1` in the file, and take the look's whole table along
+`Settings::load` puts a look under the config file: what everything is that the file does not say. A profile without settings
+gets `standard_look.toml` with `new_profile.toml` laid over it, and the first save writes `graphics_look = 2`, so it keeps
+them. `new_profile.toml` holds more than graphics: the close camera, the Xbox 360 gauges, VSync off, modern motion blur, drops
+on the lens, and Auto for the [upscaler](upscaling.md). An existing profile shows the same as before:
+
+- `graphics_look = 1`: it started when there was only `standard_look.toml`, and keeps that;
+- settings without the mark: it is from before the look and keeps the built-in defaults.
+
+New defaults for new players go in `new_profile.toml` while nobody has played with it. After that, raise the version in
+`settings/look.rs` of `nfsmw-config` and add another file, or profiles change under their players.
+A program that writes the first setting has to put `graphics_look = 2` in the file, and take the look's whole table along
 when that setting is inside `appearance` or `detail`. `nfsmw-config` does both (`settings::known::put`), and the
 [launcher](launcher.md) uses it. After a change to a level or a preset its `known.toml` has to be written again.
 

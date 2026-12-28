@@ -46,19 +46,16 @@ fn a_scale_between_presets_moves_to_the_next_preset_in_that_direction() {
 fn the_upscaler_row_cycles_both_ways_and_records_only_itself() {
     let (mut s, mut c) = (defaults(), Partial::default());
     assert_eq!(Setting::Upscaler.data(&s), Data::Text("FSR 1".into()));
-    for name in ["FSR 3", "FSR 4", "DLSS", "Off", "Bilinear"] {
+    for name in ["FSR 3", "FSR 4", "DLSS", "Auto", "Off", "Bilinear"] {
         Setting::Upscaler.step(&mut s, &mut c, true);
         assert_eq!(Setting::Upscaler.data(&s), shown(name));
     }
     assert_eq!(s.upscaler, UpscaleMode::Bilinear, "right from the last wraps to the first");
     assert_eq!(c, Partial { upscaler: Some(UpscaleMode::Bilinear), ..Partial::default() });
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    Setting::Upscaler.step(&mut s, &mut c, false);
-    assert_eq!(s.upscaler, UpscaleMode::Bilinear, "six values make a full turn");
+    for _ in 0..7 {
+        Setting::Upscaler.step(&mut s, &mut c, false);
+    }
+    assert_eq!(s.upscaler, UpscaleMode::Bilinear, "seven values make a full turn");
     Setting::Upscaler.step(&mut s, &mut c, false);
     assert_eq!(s.upscaler, UpscaleMode::Off);
 }

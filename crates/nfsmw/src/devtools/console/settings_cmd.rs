@@ -444,7 +444,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "ao_method" => "<gtao|ssao|xegtao>",
         "ao_intensity" => "<0-100>",
         "render_scale" => "<50-200>",
-        "upscaler" => "<off|bilinear|fsr1|fsr3|fsr4|dlss>",
+        "upscaler" => "<auto|off|bilinear|fsr1|fsr3|fsr4|dlss>",
         "upscale_sharpness" => "<0-100>",
         "upscale_quality" => "<auto|native|quality|balanced|performance|ultra_performance>",
         "ray_tracing" => "<off|low|medium|high>",

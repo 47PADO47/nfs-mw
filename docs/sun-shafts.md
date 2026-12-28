@@ -1,7 +1,7 @@
 # Sun shafts
 
 In the native renderer, enable **Sun shafts** in F8 lighting and adjust **Sun shaft strength** (0-4, default 1). The
-toggle defaults off. Console equivalents are `set sun_shafts on` and `set sun_shaft_strength 1`. Nothing else needs
+toggle is on in a new profile and off in an older one. Console equivalents are `set sun_shafts on` and `set sun_shaft_strength 1`. Nothing else needs
 tuning: the effect follows the time of day and the weather.
 
 The pass (`blackbox-gpu-passes`, `sun_shafts.rs`) marches each pixel of a half-resolution image through the sun's

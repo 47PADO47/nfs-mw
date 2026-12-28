@@ -7,6 +7,8 @@
 
 options-off = Off
 options-auto = Auto
+# What Auto takes on this PC, such as "Auto (DLSS)".
+options-auto-picked = Auto ({ $choice })
 options-movie-surround = Movie Surround
 options-movie-automatic = Automatic
 options-about-movie-surround = Play imported Xbox movies in 5.1 when Windows is set to surround. Choose Off for PC stereo if dialogue sounds faint.
