@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use game_install::GameDir;
 use nfsmw_data::game::SPEC;
+use toml::Table;
+
+use crate::config;
 
 /// What a folder turned out to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +128,20 @@ pub fn search() -> Vec<Install> {
     found
 }
 
+/// The first copy the game can run from.
+pub fn first_ready(found: &[Install]) -> Option<&Path> {
+    found.iter().find(|install| install.is_ready()).map(|install| install.dir.as_path())
+}
+
+/// The copy to play from: the one chosen in the launcher while it is complete, else what the game itself would find. The choice comes
+/// before `NFSMW_GAME_DIR` and `.env`, since an old value there would make every press do nothing.
+pub fn current(config: &Table) -> Option<Install> {
+    let chosen = config::text(config, "game_dir").map(|dir| assess(Path::new(dir)));
+    chosen
+        .filter(Install::is_ready)
+        .or_else(|| game_install::discover(&SPEC, None).ok().map(|found| assess(&found.path)))
+}
+
 /// A folder inside another is looked at only when its name says it could be the game.
 fn is_likely(dir: &Path) -> bool {
     let name = dir.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -193,5 +210,24 @@ pub mod tests {
         std::fs::write(carbon.join("STREAML5RA.BUN"), b"x").unwrap();
         assert_eq!(assess(&root.join("Carbon")).verdict, Verdict::OtherGame("Need for Speed: Carbon"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_first_complete_copy_is_taken() {
+        let install = |dir: &str, verdict| Install { dir: dir.into(), verdict };
+        let broken = install("a", Verdict::Incomplete(vec!["TRACKS/L2RA.BUN"]));
+        assert_eq!(first_ready(std::slice::from_ref(&broken)), None);
+        let found = [broken, install("b", Verdict::Ready), install("c", Verdict::Ready)];
+        assert_eq!(first_ready(&found), Some(Path::new("b")));
+    }
+
+    #[test]
+    fn a_complete_choice_is_the_copy_to_play_from() {
+        let game = std::env::temp_dir().join(format!("nfsmw-launcher-chosen-{}", std::process::id()));
+        fake_game(&game);
+        let mut config = Table::new();
+        config.insert("game_dir".into(), game.display().to_string().into());
+        assert_eq!(current(&config).map(|install| install.dir), Some(game.clone()));
+        std::fs::remove_dir_all(game).unwrap();
     }
 }

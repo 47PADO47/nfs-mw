@@ -46,6 +46,7 @@ impl Setting {
             Setting::Renderer(RendererSetting::UpscaleQuality) => {
                 return unless(s.upscaler.upscaler().is_temporal(), Need::TemporalUpscaler);
             }
+            Setting::EnhancedExhaust => s.exhaust_flames,
             Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
             Setting::Custom(row) => crate::frontend::custom_race::options::enabled(row),
             // The time played and the join invite are part of the Discord presence, so they are dimmed while that is off.

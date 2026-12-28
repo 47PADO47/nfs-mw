@@ -29,6 +29,7 @@ options-about-collision-sparks = Sparks where metal meets metal.
 options-about-speed-trails = Streaks past the car at high speed.
 options-about-speed-trail-style = Streaks over the whole picture, or from the car only.
 options-about-exhaust-flames = Flames from the exhaust on a shift or a lifted throttle.
+options-about-enhanced-exhaust = Fuller, volumetric flames. Off keeps the original game's flames.
 options-about-visual-style = The look of the world: as it was, or with newer lighting and materials.
 options-about-overall-quality = Sets every detail option at once. Start here.
 options-about-hdr = Brighter lights and deeper darks on a display that supports HDR.

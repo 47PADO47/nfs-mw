@@ -44,10 +44,6 @@ impl App {
             }
             return;
         }
-        if let Some(by) = &self.game_fixed_by {
-            let line = format!("{by} says where the game is, and wins over a choice made here.");
-            widgets::marked(ui, Mark::Caution, &line);
-        }
         let mut copies: Vec<Install> = self.game.iter().cloned().collect();
         copies.extend(self.found.iter().filter(|found| self.game_dir() != Some(found.dir.as_path())).cloned());
         for install in copies.iter().take(6) {

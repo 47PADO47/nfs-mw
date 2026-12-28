@@ -329,6 +329,7 @@ fn switch_look(s: &mut Settings) {
         Some(own) => {
             s.wear(&own);
             s.spark_style = own.spark_style;
+            s.enhanced_exhaust = own.enhanced_exhaust;
         }
         None => s.select_visual_style(VisualStyle::Enhanced),
     }

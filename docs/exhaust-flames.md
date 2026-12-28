@@ -31,6 +31,9 @@ CLI: `nfsmw play --exhaust-flames` or `--no-exhaust-flames`. Environment: `NFSMW
 F12 console: `set exhaust_flames off` (also `exhaust_flames off`, and `set exhaust_flames` flips it).
 The usual order applies: command line, then environment, then the config file, then the default.
 
+On the native renderer the flames are drawn as volumetric gas by default ([enhanced exhaust](enhanced-exhaust.md));
+**Enhanced Exhaust: Off** shows the sprites described here.
+
 The existing blue nitrous tint from main is retained: it swaps red and blue
 of each particle. This is a host approximation, not a measured original-game colour.
 

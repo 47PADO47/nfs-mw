@@ -9,6 +9,8 @@
 # Repository metadata and tooling config
 !/.gitignore
 !/.gitattributes
+# ImgBot must not rewrite the reviewed pictures of assets/: the leak check pins their bytes.
+!/.imgbotconfig
 !/.github/workflows/*.yml
 !/.github/ISSUE_TEMPLATE/*.md
 !/.github/ISSUE_TEMPLATE/*.yml
