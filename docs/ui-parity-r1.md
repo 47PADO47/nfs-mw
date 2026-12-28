@@ -34,7 +34,8 @@ A targeted reference recording of the modded PC Showcase was used. Holding the r
 toward the car's side, and holding Down raised it.
 
 The remake's right stick already matched that. D-pad, left stick and keyboard Up raised the camera instead, so
-the vertical inputs disagreed with each other. All of them now lower the camera.
+the vertical inputs disagreed with each other. At the time of this test they were changed to lower the camera together.
+The [later stock PC check](provenance/custom-race.md#showcase-vertical-direction) supersedes this direction for current builds.
 
 Camera inversion still applies only to the right stick and mouse look. Whether the original tilts on D-pad or left
 stick at all is not recorded; this candidate makes them consistent with the recorded right stick.

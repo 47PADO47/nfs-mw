@@ -225,6 +225,11 @@ arrows `View Car` **[verified]** (screenshot 5). The shoulder buttons zoom on a 
 the same car **[decomp]**. The camera, its rates and limits
 are those of the garage's Showcase ([menu-backdrop-looks.md](menu-backdrop-looks.md) section 4.4).
 
+**[host]** Up raises the inspection camera and Down lowers it, whether the source is the keyboard,
+D-pad, left stick or right stick. The same pitch convention applies to orbiting a garage preview.
+The user's vertical camera inversion still reverses the analog look input. See
+[PC observations](../provenance/custom-race.md#showcase-vertical-direction).
+
 ## 7. Transmission and start
 
 After the car: `Select your transmission.` (`0x6F5401D1`) with Manual (`0x317D3005`) and Auto (`0x8CD532A0`), the current setting
