@@ -9,6 +9,7 @@ use blackbox_ui::{Component, DEFAULT_Z, Image, Rect};
 
 use super::Parts;
 use super::list::row_colour;
+use crate::ui::menu_art::large as menu_texture;
 use crate::ui::theme::custom::notify::icon::{icon, painted};
 use crate::ui::theme::{MenuEntry, MenuList};
 
@@ -17,18 +18,6 @@ pub(super) const SIZE: f32 = 22.0;
 const GAP: f32 = 9.0;
 /// The id of the icon an entry with no picture draws: the ringed dot.
 const FALLBACK: &str = "entry";
-/// Only Custom replaces the added entries' artwork. The stock Blacklist picture says 15 at every rank.
-pub(crate) fn menu_texture(texture: u32) -> u32 {
-    use crate::ui::theme::custom::notify::icon::key;
-    match texture {
-        0x2056_3D30 => key("online"),
-        crate::ui::discord_icon::TEXTURE => key("presence"),
-        crate::ui::mod_icon::TEXTURE => key("mods"),
-        0x2C14_AC23 => key("blacklist"),
-        _ => texture,
-    }
-}
-
 /// Whether `list` shows pictures: any of its entries has one.
 pub(super) fn shows(list: &MenuList) -> bool {
     list.entries.iter().any(|entry| entry.icon.is_some())
@@ -129,30 +118,15 @@ mod tests {
     }
 
     #[test]
-    fn added_entries_have_their_own_custom_art() {
-        let cases = [
-            (0x2056_3D30, "online"),
-            (crate::ui::discord_icon::TEXTURE, "presence"),
-            (crate::ui::mod_icon::TEXTURE, "mods"),
-            (0x2C14_AC23, "blacklist"),
-        ];
-        for (original, id) in cases {
-            assert_ne!(key(id), key(FALLBACK));
-            assert_eq!(menu_texture(original), key(id));
-        }
-    }
-
-    #[test]
     fn disabled_online_and_the_blacklist_have_distinct_menu_art() {
+        use crate::ui::menu_art::{ONLINE, TOP_15};
         let mut menu = pictured();
-        menu.entries[0] = with_picture("Online", 0x2056_3D30);
+        menu.entries[0] = with_picture("Online", ONLINE);
         menu.entries[0].enabled = false;
-        menu.entries[1] = with_picture("Blacklist", 0x2C14_AC23);
+        menu.entries[1] = with_picture("Blacklist", TOP_15);
         let nodes = built(ElementId::MainMenu, menu);
-        assert_eq!(textured(&nodes, key("online")), 1);
-        assert_ne!(key("blacklist"), key(FALLBACK));
-        assert_eq!(textured(&nodes, key("blacklist")), 1);
-        assert_eq!(textured(&nodes, 0x2056_3D30), 0);
-        assert_eq!(textured(&nodes, 0x2C14_AC23), 0);
+        assert_eq!(textured(&nodes, menu_texture(ONLINE)), 1);
+        assert_eq!(textured(&nodes, ONLINE), 0);
+        assert_eq!(textured(&nodes, TOP_15), 1);
     }
 }

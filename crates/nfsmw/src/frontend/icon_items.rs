@@ -5,6 +5,7 @@ use nfsmw_career::safehouse::menu::MenuItem;
 
 use super::icon_menu::Kind;
 use super::logic::{Category, PauseCtx, QuitTo};
+use crate::ui::menu_art;
 
 /// What an icon does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,20 +65,6 @@ pub enum Id {
     SafeHouseSave,
 }
 
-/// The share of its slot the Discord mark is drawn at. The mark is a bundled 128-unit image drawn whole
-/// (`WHOLE_IMAGE`), with no margin, so at full slot size it reads bigger than the package's pictures, which keep
-/// a margin inside the slot. Drawing it at this share brings its glyph to about the package pictures' size
-/// (docs/specs/frontend-menus.md, 2.2 Discord category). Only the size changes: the picture rectangle stays whole.
-pub const DISCORD_DRAW_SCALE: f32 = 0.65;
-
-/// How large an icon's picture is drawn, as a share of its slot.
-pub fn draw_scale(icon: &Icon) -> f32 {
-    match icon.texture {
-        crate::ui::discord_icon::TEXTURE => DISCORD_DRAW_SCALE,
-        _ => 1.0,
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct Icon {
     pub id: Id,
@@ -109,7 +96,7 @@ pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
             icon(Id::Challenge, 0x9A96_2438, 0xCC8C_B746, true),
             icon(Id::QuickRace, 0x4E6F_BB02, 0x5402_0A7A, true),
             icon(Id::MyCars, 0xB0C4_6023, 0x1AFD_5BE6, true),
-            icon(Id::Online, 0x2056_3D30, 0x74FB_90A8, false),
+            icon(Id::Online, menu_art::ONLINE, 0x74FB_90A8, false),
             icon(Id::LanPlay, 0xD13A_2E66, 0x4D78_216D, true),
             icon(Id::AliasManager, 0x6B30_3856, 0xBCB1_8F38, true),
             icon(Id::Options, 0x3058_FE37, 0x19A8_C0AF, true),
@@ -117,8 +104,6 @@ pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
         // The original's option list (docs/specs/frontend-menus.md, 2.2): EA Trax opens the jukebox (`jukebox.rs`),
         // Credits the credits roll (`credits.rs`). Both are left out in the pause menu. Online is left out as well:
         // the original shows it only in online mode, which this build never is.
-        // Controls opens the key list; Control Options (the sensitivity and camera rows) sits beside it. Discord
-        // Rich Presence has its own icon (a bundled mark, `ui/discord_icon.rs`) and its toggles.
         Kind::Categories { pause, mods } => {
             let mut list = vec![
                 icon(Id::Category(Category::Audio), 0xF37A_F144, 0xE76C_D783, true),
@@ -127,22 +112,13 @@ pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
                 icon(Id::Category(Category::Player), 0xD708_EFEF, 0xF760_EABE, true),
             ];
             if style != crate::settings::UiStyle::Original {
-                let gauge = match style {
-                    crate::settings::UiStyle::Custom => crate::ui::theme::custom::notify::icon::key("instruments"),
-                    _ => 0x4DF9_8FB2,
-                };
-                list.push(icon(Id::Category(Category::Hud), gauge, 0, true));
+                list.push(icon(Id::Category(Category::Hud), menu_art::HUD, 0, true));
             }
             list.push(icon(Id::Controls, 0xA04A_7B26, 0x04DC_6DB5, true));
-            let controller = match style {
-                crate::settings::UiStyle::Custom => crate::ui::theme::custom::notify::icon::key("gamepad"),
-                _ => crate::ui::input_icons::ATLAS,
-            };
-            list.push(icon(Id::ControlOptions, controller, 0, true));
-            list.push(icon(Id::Category(Category::Discord), crate::ui::discord_icon::TEXTURE, 0, true));
-            // The Mods page is listed when a mod is listed (`mod_options.rs`) or has rows (`bb.menus`). Its picture is the mod manager's.
+            list.push(icon(Id::ControlOptions, menu_art::GAMEPAD, 0, true));
+            list.push(icon(Id::Category(Category::Discord), menu_art::DISCORD, 0, true));
             if mods {
-                list.push(icon(Id::Category(Category::Mods), crate::ui::mod_icon::TEXTURE, 0, true));
+                list.push(icon(Id::Category(Category::Mods), menu_art::MODS, 0, true));
             }
             if !pause {
                 list.push(icon(Id::EaTrax, 0xC52C_CBF6, 0xDCFB_6B36, true));
@@ -202,7 +178,7 @@ pub fn pause_icons(ctx: PauseCtx) -> Vec<Icon> {
         false => list.push(icon(Id::Resume, RESUME_TEXTURE, 0x01BD_185C, true)),
     }
     if let Some(stage) = ctx.blacklist {
-        list.push(icon(Id::SafeHouseBlacklist(stage), 0x2C14_AC23, 0x80B9_FF9B, true));
+        list.push(icon(Id::SafeHouseBlacklist(stage), menu_art::TOP_15, 0x80B9_FF9B, true));
     }
     if let Some(enabled) = ctx.safe_house {
         list.push(icon(Id::JumpToSafeHouse, QUIT_TEXTURE, 0x3C14_C420, enabled));
@@ -286,7 +262,7 @@ pub fn safehouse_icons(items: &[MenuItem]) -> Vec<Icon> {
         .iter()
         .map(|item| match *item {
             MenuItem::ResumeFreeRoam => icon(Id::SafeHouseResume, 0x12BB_5EA2, 0x01BD_185C, true),
-            MenuItem::Blacklist(stage) => icon(Id::SafeHouseBlacklist(stage), 0x2C14_AC23, 0x80B9_FF9B, true),
+            MenuItem::Blacklist(stage) => icon(Id::SafeHouseBlacklist(stage), menu_art::TOP_15, 0x80B9_FF9B, true),
             MenuItem::CarSelect => icon(Id::SafeHouseCarSelect, 0xC6A1_A6E0, 0x00D5_F627, true),
             MenuItem::RapSheet => rap_sheet_icon(true),
             MenuItem::Save => icon(Id::SafeHouseSave, 0x228B_7E32, 0x001C_8ACE, true),
@@ -384,12 +360,12 @@ mod tests {
     }
 
     #[test]
-    fn discord_has_its_own_category_icon_with_the_bundled_mark() {
+    fn discord_has_its_own_category_icon() {
         for pause in [false, true] {
             let categories = icons(Kind::Categories { pause, mods: false });
             let discord =
                 categories.iter().find(|i| i.id == Id::Category(Category::Discord)).expect("the Discord category icon");
-            assert_eq!(discord.texture, crate::ui::discord_icon::TEXTURE);
+            assert_eq!(discord.texture, menu_art::DISCORD);
             assert!(discord.enabled);
         }
     }
@@ -402,19 +378,9 @@ mod tests {
             let with = icons(Kind::Categories { pause, mods: true });
             let mods = with.iter().find(|i| i.id == Id::Category(Category::Mods)).expect("the Mods category icon");
             assert!(mods.enabled);
-            assert_eq!(mods.texture, crate::ui::mod_icon::TEXTURE, "the mod manager's own picture");
+            assert_eq!(mods.texture, menu_art::MODS);
             assert_eq!(with.len(), without.len() + 1);
         }
-    }
-
-    #[test]
-    fn the_discord_mark_is_drawn_smaller_than_its_slot() {
-        let categories = icons(Kind::Categories { pause: false, mods: false });
-        let discord = categories.iter().find(|i| i.id == Id::Category(Category::Discord)).expect("Discord");
-        assert!(draw_scale(discord) < 1.0, "the mark fills the slot unless it is drawn smaller");
-        assert!((draw_scale(discord) - DISCORD_DRAW_SCALE).abs() < f32::EPSILON);
-        let controls = categories.iter().find(|i| i.id == Id::Controls).expect("Controls");
-        assert_eq!(draw_scale(controls), 1.0, "the package pictures keep their full slot");
     }
 
     #[test]

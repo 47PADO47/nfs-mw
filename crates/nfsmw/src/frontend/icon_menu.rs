@@ -7,7 +7,7 @@ use glam::Vec2;
 
 use super::career_screens::safehouse_menu;
 use super::confirm::Confirm;
-use super::icon_items::{Icon, Id, draw_scale, icons, pause_icons};
+use super::icon_items::{Icon, Id, icons, pause_icons};
 use super::icon_strip::{Face, IconStrip, ORANGE, WHITE};
 use super::ids::{self, screen};
 use super::logic::{Args, Category, Command, Cx, Footer, Pick, ScreenLogic};
@@ -47,7 +47,7 @@ enum Pending {
 
 /// The fifth face button, key 2: View Tutorial on the mode select (`PAD_BUTTON4`).
 const TUTORIAL_BUTTON: u32 = blackbox_feng::ids::PAD_BUTTON0 + 4;
-/// The picture rectangle of a bundled image that is drawn whole.
+/// The picture rectangle of a menu texture in a vertical list.
 const WHOLE_IMAGE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
 mod pointer;
@@ -113,21 +113,8 @@ impl IconMenu {
         self.kind == Kind::Pause && self.args.pause_ctx.busted
     }
 
-    /// How the strip draws an icon.
     fn face(icon: &Icon) -> Face {
-        Face { uv: Self::icon_uv(icon), art: draw_scale(icon), ..Face::new(icon.texture, icon.enabled) }
-    }
-
-    /// The picture rectangle of an icon that is not drawn from the package's own: the controller's glyph of the
-    /// input atlas, and a bundled image that is drawn whole.
-    fn icon_uv(icon: &Icon) -> Option<[f32; 4]> {
-        match icon.id {
-            Id::ControlOptions if icon.texture == crate::ui::input_icons::ATLAS => {
-                Some(crate::ui::input_icons::Glyph::Controller.uv())
-            }
-            _ if icon.texture == crate::ui::discord_icon::TEXTURE => Some(WHOLE_IMAGE),
-            _ => None,
-        }
+        Face::new(icon.texture, icon.enabled)
     }
 
     /// The id of the selected icon.
@@ -212,6 +199,9 @@ impl ScreenLogic for IconMenu {
 
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.list_look();
+        if cx.settings.ui_style == crate::settings::UiStyle::Custom {
+            self.bind_blacklist_rank();
+        }
         // Pause's glow INIT retains its idle colour; the event handler starts its entrance fade later.
         // Keep it transparent until that fade takes over, just like the incoming icons and brackets.
         if self.pause()

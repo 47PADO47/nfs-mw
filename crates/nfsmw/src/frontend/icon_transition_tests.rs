@@ -1,11 +1,11 @@
-//! Installed icon rows must shrink during exit, including the embedded Controls icon. The menus' lists come from
+//! Installed icon rows must shrink during exit, including the Control Options icon. The menus' lists come from
 //! `icon_items.rs`, so the counts and presses below are read from there rather than written out.
 
 use blackbox_feng::{NodeKind, fe_hash_upper};
 use glam::Vec2;
 
 use super::*;
-use crate::frontend::icon_items::{Icon, Id, draw_scale, icons};
+use crate::frontend::icon_items::{Icon, Id, icons};
 use crate::frontend::icon_menu::Kind;
 use crate::frontend::ids;
 
@@ -36,8 +36,6 @@ fn reach(kind: Kind, id: Id) -> (usize, usize) {
 fn assert_exit(h: &mut Harness, count: usize, icon: Icon, button: u32) {
     h.wait(0.5);
     let full = row(h, count);
-    // Discord deliberately occupies65% of a slot. Verify the selected artwork's
-    // authored full size instead of assuming every selection grows past60px.
     let tree = h.screens.trees().pop().unwrap();
     let master = tree.nodes.iter().find(|n| n.name_hash == ids::OPTION_MASTER).unwrap();
     let selected = tree
@@ -49,7 +47,7 @@ fn assert_exit(h: &mut Harness, count: usize, icon: Icon, button: u32) {
                 && (n.local_position.truncate() - master.local_position.truncate()).length() < 0.001
         })
         .expect("the selected icon is drawn at the cursor");
-    let expected = master.size.abs().truncate() * draw_scale(&icon);
+    let expected = master.size.abs().truncate();
     assert!(
         (selected.size.abs().truncate() - expected).length() < 0.001,
         "selected artwork must finish entering: {:?} {:?}, expected{expected:?}",
@@ -127,7 +125,7 @@ fn controller_at(h: &Harness, count: usize) -> usize {
         .find(|slot| {
             let hash = fe_hash_upper(&format!("OPTION_{slot}"));
             tree.nodes.iter().any(|n| {
-                n.name_hash == hash && matches!(n.kind, NodeKind::Image { texture: crate::ui::input_icons::ATLAS, .. })
+                n.name_hash == hash && matches!(n.kind, NodeKind::Image { texture: crate::ui::menu_art::GAMEPAD, .. })
             })
         })
         .expect("the controller icon is on screen");

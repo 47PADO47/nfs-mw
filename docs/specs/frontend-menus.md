@@ -160,7 +160,7 @@ whether the PC build sets that flag is **[unconfirmed]**, the host offers it for
 entry to the main menu **[decomp]**. The host lists both. Only Online is disabled **[ours]**.
 Online takes the label `0x74FB90A8`, "Online" **[verified, `nfsmw strings`]**, and the picture key
 `Main_Icon_Online` (texture `0x20563D30`, the hash of that name **[ours]**). That key is absent from the checked
-stock install. [Custom](custom-hud/menus.md#icon-checks) supplies its own car and globe.
+stock install. Both interfaces supply a [car and globe](custom-hud/menus.md#icon-checks).
 The option list's Online texture `0x5A5E5137` drew the gears of the Options icon, so it is not used. LAN takes the
 main-menu LAN label `0x4D78216D`, "lan" **[verified]** (the install has no capitalised LAN label; "LAN main menu" `0x03F6F2BF` is not used), and the install's picture `Main_Icon_LAN`
 (texture `0xD13A2E66`, **[ours]**, checked on screen). Online is greyed out and ignores Accept. LAN opens the LAN panel (`icon_menu/press.rs`).
@@ -201,14 +201,11 @@ over the objects (see "Windowing" in section 2). The pause menu's seven entries 
 fewer objects than the strip has entries (eleven).
 
 **Discord category (ours).** Discord Rich Presence follows Control Options.
-[Custom](custom-hud/menus.md#icon-checks) draws the chat controller and cogs. The package uses a
-white Discord mark (`assets/discord/discord.png`, Simple Icons, CC0; see NOTICE), bundled and registered as texture
-`0xE0C0_0002` (`ui/discord_icon.rs`, next to the input atlas `0xE0C0_0001`). Its header reads "Discord". The icon
-opens `Options.fng` (pause: `Pause_Options.fng`) with category `Discord`, which shows the three toggles: Discord Rich
+The [menu pictures](custom-hud/menus.md#icon-checks) use a chat controller with gears for Discord,
+a gamepad for Control Options and a puzzle piece for Mods. Each picture uses its whole slot.
+The Discord icon opens `Options.fng` (pause: `Pause_Options.fng`) with category `Discord`, which shows the three toggles: Discord Rich
 Presence (`discord`), Show Time Played (`discord_time_played`) and Let Friends Join (`discord_join`), the last two dimmed while Discord is off. These rows left the
-Gameplay category (`options_rows.rs`); the toggles themselves are unchanged. The mark is drawn whole (full-image uv)
-and at 0.65 of its slot (`DISCORD_DRAW_SCALE`, `icon_items.rs`, [ours]): at full slot size the unpadded mark read
-bigger than the package pictures. The uv stays whole; shrinking the uv would enlarge the glyph instead.
+Gameplay category (`options_rows.rs`); the toggles themselves are unchanged.
 
 **Icon textures.** `UIOptionsMain::Setup` adds each category as `OMxxx(texture, label, 0)`:
 `OMAudio(0xF37AF144, 0xE76CD783, 0)` and `OMPlayer(0xD708EFEF, 0xF760EABE, 0)` **[decomp]**. The Audio pair is the one
@@ -219,8 +216,7 @@ The same reading gives Online texture `0x5A5E5137` (`OMOnline`, win32 online mod
 list Online (see above). EA Trax `0xC52CCBF6` and Credits `0x51009E20` **[decomp, picture verified on screen]** are
 applied. `OMController` gives texture `0xA04A7B26` **[decomp; picture verified on screen]**:
 `nfsmw view-screen MainMenu_Sub.fng --options --ui-script "wait 1;right;right;right;right;wait 1"` draws a gear-shift
-picture in the Controls slot, which the rewrite uses for the Controls icon. Control Options draws the input glyph atlas
-(`input_icons::ATLAS`, `Glyph::Controller`), the picture the Controls icon had before the split.
+picture in the Controls slot, which the rewrite uses for the Controls icon. Control Options shows a gamepad with gears.
 
 **LAN.** The strings `LAN main menu` (`0x03F6F2BF`) and `LAN options` (`0x19889765`) exist **[verified]**, but neither
 `UIMain::Setup` nor `UIOptionsMain::Setup` adds a LAN icon **[decomp]**, so the original has no LAN entry. The

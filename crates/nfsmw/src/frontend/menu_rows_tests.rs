@@ -110,7 +110,7 @@ fn installed_custom_icon_rows_have_visible_pictures_including_disabled_entries()
     use super::icon_menu::Kind;
     use super::logic::{PauseCtx, QuitTo};
     use crate::settings::UiStyle;
-    use crate::ui::theme::custom::menu::menu_texture;
+    use crate::ui::menu_art::large as menu_texture;
     use nfsmw_career::safehouse::menu::MenuItem;
 
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();

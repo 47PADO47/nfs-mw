@@ -265,12 +265,16 @@ The help card explains the selected row. To inspect the page use
 
 ## Icon checks
 
-**[install, host]** The Custom main menu keeps Online disabled and shows a car against a globe.
-The package key `MAIN_ICON_ONLINE` (0x20563D30) has no picture in the checked PC install.
-The added Discord, Mods, HUD and Control Options entries share the cog motif of the neighbouring
-settings. Their foreground symbols are a chat controller, a puzzle piece, a gauge and a gamepad.
-The stock Blacklist picture has a fixed 15, so a car with a rising arrow leaves the current rank
-to the row text.
+**[install, host]** Online stays disabled but has a car and globe. The stock PC install lacks
+`MAIN_ICON_ONLINE` (0x20563D30). In both interfaces draw the added pictures with the same open
+line work, padding and dark edging as the nearby pictures. Use the loaded Options gears for
+Discord, Mods and Control Options. HUD uses the installed gauge in the Controls ring. Match the
+loaded menu textures in Original and render the new outlines at higher resolution in Custom.
+The extra HUD page remains exclusive to the interfaces that offer it.
+
+Use the installed Top 15 picture on the Blacklist row. In Custom, for an active challenge
+from 14 down to 1, change just the digits to match the row's stage. Leave the picture untouched
+at 15, after the career is won or outside the active stages.
 
 The remaining icon rows keep their installed or bundled art. Lists of values, individual parts,
 saves and profile names remain text lists. See [comparison](../../provenance/menu-ride-selection.md#custom-menu-icons).
