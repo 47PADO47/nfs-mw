@@ -7,6 +7,20 @@ You can start a career, work your way up the Blacklist, customize cars, race, es
 and explore Rockport in free roam. Quick Race and the Challenge Series are playable too.
 The rewrite is still in development. Some events, cutscenes and menu transitions differ from the original.
 
+## Features
+
+- **The full game loop:** career and Blacklist, Quick Race, Challenge Series, police pursuits,
+  free roam and car customization.
+- **Enhanced graphics, all optional:** ray-traced reflections, shadows and global illumination,
+  improved night lighting, wet roads and sun shafts. You can also keep the original look.
+- **Weather:** rain, storms, fog and wind, or weather that changes while you drive.
+- **Modern display support:** high resolutions, ultrawide, HDR, FSR 3, and DLSS with frame generation
+  and Ray Reconstruction on supported RTX cards.
+- **Two styles of interface:** the original menus and HUD, or a redesigned custom version.
+- **A launcher** for setup, settings, mods and updates.
+- **Mod support:** replace cars, textures, scenery and sounds, or write native plugins.
+- **Palmont City:** drive there from Rockport if you own Need for Speed: Carbon.
+
 ## Download and play
 
 You need Windows 10 or 11 (64-bit) and your own PC copy of Most Wanted.
