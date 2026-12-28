@@ -7,8 +7,8 @@
 use blackbox_gfx::{
     BackendInfo, Capabilities, CaptureId, EffectLayer, Environment, FrameParams, FrameStatus, GlossyMaterial,
     GlossyMaterialHandle, GraphicsSettings, Instance, LightingRig, MeshDesc, MeshHandle, RenderBackend, RenderError,
-    RenderStats, Resolved, RgbaImage, TextureDesc, TextureHandle, UiLayer, UiTextureId, UiTexturePatch, resolve,
-    suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
+    RenderStats, Resolved, RgbaImage, TextureDesc, TextureHandle, UiLayer, UiTextureId, UiTexturePatch,
+    WindowMaterialDesc, WindowMaterialHandle, resolve, suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
 };
 
 use super::Renderer;
@@ -29,14 +29,11 @@ impl RenderBackend for Renderer {
     fn display_status(&self) -> blackbox_gfx::DisplayStatus {
         Renderer::display_status(self)
     }
-    fn create_window_material(
-        &mut self,
-        desc: &blackbox_gfx::WindowMaterialDesc,
-    ) -> Option<blackbox_gfx::WindowMaterialHandle> {
+    fn create_window_material(&mut self, desc: &WindowMaterialDesc) -> Option<WindowMaterialHandle> {
         self.touch_scene();
         Renderer::create_window_material(self, desc)
     }
-    fn destroy_window_material(&mut self, handle: blackbox_gfx::WindowMaterialHandle) {
+    fn destroy_window_material(&mut self, handle: WindowMaterialHandle) {
         self.touch_scene();
         Renderer::destroy_window_material(self, handle);
     }
