@@ -9,7 +9,8 @@ const RAIN_NEVER = 3u;
 fn rain_falls(capture: f32) -> bool { return shadow_data.wet.x > 0.0 && capture < 0.5; }
 // The finish that travels in the fraction of `TextureVariation::layer_code`.
 fn rain_kind(layers: f32) -> u32 { return u32(fract(max(-layers, 0.0)) * 8.0 + 0.5); }
-fn rain_linear(c: vec3<f32>) -> vec3<f32> { return pow(max(c, vec3(0.0)), vec3(2.2)); }
+// Near enough to linear light for a sheen, and much cheaper than the exact curve over so much of the screen.
+fn rain_linear(c: vec3<f32>) -> vec3<f32> { return c * c; }
 
 fn rain_hash(p: vec3<i32>) -> f32 {
     var h = bitcast<u32>(p.x) * 1597334677u ^ bitcast<u32>(p.y) * 3812015801u ^ bitcast<u32>(p.z) * 2798796415u;
@@ -25,6 +26,13 @@ fn rain_noise(p: vec3<f32>) -> f32 {
     let high = mix(mix(rain_hash(i + vec3(0, 0, 1)), rain_hash(i + vec3(1, 0, 1)), t.x),
         mix(rain_hash(i + vec3(0, 1, 1)), rain_hash(i + vec3(1, 1, 1)), t.x), t.y);
     return mix(low, high, t.z);
+}
+fn rain_patches(p: vec2<f32>) -> f32 {
+    let i = vec3(vec2<i32>(floor(p)), 0);
+    let f = fract(p);
+    let t = f * f * (vec2(3.0) - 2.0 * f);
+    return mix(mix(rain_hash(i), rain_hash(i + vec3(1, 0, 0)), t.x),
+        mix(rain_hash(i + vec3(0, 1, 0)), rain_hash(i + vec3(1, 1, 0)), t.x), t.y);
 }
 
 // 1 in the open, 0 some metres inside a tunnel, garage or overpass.
@@ -66,8 +74,8 @@ fn rain_wetness(world: vec3<f32>, plane: vec3<f32>, kind: u32, footprint: f32) -
     if kind == RAIN_PLANT || up > 0.7 { return wet; }
     // Water runs down a wall in broad soft tracks, never in lines.
     let fine = 1.0 - smoothstep(0.08, 0.4, footprint);
-    let runs = 0.7 * rain_noise(world * vec3(0.55, 0.55, 0.07))
-        + 0.3 * mix(0.5, rain_noise(world * vec3(2.3, 2.3, 0.16) + vec3(17.0)), fine);
+    var runs = 0.7 * rain_noise(world * vec3(0.55, 0.55, 0.07)) + 0.15;
+    if fine > 0.0 { runs += 0.3 * fine * (rain_noise(world * vec3(2.3, 2.3, 0.16) + vec3(17.0)) - 0.5); }
     return wet * mix(1.0, 0.35 + 0.8 * smoothstep(0.28, 0.68, runs), 1.0 - smoothstep(0.3, 0.7, up));
 }
 
@@ -75,7 +83,7 @@ fn rain_wetness(world: vec3<f32>, plane: vec3<f32>, kind: u32, footprint: f32) -
 fn rain_pool(world: vec3<f32>, plane: vec3<f32>, kind: u32, wet: f32, footprint: f32) -> f32 {
     if kind != 0u || shadow_data.wet.y < 0.0 || plane.z < 0.985 { return 0.0; }
     let p = world.xy / max(shadow_data.wet.z * 0.6, 0.25);
-    let field = 0.7 * rain_noise(vec3(p, 0.5)) + 0.3 * rain_noise(vec3(p * 3.7 + vec2(19.0), 0.5));
+    let field = 0.7 * rain_patches(p) + 0.3 * rain_patches(p * 3.7 + vec2(19.0));
     let edge = shadow_data.wet.y + 0.24;
     let width = 0.05 + 0.06 * shadow_data.rain_air.y + min(0.25 * footprint, 0.2);
     return smoothstep(edge - width, edge + width, field) * shadow_data.rain_air.x * wet
@@ -106,8 +114,10 @@ fn rain_film(world: vec3<f32>, plane: vec3<f32>, normal: vec3<f32>, kind: u32) -
     if kind != RAIN_HARD {
         // Water lies unevenly on what soaks it up, and longer where it is level.
         let level = smoothstep(0.5, 0.95, plane.z);
-        let patches = mix(rain_noise(world * 1.3), 0.5, smoothstep(0.2, 0.9, footprint));
-        film.gloss = mix(mix(0.48, 0.52, level) * (0.45 + 1.1 * patches), 1.0, film.pool);
+        let blur = smoothstep(0.2, 0.9, footprint);
+        var patches = 0.5;
+        if blur < 1.0 { patches = mix(rain_noise(world * 1.3), 0.5, blur); }
+        film.gloss = mix(mix(0.48, 0.45, level) * (0.45 + 1.1 * patches), 1.0, film.pool);
         film.streak = 0.7 * level;
         power = mix(26.0, 220.0, film.pool);
     }
@@ -133,8 +143,8 @@ struct RainLight { to_sun: vec3<f32>, sun: vec3<f32>, horizon: vec3<f32>, lamps:
 // sun and the lamps. `eye` is the way to the camera in metres.
 fn rain_shine(surface: vec3<f32>, film: RainFilm, normal: vec3<f32>, eye: vec3<f32>, lit: RainLight) -> vec3<f32> {
     let distance = length(eye);
-    let wet = min(film.wet, 1.0) * (1.0 - smoothstep(180.0, 500.0, distance));
-    if wet <= 0.0 { return surface; }
+    let wet = min(film.wet, 1.0) * (1.0 - smoothstep(120.0, 300.0, distance));
+    if wet * film.gloss <= 0.0 { return surface; }
     let v = eye / max(distance, 1e-4);
     // Many props have normals for soft shading that lean far from their faces, and cards are seen from both sides.
     var plane = film.plane;
@@ -155,10 +165,12 @@ fn rain_shine(surface: vec3<f32>, film: RainFilm, normal: vec3<f32>, eye: vec3<f
     sky *= mix(texture_share * (1.0 - 0.8 * smoothstep(40.0, 160.0, distance)), 1.0, film.pool);
     let night = rain_linear(mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w));
     var shine = sky * night * reflectance * specular_occlusion(lit.ao, nv, mix(0.5, 0.1, film.gloss));
-    if film.power <= 0.0 { return pow(rain_linear(surface) * (1.0 - reflectance) + shine, vec3(1.0 / 2.2)); }
-    let h = (v + lit.to_sun) / max(length(v + lit.to_sun), 1e-4);
-    shine += rain_linear(lit.sun) * night * (pow(max(dot(n, h), 0.0), film.power) * (film.power + 2.0) / 50.0
-        * lit.visibility * reflectance);
+    if film.power <= 0.0 { return sqrt(rain_linear(surface) * (1.0 - reflectance) + shine); }
+    if lit.visibility > 0.0 {
+        let h = (v + lit.to_sun) / max(length(v + lit.to_sun), 1e-4);
+        shine += rain_linear(lit.sun) * night * (pow(max(dot(n, h), 0.0), film.power) * (film.power + 2.0) / 50.0
+            * lit.visibility * reflectance);
+    }
     shine += lit.lamps * (shadow_data.rain_air.z * film.gloss * wet * (1.4 + edge) * mix(min(texture_share, 1.3), 1.0, film.pool));
-    return pow(rain_linear(surface) * (1.0 - reflectance) * mix(1.0, 0.80, film.pool) + shine, vec3(1.0 / 2.2));
+    return sqrt(rain_linear(surface) * (1.0 - reflectance) * mix(1.0, 0.80, film.pool) + shine);
 }

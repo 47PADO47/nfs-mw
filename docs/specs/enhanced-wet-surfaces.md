@@ -70,7 +70,8 @@ The sheen follows the brightness of the picture, so dark gaps stay dark, and fad
 stand; it is no picture of the surroundings. Normal variance inside a pixel widens the highlights, and nothing moves with
 time, so they do not sparkle.
 
-The tunnel, garage and overpass zones of the region data are the roofs (`RenderBackend::set_rain_roofs`, the 16 nearest):
+The tunnel, garage and overpass zones of the region data are the roofs (`RenderBackend::set_rain_roofs`, the 16
+nearest within 250 m):
 scenery below the ceiling is dry from five metres inside the outline, and above it wet. Awnings, canopies and porches are not
 in that data, so the ground under them gets wet.
 

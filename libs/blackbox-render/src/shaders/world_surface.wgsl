@@ -68,10 +68,16 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     // Rain lies on opaque and cutout scenery; blended draws are shadows, decals and wire over ground that is wet itself.
     var film = NO_FILM;
     if receive_ao && !MASKED_EMISSIVE && rain_falls(globals.fog_range.w) {
-        film = rain_film(in.world, receiver, in.normal, select(rain_kind(texture_scroll.w), RAIN_PLANT, LEAVES));
-        // The cards of a crown stand for loose leaves, which reflect nothing in common.
-        if LEAVES { film.gloss = 0.0; }
-        texel = vec4(rain_albedo(texel.rgb, film), texel.a);
+        if LEAVES {
+            // The cards of a crown stand for loose leaves, which reflect nothing in common: they only darken. Crowns
+            // overlap over much of the screen, so they take no other test.
+            film.kind = RAIN_PLANT;
+            film.wet = shadow_data.wet.x;
+            texel = vec4(rain_albedo(texel.rgb, film), texel.a);
+        } else {
+            film = rain_film(in.world, receiver, in.normal, rain_kind(texture_scroll.w));
+            texel = vec4(rain_albedo(texel.rgb, film), texel.a);
+        }
     }
     var ao = 1.0;
     if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
@@ -99,7 +105,8 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         let facing = clamp(dot(in.normal,-globals.light_dir.xyz),0.0,1.0);
         direct += globals.surface_diffuse.xyz*(amount*LEAF_SPREAD*(1.0-facing)*leaf_sunlight(in.world,visibility));
     }
-    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * cloud_visibility(in.world);
+    let clouds = cloud_visibility(in.world);
+    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * clouds;
     light *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     let alpha = select(texel.a * in.color.a, texel.a, WORLD_KIND == 2u);
     var local = vec3(0.0);
@@ -112,9 +119,9 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     }
     // Daytime in-scattering can otherwise light far scenery as if the sun were still up.
     var rgb = 2.0 * texel.rgb * (light + local);
-    if film.wet > 0.0 {
+    if !LEAVES && film.gloss > 0.0 {
         let sun = select(vec3(0.65), globals.surface_diffuse.rgb, globals.surface_ambient.w > 0.5);
-        let sunlit = visibility * cloud_visibility(in.world);
+        let sunlit = visibility * clouds;
         rgb = rain_shine(rgb, film, in.normal, eye, RainLight(-globals.light_dir.xyz, sun, globals.fog_color.rgb, lamps, sunlit, ao));
     }
     rgb += in.world_scatter * clear_air() * mix(1.0,0.035,shadow_data.local_options.w);

@@ -8,6 +8,8 @@ use super::WetRoad;
 
 /// Roofs further away than this are too small to see under, metres.
 const REACH: f32 = 700.0;
+/// The same for the scenery under them: every wet pixel tests each roof it gets.
+const SCENERY_REACH: f32 = 250.0;
 
 impl WetRoad {
     pub fn with_roofs(roofs: Vec<ShelteredRoad>) -> Self {
@@ -38,7 +40,7 @@ impl WorldScene {
         if self.wet_road.water().dampness <= 0.0 {
             return Vec::new();
         }
-        fog_shelters(&self.camera_environment.regions, self.gameplay_lens(aspect).position, REACH)
+        fog_shelters(&self.camera_environment.regions, self.gameplay_lens(aspect).position, SCENERY_REACH)
     }
 }
 
