@@ -23,7 +23,7 @@ and extracts only build headers. It excludes the separate Nsight Perf header. Th
 loads the runtime dynamically. The public ZIP contains no vendor DLL, SDK archive or headers.
 
 The optional downloads come from the vendors on GitHub. No vendor request happens on startup.
-**Read licence terms** retrieves only the licence entries. **Accept licences and download**
+**Read license terms** retrieves only the license entries. **Accept licenses and download**
 requests the files for the player's own Windows installation. Skipping or cancelling leaves
 the game playable on Vulkan. Remove the files on the same Settings page.
 

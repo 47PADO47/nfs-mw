@@ -108,9 +108,8 @@ impl Kit {
         }
     }
     pub fn size(self) -> String {
-        let pack = self.pack();
-        let partial: u64 = pack.files.iter().map(|f| f.compressed).sum();
-        format!("{:.1} MB (full ZIP {:.1} MB)", partial as f64 / 1e6, pack.size as f64 / 1e6)
+        let bytes: u64 = self.pack().files.iter().map(|f| f.compressed).sum();
+        format!("{:.1} MB", bytes as f64 / 1e6)
     }
     fn directory(self, root: &Path) -> PathBuf {
         let id = match self {

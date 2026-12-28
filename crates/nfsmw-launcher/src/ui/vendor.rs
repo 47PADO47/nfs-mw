@@ -96,7 +96,7 @@ impl GraphicsFiles {
             Err(e) => {
                 log::warn!("{}: {e:#}", kit.label());
                 let message = match action {
-                    Action::Read => "Could not load the terms. Read the licence files on the vendor’s release page.",
+                    Action::Read => "Could not load the terms. Read the license files on the vendor’s release page.",
                     Action::Install => {
                         "Could not download or verify the files. You can play without them and try again later."
                     }
@@ -158,7 +158,7 @@ impl GraphicsFiles {
             return;
         }
         if let Some((kit, text)) = &self.terms {
-            widgets::title(ui, "Licence terms");
+            widgets::title(ui, "License terms");
             widgets::strong(ui, kit.label());
             if widgets::button(ui, Tone::Plain, "Back").clicked() {
                 self.close();
@@ -220,15 +220,15 @@ impl App {
                     format!("Optional   /   {}   /   Downloaded from {} on GitHub", kit.size(), kit.vendor()),
                 );
                 ui.horizontal_wrapped(|ui| {
-                    if widgets::button_sized(ui, Tone::Main, "Accept licences and download", 15.).clicked() {
+                    if widgets::button_sized(ui, Tone::Main, "Accept licenses and download", 15.).clicked() {
                         action = Some(Action::Install);
                     }
-                    if ui.link(RichText::new("Read licence terms").font(theme::strong(15.))).clicked() {
+                    if ui.link(RichText::new("Read license terms").font(theme::strong(15.))).clicked() {
                         action = Some(Action::Read);
                     }
                 });
                 if files.message.as_ref().is_some_and(|(k, mark, _)| *k == kit && matches!(mark, Mark::Caution)) {
-                    ui.hyperlink_to("Vendor release and licence files", kit.page());
+                    ui.hyperlink_to("Vendor release and license files", kit.page());
                 }
             }
             State::Supplied => return,

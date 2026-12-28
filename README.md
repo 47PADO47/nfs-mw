@@ -71,7 +71,7 @@ cargo test -p nfsmw-config
 
 ## Credits and license
 NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline. On Windows, the launcher can download the
-optional files directly from NVIDIA after you accept the licences. See
+optional files directly from NVIDIA after you accept the licenses. See
 [Windows releases](docs/windows-releases.md) for terms and notices.
 
 The code is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
