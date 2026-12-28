@@ -431,8 +431,6 @@ impl Default for RenderExperiments {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ExperimentStats {
     pub supported: bool,
-    /// DLSS Ray Reconstruction is installed and runs on this adapter.
-    pub ray_reconstruction: bool,
     /// CPU command preparation only, not GPU elapsed time.
     pub shadow_cpu_ms: f32,
     pub shadow_draws: u32,

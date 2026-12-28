@@ -6,6 +6,14 @@ fn fresh() -> (Settings, Partial) {
     (look::standard(), Partial::default())
 }
 
+/// A PC with an RTX card and an HDR screen.
+fn rtx() -> Running {
+    let mut caps = crate::settings::test_caps::native();
+    caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
+    caps.reflex = true;
+    Running { caps, rays: RaySession::On, hdr: true }
+}
+
 /// What the settings are when the changes a row recorded are read back over the look.
 fn reread(changed: &Partial) -> Settings {
     let text = crate::settings::write::merge("", changed).unwrap();
@@ -41,7 +49,7 @@ fn every_row_saves_what_it_changed() {
         let (mut s, mut changed) = fresh();
         if row == PageSetting::Resolution {
             // Borderless, as a new profile starts, always has the size of the desktop.
-            assert!(!row.step(&mut s, &mut changed, false));
+            assert_eq!(row.missing(&s, &rtx()), Some(Need::OwnWindowSize));
             s.window_mode = WindowMode::Windowed;
             changed.window_mode = Some(s.window_mode);
         }
@@ -63,7 +71,7 @@ fn the_motion_blur_row_steps_through_the_styles_and_each_has_its_own_strength() 
     assert_eq!((s.modern_blur.strength, s.motion_blur_strength), (0.6, 0.2));
     assert_eq!(reread(&changed), s);
     row.step(&mut s, &mut changed, true);
-    assert_eq!((row.data(&s), strength.enabled(&s)), (shown("Off"), false));
+    assert_eq!((row.data(&s), strength.missing(&s, &rtx())), (shown("Off"), Some(Need::MotionBlur)));
     row.step(&mut s, &mut changed, true);
     assert_eq!((row.data(&s), strength.data(&s)), (shown("Original"), shown("20%")));
     s.motion_blur_strength = 2.0;
@@ -110,7 +118,7 @@ fn the_original_look_and_back_keeps_what_was_tuned() {
     assert_eq!(row.data(&s), shown("Enhanced"));
     row.step(&mut s, &mut changed, true);
     assert_eq!(row.data(&s), shown("Original PC"));
-    assert!(!PageSetting::Bloom.enabled(&s));
+    assert_eq!(PageSetting::Bloom.missing(&s, &rtx()), Some(Need::EnhancedStyle));
     s.appearance.display.scene_white_nits = 300.0;
     row.step(&mut s, &mut changed, true);
     assert_eq!(s.appearance.display.scene_white_nits, 300.0, "the screen is not part of the look");
@@ -124,4 +132,28 @@ fn ray_tracing_says_when_it_waits_for_a_restart() {
     assert_eq!(rays(&s, RaySession::Unsupported), shown("Unavailable"));
     assert_eq!(rays(&s, RaySession::On), shown("Reflections"));
     assert_eq!(rays(&s, RaySession::Off), shown("Reflections (Restart)"));
+}
+
+#[test]
+fn a_new_player_whose_upscaler_is_auto_can_change_the_dlss_model() {
+    let mut caps = crate::settings::test_caps::native();
+    caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
+    let (mut s, mut changed) = fresh();
+    s.upscaler = crate::settings::UpscaleMode::Auto;
+    let row = crate::frontend::options::Setting::Page(PageSetting::DlssModel);
+    assert!(row.enabled_in(&s, &caps));
+    assert!(row.advance(&mut s, &mut changed, true, &caps), "a row that looks live has to change");
+    assert_eq!(reread(&changed).appearance.dlss_model, s.appearance.dlss_model);
+}
+
+#[test]
+fn reflex_and_hdr_need_the_card_and_the_screen_for_it() {
+    let (mut s, _) = fresh();
+    let none = Running { caps: crate::settings::test_caps::native(), rays: RaySession::Unsupported, hdr: false };
+    assert_eq!(PageSetting::Reflex.missing(&s, &none), Some(Need::NvidiaCard));
+    assert_eq!(PageSetting::Reflex.missing(&s, &rtx()), None);
+    s.frame_generation = crate::settings::FrameGeneration(1);
+    assert_eq!(PageSetting::Reflex.missing(&s, &rtx()), Some(Need::NoGeneration));
+    assert_eq!(PageSetting::HdrBrightness.missing(&s, &none), Some(Need::HdrScreen));
+    assert_eq!(PageSetting::RayTracing.missing(&s, &none), Some(Need::RayCard));
 }

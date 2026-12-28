@@ -52,6 +52,7 @@ pub fn capabilities_with_ray_tracing(
         // The speed and pursuit blur is a post pass here too (`post::radial_blur`).
         radial_blur: true,
         frame_generation: false,
+        reflex: false,
         local_reflections: false,
         projected_reflections: false,
         ambient_occlusion: false,

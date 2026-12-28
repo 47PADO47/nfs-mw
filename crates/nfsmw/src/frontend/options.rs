@@ -233,34 +233,6 @@ impl Setting {
         percent_of(s, self).map_or(Control::Toggle, |p| Control::Slider(p.0))
     }
 
-    /// Whether the row can be changed now. A disabled one shows its value, dimmed, and can still be selected.
-    pub fn enabled(self, s: &Settings) -> bool {
-        match self {
-            // With vsync on the display paces the frames, so the limiter is greyed out.
-            Setting::MaxFps => !s.vsync,
-            Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
-            Setting::Custom(row) => super::custom_race::options::enabled(row),
-            Setting::Graphics(setting) => setting.enabled(s),
-            Setting::Page(setting) => setting.enabled(s),
-            Setting::Post(PostSetting::Aa) => !s.upscaler.upscaler().is_temporal(),
-            Setting::SmokeQuality | Setting::SmokeColorMode => s.tire_smoke,
-            Setting::SmokeColor => s.tire_smoke && s.smoke_color_mode != crate::settings::SmokeColorMode::Off,
-            // The time played and the join invite are part of the Discord presence, so they are dimmed while that is off.
-            Setting::DiscordTimePlayed | Setting::DiscordJoin => s.discord,
-            // The kinds of game moment are dimmed while the Game Moment Camera is off.
-            Setting::GameMoment(_) => s.game_moments.camera,
-            Setting::Player(PlayerRow::RaceInformation | PlayerRow::Leaderboard) if s.ui_style == UiStyle::Custom => {
-                s.hud_options.race_info
-            }
-            Setting::CustomHud(setting) => setting.enabled(s),
-            Setting::RenderScale => matches!(s.upscaler, UpscaleMode::Bilinear | UpscaleMode::Fsr1),
-            // The upscalers that sharpen: FSR 1 (its RCAS pass) and FSR 3 (the RCAS of its own pipeline).
-            Setting::UpscaleSharpness => matches!(s.upscaler, UpscaleMode::Fsr1 | UpscaleMode::Fsr3),
-            Setting::Renderer(RendererSetting::UpscaleQuality) => s.upscaler.upscaler().is_temporal(),
-            _ => true,
-        }
-    }
-
     /// Moves the setting one step (`forward`: right, else left) and records the change for the config file.
     /// Returns whether the value changed (a slider at its end does not).
     #[cfg(test)]

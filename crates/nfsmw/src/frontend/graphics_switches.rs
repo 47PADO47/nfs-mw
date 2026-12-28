@@ -6,6 +6,7 @@ use blackbox_render::RaySession;
 
 use super::graphics_page::{nudge, percent};
 use super::ids::{LABEL_OFF, LABEL_ON};
+use super::needs::{Need, Running, unless};
 use super::options::{Data, message};
 use super::post_options::pick;
 use crate::settings::detail::DrawDistance;
@@ -71,17 +72,28 @@ impl Switch {
         }
     }
 
-    pub fn enabled(self, s: &Settings, session: RaySession) -> bool {
+    /// What it still needs. `s` has the upscaler that runs in it, not Auto.
+    pub fn missing(self, s: &Settings, running: &Running) -> Option<Need> {
         let light = &s.appearance.lighting;
-        let cascades = s.has_levels() && light.sun_shadows && light.shadow_projection.is_none();
+        let rays = unless(traced(s, running.rays), Need::Rays);
+        let enhanced = unless(s.has_levels(), Need::EnhancedStyle);
         match self {
-            Self::RayReconstruction => traced(s, session) && s.upscaler == UpscaleMode::Dlss && light.ray_sun_shadows,
-            Self::RayReflections | Self::RayShadows | Self::BounceLight => traced(s, session),
-            Self::RayTextures => traced(s, session) && (light.ray_car_reflections || light.ray_road_reflections),
-            Self::DrawDistance => true,
-            Self::SoftShadows | Self::SunShafts => cascades,
-            Self::ContactShadows | Self::LitFog => s.has_levels(),
-            Self::WetRoads | Self::RoadReflections => light.original_world_materials,
+            Self::RayReconstruction => unless(self.shown(&running.caps), Need::ReconstructionCard)
+                .or_else(|| unless(s.upscaler == UpscaleMode::Dlss, Need::Dlss))
+                .or(rays)
+                .or_else(|| unless(light.ray_sun_shadows, Need::RayShadows)),
+            Self::RayReflections | Self::RayShadows | Self::BounceLight => rays,
+            Self::RayTextures => {
+                rays.or_else(|| unless(light.ray_car_reflections || light.ray_road_reflections, Need::RayReflections))
+            }
+            Self::DrawDistance => None,
+            Self::SoftShadows | Self::SunShafts => {
+                enhanced.or_else(|| unless(light.sun_shadows && light.shadow_projection.is_none(), Need::SunShadows))
+            }
+            Self::ContactShadows | Self::LitFog => enhanced,
+            Self::WetRoads | Self::RoadReflections => {
+                unless(self.shown(&running.caps) && light.original_world_materials, Need::RoadMaterials)
+            }
         }
     }
 

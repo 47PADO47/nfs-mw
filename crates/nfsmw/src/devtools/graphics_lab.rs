@@ -16,6 +16,7 @@ mod quality;
 mod quick_weather;
 mod reflections;
 mod roads;
+mod rule;
 mod saved;
 mod startup_weather;
 mod video;
@@ -24,6 +25,9 @@ mod view;
 mod workflow_tests;
 
 use super::kit;
+use crate::frontend::graphics_page::PageSetting;
+use crate::frontend::graphics_switches::Switch;
+use crate::frontend::options::Setting;
 use crate::{
     app::{FrameSet, Host},
     input::{MouseCapture, UiFocus},
@@ -34,6 +38,7 @@ use bevy_ecs::prelude::*;
 use bevy_input::{ButtonInput, InputSystems, keyboard::KeyCode};
 use blackbox_gfx::{AoQuality, ExperimentStats, LightingDebug, ReflectionQuality, RenderExperiments};
 pub(super) use quick_weather::quick_weather;
+use rule::rule;
 
 #[derive(Resource)]
 pub struct GraphicsLab {
@@ -50,7 +55,7 @@ pub struct GraphicsLab {
     profile_path: Option<std::path::PathBuf>,
     message: Option<String>,
     caps: Option<blackbox_gfx::Capabilities>,
-    ray_reflections_available: bool,
+    rays: blackbox_render::RaySession,
     display: blackbox_gfx::DisplayStatus,
     latency: blackbox_gfx::LatencyStatus,
     output_size: [u32; 2],
@@ -103,7 +108,7 @@ impl Default for GraphicsLab {
             profile_path: Settings::config_path(),
             message: None,
             caps: None,
-            ray_reflections_available: false,
+            rays: blackbox_render::RaySession::Unsupported,
             display: Default::default(),
             latency: Default::default(),
             output_size: [0; 2],
@@ -273,7 +278,7 @@ fn apply(mut lab: ResMut<GraphicsLab>, settings: Res<Settings>, mut host: NonSen
     let Some(renderer) = host.renderer.as_mut() else { return };
     renderer.set_render_experiments(settings.appearance.lighting);
     lab.caps = Some(*renderer.capabilities());
-    lab.ray_reflections_available = renderer.ray_reflections_enabled();
+    lab.rays = blackbox_render::ray_session();
     lab.display = renderer.display_status();
     lab.latency = renderer.latency_status();
     lab.output_size = renderer.surface_size();

@@ -106,6 +106,36 @@ options-about-camera-sensitivity = How quickly the camera turns.
 options-about-mouse-sensitivity = How far the camera turns with the mouse.
 options-about-invert-camera = Up looks down and down looks up.
 
+## Why a row cannot be changed now
+## Shown before what the row does, and in the graphics panel (F8).
+
+options-needs-ray-card = Needs a graphics card with ray tracing, on Vulkan.
+options-needs-rays = Turn on Ray Tracing first; it starts with a restart.
+options-needs-ray-reflections = Turn on RT reflections first.
+options-needs-ray-shadows = Turn on RT sun shadows first.
+options-needs-reconstruction-card = Needs an RTX card and the DLSS files beside the game.
+options-needs-dlss = Needs DLSS as the upscaler.
+options-needs-temporal-upscaler = Needs DLSS or FSR 3 as the upscaler.
+options-needs-spatial-upscaler = Needs Bilinear or FSR 1 as the upscaler.
+options-needs-fsr = Needs FSR as the upscaler.
+options-needs-plain-upscaler = The upscaler smooths the edges itself.
+options-needs-generation-card = Needs a graphics card with DLSS frame generation.
+options-needs-nvidia-card = Needs an NVIDIA card.
+options-needs-no-generation = Always on with frame generation.
+options-needs-no-vsync = Turn VSync off first.
+options-needs-own-window-size = Borderless always has the size of the desktop.
+options-needs-hdr-screen = This display has no HDR.
+options-needs-hdr = Turn on HDR first.
+options-needs-enhanced-style = Not in the Original PC style.
+options-needs-day-and-night = Needs the Enhanced style with day and night.
+options-needs-sun-shadows = Needs the Enhanced sun shadows.
+options-needs-road-materials = Needs the native renderer and the original road materials.
+options-needs-glossy-cars = Not with simple car shading.
+options-needs-motion-blur = Turn on Motion Blur first.
+options-needs-treatment-strength = This visual treatment has no strength.
+options-needs-tire-smoke = Turn on Tire Smoke first.
+options-needs-smoke-color-mode = Pick a Smoke Color Mode first.
+
 ## The HUD page
 
 options-about-hud-preset = Basic shows what the original shows. Detailed adds car readings, road markers and alerts.

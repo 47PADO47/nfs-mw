@@ -46,6 +46,10 @@ name to `devtools/kit/names.rs`, so the search still finds the setting by it.
 
 ## Dimmed rows
 
+Whether a row can be changed is one rule, `Setting::missing` in `frontend/options_caps.rs`, for the menu and the graphics
+panel (F8) alike. It returns what is still needed (`frontend/needs.rs`); the menu puts that before the help of the row, the
+panel in its footer. An upscaler on Auto counts as the one it took.
+
 Controls stay selectable when their parent is off, but are dimmed and ignore
 adjustment. Smoke Quality requires Tire Smoke. Render Scale requires spatial
 upscaling; Sharpening (Off, Medium, High) requires FSR 1 or FSR 3. Temporal upscalers own resolution and

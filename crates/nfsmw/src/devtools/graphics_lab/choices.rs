@@ -15,7 +15,7 @@ pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Se
     if !kit::searching(ui.ctx()) {
         let d = super::profiles::defaults(settings);
         super::effects::blur_style(ui, settings, &d);
-        kit::needs(ui, settings.motion_blur, "Motion blur is off.", |ui| {
+        rule(ui, lab.missing_page(settings, PageSetting::MotionBlurStrength), |ui| {
             let mut strength = settings.blur_strength();
             if kit::slider(ui, "Motion blur strength", &mut strength, 0.0..=1.0, d.blur_strength(), Fmt::NUMBER, "") {
                 settings.set_blur_strength(strength);
@@ -51,9 +51,10 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
     let d = super::profiles::defaults(settings);
     super::everyday::show(ui, lab, settings, &d);
     kit::heading(ui, "Picture");
-    let enhanced = settings.has_levels();
+    let bloom = lab.missing_page(settings, PageSetting::Bloom);
+    let worn = lab.missing_page(settings, PageSetting::Wear);
     let look = &mut settings.appearance;
-    kit::needs(ui, enhanced, "Not in the Original PC style.", |ui| {
+    rule(ui, bloom, |ui| {
         let (bloom, usual) = (&mut look.optics.physical_bloom, d.appearance.optics.physical_bloom);
         kit::slider(ui, "Bloom", bloom, 0.0..=1.0, usual, Fmt::NUMBER, "Bright lights glow softly.");
     });
@@ -68,7 +69,9 @@ pub(super) fn advanced(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut 
     );
     let wear = &mut lab.options.surface_wear;
     let usual = d.appearance.lighting.surface_wear;
-    kit::slider(ui, "Surface wear", wear, 0.0..=2.0, usual, Fmt::TIMES, "On walls and ground.");
+    rule(ui, worn, |ui| {
+        kit::slider(ui, "Surface wear", wear, 0.0..=2.0, usual, Fmt::TIMES, "On walls and ground.");
+    });
     let drops = &mut settings.rain_droplet_scale;
     kit::slider(ui, "Lens droplet size", drops, 0.0..=2.0, d.rain_droplet_scale, Fmt::TIMES, "0 hides the drops.");
     super::look::film(ui, settings);
@@ -131,10 +134,10 @@ fn level(ui: &mut egui::Ui, settings: &mut Settings, group: Group, label: &str, 
 }
 
 fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
-    use blackbox_render::{RaySession, ray_session};
-    let session = ray_session();
+    use blackbox_render::RaySession;
+    let session = lab.rays;
     settings.appearance.lighting = lab.options;
-    kit::needs(ui, session != RaySession::Unsupported, "Needs a card with ray tracing, on Vulkan.", |ui| {
+    rule(ui, lab.missing_page(settings, PageSetting::RayTracing), |ui| {
         let mut mode = settings.ray_mode(session == RaySession::On);
         let all = RayMode::ALL.map(Some);
         let name = |mode: &Option<RayMode>| {
@@ -162,8 +165,7 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
 
 fn night(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     settings.appearance.lighting = lab.options;
-    let on = settings.has_levels() && lab.options.full_day_night;
-    kit::needs(ui, on, "Needs the Enhanced style with day and night.", |ui| {
+    rule(ui, lab.missing_page(settings, PageSetting::NightBrightness), |ui| {
         let usual = settings.night_brightness();
         let mut value = usual.unwrap_or(1.0);
         let help = "The night sky and the moonlight together. The Sky page has them apart.";

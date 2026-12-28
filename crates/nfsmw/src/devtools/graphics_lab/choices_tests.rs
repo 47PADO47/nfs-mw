@@ -46,7 +46,7 @@ fn opening_the_simple_pages_changes_nothing_and_a_choice_reaches_the_renderer() 
 fn a_player_finds_upscaling_and_ray_tracing_without_the_developer_pages() {
     let (ctx, mut lab, mut s) = open();
     lab.caps = Some(blackbox_gfx::Capabilities::mock_dlss("blackbox", blackbox_gfx::GraphicsApi::Vulkan));
-    lab.ray_reflections_available = true;
+    lab.rays = blackbox_render::RaySession::On;
     let before = s;
     let expected: [(&str, &[&str]); 2] = [
         ("Video", &["Upscaler", "Upscale quality", "Ray Reconstruction", "VSync", "Frame limit", "Frame generation"]),

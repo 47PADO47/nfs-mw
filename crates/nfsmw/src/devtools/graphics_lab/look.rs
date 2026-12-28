@@ -7,7 +7,7 @@ use crate::settings::appearance::film::Film;
 /// The strength an effect starts with when it is switched on.
 const FIRST_STRENGTH: f32 = 0.3;
 
-pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
+pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
     let d = profiles::defaults(settings);
     kit::heading(ui, "Colors");
     colours(ui, settings, &d);
@@ -20,8 +20,7 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings) {
     });
     let value = &mut settings.appearance.auto_exposure;
     kit::toggle(ui, "Auto exposure", value, d.appearance.auto_exposure, "Adapts to dark and bright places.");
-    let modern = settings.appearance.style != crate::settings::VisualStyle::OriginalPc;
-    kit::needs(ui, modern, "Not in the Original PC style.", |ui| {
+    rule(ui, lab.missing_page(settings, PageSetting::Bloom), |ui| {
         let (o, d) = (&mut settings.appearance.optics, &d.appearance.optics);
         let help = "Bright lights glow softly.";
         strength(ui, "Bloom", &mut o.physical_bloom, d.physical_bloom, help);
