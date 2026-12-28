@@ -121,6 +121,11 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     }
     // Daytime in-scattering can otherwise light far scenery as if the sun were still up.
     var rgb = 2.0 * texel.rgb * (light + local);
+    if LEAVES && film.wet > 0.0 {
+        // Wet leaves catch the light where one looks along the crown.
+        let rim = 1.0 - abs(dot(in.normal, eye)) / max(length(eye), 1e-4);
+        rgb += light * (0.9 * film.wet * rim * rim * dot(texel.rgb, texel.rgb));
+    }
     if !LEAVES && film.gloss > 0.0 {
         let sun = select(vec3(0.65), globals.surface_diffuse.rgb, globals.surface_ambient.w > 0.5);
         let sunlit = visibility * clouds;

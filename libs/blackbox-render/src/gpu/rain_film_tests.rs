@@ -46,12 +46,22 @@ fn square(r: &mut Renderer, normal: Vec3, rain: RainFinish) -> MeshHandle {
 
 /// The whole picture, seen from straight in front of the surface.
 fn shoot(r: &mut Renderer, mesh: MeshHandle, normal: Vec3, enhanced: bool, dampness: f32) -> Vec<[u8; 3]> {
+    shoot_in(r, mesh, normal, enhanced, [dampness, 0.0])
+}
+
+fn shoot_in(
+    r: &mut Renderer,
+    mesh: MeshHandle,
+    normal: Vec3,
+    enhanced: bool,
+    [dampness, drying]: [f32; 2],
+) -> Vec<[u8; 3]> {
     r.set_render_experiments(RenderExperiments {
         original_world_materials: true,
         enhanced_wet_surfaces: enhanced,
         ..Default::default()
     });
-    r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
+    r.set_surface_water(SurfaceWater { dampness, drying, ..Default::default() });
     let eye = normal * 10.0;
     let frame = FrameParams {
         view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, normal.any_orthonormal_vector()),
@@ -97,6 +107,29 @@ fn rain_darkens_scenery_by_its_finish_and_slope_and_not_in_the_original_look() {
     assert!(concrete < plant && plant < metal, "plant {plant}, metal {metal}");
     assert_eq!(wet_share(Vec3::NEG_Z, RainFinish::Porous), 1.0, "no rain from below");
     assert_eq!(wet_share(Vec3::Z, RainFinish::Never), 1.0);
+}
+
+/// How far apart the darkest and the lightest tenth of a picture are.
+fn contrast(picture: &[[u8; 3]]) -> f32 {
+    let mut green: Vec<u8> = picture.iter().map(|p| p[1]).collect();
+    green.sort_unstable();
+    let tenth = green.len() / 10;
+    f32::from(green[green.len() - tenth]) - f32::from(green[tenth])
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn water_runs_down_walls_in_tracks_and_level_ground_dries_in_patches() {
+    let _gpu = test_support::serial();
+    let Some(mut r) = test_support::headless((SIZE, SIZE)) else { return };
+    let wall = square(&mut r, Vec3::X, RainFinish::Porous);
+    let ground = square(&mut r, Vec3::Z, RainFinish::Porous);
+    let plain = contrast(&shoot(&mut r, wall, Vec3::X, true, 0.0));
+    let tracks = contrast(&shoot(&mut r, wall, Vec3::X, true, 1.0));
+    assert!(tracks > plain + 10.0, "tracks {tracks}, dry {plain}");
+    let soaked = contrast(&shoot(&mut r, ground, Vec3::Z, true, 1.0));
+    let drying = contrast(&shoot_in(&mut r, ground, Vec3::Z, true, [1.0, 1.0]));
+    assert!(drying > soaked + 10.0, "drying {drying}, soaked {soaked}");
 }
 
 #[test]
