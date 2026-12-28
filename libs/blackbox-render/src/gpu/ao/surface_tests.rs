@@ -180,3 +180,30 @@ fn a_flat_receiver_keeps_exact_zero_normal_components_in_the_prepass() {
     }
     assert!(receivers > 1000, "fixture must cover the flat receiver");
 }
+
+/// The depth normal of a floor just ahead of a low camera spans under a millimeter per pixel at 4K. It must still be
+/// the floor's normal: a wrong one replaces the stored normal and the open floor occludes itself in a band.
+#[test]
+#[ignore = "needs a GPU"]
+fn an_open_floor_near_a_low_camera_stays_unoccluded_at_4k() {
+    let _serial = test_support::serial();
+    let size = (3840, 2160);
+    let mut r = test_support::headless(size).expect("GPU adapter required");
+    // Lit surfaces store their normal, prelit ones leave it to the depth.
+    for shading in [Shading::Lit, Shading::Prelit] {
+        let (mut frame, floor) = scene_shading(&mut r, size, false, shading);
+        let eye = Vec3::new(0.0, -6.0, 0.3);
+        frame.view = glam::camera::rh::view::look_at_mat4(eye, eye + Vec3::new(0.0, 0.966, -0.259), Vec3::Z);
+        frame.camera_position = eye;
+        for method in [AoMethod::Gtao, AoMethod::XeGtao] {
+            r.apply_graphics(&GraphicsSettings {
+                ao: AoSettings { method, quality: AoQuality::High, intensity: 1.0, ..Default::default() },
+                ..Default::default()
+            });
+            r.capture(size.0, size.1, &frame, &floor).unwrap();
+            let mask = r.read_raw_texture(r.shared.shadows.ambient.texture(), size, 1).unwrap();
+            let dark = mask.iter().filter(|&&v| v < 254).count();
+            assert_eq!(dark, 0, "{method}/{shading:?}: open floor self occluded, min={:?}", mask.iter().min());
+        }
+    }
+}
