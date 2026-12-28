@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from tools import release_windows as release
+from tools import release_windows as release, streamline_headers
 
 
 class WindowsRelease(unittest.TestCase):
@@ -16,6 +16,9 @@ class WindowsRelease(unittest.TestCase):
             root = Path(work)
             for name in (*release.PROGRAMS, "BUILD.json", "local.dll", "test.pdb", "launcher.toml"):
                 (root / name).write_bytes(name.encode())
+            for pack in json.loads(streamline_headers.PINS.read_text(encoding="utf-8")).values():
+                for vendor_file in pack["files"]:
+                    (root / vendor_file["name"]).write_bytes(b"vendor payload")
             (root / "mods").mkdir()
             (root / "mods" / "mod.toml").write_text("private")
             package = release.build(root, root / "dist", "v1.0.2", "a" * 40)
@@ -31,8 +34,18 @@ class WindowsRelease(unittest.TestCase):
                     content = archive.read(entry["name"])
                     self.assertEqual(entry["size"], len(content))
                     self.assertEqual(entry["sha256"], hashlib.sha256(content).hexdigest())
+                self.assertIn(b"NVIDIA Streamline SDK", archive.read("NOTICE"))
+                for entry in archive.namelist():
+                    self.assertNotIn(b"vendor payload", archive.read(entry))
                 for font in release.FONTS:
                     self.assertIn((release.ROOT / "assets/fonts" / font).read_bytes(), archive.read("NOTICE"))
+
+    def test_sdk_stage_rejects_bad_download_before_writing_headers(self):
+        import io
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(ValueError):
+                streamline_headers.stage(io.BytesIO(b"short data"), Path(work))
+            self.assertFalse((Path(work) / "include").exists())
 
     def test_bad_tags_and_revisions_never_produce_a_package(self):
         for tag in ("v1.0", "v01.0.0", "v1.0.0-test", "main", "v1.0.0\nother"):

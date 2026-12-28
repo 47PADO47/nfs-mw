@@ -34,6 +34,10 @@ the executable, or set `STREAMLINE_PLUGIN_DIR` to their absolute directory:
 - `nvngx_dlss.dll`
 - `nvngx_dlssg.dll`
 
+The [public Windows release](windows-releases.md) uses the launcher to obtain the runtime
+directly from NVIDIA at the player's request. Its build job only extracts the headers.
+The following manual packaging steps are for separately licensed distributions.
+
 For a Windows release, build with `native-dlss`, place the executable in a staged
 release directory, then run `tools/package-streamline.ps1 -SdkDirectory <SDK>
 -ReleaseDirectory <release>`. The helper checks NVIDIA signatures and copies

@@ -35,7 +35,7 @@ const BOX_CENTRE_Y: f32 = -11.0;
 /// The credits file's lines, read once when the front end starts (`prime`). Empty when the install has none.
 static LINES: OnceLock<Vec<String>> = OnceLock::new();
 
-/// Reads the credits file for the roll. A failure leaves the roll empty.
+/// Read the installed roll unchanged and keep the optional remake credit separate.
 pub fn prime(dir: &GameDir) {
     let lines = match read_text(dir) {
         Ok(text) => text.lines().map(str::to_owned).collect(),
@@ -44,7 +44,15 @@ pub fn prime(dir: &GameDir) {
             Vec::new()
         }
     };
+    #[cfg(all(windows, feature = "native-dlss"))]
+    let lines = with_graphics_credit(lines);
     let _ = LINES.set(lines);
+}
+
+#[cfg(any(test, all(windows, feature = "native-dlss")))]
+fn with_graphics_credit(mut lines: Vec<String>) -> Vec<String> {
+    lines.extend([String::new(), "NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.".into()]);
+    lines
 }
 
 /// The roll every install has, the North American English one.
@@ -191,6 +199,12 @@ impl ScreenLogic for CreditsLogic {
 #[cfg(test)]
 mod tests {
     use super::{FALLBACK, candidates, credits_file, decode_utf16, window};
+
+    #[test]
+    fn graphics_credit_keeps_the_installed_roll_intact() {
+        let lines = super::with_graphics_credit(vec!["Team".into()]);
+        assert_eq!(window(&lines, 0), "Team\n\nNVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.");
+    }
 
     #[test]
     fn the_credits_file_follows_the_region_and_the_language() {
