@@ -1,7 +1,8 @@
 # Windows releases
 
-[Draft Windows release](../.github/workflows/release-windows.yml) runs manually with a version
-such as `v1.2.3`, or when a matching version tag is pushed. It builds the native renderer and the
+[Draft Windows release](../.github/workflows/release-windows.yml) runs only in **47PADO47/nfs-mw**.
+Start it manually with a version
+such as `v1.2.3`, or push a matching version tag. It builds the native renderer and the
 launcher from the same commit, assembles one ZIP and creates a **draft**. The build job has read
 access. Only the job that creates the draft has write access. Review the files, notices and changes
 before publishing. Pick a stable, increasing version and check the target revision.

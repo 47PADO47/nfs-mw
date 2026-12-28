@@ -73,6 +73,27 @@ fn a_new_player_follows_the_main_branch_without_build_overrides() {
 }
 
 #[test]
+fn old_profile_and_local_build_settings_cannot_redirect_a_packaged_copy() {
+    use crate::{
+        choices::Own,
+        updates::{Build, Source},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    write_release(dir.path(), "1.0.0");
+    fs::write(
+        dir.path().join("BUILD.json"),
+        r#"{"revision":"deadbeef","update":{"repository":"other/repo","follow":"test"}}"#,
+    )
+    .unwrap();
+    let build = Build::read(dir.path());
+    let saved = "update_repository='some/fork'\nupdate_follow='dev'".parse().unwrap();
+    let own = Own::read(&saved, &build);
+    assert_eq!(Source::of(&own, &build), Source { repository: "47PADO47/nfs-mw".into(), follow: "main".into() });
+    assert_eq!(build.revision, Some("a".repeat(40)));
+    assert_eq!(own.repository.as_deref(), Some("some/fork"));
+}
+
+#[test]
 fn loopback_download_checks_the_whole_package_without_replacing_any_files() {
     use std::net::TcpListener;
     let dir = tempfile::tempdir().unwrap();

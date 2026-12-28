@@ -56,6 +56,19 @@ impl App {
     fn source_rows(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         widgets::section(ui, "Where it looks");
+        match self.build.version {
+            Some(_) => widgets::quiet(ui, format!("GitHub   /   {}   /   {}", self.repository, self.follow)),
+            None => self.history_options(ui),
+        }
+        let help = "Only version information goes to GitHub. Downloads start when you choose Update.";
+        if widgets::switch_row(ui, "Look each time the launcher opens", help, self.own.check_updates) {
+            self.own.check_updates = !self.own.check_updates;
+            self.save_own(&ctx);
+        }
+    }
+
+    fn history_options(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
         let field = |ui: &mut Ui, label: &str, text: &mut String| {
             ui.horizontal(|ui| {
                 ui.allocate_ui(vec2(150.0, 26.0), |ui| {
@@ -80,11 +93,6 @@ impl App {
             self.upgrade.clear();
             let text = |text: &str| Some(text.trim().to_owned()).filter(|text| !text.is_empty());
             (self.own.repository, self.own.follow) = (text(&self.repository), text(&self.follow));
-            self.save_own(&ctx);
-        }
-        let help = "Only version information goes to GitHub. Downloads start when you choose Update.";
-        if widgets::switch_row(ui, "Look each time the launcher opens", help, self.own.check_updates) {
-            self.own.check_updates = !self.own.check_updates;
             self.save_own(&ctx);
         }
     }

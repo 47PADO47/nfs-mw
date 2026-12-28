@@ -42,9 +42,10 @@ impl Build {
         let json: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
         let text = |value: &Value| value.as_str().map(str::to_owned);
         Self {
-            revision: text(&json["revision"])
-                .filter(|revision| is_revision(revision))
-                .or_else(|| release.as_ref().map(|m| m.revision.clone())),
+            revision: release
+                .as_ref()
+                .map(|m| m.revision.clone())
+                .or_else(|| text(&json["revision"]).filter(|revision| is_revision(revision))),
             version: release.map(|m| m.version),
             repository: text(&json["update"]["repository"]),
             follow: text(&json["update"]["follow"]),
@@ -77,8 +78,12 @@ pub struct Source {
 }
 
 impl Source {
-    /// The player's choice, else the build's, else the project's.
+    /// A release always follows the official branch. Keep local history preferences
+    /// available to development builds without applying them to packaged copies.
     pub fn of(own: &crate::choices::Own, build: &Build) -> Self {
+        if build.version.is_some() {
+            return Self { repository: REPOSITORY.into(), follow: BRANCH.into() };
+        }
         let first =
             |a: &Option<String>, b: &Option<String>, c: &str| a.clone().or_else(|| b.clone()).unwrap_or(c.into());
         Self {
@@ -155,7 +160,7 @@ pub fn check(source: &Source, build: &Build) -> News {
     let agent = agent();
     let answer = branch(source, build, &agent).map_err(|e| e.to_string());
     let release = match (&build.version, source.repository.as_str(), source.follow.as_str()) {
-        (Some(current), REPOSITORY, BRANCH | RELEASES) if cfg!(windows) => {
+        (Some(current), REPOSITORY, BRANCH) if cfg!(windows) => {
             crate::updater::latest(current, &agent).map_err(|e| e.to_string())
         }
         _ => Ok(None),

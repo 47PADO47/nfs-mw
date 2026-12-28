@@ -150,9 +150,9 @@ standard look. The player's own choices
 win, and are the only ones saved. `profile_dir` is for a set of builds that share one profile: when that folder exists and
 `BLACKBOX_PROFILE_DIR` is not set, the launcher starts itself again with it, so the program can be opened directly.
 
-`follow` is a branch, or `releases` for the newest published release. The player can change both.
-Other repositories and branches are for reading changes only. Only the official main branch and
-releases setting offer executable downloads, and only for a complete Windows release package.
+On local builds without a release manifest, `follow` can name a branch or `releases` for the newest
+published release. Those settings only control the change history. Windows release packages always
+use **47PADO47/nfs-mw** and **main**, even if a local build saved other preferences.
 
 ## Pictures for checking the look
 
