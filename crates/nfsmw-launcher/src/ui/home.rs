@@ -28,7 +28,7 @@ impl App {
                 self.message = None;
             }
         }
-        let version = self.build.short().map_or("Version unknown".to_owned(), |short| format!("Version {short}"));
+        let version = self.build.label();
         let at = ui.max_rect().left_bottom();
         ui.painter().text(at, Align2::LEFT_BOTTOM, version, theme::body(13.5), QUIET);
     }
@@ -50,12 +50,22 @@ impl App {
         widgets::title(ui, if self.is_ready() { "Ready to race" } else { "Almost there" });
         ui.add_space(6.0);
         ui.set_max_width(620.0);
-        self.show_message(ui);
-        self.show_state(ui);
         // The start button is the page's foot, big and always in the same place.
-        let whole = ui.max_rect();
+        let whole = ui.available_rect_before_wrap();
         let foot = Rect::from_min_max(pos2(whole.left(), whole.bottom() - 100.0), whole.max);
-        ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| self.show_start(ui));
+        let body = Rect::from_min_max(whole.min, pos2(whole.right(), foot.top() - 12.));
+        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+            ScrollArea::vertical().id_salt("news").auto_shrink([false, false]).show(ui, |ui| {
+                self.show_message(ui);
+                self.show_state(ui);
+                self.update_card(ui, true);
+            });
+        });
+        ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| {
+            if !self.upgrade.busy() {
+                self.show_start(ui);
+            }
+        });
     }
 
     fn show_start(&mut self, ui: &mut Ui) {
@@ -82,6 +92,9 @@ impl App {
     fn show_state(&mut self, ui: &mut Ui) {
         widgets::card(ui, |ui| {
             match &self.game {
+                Some(game) if game.is_ready() && self.build.version.is_some() => {
+                    widgets::marked(ui, Mark::Good, "Game files found")
+                }
                 Some(game) if game.is_ready() => widgets::marked(ui, Mark::Good, &shown(&game.dir)),
                 Some(game) => widgets::marked(ui, Mark::Bad, &game.told()),
                 None if self.found.is_empty() => widgets::marked(ui, Mark::Bad, "The game files are not chosen yet."),
@@ -101,13 +114,6 @@ impl App {
                 None => format!("{}: {}", setting.label, setting.read(&self.config).unwrap_or_default()),
             });
             widgets::marked(ui, Mark::Good, &values.chain([self.graphics_told()]).collect::<Vec<_>>().join(", "));
-            if let Some(Ok(Answer::Newer { count, .. })) = &self.answer {
-                widgets::marked(
-                    ui,
-                    Mark::Caution,
-                    &format!("A newer version is there, with {count} changes. See Updates."),
-                );
-            }
         });
     }
 

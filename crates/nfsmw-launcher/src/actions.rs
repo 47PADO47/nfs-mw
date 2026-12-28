@@ -323,13 +323,20 @@ impl App {
     }
 
     pub fn check_updates(&mut self, ctx: &Context) {
+        if self.upgrade.busy() || self.checking.is_some() {
+            return;
+        }
+        self.upgrade.clear();
+        self.answer = None;
         let build = self.build.clone();
         let source = Source { repository: self.repository.trim().to_owned(), follow: self.follow.trim().to_owned() };
-        self.checking =
-            Some(Job::start(ctx, move |_| updates::check(&source, &build).map_err(|error| format!("{error:#}"))));
+        self.checking = Some(Job::start(ctx, move |_| updates::check(&source, &build)));
     }
 
     pub fn play(&mut self, ctx: &Context) {
+        if self.upgrade.busy() {
+            return;
+        }
         if self.adding.is_some() {
             self.message = Some((Mark::Caution, "Wait for the mod installation to finish.".into()));
             return;

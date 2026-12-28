@@ -14,11 +14,11 @@ use ureq::{
     tls::{TlsConfig, TlsProvider},
 };
 
-pub(super) trait Fetch {
+pub(crate) trait Fetch {
     fn open(&self, url: &str, release: bool) -> Result<Box<dyn Read>>;
 }
 
-pub(super) struct Github(Agent);
+pub(crate) struct Github(Agent);
 
 impl Github {
     pub fn new() -> Self {
