@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
+use nfsmw_data::game::SPEC;
 
 use crate::choices::Own;
 use crate::config;
@@ -54,10 +55,14 @@ pub struct Failure {
 }
 
 /// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
-fn command(paths: &Paths, own: &Own, rays: bool) -> Command {
+fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command {
     let mut command = Command::new(&paths.game);
     command.arg("play").current_dir(&paths.build);
     crate::vendor::configure(&mut command, &paths.build);
+    if let Some(game) = game {
+        // Over an older value in the player's environment or a `.env` file, which the game would follow before the config file.
+        command.env(SPEC.env_var, game);
+    }
     if let Some(mods) = &own.mods_dir {
         command.arg("--mods-dir").arg(mods);
     }
@@ -68,7 +73,7 @@ fn command(paths: &Paths, own: &Own, rays: bool) -> Command {
 }
 
 /// Start the game. `hidden` keeps it off the screen and silent, for a run that takes pictures of the launcher.
-pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
+pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, hidden: bool) -> Result<Running> {
     ensure!(
         paths.game.is_file(),
         "{} is not beside the launcher. Unpack the whole download into one folder.",
@@ -78,7 +83,7 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
     let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
     let rays = config::read(&paths.config).is_ok_and(|config| own.asks_for_rays(&config));
-    let mut command = command(paths, own, rays);
+    let mut command = command(paths, own, game, rays);
     if hidden {
         // The game stays off the screen only for a run of a set length.
         command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
@@ -193,10 +198,12 @@ mod tests {
             build: "b".into(),
         };
         let mut own = Own::read(&toml::Table::new(), &crate::updates::Build::default());
-        assert_eq!(command(&paths, &own, false).get_args().collect::<Vec<_>>(), ["play"]);
+        assert_eq!(command(&paths, &own, None, false).get_args().collect::<Vec<_>>(), ["play"]);
         own.mods_dir = Some("my mods".into());
-        let command = command(&paths, &own, true);
+        let command = command(&paths, &own, Some(Path::new("chosen")), true);
+        let game = command.get_envs().find(|(name, _)| *name == SPEC.env_var).and_then(|(_, value)| value);
+        assert_eq!(game, Some("chosen".as_ref()), "the game follows the launcher's choice");
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["play", "--mods-dir", "my mods"]);
-        assert_eq!(command.get_envs().count(), 2);
+        assert_eq!(command.get_envs().count(), 3);
     }
 }

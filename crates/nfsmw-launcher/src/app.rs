@@ -8,7 +8,6 @@ use eframe::egui::{Color32, Context, Key, RawInput, Rect, TextureHandle, Texture
 use nfsmw_config::modding::other_games::{self, Place};
 use nfsmw_config::modding::policy;
 use nfsmw_config::settings::advanced::TOOK;
-use nfsmw_data::game::SPEC;
 use toml::Table;
 
 use crate::choices::Own;
@@ -97,8 +96,6 @@ pub struct App {
     /// The step of the first start, while that is going on.
     pub setup: Option<usize>,
     pub game: Option<Install>,
-    /// Something outside the config file says where the game is, so a choice here would do nothing.
-    pub game_fixed_by: Option<String>,
     pub found: Vec<Install>,
     pub searching: Option<Job<Vec<Install>>>,
     pub places: Vec<Place>,
@@ -154,7 +151,6 @@ impl App {
             undo: None,
             setup: None,
             game: None,
-            game_fixed_by: None,
             found: Vec::new(),
             searching: Some(Job::start(ctx, |_| game_files::search())),
             places: Vec::new(),
@@ -234,12 +230,7 @@ impl App {
             Ok(table) => (self.config, self.config_error) = (table, None),
             Err(error) => self.config_error = Some(format!("{error:#}")),
         }
-        let found = game_install::discover(&SPEC, None).ok();
-        self.game_fixed_by = found.as_ref().and_then(|found| match found.source {
-            game_install::Source::ConfigFile(_) | game_install::Source::Registry(_) => None,
-            ref other => Some(other.to_string()),
-        });
-        self.game = found.map(|found| game_files::assess(&found.path));
+        self.game = game_files::current(&self.config);
         let env = |name: &str| std::env::var(name).ok();
         self.places = other_games::find(&self.config, &env, self.game_dir().unwrap_or(Path::new("")));
         self.read_library(ctx);
@@ -264,6 +255,7 @@ impl App {
     fn collect(&mut self, ctx: &Context) {
         if let Some(found) = take(&mut self.searching) {
             self.found = found;
+            self.use_found(ctx);
         }
         if let Some(library) = take(&mut self.reading) {
             self.library = Rc::new(library);
