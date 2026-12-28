@@ -50,6 +50,11 @@ impl App {
                 Some(Ok(answer)) => told(ui, answer),
             }
             ui.add_enabled_ui(self.checking.is_none(), |ui| self.source_rows(ui));
+            if cfg!(windows) {
+                widgets::section(ui, "Notices");
+                widgets::text(ui, "NVIDIA DLSS and NVIDIA Reflex via NVIDIA Streamline.");
+                widgets::quiet(ui, "This software contains source code provided by NVIDIA Corporation.");
+            }
         });
     }
 

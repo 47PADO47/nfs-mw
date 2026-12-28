@@ -26,6 +26,7 @@ mod sources;
 mod ui;
 mod updater;
 mod updates;
+mod vendor;
 mod versions;
 mod xbox;
 

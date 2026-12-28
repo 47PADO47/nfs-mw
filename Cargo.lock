@@ -4750,6 +4750,7 @@ dependencies = [
  "disc-image",
  "ea-compress",
  "eframe",
+ "flate2",
  "game-install",
  "gilrs",
  "image",

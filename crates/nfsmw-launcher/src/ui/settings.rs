@@ -79,8 +79,12 @@ impl App {
     }
 
     fn settings_column(&mut self, ui: &mut Ui, column: usize, all: bool) {
+        let short = ui.ctx().viewport_rect().height() < 800.;
         if column == 1 {
             self.interface_row(ui);
+            if short {
+                self.vendor_row(ui, crate::vendor::Kit::Nvidia);
+            }
         }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
             widgets::section(ui, group);
@@ -97,6 +101,9 @@ impl App {
                 }
                 ui.add_space(8.0);
             }
+        }
+        if column == 0 && !short {
+            self.vendor_row(ui, crate::vendor::Kit::Nvidia);
         }
         if all && column == 0 {
             self.exchange_rows(ui);

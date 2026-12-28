@@ -21,6 +21,16 @@ pub(crate) trait Fetch {
 pub(crate) struct Github(Agent);
 
 impl Github {
+    #[cfg(test)]
+    pub(crate) fn test_client() -> Self {
+        Self(Agent::new_with_config(
+            Agent::config_builder()
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(5)))
+                .build(),
+        ))
+    }
     pub fn new() -> Self {
         let config = Agent::config_builder()
             .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
@@ -85,13 +95,20 @@ fn asset(url: &str) -> bool {
         && !url.contains(char::is_whitespace)
 }
 
-impl Fetch for Github {
-    fn open(&self, url: &str, release: bool) -> Result<Box<dyn Read>> {
+impl Github {
+    /// A vendor archive may supply a single compressed entry. A server that does
+    /// not support precise ranges must use the fully verified archive instead.
+    pub(crate) fn range(&self, url: &str, offset: u64, length: u64, total: u64) -> Result<Option<Box<dyn Read>>> {
+        self.get(url, true, Some((offset, offset + length - 1, total)))
+    }
+
+    fn get(&self, url: &str, release: bool, range: Option<(u64, u64, u64)>) -> Result<Option<Box<dyn Read>>> {
         let request = |url: &str| {
-            self.0
-                .get(url)
-                .call()
-                .map_err(|_| anyhow::anyhow!("Cannot reach GitHub. Check your connection and try again."))
+            let mut request = self.0.get(url);
+            if let Some((start, end, _)) = range {
+                request = request.header("Range", format!("bytes={start}-{end}")).header("Accept-Encoding", "identity");
+            }
+            request.call().map_err(|_| anyhow::anyhow!("Cannot reach GitHub. Check your connection and try again."))
         };
         let mut response = request(url)?;
         if release && matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
@@ -100,8 +117,25 @@ impl Fetch for Github {
             ensure!(asset(path), "The release points outside GitHub's asset host");
             response = request(path)?;
         }
-        status(response.status().as_u16())?;
-        Ok(Box::new(response.into_body().into_reader()))
+        let code = response.status().as_u16();
+        match range {
+            Some((start, end, total)) => {
+                if matches!(code, 200 | 416) {
+                    return Ok(None);
+                }
+                ensure!(code == 206, "Range not available");
+                let value = response.headers().get("content-range").and_then(|v| v.to_str().ok());
+                ensure!(value == Some(format!("bytes {start}-{end}/{total}").as_str()), "Wrong download range");
+            }
+            None => status(code)?,
+        }
+        Ok(Some(Box::new(response.into_body().into_reader())))
+    }
+}
+
+impl Fetch for Github {
+    fn open(&self, url: &str, release: bool) -> Result<Box<dyn Read>> {
+        self.get(url, release, None)?.context("No response")
     }
 }
 
