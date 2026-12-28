@@ -114,7 +114,7 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let pixel = cell_pixel(cell);
     let d = textureLoad(depth, pixel, 0);
     let encoded = textureLoad(normals, pixel, 0);
-    if d <= 0.0 || encoded.a < 0.5 {
+    if d <= 0.0 || encoded.a == 0.0 {
         textureStore(out_light, cell, vec4<f32>(0.0));
         textureStore(out_surface, cell, vec4<f32>(0.0));
         return;
@@ -123,10 +123,16 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let world = at_depth(bounce.clip_to_world, pixel_uv(pixel), d);
     let away = world - bounce.camera.xyz;
     let distance = length(away);
-    textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), 1.0));
+    textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), abs(encoded.a)));
     if rt_control.scene.y == 0u {
         // Part of the scene is still loading: no gap in it may pass for open sky.
         textureStore(out_light, cell, vec4<f32>(open_light(normal), 0.0));
+        return;
+    }
+    // A small tree card (contact_prepass.wgsl) used to skip the trace and resolve straight to
+    // neutral. Express that same estimate in light units for the spatial filter. It costs no ray.
+    if encoded.a < 0.0 {
+        textureStore(out_light, cell, vec4<f32>(open_light(normal), 1.0));
         return;
     }
     let origin = world + normal * (bounce.sun.w + distance * 0.0015) - away * 0.0005;

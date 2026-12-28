@@ -94,6 +94,68 @@ fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
     assert_eq!(r.shared.shadows.bounce.texture().width(), 1);
 }
 
+#[test]
+#[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
+fn small_leaves_share_bounce_only_with_nearby_tree_cards() {
+    if !vulkan_rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("Vulkan RT renderer");
+    r.set_render_experiments(RenderExperiments {
+        original_world_materials: true,
+        bounce_light: true,
+        bounce_light_strength: 1.0,
+        bounce_light_floor: 0.0,
+        ..Default::default()
+    });
+    let eye = Vec3::Z * 7.4;
+    let frame = FrameParams {
+        view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y),
+        projection: Projection::PerspectiveInfiniteReverse { fov_y: 1.0, aspect: 4.0 / 3.0, near: 0.1 },
+        camera_position: eye,
+        light_dir: Vec3::NEG_Z,
+        clear_color: [0.0; 3],
+        fog: None,
+        scattering: None,
+        surface_light: None,
+        camera_cut: true,
+        shadow_tuning: None,
+    };
+    let texture = r.create_texture(&TextureDesc {
+        label: "leaf",
+        width: 1,
+        height: 1,
+        format: PixelFormat::Rgba8,
+        mips: vec![&[255; 4]],
+    });
+    let mut tree = |size, height| {
+        let mut mesh = MeshBuilder::new();
+        mesh.state(Some(texture), BlendMode::AlphaTest, Shading::Tree);
+        mesh.flat_quad(level(size, height), [255; 4]);
+        Instance::new(mesh.finish().upload(&mut r, "tree card"), Mat4::IDENTITY)
+    };
+    // At this projection the front card covers four pixels across, each just below the normal
+    // area threshold. The sky-lit cards behind it have a large enough footprint to trace.
+    let leaf = tree(0.06, 0.8);
+    let nearby = tree(10.0, 0.0);
+    let distant = tree(10.0, -7.0);
+    let solid = quad(&mut r, level(10.0, 0.0), [0.2; 3]);
+    let mut factor = |background| {
+        r.capture(SIZE.0, SIZE.1, &frame, &[background, leaf]).expect("capture");
+        let output = &r.bounce.as_ref().unwrap().images.output;
+        let bytes = r.read_raw_texture(output.texture(), SIZE, 8).unwrap();
+        let at = ((SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) * 8) as usize;
+        half_float(u16::from_le_bytes([bytes[at], bytes[at + 1]]))
+    };
+    let shared = factor(nearby);
+    assert!(shared > 1.04, "isolated leaf lost the crown's light: {shared}");
+    for other in [solid, distant] {
+        let neutral = factor(other);
+        assert!((neutral - 1.0).abs() < 0.01, "background light leaked onto the leaf: {neutral}");
+    }
+}
+
 // The temporal pass stores its sample count in alpha after the first blur. Read the centre row in half-resolution cells.
 fn history_row(r: &Renderer) -> Vec<f32> {
     let images = &r.bounce.as_ref().expect("bounce light").images;
