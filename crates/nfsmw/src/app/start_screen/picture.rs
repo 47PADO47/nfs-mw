@@ -64,6 +64,7 @@ pub fn ground(custom: bool) -> Rgb {
 /// Pixels of the strip at the bottom left of a window, 0x00RRGGBB, top row first.
 pub struct Strip {
     /// The strip's top in the window.
+    #[cfg_attr(not(windows), expect(dead_code, reason = "only the Windows window places the strip"))]
     pub top: i32,
     pub width: i32,
     pub height: i32,

@@ -25,7 +25,9 @@ use super::OutputManager;
 
 pub(super) const BLOCK: usize = 128;
 type Bed = [f32; 8];
-use objects::{DYNAMIC, LIMIT, Objects, WIDTH};
+#[cfg(any(windows, test))]
+use objects::{DYNAMIC, LIMIT};
+use objects::{Objects, WIDTH};
 type Block = [[f32; WIDTH]; BLOCK];
 
 pub(super) struct Bus {

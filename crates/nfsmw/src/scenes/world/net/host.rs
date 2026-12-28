@@ -75,6 +75,8 @@ pub struct WorldSimHost {
 impl WorldSimHost {
     /// Open the world of `dir` for a session: the scene with the host's car, a renderer that draws nothing, the session's
     /// rules, one tick per step, and the host's car on the road. The world's own ticks before that are not counted.
+    // The estimate counts every local of this start-up function once; it runs once per session and does not recurse.
+    #[allow(unknown_lints, clippy::large_unopt_stack_frames)]
     pub fn open(dir: &GameDir, config: HostConfig) -> Result<Self> {
         let options = Options {
             at: Some(config.at),

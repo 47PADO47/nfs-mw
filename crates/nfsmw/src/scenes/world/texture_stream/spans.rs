@@ -55,5 +55,5 @@ fn group_span(solid: &Solid, group: &ShadingGroup) -> Option<[f32; 2]> {
         across += area * along_u;
         down += area * along_v;
     }
-    (total > 0.0).then(|| [across / total, down / total])
+    (total > 0.0).then_some([across / total, down / total])
 }

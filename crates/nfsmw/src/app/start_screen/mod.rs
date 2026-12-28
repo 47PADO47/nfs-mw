@@ -5,6 +5,7 @@
 //! It is drawn without the graphics card (`picture.rs`). A start that builds many shaders says so, with the count.
 //! Only Windows has it; elsewhere the game's window opens as it always did.
 
+#[cfg(any(windows, test))]
 mod picture;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "a plain system window")]
@@ -132,11 +133,13 @@ pub(super) fn hand_over(
 /// Takes the game's window off the screen as soon as the game ends. What is left to do, such as a shader that the driver
 /// is in the middle of, would otherwise leave it there without an answer.
 pub(super) fn hide_ended(mut exits: MessageReader<AppExit>) {
-    if exits.read().next().is_none() {
-        return;
-    }
+    let ended = exits.read().next().is_some();
     #[cfg(windows)]
-    window::hide_own();
+    if ended {
+        window::hide_own();
+    }
+    #[cfg(not(windows))]
+    let _ = ended;
 }
 
 #[cfg(test)]

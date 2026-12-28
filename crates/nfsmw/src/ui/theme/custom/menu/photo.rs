@@ -268,7 +268,7 @@ impl Parts<'_, '_> {
 fn streak_at(open: f32) -> Option<f32> {
     let since = open - STREAK_AT;
     let age = since.rem_euclid(STREAK_EVERY);
-    (since >= 0.0 && age < STREAK_SECS).then(|| age / STREAK_SECS)
+    (since >= 0.0 && age < STREAK_SECS).then_some(age / STREAK_SECS)
 }
 
 #[cfg(test)]
