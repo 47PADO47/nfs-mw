@@ -122,7 +122,9 @@ impl IconMenu {
     /// input atlas, and a bundled image that is drawn whole.
     fn icon_uv(icon: &Icon) -> Option<[f32; 4]> {
         match icon.id {
-            Id::ControlOptions => Some(crate::ui::input_icons::Glyph::Controller.uv()),
+            Id::ControlOptions if icon.texture == crate::ui::input_icons::ATLAS => {
+                Some(crate::ui::input_icons::Glyph::Controller.uv())
+            }
             _ if icon.texture == crate::ui::discord_icon::TEXTURE => Some(WHOLE_IMAGE),
             _ => None,
         }

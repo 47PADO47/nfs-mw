@@ -1,11 +1,12 @@
 //! What the icons look like: one list of pieces per icon, added to or cut out of the ones before (`paint.rs`). An icon is
 //! drawn in a square from -1 to 1, x to the right and y down.
 
+use super::menu::{BLACKLIST, GAMEPAD, INSTRUMENTS, MODS, ONLINE, PRESENCE};
 use super::paint::{Piece, arc, area, block, cut, disc, line};
 
 /// The icons by the catalogue's id (`hud/notify/catalog.rs`) and the menus' own; the place in the table is the picture's
 /// number. The first one stands in for an id that is not here.
-pub const ICONS: [(&str, &[Piece]); 36] = [
+pub const ICONS: [(&str, &[Piece]); 42] = [
     ("entry", ENTRY),
     ("damage", WARNING),
     ("locked", LOCKED),
@@ -42,6 +43,12 @@ pub const ICONS: [(&str, &[Piece]); 36] = [
     ("position", POSITION),
     ("wrong-way", WRONG_WAY),
     ("near-miss", NEAR_MISS),
+    ("blacklist", BLACKLIST),
+    ("online", ONLINE),
+    ("presence", PRESENCE),
+    ("mods", MODS),
+    ("instruments", INSTRUMENTS),
+    ("gamepad", GAMEPAD),
 ];
 
 /// A ringed dot, for what has no drawing of its own.

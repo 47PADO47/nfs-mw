@@ -52,6 +52,8 @@ pub mod look;
 mod pace;
 mod photo;
 mod picture;
+#[cfg(test)]
+pub(crate) use picture::menu_texture;
 mod record;
 pub mod report;
 #[cfg(test)]

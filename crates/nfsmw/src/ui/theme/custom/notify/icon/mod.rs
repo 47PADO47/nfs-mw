@@ -3,6 +3,7 @@
 //! (`docs/specs/custom-hud/visual-identity.md` section 1, rule 4), and so do the menu rows the game has no picture for.
 //! The ids are the catalogue's (`hud/notify/catalog.rs`) and the menus' own; an id with no icon draws a ringed dot.
 
+mod menu;
 mod paint;
 mod shapes;
 

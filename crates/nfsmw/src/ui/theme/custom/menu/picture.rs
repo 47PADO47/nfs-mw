@@ -17,10 +17,17 @@ pub(super) const SIZE: f32 = 22.0;
 const GAP: f32 = 9.0;
 /// The id of the icon an entry with no picture draws: the ringed dot.
 const FALLBACK: &str = "entry";
-/// The game's picture of the Blacklist has a 15 on it, whatever the rank in the row's own words: the list pictogram takes
-/// its place.
-const RANKED: u32 = 0x2C14_AC23;
-const LIST: &str = "list";
+/// Only Custom replaces the added entries' artwork. The stock Blacklist picture says 15 at every rank.
+pub(crate) fn menu_texture(texture: u32) -> u32 {
+    use crate::ui::theme::custom::notify::icon::key;
+    match texture {
+        0x2056_3D30 => key("online"),
+        crate::ui::discord_icon::TEXTURE => key("presence"),
+        crate::ui::mod_icon::TEXTURE => key("mods"),
+        0x2C14_AC23 => key("blacklist"),
+        _ => texture,
+    }
+}
 
 /// Whether `list` shows pictures: any of its entries has one.
 pub(super) fn shows(list: &MenuList) -> bool {
@@ -47,15 +54,12 @@ impl Parts<'_, '_> {
             self.add(icon(FALLBACK, rect_of(rect, 0.7), tint, DEFAULT_Z));
             return;
         };
-        if icon_texture.texture == RANKED {
-            self.add(icon(LIST, rect_of(rect, 0.82), tint, DEFAULT_Z));
-            return;
-        }
-        if let Some(own) = painted(icon_texture.texture, rect_of(rect, 0.82), tint, DEFAULT_Z) {
+        let texture = menu_texture(icon_texture.texture);
+        if let Some(own) = painted(texture, rect_of(rect, 0.82), tint, DEFAULT_Z) {
             self.add(own);
             return;
         }
-        let mut image = Image::raw(icon_texture.texture).with_uv(icon_texture.uv).with_tint(tint);
+        let mut image = Image::raw(texture).with_uv(icon_texture.uv).with_tint(tint);
         image.layout(self.cx(), rect);
         self.add(image);
     }
@@ -122,5 +126,33 @@ mod tests {
         assert!(!shows(&list(MenuStyle::Main, 0)));
         assert_eq!(shift(&list(MenuStyle::Main, 0), 1.0), 0.0);
         assert!(shift(&pictured(), 1.0) > 0.0);
+    }
+
+    #[test]
+    fn added_entries_have_their_own_custom_art() {
+        let cases = [
+            (0x2056_3D30, "online"),
+            (crate::ui::discord_icon::TEXTURE, "presence"),
+            (crate::ui::mod_icon::TEXTURE, "mods"),
+            (0x2C14_AC23, "blacklist"),
+        ];
+        for (original, id) in cases {
+            assert_ne!(key(id), key(FALLBACK));
+            assert_eq!(menu_texture(original), key(id));
+        }
+    }
+
+    #[test]
+    fn disabled_online_and_the_blacklist_have_distinct_menu_art() {
+        let mut menu = pictured();
+        menu.entries[0] = with_picture("Online", 0x2056_3D30);
+        menu.entries[0].enabled = false;
+        menu.entries[1] = with_picture("Blacklist", 0x2C14_AC23);
+        let nodes = built(ElementId::MainMenu, menu);
+        assert_eq!(textured(&nodes, key("online")), 1);
+        assert_ne!(key("blacklist"), key(FALLBACK));
+        assert_eq!(textured(&nodes, key("blacklist")), 1);
+        assert_eq!(textured(&nodes, 0x2056_3D30), 0);
+        assert_eq!(textured(&nodes, 0x2C14_AC23), 0);
     }
 }

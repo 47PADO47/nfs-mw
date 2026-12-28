@@ -262,3 +262,15 @@ The help card explains the selected row. To inspect the page use
 - Each Custom menu component builds from a fixed `MenuListCell`; the selected row's plate and
   bar; a disabled row.
 - The HUD rows cycle and clamp their values and write the live settings.
+
+## Icon checks
+
+**[install, host]** The Custom main menu keeps Online disabled and shows a car against a globe.
+The package key `MAIN_ICON_ONLINE` (0x20563D30) has no picture in the checked PC install.
+The added Discord, Mods, HUD and Control Options entries share the cog motif of the neighbouring
+settings. Their foreground symbols are a chat controller, a puzzle piece, a gauge and a gamepad.
+The stock Blacklist picture has a fixed 15, so a car with a rising arrow leaves the current rank
+to the row text.
+
+The remaining icon rows keep their installed or bundled art. Lists of values, individual parts,
+saves and profile names remain text lists. See [comparison](../../provenance/menu-ride-selection.md#custom-menu-icons).

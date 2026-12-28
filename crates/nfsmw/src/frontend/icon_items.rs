@@ -102,10 +102,8 @@ pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
         // LAN opens the LAN menu (`lan/menu`, an egui panel: the original has no LAN screens).
         // Alias Manager (the original's profile manager, which it adds only when the memory card is enabled) opens
         // the save and load rows (`alias_options.rs`).
-        // Online and LAN are not in this build's original main menu; the user asked for them, so they are listed
-        // without a screen, with the install's own pictures (`Main_Icon_Online`, `Main_Icon_LAN`;
-        // docs/specs/frontend-menus.md, 2.1). The main menu has eleven objects, so the row windows over them
-        // (`icon_window.rs`).
+        // The PC menu omits Online and LAN. The install has a LAN picture, but no Main_Icon_Online.
+        // Custom supplies its own picture for the disabled Online row (docs/specs/frontend-menus.md, 2.1).
         Kind::Main => vec![
             icon(Id::Career, 0x0370_4F3D, 0x5815_A2B5, true),
             icon(Id::Challenge, 0x9A96_2438, 0xCC8C_B746, true),
@@ -129,10 +127,18 @@ pub fn icons_for(kind: Kind, style: crate::settings::UiStyle) -> Vec<Icon> {
                 icon(Id::Category(Category::Player), 0xD708_EFEF, 0xF760_EABE, true),
             ];
             if style != crate::settings::UiStyle::Original {
-                list.push(icon(Id::Category(Category::Hud), 0x4DF9_8FB2, 0, true));
+                let gauge = match style {
+                    crate::settings::UiStyle::Custom => crate::ui::theme::custom::notify::icon::key("instruments"),
+                    _ => 0x4DF9_8FB2,
+                };
+                list.push(icon(Id::Category(Category::Hud), gauge, 0, true));
             }
             list.push(icon(Id::Controls, 0xA04A_7B26, 0x04DC_6DB5, true));
-            list.push(icon(Id::ControlOptions, crate::ui::input_icons::ATLAS, 0, true));
+            let controller = match style {
+                crate::settings::UiStyle::Custom => crate::ui::theme::custom::notify::icon::key("gamepad"),
+                _ => crate::ui::input_icons::ATLAS,
+            };
+            list.push(icon(Id::ControlOptions, controller, 0, true));
             list.push(icon(Id::Category(Category::Discord), crate::ui::discord_icon::TEXTURE, 0, true));
             // The Mods page is listed when a mod is listed (`mod_options.rs`) or has rows (`bb.menus`). Its picture is the mod manager's.
             if mods {
