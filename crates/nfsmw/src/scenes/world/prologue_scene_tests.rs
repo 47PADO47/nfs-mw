@@ -182,6 +182,32 @@ fn installed_second_razor_launch_through_world() {
 
 #[test]
 #[ignore = "requires installed prologue cars and scene data"]
+fn installed_opening_keeps_the_evening_sun() {
+    let (mut scene, mut renderer) = prologue_world();
+    scene.queue_race("16.1.0".into(), RaceOptions { career: true, traffic: Some(0), ..Default::default() });
+    let input = ActionState::default();
+    let mut previous = 1.0;
+    for _ in 0..40_000 {
+        scene.update(&mut renderer, &input, STEP);
+        scene.stop_story_movie();
+        if !scene.nis.cop_waiting().is_empty() {
+            super::ai::load_requested(&mut scene, &mut renderer, true, true);
+        }
+        let Some(time) = scene.nis.scene_time() else { continue };
+        let phase = scene.day.sun_phase();
+        assert!((0.9..=previous).contains(&phase), "sun phase {previous} to {phase} at {time} s");
+        assert!(!scene.day.has_story_overcast());
+        previous = phase;
+        if time >= 40.0 {
+            assert!(phase < 0.93, "the race clock advances through all six lighting cues");
+            return;
+        }
+    }
+    panic!("the opening never reached the last lighting cue");
+}
+
+#[test]
+#[ignore = "requires installed prologue cars and scene data"]
 fn installed_released_prologue_racers_rejoin_their_channels() {
     let (mut scene, mut renderer) = prologue_world();
     scene.queue_race("16.1.0".into(), RaceOptions { career: true, traffic: Some(0), ..Default::default() });

@@ -344,6 +344,13 @@ unimplemented sky, world light or regional weather behavior described above.
 In offline career apply a nonnegative installed race TOD as an orbit phase. An inherited negative TOD continues
 the previous phase. The car-lot jump and first safehouse movie request phase zero. Ordinary safehouse visits
 keep advancing the existing orbit, including its direction, and resume regional weather on departure.
+
+The opening race (16.1.0, `IntroNisDD`) keeps its race daylight through every cut. On PC the six
+`ENISTimeOfDay` events carry lighting values but leave the clock alone. Two offline career runs show the phase
+decreasing continuously from the upper limit toward 0.93 at the overhead shot, with the usual sun azimuth.
+Decode the cues and retain their timing, but leave the orbit and cloud cover alone here.
+
+For other scenes keep the restored behaviour [ours] described in the [mod note](../mods/nfsmw_enistimeofday.md).
 The restored ENISTimeOfDay action sets phase, update rate, azimuth and overcast from its four finite authored
 fields. A zero rate holds the shot. These settings use the PC world's daylight orbit even when enhanced sky
 rendering is enabled. A scene only borrows the lighting **[ours]**: when it ends, played out, skipped or stopped, its
