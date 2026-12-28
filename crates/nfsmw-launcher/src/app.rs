@@ -34,10 +34,11 @@ pub enum Page {
     Settings,
     Mods,
     Updates,
+    About,
 }
 
 impl Page {
-    pub const ALL: [Self; 5] = [Self::Play, Self::Files, Self::Settings, Self::Mods, Self::Updates];
+    pub const ALL: [Self; 6] = [Self::Play, Self::Files, Self::Settings, Self::Mods, Self::Updates, Self::About];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -46,6 +47,7 @@ impl Page {
             Page::Settings => "Settings",
             Page::Mods => "Mods",
             Page::Updates => "Updates",
+            Page::About => "About",
         }
     }
 
@@ -474,6 +476,7 @@ impl eframe::App for App {
                 Page::Settings => self.show_settings(ui),
                 Page::Mods => self.show_mods(ui),
                 Page::Updates => self.show_updates(ui),
+                Page::About => ui::about::show(ui, &self.build),
             });
         });
         self.show_dialog(ui);
