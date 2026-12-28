@@ -49,6 +49,30 @@ fn a_line_places_a_picture_upright_as_seen_from_in_front() {
 }
 
 #[test]
+fn companions_follow_all_colours_and_bad_ones_fall_back() {
+    let mut catalog = catalog();
+    let extra = r#"
+format = 1
+[[picture]]
+name = "TAG"
+file = "colour"
+relief = "detail"
+[[picture]]
+name = "CHIP"
+file = "chip"
+relief = "missing"
+"#;
+    catalog.add(toml::from_str(extra).unwrap());
+    let (layers, indices) = catalog.picture_layers(|name| match name {
+        "missing" => Vec::new(),
+        "detail" => vec![7],
+        _ => vec![1],
+    });
+    assert_eq!(indices, [Some(3), None, None]);
+    assert_eq!(layers, [vec![1], vec![1], vec![1], vec![7]]);
+}
+
+#[test]
 fn lines_that_cannot_be_read_are_left_out() {
     let catalog = catalog();
     let text = "# places\nTAG 0 0 0 0 1 0 1 1 0 1\nNONE 0 0 0 0 1 0 1 1 0 1\nTAG 0 0 0 0 0 0 1 1 0 1\nTAG 0 0\n\

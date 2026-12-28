@@ -9,10 +9,11 @@ renderer side is in [specs/surface-layers.md](../specs/surface-layers.md). The p
 format = 1
 places = "SURFACES/PLACES.txt"
 
-[[picture]]                       # at most 64 for all mods together
+[[picture]]                       # at most 128 for all mods together
 name = "TAG_01"
 file = "SURFACES/TAG_01.dds"      # DXT5, 1024 x 1024, all 11 mip levels
 blend = "paint"                   # paint covers, stain multiplies
+relief = "SURFACES/TAG_R.dds"     # optional matching DXT5 array layer
 
 [[map]]                           # at most 64 for all mods together
 texture = "ARC_BROWNBRICKWALL"    # the stored name of the texture it belongs to (at most 23 characters)
@@ -20,6 +21,18 @@ file = "SURFACES/M_BRICK.dds"     # uncompressed RGBA, 512 x 512, all 10 mip lev
 ```
 
 A picture or map that a later mod names again is replaced. A file that is missing or of another kind is logged and left out.
+
+## Optional relief
+
+For chipped edges, cracks and other marks on normal-mapped surfaces, add a matching 1024 x 1024 DXT5
+picture with all 11 mips. Pack the normal components pointing right and down the picture in red and
+green (128 is flat, 0 to 255 means -1 to +1). Blue sets specular intensity from 0 to 255. Alpha
+encodes height, with 128 at the surface, 0 recessed 6 mm and 255 raised 6 mm. Coverage comes from
+the colour picture. Keep the two images aligned through every mip, filter the normals as vectors
+and keep unused pixels flat at surface height. Rotation follows the placement.
+
+Omit the field for a colour-only mark. An unreadable companion logs a warning and leaves the colour
+in place. Older game versions that do not recognise the field require a manifest without it.
 
 ## Places
 

@@ -8,8 +8,8 @@ pub const VARIATION_MAP_SIZE: u32 = 512;
 pub const LAYER_PICTURE_SIZE: u32 = 1024;
 /// Most variation maps.
 pub const MAX_VARIATION_MAPS: usize = 64;
-/// The decal list packs a six-bit picture index below the blend flag.
-pub const MAX_PICTURES: usize = 64;
+/// Colour pictures. Each may have a companion in the same 256-layer BC3 array.
+pub const MAX_PICTURES: usize = 128;
 
 /// The variation maps, decal pictures and decals of a world.
 #[derive(Debug, Clone, Default)]
@@ -18,7 +18,8 @@ pub struct SurfaceLayers {
     /// `2^((v / 255 - 0.5) * 4)` in linear light that evens the picture out there; A is the number of the brick or block
     /// the texel belongs to (0: none).
     pub maps: Vec<Vec<u8>>,
-    /// BC3 pictures of [`LAYER_PICTURE_SIZE`], each with its full mip chain.
+    /// BC3 pictures of [`LAYER_PICTURE_SIZE`], each with its full mip chain. Optional relief pictures
+    /// follow the colours. A decal refers to both by absolute array layer.
     pub pictures: Vec<Vec<u8>>,
     pub decals: Vec<SurfaceDecal>,
 }
@@ -28,6 +29,8 @@ pub struct SurfaceLayers {
 pub struct SurfaceDecal {
     /// Index in [`SurfaceLayers::pictures`].
     pub picture: u8,
+    /// Optional BC3 companion with right/down normal components, specular level and height.
+    pub relief: Option<u8>,
     /// The picture multiplies the surface (a stain) instead of covering it (paint).
     pub stain: bool,
     pub centre: [f32; 3],

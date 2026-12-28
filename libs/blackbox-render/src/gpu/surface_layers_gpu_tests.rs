@@ -16,6 +16,7 @@ fn red() -> Vec<u8> {
 fn decal(x: f32, normal: [f32; 3], stain: bool) -> SurfaceDecal {
     SurfaceDecal {
         picture: 0,
+        relief: None,
         stain,
         centre: [x, 0.0, 1.1],
         normal,

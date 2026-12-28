@@ -124,7 +124,7 @@ impl Renderer {
         let empty = Views::empty(&self.device);
         let maps = &layers.maps[..layers.maps.len().min(MAX_VARIATION_MAPS)];
         let maps = self.picture_array("variation maps", maps, VARIATION_MAP_SIZE, wgpu::TextureFormat::Rgba8Unorm);
-        let pictures = &layers.pictures[..layers.pictures.len().min(MAX_PICTURES)];
+        let pictures = &layers.pictures[..layers.pictures.len().min(2 * MAX_PICTURES)];
         let pictures = self
             .supports_bc()
             .then(|| {
@@ -260,7 +260,9 @@ fn pack(decals: &[SurfaceDecal], pictures: u32) -> Vec<Texel> {
     for (slot, list) in slots.iter().enumerate() {
         texels[slot] = [texels.len() as f32, list.len() as f32, f32::from(masks[slot]), 0.0];
         for &index in list {
-            texels.extend(texels_of(&decals[index as usize]));
+            let mut decal = decals[index as usize];
+            decal.relief = decal.relief.filter(|&layer| u32::from(layer) < pictures);
+            texels.extend(texels_of(&decal));
         }
     }
     texels.resize(texels.len().next_multiple_of(ROW), [0.0; 4]);
@@ -274,11 +276,12 @@ fn texels_of(decal: &SurfaceDecal) -> [Texel; 4] {
     let [ux, uy, uz] = per(decal.up, decal.size[1]);
     let [nx, ny, nz] = decal.normal;
     let [r, g, b] = decal.tint.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
-    let kind = f32::from(decal.picture) + if decal.stain { 64.0 } else { 0.0 };
+    let kind = f32::from(decal.picture) + if decal.stain { 128.0 } else { 0.0 };
     [
         [x, y, z, kind],
         [rx, ry, rz, decal.opacity.clamp(0.0, 1.0)],
-        [ux, uy, uz, 0.0],
+        // Zero retains the old colour-only path, including when the companion was unavailable.
+        [ux, uy, uz, decal.relief.map_or(0.0, |layer| f32::from(layer) + 1.0)],
         // 24 bits: exact in an f32.
         [nx, ny, nz, (r | g << 8 | b << 16) as f32],
     ]
