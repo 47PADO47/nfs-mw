@@ -53,6 +53,7 @@
 !/crates/nfsmw/src/palmont/street.toml
 # The look of a new profile, and what the game knows of its quality choices (settings/look.rs, settings/known.rs).
 !/crates/nfsmw-config/src/settings/standard_look.toml
+!/crates/nfsmw-config/src/settings/new_profile.toml
 !/crates/nfsmw-config/src/settings/known.toml
 !/crates/nfsmw-data/src/car/indicators/stock.toml
 !/crates/*/tests/**/*.rs

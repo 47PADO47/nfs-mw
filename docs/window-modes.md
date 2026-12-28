@@ -5,7 +5,7 @@ cycles Windowed, Borderless and Exclusive; leaving the settings screen saves
 the selection through the existing per-user config writer. Monitor selection
 and explicit resolutions remain available through config, CLI and the console.
 
-The application supports `windowed` (default), `borderless` (the monitor's desktop size) and
+The application supports `windowed`, `borderless` (the monitor's desktop size, the default of a new profile) and
 `exclusive` (a video mode advertised by the selected monitor). This is a new application feature;
 it does not claim to reproduce the original game's window-management code. It uses the existing
 [Bevy window API](https://docs.rs/bevy_window/0.20.0/bevy_window/enum.WindowMode.html) and
@@ -27,7 +27,7 @@ Invalid environment/config values log a warning and fall through; invalid CLI va
 
 | CLI | Environment | TOML key | Default |
 |---|---|---|---|
-| `--window-mode MODE` | `NFSMW_WINDOW_MODE` | `window_mode = "borderless"` | `windowed` |
+| `--window-mode MODE` | `NFSMW_WINDOW_MODE` | `window_mode = "borderless"` | `borderless` in a new profile, else `windowed` |
 | `--monitor MONITOR` | `NFSMW_MONITOR` | `monitor = "primary"` (or `monitor = 0`) | `current` |
 | `--resolution SIZE` | `NFSMW_RESOLUTION` | `resolution = "1920x1080"` | `native` |
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::frontend::options::shown;
-use crate::settings::look;
+use crate::settings::{WindowMode, look};
 
 fn fresh() -> (Settings, Partial) {
     (look::standard(), Partial::default())
@@ -39,6 +39,12 @@ fn every_row_saves_what_it_changed() {
     ];
     for row in rows {
         let (mut s, mut changed) = fresh();
+        if row == PageSetting::Resolution {
+            // Borderless, as a new profile starts, always has the size of the desktop.
+            assert!(!row.step(&mut s, &mut changed, false));
+            s.window_mode = WindowMode::Windowed;
+            changed.window_mode = Some(s.window_mode);
+        }
         assert!(row.step(&mut s, &mut changed, false), "{row:?}");
         assert_eq!(reread(&changed), s, "{row:?}");
     }
