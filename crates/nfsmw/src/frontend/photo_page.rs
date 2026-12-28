@@ -49,10 +49,14 @@ impl PhotoLogic {
         let photo = &self.photo;
         let mut headline = Headline { won: true, ..Headline::default() };
         let label = match photo.kind {
-            PhotoKind::TimeTrial { .. } => {
+            PhotoKind::TimeTrial { result, .. } => {
                 headline.figure = crate::frontend::custom_race::records::time_text(Some(photo.time));
                 if let Some((_, Some(gap))) = photo.kind.trial_summary() {
-                    headline.facts.push((t!("hud-trial-vs-best"), gap));
+                    let against = match result {
+                        crate::viewer::TrialResult::CarBest => t!("hud-trial-vs-car"),
+                        _ => t!("hud-trial-vs-best"),
+                    };
+                    headline.facts.push((against, gap));
                 }
                 t!("options-time-trial")
             }
@@ -115,13 +119,16 @@ mod tests {
 
     #[test]
     fn time_trial_photo_keeps_the_improvement_and_ordinary_photos_have_no_delta() {
-        let kind = PhotoKind::TimeTrial { saved: true, delta_ms: Some(-2360) };
+        let kind = PhotoKind::TimeTrial { result: crate::viewer::TrialResult::PersonalBest, delta_ms: Some(-2360) };
         let photo = PhotoReport { kind, time: 72.45, cash: 0, ..PhotoReport::sample() };
         let logic = PhotoLogic::for_race(photo, RaceReport::sample());
         assert_eq!(logic.page().title, "New Personal Best");
         let headline = shown(photo);
         assert_eq!(headline.figure, "1:12.45");
         assert_eq!(headline.facts[0].1, "-2.36 s");
+        let kind = PhotoKind::TimeTrial { result: crate::viewer::TrialResult::CarBest, delta_ms: Some(-820) };
+        let car = shown(PhotoReport { kind, ..photo });
+        assert_eq!(car.facts[0], ("vs. Best With This Car".to_owned(), "-0.82 s".to_owned()));
         assert!(PhotoKind::Sprint.trial_summary().is_none());
     }
 

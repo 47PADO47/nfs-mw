@@ -105,10 +105,11 @@ fn beside<T: Copy + PartialEq>(choices: &[T], now: T, forward: bool) -> T {
 /// Playback target for a solo Time Trial. Off still measures splits against the best.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ghost {
-    Off,
     #[default]
     PersonalBest,
+    CarBest,
     LastRun,
+    Off,
 }
 
 /// What the options of one mode are set to.
@@ -174,7 +175,10 @@ impl Settings {
         };
         match row {
             Row::TimeTrial => self.time_trial = !self.time_trial,
-            Row::Ghost => self.ghost = beside(&[Ghost::Off, Ghost::PersonalBest, Ghost::LastRun], self.ghost, forward),
+            Row::Ghost => {
+                self.ghost =
+                    beside(&[Ghost::PersonalBest, Ghost::CarBest, Ghost::LastRun, Ghost::Off], self.ghost, forward)
+            }
             Row::Laps if mode == Mode::Knockout => {}
             Row::Laps => self.laps = cycle(self.laps, 1, MAX_LAPS),
             Row::Opponents => self.opponents = cycle(self.opponents, 0, MAX_OPPONENTS),

@@ -249,7 +249,7 @@ impl CarSelect {
                 &format!(
                     "{}  {}     {}  {}",
                     t!("trial-track-best"),
-                    times.track_text(),
+                    times.track_text(&entry.car.folder),
                     t!("trial-car-best"),
                     times.car_text()
                 ),

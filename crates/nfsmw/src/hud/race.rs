@@ -201,6 +201,7 @@ const ICON_REST: u32 = 0x0016_A259;
 pub enum TrialTarget {
     FirstRun,
     PersonalBest(f32),
+    CarBest(f32),
     LastRun(f32),
 }
 

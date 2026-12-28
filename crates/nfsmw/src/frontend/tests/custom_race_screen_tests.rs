@@ -242,6 +242,9 @@ fn time_trial_pad_switches_to_ghost_choices_and_restores_race_options() {
     h.wait(0.25);
     assert_eq!(options::rows(), [Row::Laps, Row::TimeTrial, Row::Ghost]);
     h.press(pad::DOWN);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::PersonalBest);
+    h.press(pad::RIGHT);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::CarBest);
     h.press(pad::RIGHT);
     assert_eq!(state::with(|s| s.settings().ghost), Ghost::LastRun);
     h.press(pad::RIGHT);

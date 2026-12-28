@@ -56,6 +56,7 @@ pub fn value(row: Row, settings: &Settings) -> Data {
         Row::Ghost => match settings.ghost {
             Ghost::Off => Data::Label(LABEL_OFF),
             Ghost::PersonalBest => message("options-ghost-best"),
+            Ghost::CarBest => message("options-ghost-car"),
             Ghost::LastRun => message("options-ghost-last"),
         },
         Row::Laps => Data::Text(settings.laps.to_string()),

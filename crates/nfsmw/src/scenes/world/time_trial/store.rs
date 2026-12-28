@@ -26,11 +26,15 @@ impl Key {
         root.join(format!("{:08x}-{}", crc32(self.track.as_bytes()), self.laps))
     }
     fn path(&self, root: &Path, slot: Slot) -> PathBuf {
-        let suffix = match slot {
-            Slot::Best => "best",
-            Slot::Last => "last",
-        };
-        self.directory(root).join(format!("{:08x}.{suffix}", crc32(self.car.as_bytes())))
+        let dir = self.directory(root);
+        match slot {
+            Slot::Best => dir.join(format!("{:08x}.best", crc32(self.car.as_bytes()))),
+            Slot::Last => dir.join("track.last"),
+        }
+    }
+
+    fn accepts(&self, other: &Self, slot: Slot) -> bool {
+        self.track == other.track && self.laps == other.laps && (matches!(slot, Slot::Last) || self.car == other.car)
     }
 }
 
@@ -88,9 +92,22 @@ fn read_header(file: &mut impl Read) -> Result<Record> {
 }
 
 pub(super) fn load(root: &Path, key: &Key, slot: Slot, play: bool) -> Option<(Record, Vec<Sample>)> {
-    let mut file = File::open(key.path(root, slot)).ok()?;
+    let path = key.path(root, slot);
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if matches!(slot, Slot::Last) && e.kind() == std::io::ErrorKind::NotFound => {
+            // Earlier builds wrote a last run per model. Keep the newest until the next finish.
+            let latest = fs::read_dir(key.directory(root))
+                .ok()?
+                .flatten()
+                .filter(|f| f.path().extension().is_some_and(|ext| ext == "last"))
+                .max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok())?;
+            File::open(latest.path()).ok()?
+        }
+        Err(_) => return None,
+    };
     let record = read_header(&mut file).ok()?;
-    if &record.key != key {
+    if !key.accepts(&record.key, slot) {
         return None;
     }
     let mut samples = Vec::new();
@@ -123,7 +140,7 @@ pub(super) fn save(root: &Path, record: &Record, slot: Slot, samples: &[Sample])
     fs::create_dir_all(record.key.directory(root))?;
     if path.try_exists()? {
         let old = read_header(&mut File::open(&path)?)?;
-        ensure!(old.key == record.key, "different time trial occupies this slot");
+        ensure!(record.key.accepts(&old.key, slot), "different time trial occupies this slot");
         if matches!(slot, Slot::Best) && old.seconds <= record.seconds {
             return Ok(());
         }
@@ -152,13 +169,27 @@ pub(super) fn save(root: &Path, record: &Record, slot: Slot, samples: &[Sample])
 
 #[derive(Default, Debug)]
 pub(crate) struct Times {
-    pub overall: Option<f32>,
+    pub overall: Option<(f32, String)>,
     pub car: Option<f32>,
 }
 
 impl Times {
-    pub fn track_text(&self) -> String {
-        time_text(self.overall)
+    pub fn overall_time(&self) -> Option<f32> {
+        self.overall.as_ref().map(|(time, _)| *time)
+    }
+
+    pub fn track_text(&self, selected: &str) -> String {
+        let mut text = time_text(self.overall_time());
+        if let Some((_, car)) = &self.overall
+            && !car.eq_ignore_ascii_case(selected)
+        {
+            let (name, _) = crate::car_names::display(car, "", &[], &crate::i18n::game);
+            if name.chars().count() <= 16 {
+                text.push_str("  ");
+                text.push_str(&name);
+            }
+        }
+        text
     }
     pub fn car_text(&self) -> String {
         time_text(self.car)
@@ -178,7 +209,7 @@ pub(crate) fn times(track: &str, laps: u32, car: &str) -> Times {
     bests(&root, &key)
 }
 
-fn bests(root: &Path, key: &Key) -> Times {
+pub(super) fn bests(root: &Path, key: &Key) -> Times {
     let mut times = Times::default();
     let Ok(files) = fs::read_dir(key.directory(root)) else { return times };
     for file in files.flatten() {
@@ -186,14 +217,20 @@ fn bests(root: &Path, key: &Key) -> Times {
         if path.extension().is_none_or(|s| s != "best") {
             continue;
         }
-        let Ok(mut file) = File::open(path) else { continue };
+        let Ok(mut file) = File::open(&path) else { continue };
         let Ok(record) = read_header(&mut file) else { continue };
-        if record.key.track != key.track || record.key.laps != key.laps {
+        if record.key.track != key.track || record.key.laps != key.laps || record.key.path(root, Slot::Best) != path {
             continue;
         }
-        times.overall = Some(times.overall.map_or(record.seconds, |t| t.min(record.seconds)));
         if record.key.car.eq_ignore_ascii_case(&key.car) {
             times.car = Some(record.seconds);
+        }
+        if times
+            .overall
+            .as_ref()
+            .is_none_or(|(time, car)| record.seconds < *time || (record.seconds == *time && record.key.car < *car))
+        {
+            times.overall = Some((record.seconds, record.key.car));
         }
     }
     times
@@ -223,10 +260,16 @@ mod tests {
         save(&root, &record, Slot::Last, &[]).unwrap();
         save(&root, &record, Slot::Best, &[]).unwrap();
         assert_eq!(load(&root, &record.key, Slot::Last, true).unwrap().0.seconds, 90.);
+        // The per-model last file from the earlier layout still supplies Last Run.
+        fs::rename(record.key.path(&root, Slot::Last), record.key.path(&root, Slot::Best).with_extension("last"))
+            .unwrap();
         record.key.car = "two".into();
+        assert_eq!(load(&root, &record.key, Slot::Last, true).unwrap().0.key.car, "one");
+        save(&root, &record, Slot::Last, &[]).unwrap();
+        assert_eq!(load(&root, &record.key, Slot::Last, true).unwrap().0.key.car, "two");
         save(&root, &record, Slot::Best, &[]).unwrap();
         let times = bests(&root, &record.key);
-        assert_eq!((times.overall, times.car), (Some(80.), Some(90.)));
+        assert_eq!((times.overall_time(), times.car), (Some(80.), Some(90.)));
         record.key.laps = 1;
         assert!(bests(&root, &record.key).overall.is_none());
         record.key.laps = 2;

@@ -210,6 +210,8 @@ fn time_trial_strip_drops_the_place_and_adds_only_a_saved_target() {
     state.trial = Some(TrialTarget::PersonalBest(114.81));
     let best = strip_nodes(state.clone(), settings);
     assert!(best > first);
+    state.trial = Some(TrialTarget::CarBest(119.51));
+    assert_eq!(strip_nodes(state.clone(), settings), best);
     state.trial = Some(TrialTarget::LastRun(119.51));
     assert_eq!(strip_nodes(state, settings), best);
 }
