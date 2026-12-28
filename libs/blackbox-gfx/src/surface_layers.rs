@@ -8,8 +8,8 @@ pub const VARIATION_MAP_SIZE: u32 = 512;
 pub const LAYER_PICTURE_SIZE: u32 = 1024;
 /// Most variation maps.
 pub const MAX_VARIATION_MAPS: usize = 64;
-/// Most decal pictures.
-pub const MAX_PICTURES: usize = 48;
+/// The decal list packs a six-bit picture index below the blend flag.
+pub const MAX_PICTURES: usize = 64;
 
 /// The variation maps, decal pictures and decals of a world.
 #[derive(Debug, Clone, Default)]

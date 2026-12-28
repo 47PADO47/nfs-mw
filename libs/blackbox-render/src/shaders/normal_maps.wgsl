@@ -57,7 +57,7 @@ fn read_material(uv: vec2<f32>, world: vec3<f32>, relief: Parallax) -> MaterialT
     let footprint = max(length(wx), length(wy));
     var gain = vec3(1.0);
     if placed {
-        gain = map_gain(layers, material_sampler, relief.uv, relief.gx, relief.gy) * layer_wear(world, layer_upright(wx, wy), footprint, code);
+        gain = map_gain(layers, material_sampler, relief.uv, relief.gx, relief.gy) * layer_wear(world, layer_upright(wx, wy), footprint, code, layers);
     } else {
         gain = tile_tone(world, footprint, code);
         if tile_stains(code) {

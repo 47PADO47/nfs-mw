@@ -9,7 +9,7 @@ renderer side is in [specs/surface-layers.md](../specs/surface-layers.md). The p
 format = 1
 places = "SURFACES/PLACES.txt"
 
-[[picture]]                       # at most 48 for all mods together
+[[picture]]                       # at most 64 for all mods together
 name = "TAG_01"
 file = "SURFACES/TAG_01.dds"      # DXT5, 1024 x 1024, all 11 mip levels
 blend = "paint"                   # paint covers, stain multiplies
@@ -35,6 +35,12 @@ Metres in the world, z up. The position is the middle of the decal and must be w
 out of the surface. The top of the picture is world up along the surface (+y on level ground), and roll turns it
 counterclockwise as seen from in front. Keep the outer 8 texels of a picture transparent, and give transparent texels the
 colour of their neighbours, or edges show a rim.
+
+Place leaks under a real ledge, dirt where walls meet pavement, and sparse chips on the exposed faces.
+Avoid covering every repeat. The renderer lists up to 24 decals per hashed grid slot and logs excess
+placements. Prefer a single picture of a cluster where several marks overlap. Reuse a picture name
+from an enabled base pack to add placements without spending another picture slot. If the base pack
+is absent, the game skips those placements.
 
 ## Maps
 
