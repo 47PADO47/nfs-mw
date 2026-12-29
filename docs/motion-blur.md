@@ -29,7 +29,7 @@ in the mirror and in single-frame captures.
 
 `libs/blackbox-render/src/gpu/post/motion_blur.rs` and `shaders/motion_blur.wgsl`. The motion vectors are those of the
 temporal upscaler; without one the motion pass runs for the blur alone, without jitter. The blur runs on linear light after the
-upscaler and before exposure, bloom and tone mapping, so the interface is never touched.
+upscaler and before exposure and bloom, so the interface is never touched.
 
 1. Velocity and distance per pixel, at half the output size. The nearest surface around a pixel speaks for it.
 2. The longest movement per tile of 32 pixels, then of a tile and its neighbours.

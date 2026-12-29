@@ -2,8 +2,7 @@
 //! without a GPU: the native renderer's frozen feature set, and a fake renderer that can do everything.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, Capabilities, Denoiser, GraphicsApi, RestartSet, RtSupport, Setting, TonemapSet, Upscaler,
-    UpscalerSet,
+    AaSet, Antialiasing, Capabilities, Denoiser, GraphicsApi, RestartSet, RtSupport, Setting, Upscaler, UpscalerSet,
 };
 
 /// A fake renderer with every method, every upscaler and ray tracing with a denoiser (like a full Bevy build on
@@ -22,8 +21,8 @@ pub fn full() -> Capabilities {
     }
 }
 
-/// What the native `blackbox` renderer reports on Vulkan with the storage limits of FSR 3 missing: FXAA, bloom, tone
-/// mapping, bilinear and FSR 1. [`native_fsr3`] is the same renderer on a device that has them.
+/// What the native `blackbox` renderer reports on Vulkan with the storage limits of FSR 3 missing: FXAA, bloom,
+/// bilinear and FSR 1. [`native_fsr3`] is the same renderer on a device that has them.
 pub fn native() -> Capabilities {
     Capabilities {
         renderer: "blackbox",
@@ -33,7 +32,6 @@ pub fn native() -> Capabilities {
         hdr_targets: true,
         antialiasing: AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa, Antialiasing::Smaa]),
         upscalers: UpscalerSet::of(&[Upscaler::Off, Upscaler::Bilinear, Upscaler::Fsr1]),
-        tonemaps: TonemapSet::all(),
         bloom: true,
         scene_treatment: true,
         colour_cube: true,

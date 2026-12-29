@@ -13,7 +13,10 @@ impl GraphicsLab {
         let mut settings = *settings;
         settings.appearance.lighting = self.options;
         let caps = self.caps.unwrap_or_else(|| Capabilities::baseline("blackbox", GraphicsApi::Auto));
-        row.missing(&settings, &Running { caps, rays: self.rays, hdr: self.display.supported })
+        row.missing(
+            &settings,
+            &Running { caps, rays: self.rays, hdr: self.display.supported, hdr_output: self.display.active },
+        )
     }
 
     pub(super) fn missing_page(&self, settings: &Settings, row: PageSetting) -> Option<Need> {

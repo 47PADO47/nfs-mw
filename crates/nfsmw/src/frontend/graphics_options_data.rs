@@ -11,8 +11,6 @@ use crate::settings::reflection_res::{cube_menu_label, size_label};
 use crate::settings::{
     AoQuality, GraphicsPreset, MirrorTint, ReflectionQuality, Settings, TextureFiltering, VisualTreatment,
 };
-use blackbox_gfx::reflection::content::ReflectionContent;
-use blackbox_gfx::reflection::lod::ReflectionLod;
 
 /// The original's titles of the rows it has (`OPT_DO_WORLD_LOD`, `OPT_DO_CAR_GEOMETRY_DETAIL`,
 /// `OPT_DO_TEXTURE_FILTERING`).
@@ -72,8 +70,7 @@ impl GraphicsSetting {
             Self::CubeSize => "options-cube-size",
             Self::Pow2 => "options-pow2-cube",
             Self::VehicleBrightness => "options-vehicle-brightness",
-            Self::ReflectionDetail => "options-reflection-detail",
-            Self::ReflectionContent => "options-reflection-content",
+            Self::ReflectionContent => "options-reflection-traffic",
             Self::ReflectionDistance => "options-reflection-distance",
             Self::MirrorSize => "options-mirror-size",
             Self::MirrorTint => "options-mirror-tint",
@@ -140,14 +137,7 @@ impl GraphicsSetting {
             },
             Self::Pow2 => on_off(s.reflection_pow2),
             Self::MirrorTint => mirror_tint(s.mirror_tint),
-            Self::ReflectionDetail => match s.reflection_extra.lod {
-                ReflectionLod::Capture => message("options-reflection-detail-capture"),
-                ReflectionLod::View => message("options-reflection-detail-view"),
-            },
-            Self::ReflectionContent => match s.reflection_extra.content {
-                ReflectionContent::Original => message("options-original"),
-                ReflectionContent::Restored => message("options-reflection-content-restored"),
-            },
+            Self::ReflectionContent => on_off(s.reflection_extra.content.includes_traffic()),
             Self::CarShading => Data::Text(s.car_shading.menu_label()),
             Self::WorldDetail => Data::Text(s.detail.world.menu_label()),
             Self::CarGeometry => Data::Text(s.detail.car.menu_label()),

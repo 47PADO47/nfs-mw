@@ -1,19 +1,9 @@
-//! The post-processing settings: tone mapping and anti-aliasing (docs/post-processing.md).
+//! The post-processing settings: bloom, the looks and anti-aliasing (docs/post-processing.md).
 //! Each is independent and every default is off, which keeps the image exactly as it was.
 
-use blackbox_gfx::{Antialiasing, PostSettings, Tonemap};
+use blackbox_gfx::{Antialiasing, PostSettings};
 
 use super::Settings;
-
-/// The `post_tonemap` setting: the curve that maps the scene to the display range.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PostTonemap {
-    /// No curve: values are clamped, as before the setting existed.
-    #[default]
-    Off,
-    /// A filmic ACES curve. It adds contrast and darkens the image noticeably.
-    Aces,
-}
 
 /// The `post_aa` setting: anti-aliasing of the 3D scene (the HUD and menus are never touched). `smaa` and `taa`
 /// are spatial and temporal respectively; native supports SMAA 1x and falls back for TAA.
@@ -51,17 +41,13 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         picture: colours.picture,
         colour_treatment_override: colours.replacement,
         colour_treatment: colours.treatment,
-        tonemap: match colours.tonemap {
-            PostTonemap::Off => Tonemap::Off,
-            PostTonemap::Aces => Tonemap::Aces,
-        },
+        treatment_roll_off: colours.roll_off,
         antialiasing: match settings.post_aa {
             PostAa::Off => Antialiasing::Off,
             PostAa::Fxaa => Antialiasing::Fxaa,
             PostAa::Smaa => Antialiasing::Smaa,
             PostAa::Taa => Antialiasing::Taa,
         },
-        ..PostSettings::default()
     }
 }
 
@@ -103,7 +89,6 @@ names!(
     [(Self::Off, "off"), (Self::Low, "low"), (Self::High, "high"), (Self::Reference, "reference")]
 );
 
-names!(PostTonemap, "off or aces", [(Self::Off, "off"), (Self::Aces, "aces")]);
 names!(
     PostAa,
     "off, fxaa, smaa or taa",

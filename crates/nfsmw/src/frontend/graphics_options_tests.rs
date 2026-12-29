@@ -125,11 +125,12 @@ fn the_extra_reflection_rows_cycle_and_record_their_keys() {
     assert_eq!(GraphicsSetting::VehicleBrightness.data(&s), Data::Text("100%".into()));
     assert!(GraphicsSetting::VehicleBrightness.step(&mut s, &mut changed, true));
     assert_eq!(changed.vehicle_reflection_brightness, Some(VehicleBrightness(1.5)));
-    assert_eq!(GraphicsSetting::ReflectionDetail.data(&s), Data::Text("Capture".into()));
-    assert!(GraphicsSetting::ReflectionDetail.step(&mut s, &mut changed, true));
-    assert_eq!(GraphicsSetting::ReflectionDetail.data(&s), Data::Text("Main View".into()));
+    assert_eq!(GraphicsSetting::ReflectionContent.data(&s), Data::Label(crate::frontend::ids::LABEL_OFF));
     assert!(GraphicsSetting::ReflectionContent.step(&mut s, &mut changed, true));
     assert_eq!(changed.reflection_content, Some(ReflectionContent::Restored));
+    assert_eq!(GraphicsSetting::ReflectionContent.data(&s), Data::Label(crate::frontend::ids::LABEL_ON));
+    let without = Settings { reflections: ReflectionQuality::Off, ..s };
+    assert_eq!(GraphicsSetting::ReflectionContent.missing(&without), Some(Need::CarReflections));
     assert!(GraphicsSetting::ReflectionDistance.step(&mut s, &mut changed, true));
     assert_eq!(GraphicsSetting::ReflectionDistance.data(&s), Data::Text("Original".into()));
     assert_eq!(changed.reflection_distance, Some(ReflectionDistance::Original));
@@ -173,12 +174,12 @@ fn normal_menu_style_quality_and_shadows_update_the_shared_request() {
     assert!(GraphicsSetting::Style.step(&mut s, &mut changes, true));
     assert_eq!(s.visual_style(), VisualStyle::OriginalPc);
     assert_eq!(changes.appearance, Some(s.appearance));
-    let art = (s.post_aa, s.post_tonemap, s.visual_treatment);
+    let art = (s.post_aa, s.visual_treatment);
     assert!(GraphicsSetting::Quality.step(&mut s, &mut changes, true));
     assert_eq!(s.appearance.quality, GraphicsQuality::VeryHigh);
     assert!(GraphicsSetting::Quality.step(&mut s, &mut changes, true));
     assert_eq!(s.appearance.quality, GraphicsQuality::Low);
-    assert_eq!((s.post_aa, s.post_tonemap, s.visual_treatment), art);
+    assert_eq!((s.post_aa, s.visual_treatment), art);
     assert!(crate::frontend::options::Setting::Graphics(GraphicsSetting::Shadows).advance(
         &mut s,
         &mut changes,

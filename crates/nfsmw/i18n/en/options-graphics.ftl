@@ -72,7 +72,6 @@ options-motion-blur-strength = Motion Blur Strength
 options-blur-modern = Modern
 # The colour grading a mod offers (a Video row, shown only while a mod offers one): how far it goes from the plain colour.
 options-grading-strength = Color Grading Strength
-options-tonemap = SDR Tone Mapping
 
 ## Style and quality
 
@@ -85,6 +84,7 @@ options-overall-quality = Graphics Preset
 options-preset-changed = { $preset }, changed
 options-graphics-preset = Legacy Preset
 options-treatment-strength = Visual Treatment Strength
+options-highlight-roll-off = Highlight Roll-Off
 options-night-brightness = Night Brightness
 options-bloom = Bloom
 options-vignette = Vignette
@@ -162,11 +162,7 @@ options-reflections-static-sky = Static Sky
 options-cube-size = Car Cubemap Resolution (Per Face)
 options-pow2-cube = Power-of-Two Cube Size
 options-vehicle-brightness = Vehicle Reflection Brightness
-options-reflection-detail = Reflection Detail
-options-reflection-detail-capture = Capture
-options-reflection-detail-view = Main View
-options-reflection-content = Reflection Content
-options-reflection-content-restored = Restored
+options-reflection-traffic = Traffic in Reflections
 options-reflection-distance = Reflection Distance
 options-mirror-size = Mirror Image Height
 options-mirror-tint = Mirror Tint

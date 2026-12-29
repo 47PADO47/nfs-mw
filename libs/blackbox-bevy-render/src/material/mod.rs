@@ -108,8 +108,6 @@ pub struct Params {
     pub fog_range: Vec4,
     /// The direction the light travels, in Bevy's axes.
     pub light_dir: Vec4,
-    /// x = use the ACES reference-colour bridge.
-    pub tone_map: Vec4,
     /// Authored RGB and intensity; presence is separate in `surface_diffuse.w`.
     pub surface_ambient: Vec4,
     pub surface_diffuse: Vec4,
@@ -133,7 +131,6 @@ impl Params {
             fog_color: Vec4::new(r, g, b, 1.0),
             fog_range: Vec4::new(start, end, 0.0, 0.0),
             light_dir: Vec4::new(light.x, light.y, light.z, 0.0),
-            tone_map: Vec4::ZERO,
             ..Self::default()
         };
         if let Some(light) = frame.surface_light {
@@ -152,13 +149,6 @@ impl Params {
         out
     }
 
-    pub fn with_tonemap(frame: &FrameParams, tonemap: blackbox_gfx::Tonemap) -> Self {
-        Self {
-            tone_map: Vec4::new(u8::from(tonemap == blackbox_gfx::Tonemap::Aces).into(), 0.0, 0.0, 0.0),
-            ..Self::of(frame)
-        }
-    }
-
     pub fn with_original_world(mut self, enabled: bool) -> Self {
         self.scenery.x = u8::from(enabled).into();
         self
@@ -171,7 +161,6 @@ impl Default for Params {
             fog_color: Vec4::new(0.0, 0.0, 0.0, 1.0),
             fog_range: Vec4::new(f32::MAX, f32::MAX, 0.0, 0.0),
             light_dir: Vec4::new(0.0, -1.0, 0.0, 0.0),
-            tone_map: Vec4::ZERO,
             surface_ambient: Vec4::new(0.35, 0.35, 0.35, 1.0),
             surface_diffuse: Vec4::new(0.65, 0.65, 0.65, 0.0),
             scatter_rayleigh: Vec4::ZERO,

@@ -8,7 +8,7 @@ The meter uses the scene's display-encoded values. Its neutral band is −3.1 to
 
 Outside the band, the target moves toward the nearest edge. A dark road can gain up to 0.45 stops. Open sky or a bright road can lose up to 0.125 stops. The exponential response takes about 0.63 seconds to brighten halfway toward a new target and 0.23 seconds to darken halfway. Cuts and the first frame snap to the target. These are artistic settings.
 
-The fullscreen draw applies the correction after temporal reconstruction and before Visual Treatment, bloom and tone mapping. Positive correction fades to zero as the strongest channel approaches 0.85. All channels get the same multiplier, so a coloured sign keeps its hue and existing HDR highlights keep their energy. Negative correction still affects the whole image.
+The fullscreen draw applies the correction after temporal reconstruction and before Visual Treatment, and bloom. Positive correction fades to zero as the strongest channel approaches 0.85. All channels get the same multiplier, so a coloured sign keeps its hue and existing HDR highlights keep their energy. Negative correction still affects the whole image.
 
 The draw subtracts any brightness boost that Visual Treatment will supply from the available lift, down to zero. The pulse itself never reaches the meter. Lightning lights the scene directly, so the meter holds its history during a strike and the lightning level reduces the lift as the strike brightens. A cut during lightning uses neutral exposure until the first clear sample. Frame generation receives the finished scene. Mirror views skip the meter and HUD drawing follows the chain.
 

@@ -4,10 +4,6 @@
 
 pub(super) use blackbox_gpu_passes::{Blend, Draw, Filter, Params, filter_source};
 
-pub(super) fn tonemap_wgsl() -> String {
-    filter_source(include_str!("../../shaders/tonemap.wgsl"))
-}
-
 pub(super) fn bloom_wgsl() -> String {
     filter_source(include_str!("../../shaders/bloom.wgsl"))
 }

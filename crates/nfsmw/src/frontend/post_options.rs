@@ -3,13 +3,12 @@
 use super::ids::{LABEL_OFF, LABEL_ON};
 use super::options::{Data, Title};
 use crate::settings::motion_blur::MOTION_BLUR_STRENGTH_RANGE;
-use crate::settings::{Partial, PostAa, PostTonemap, Settings};
+use crate::settings::{Partial, PostAa, Settings};
 
 // The Video pages show fewer rows than before; the others go when the new pages are settled.
 #[cfg_attr(not(test), expect(dead_code, reason = "rows that are only in the graphics panel now"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostSetting {
-    Tonemap,
     Aa,
     MotionBlur,
     MotionBlurStrength,
@@ -20,7 +19,6 @@ pub enum PostSetting {
 impl PostSetting {
     pub fn title(self) -> Title {
         Title::Key(match self {
-            Self::Tonemap => "options-tonemap",
             Self::Aa => "options-anti-aliasing",
             Self::MotionBlur => "options-motion-blur",
             Self::MotionBlurStrength => "options-motion-blur-strength",
@@ -28,7 +26,7 @@ impl PostSetting {
         })
     }
 
-    /// What the row shows. On and Off are the original's; the effects' names (ACES, FXAA) are not language.
+    /// What the row shows. On and Off are the original's; the effects' names (FXAA) are not language.
     pub fn data(self, s: &Settings) -> Data {
         match self {
             Self::MotionBlurStrength => {
@@ -39,10 +37,6 @@ impl PostSetting {
                 true => LABEL_ON,
                 false => LABEL_OFF,
             }),
-            Self::Tonemap => match s.post_tonemap {
-                PostTonemap::Off => Data::Label(LABEL_OFF),
-                PostTonemap::Aces => Data::Text("ACES".into()),
-            },
             Self::Aa => match s.post_aa {
                 PostAa::Off => Data::Label(LABEL_OFF),
                 PostAa::Fxaa => Data::Text("FXAA".into()),
@@ -56,10 +50,6 @@ impl PostSetting {
     pub fn step(self, s: &mut Settings, changed: &mut Partial, forward: bool) -> bool {
         let before = *s;
         match self {
-            Self::Tonemap => {
-                s.post_tonemap = pick(&[PostTonemap::Off, PostTonemap::Aces], s.post_tonemap, forward);
-                changed.post_tonemap = Some(s.post_tonemap);
-            }
             Self::Aa => {
                 s.post_aa = pick(&[PostAa::Off, PostAa::Fxaa, PostAa::Smaa, PostAa::Taa], s.post_aa, forward);
                 changed.post_aa = Some(s.post_aa);
@@ -117,14 +107,9 @@ mod tests {
         PostSetting::Aa.step(&mut s, &mut changed, true);
 
         let mut changed = Partial::default();
-        PostSetting::Tonemap.step(&mut s, &mut changed, true);
-        assert_eq!((s.post_tonemap, PostSetting::Tonemap.data(&s)), (PostTonemap::Aces, Data::Text("ACES".into())));
         PostSetting::Aa.step(&mut s, &mut changed, true);
         assert_eq!((s.post_aa, PostSetting::Aa.data(&s)), (PostAa::Fxaa, Data::Text("FXAA".into())));
-        assert_eq!(
-            changed,
-            Partial { post_tonemap: Some(PostTonemap::Aces), post_aa: Some(PostAa::Fxaa), ..Partial::default() }
-        );
+        assert_eq!(changed, Partial { post_aa: Some(PostAa::Fxaa), ..Partial::default() });
     }
 
     #[test]

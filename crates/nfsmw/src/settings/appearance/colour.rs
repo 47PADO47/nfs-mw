@@ -5,7 +5,7 @@
 use blackbox_gfx::{ColourTreatmentOverride, PictureGrade, PictureLook};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{PostTonemap, Settings, VisualTreatment};
+use crate::settings::{Settings, VisualStyle, VisualTreatment};
 
 /// How much of the reference treatment the subtle look starts with. Players who like it sit between a fifth and a half.
 const SUBTLE: f32 = 0.34;
@@ -66,6 +66,8 @@ pub struct Colour {
     pub modern: f32,
     pub film: f32,
     pub brighter_nights: bool,
+    /// Original and MW subtle bend bright light into the range instead of cutting it off. Off is the original.
+    pub highlight_roll_off: bool,
 }
 
 impl Default for Colour {
@@ -79,6 +81,7 @@ impl Default for Colour {
             modern: full,
             film: full,
             brighter_nights: false,
+            highlight_roll_off: true,
         }
     }
 }
@@ -86,8 +89,8 @@ impl Default for Colour {
 /// What the colour steps of the renderer are asked for.
 pub(in crate::settings) struct Steps {
     pub treatment: f32,
+    pub roll_off: bool,
     pub replacement: Option<ColourTreatmentOverride>,
-    pub tonemap: PostTonemap,
     pub picture: PictureGrade,
 }
 
@@ -186,10 +189,13 @@ impl Settings {
         let look = match self.appearance.colour.modern_look {
             NewLook::None => {
                 let own = self.appearance.treatment_strength.unwrap_or_else(|| self.visual_treatment.strength());
+                let treatment = own.clamp(0.0, 1.0);
                 return Steps {
-                    treatment: own.clamp(0.0, 1.0),
+                    treatment,
+                    roll_off: self.appearance.colour.highlight_roll_off
+                        && self.appearance.style != VisualStyle::OriginalPc
+                        && treatment > 0.0,
                     replacement: self.visual_treatment.parameter_override(),
-                    tonemap: self.post_tonemap,
                     picture: PictureGrade { brighter_nights, ..Default::default() },
                 };
             }
@@ -197,12 +203,12 @@ impl Settings {
             NewLook::Modern => PictureLook::Modern,
             NewLook::Film => PictureLook::Film,
         };
-        // A modern look has a tone curve of its own, so it takes the place of the treatment and the tone mapping.
+        // A modern look has a tone curve of its own, so it takes the place of the treatment.
         let strength = self.colour_strength().unwrap_or_default();
         Steps {
             treatment: 0.0,
+            roll_off: false,
             replacement: None,
-            tonemap: PostTonemap::Off,
             picture: PictureGrade { look, strength, brighter_nights },
         }
     }

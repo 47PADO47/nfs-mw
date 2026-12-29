@@ -81,7 +81,7 @@ Weather: [weather.md](weather.md) (the rain target from the script hook and the 
 [Original PC collision particles](pc-collision-particles.md) specifies ordinary
 textured sparks and contact glow separately from the experimental restoration.
 
-[Post-processing](post-processing.md) specifies the optional bloom, tone mapping and FXAA passes (new design).
+[Post-processing](post-processing.md) specifies the optional bloom and FXAA passes (new design).
 
 [Colour grading](colour-grading.md) specifies the 3D look-up table stage, the `grading_variant` kind and the 2012 cubes' selection by hour and rain (new design).
 

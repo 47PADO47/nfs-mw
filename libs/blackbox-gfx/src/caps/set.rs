@@ -4,7 +4,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-use crate::{Antialiasing, Tonemap, Upscaler};
+use crate::{Antialiasing, Upscaler};
 
 use super::Setting;
 
@@ -29,7 +29,7 @@ macro_rules! set_member {
     )*};
 }
 
-set_member!(Antialiasing, Upscaler, Tonemap, Setting);
+set_member!(Antialiasing, Upscaler, Setting);
 
 /// A set of `T` (up to 32 distinct variants), stored in one `u32`.
 pub struct EnumSet<T> {
@@ -41,8 +41,6 @@ pub struct EnumSet<T> {
 pub type AaSet = EnumSet<Antialiasing>;
 /// The upscalers a renderer offers.
 pub type UpscalerSet = EnumSet<Upscaler>;
-/// The tone-mapping curves a renderer offers.
-pub type TonemapSet = EnumSet<Tonemap>;
 /// Settings whose change needs a restart.
 pub type RestartSet = EnumSet<Setting>;
 
@@ -180,12 +178,12 @@ mod tests {
 
     #[test]
     fn set_algebra() {
-        let a = TonemapSet::of(&[Tonemap::Off]);
-        let b = TonemapSet::of(&[Tonemap::Aces]);
-        assert_eq!(a.union(b), TonemapSet::all());
+        let a = AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa, Antialiasing::Smaa]);
+        let b = AaSet::of(&[Antialiasing::Taa]);
+        assert_eq!(a.union(b), AaSet::all());
         assert!(a.intersection(b).is_empty());
-        assert_eq!(TonemapSet::all().without(Tonemap::Aces), a);
-        assert_eq!(a.with(Tonemap::Aces), TonemapSet::all());
+        assert_eq!(AaSet::all().without(Antialiasing::Taa), a);
+        assert_eq!(a.with(Antialiasing::Taa), AaSet::all());
     }
 
     #[test]
@@ -206,7 +204,6 @@ mod tests {
         }
         check::<Antialiasing>();
         check::<Upscaler>();
-        check::<Tonemap>();
         check::<Setting>();
     }
 }

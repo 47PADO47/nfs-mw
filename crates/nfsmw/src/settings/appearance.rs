@@ -20,8 +20,7 @@ mod style_tests;
 mod tests;
 
 use super::{
-    CarShading, GraphicsPreset, Partial, Percent, PostAa, PostTonemap, Settings, ShadowQuality, SparkStyle,
-    VisualTreatment,
+    CarShading, GraphicsPreset, Partial, Percent, PostAa, Settings, ShadowQuality, SparkStyle, VisualTreatment,
 };
 use blackbox_gfx::{AoQuality, ReflectionQuality, RenderExperiments};
 use serde::{Deserialize, Serialize};
@@ -223,7 +222,6 @@ impl Settings {
                 self.appearance.lighting.sun_shadows = true;
                 self.appearance.lighting.shadow_projection = Some(shadows::PROJECTION);
                 self.visual_treatment = VisualTreatment::High;
-                self.post_tonemap = PostTonemap::Off;
                 self.post_aa = PostAa::Off;
                 self.ao = AoQuality::Off;
             }
@@ -233,7 +231,6 @@ impl Settings {
                 self.appearance.lighting.world_skylight = true;
                 self.appearance.lighting.enhanced_wet_surfaces = true;
                 self.visual_treatment = VisualTreatment::Low;
-                self.post_tonemap = PostTonemap::Aces;
                 self.post_aa = PostAa::Smaa;
                 self.ao = AoQuality::High;
                 self.ao_method = super::AoMethod::XeGtao;
@@ -355,7 +352,6 @@ impl Settings {
             && lighting == expected.appearance.lighting
             && self.car_shading == expected.car_shading
             && self.visual_treatment == expected.visual_treatment
-            && self.post_tonemap == expected.post_tonemap
             && self.post_aa == expected.post_aa
             && self.reflections == expected.reflections
             && self.ao == expected.ao
@@ -369,7 +365,6 @@ impl Settings {
             graphics_preset: Some(GraphicsPreset::Custom),
             car_shading: Some(self.car_shading),
             visual_treatment: Some(self.visual_treatment),
-            post_tonemap: Some(self.post_tonemap),
             post_aa: Some(self.post_aa),
             reflections: Some(self.reflections),
             reflection_cube_size: Some(self.reflection_cube_size),

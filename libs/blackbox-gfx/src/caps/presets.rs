@@ -2,7 +2,7 @@
 
 use crate::{GraphicsApi, Upscaler};
 
-use super::{AaSet, Capabilities, Denoiser, RestartSet, RtSupport, Setting, TonemapSet, UpscalerSet};
+use super::{AaSet, Capabilities, Denoiser, RestartSet, RtSupport, Setting, UpscalerSet};
 
 impl Capabilities {
     /// A renderer with DLSS Super Resolution and Ray Reconstruction, as on an NVIDIA RTX GPU under Vulkan.
@@ -18,7 +18,6 @@ impl Capabilities {
             hdr_targets: true,
             antialiasing: AaSet::all(),
             upscalers: UpscalerSet::of(&[Upscaler::Off, Upscaler::Bilinear, Upscaler::Fsr1, Upscaler::Dlss]),
-            tonemaps: TonemapSet::all(),
             bloom: true,
             scene_treatment: true,
             colour_cube: true,

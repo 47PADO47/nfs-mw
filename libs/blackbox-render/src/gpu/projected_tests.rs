@@ -266,7 +266,7 @@ fn projected_capture_excludes_post_and_effects_and_blurs_texel_footprint() {
         [255, 0, 0, 255],
     );
     r.set_effects(&effects);
-    r.set_post_effects(PostSettings { tonemap: Tonemap::Aces, ..Default::default() });
+    r.set_post_effects(PostSettings { physical_bloom: 0.1, ..Default::default() });
     capture(&mut r, frame(), [64, 64], &source_instances, false);
     r.set_effects(&EffectLayer::default());
     r.set_post_effects(PostSettings::default());

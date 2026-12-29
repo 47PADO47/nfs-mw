@@ -18,8 +18,7 @@ use super::{
     Transmission, UiStyle, UiTheme,
 };
 use super::{
-    Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
-    WindowMode,
+    Monitor, PostAa, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode, WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -192,7 +191,6 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         bike_steering: field(&table, origin, "bike_steering", |v| super::BikeSteering::from_str(text_of(v)?)),
         language: field(&table, origin, "language", |v| super::LanguageTag::from_str(text_of(v)?)),
         world: field(&table, origin, "world", |v| super::world_id::WorldId::from_str(text_of(v)?)),
-        post_tonemap: field(&table, origin, "post_tonemap", |v| PostTonemap::from_str(text_of(v)?)),
         visual_treatment: field(&table, origin, "visual_treatment", |v| super::VisualTreatment::from_str(text_of(v)?)),
         post_aa: field(&table, origin, "post_aa", |v| PostAa::from_str(text_of(v)?)),
         texture_filtering: field(&table, origin, "texture_filtering", |v| {

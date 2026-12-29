@@ -34,8 +34,12 @@ pub enum Need {
     SunShadows,
     RoadMaterials,
     GlossyCars,
+    CarReflections,
     MotionBlur,
     TreatmentWithStrength,
+    /// Original or MW subtle.
+    VisualTreatment,
+    NoHdr,
     TireSmoke,
     SmokeColorMode,
     /// Something the row's own help already names.
@@ -68,8 +72,11 @@ impl Need {
             Self::SunShadows => t!("options-needs-sun-shadows"),
             Self::RoadMaterials => t!("options-needs-road-materials"),
             Self::GlossyCars => t!("options-needs-glossy-cars"),
+            Self::CarReflections => t!("options-needs-car-reflections"),
             Self::MotionBlur => t!("options-needs-motion-blur"),
             Self::TreatmentWithStrength => t!("options-needs-treatment-strength"),
+            Self::VisualTreatment => t!("options-needs-visual-treatment"),
+            Self::NoHdr => t!("options-needs-no-hdr"),
             Self::TireSmoke => t!("options-needs-tire-smoke"),
             Self::SmokeColorMode => t!("options-needs-smoke-color-mode"),
             Self::Other => String::new(),
@@ -89,18 +96,27 @@ pub struct Running {
     pub rays: RaySession,
     /// The display the window is on can show HDR.
     pub hdr: bool,
+    /// The picture goes out in HDR now.
+    pub hdr_output: bool,
 }
 
 impl Running {
     pub fn now(caps: &Capabilities) -> Self {
-        Self { caps: *caps, rays: blackbox_render::ray_session(), hdr: HDR.load(Ordering::Relaxed) }
+        Self {
+            caps: *caps,
+            rays: blackbox_render::ray_session(),
+            hdr: HDR.load(Ordering::Relaxed),
+            hdr_output: HDR_OUTPUT.load(Ordering::Relaxed),
+        }
     }
 }
 
 /// True until a renderer says otherwise: an unknown display holds no row back.
 static HDR: AtomicBool = AtomicBool::new(true);
+static HDR_OUTPUT: AtomicBool = AtomicBool::new(false);
 
-/// Note whether the display the window is on can show HDR.
-pub fn note_hdr_screen(supported: bool) {
-    HDR.store(supported, Ordering::Relaxed);
+/// Note whether the display the window is on can show HDR, and whether it does.
+pub fn note_hdr(status: &blackbox_gfx::DisplayStatus) {
+    HDR.store(status.supported, Ordering::Relaxed);
+    HDR_OUTPUT.store(status.active, Ordering::Relaxed);
 }

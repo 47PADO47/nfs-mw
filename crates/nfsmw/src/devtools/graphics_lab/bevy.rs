@@ -21,13 +21,6 @@ pub(super) fn show(ui: &mut egui::Ui, tab: profiles::Tab, lab: &GraphicsLab, set
             .map(|(aa, _)| aa)
             .collect();
             kit::pick(ui, "AA", &mut settings.post_aa, &aa, d.post_aa, "");
-            let tone: Vec<_> =
-                [(PostTonemap::Off, blackbox_gfx::Tonemap::Off), (PostTonemap::Aces, blackbox_gfx::Tonemap::Aces)]
-                    .into_iter()
-                    .filter(|(_, tone)| caps.tonemaps.contains(*tone))
-                    .map(|(tone, _)| tone)
-                    .collect();
-            kit::pick(ui, "Tone mapping", &mut settings.post_tonemap, &tone, d.post_tonemap, "");
         }
         profiles::Tab::Shadows => {
             kit::pick(ui, "Sun shadows", &mut settings.shadows, &crate::settings::ShadowQuality::ALL, d.shadows, "");
@@ -69,7 +62,6 @@ pub(super) fn reset(tab: profiles::Tab, settings: &mut Settings) {
     match tab {
         profiles::Tab::Look => {
             settings.post_aa = defaults.post_aa;
-            settings.post_tonemap = defaults.post_tonemap;
         }
         profiles::Tab::Shadows => settings.shadows = defaults.shadows,
         profiles::Tab::Materials => {

@@ -165,6 +165,7 @@ fn about_switch(switch: Switch) -> String {
         Switch::RoadReflections => t!("options-about-road-reflections"),
         Switch::SunShafts => t!("options-about-sun-shafts"),
         Switch::LitFog => t!("options-about-lit-fog"),
+        Switch::HighlightRollOff => t!("options-about-highlight-roll-off"),
     }
 }
 

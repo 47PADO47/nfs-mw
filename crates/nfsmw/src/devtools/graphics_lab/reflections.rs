@@ -1,8 +1,9 @@
 //! What cars mirror: the capture of their surroundings, the traced reflections and the rear-view mirror.
 use super::kit::{self, Fmt};
 use super::*;
+use crate::frontend::graphics_options::GraphicsSetting;
 use crate::settings::{MirrorTint, ReflectionSize, reflection_res};
-use blackbox_gfx::reflection::{content::ReflectionContent, distance::ReflectionDistance, lod::ReflectionLod};
+use blackbox_gfx::reflection::{content::ReflectionContent, distance::ReflectionDistance};
 
 /// The names of the RT texture budgets, with the memory each takes.
 const RT_TEXTURES: [&str; 4] = ["Low", "Balanced", "High", "Very high"];
@@ -75,24 +76,19 @@ fn capture(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Se
     if kit::pick_named(ui, "Cubemap resolution", &mut size, &sizes, d.reflection_cube_size, name, help) {
         settings.reflection_cube_size = size;
     }
+    let missing = lab.missing(settings, Setting::Graphics(GraphicsSetting::ReflectionContent));
     let extra = &mut settings.reflection_extra;
     let default = d.reflection_extra;
-    kit::pick(
-        ui,
-        "Reflection LOD",
-        &mut extra.lod,
-        &ReflectionLod::ALL,
-        default.lod,
-        "How detailed mirrored things are.",
-    );
-    kit::pick(
-        ui,
-        "Reflection content",
-        &mut extra.content,
-        &ReflectionContent::ALL,
-        default.content,
-        "What is mirrored.",
-    );
+    rule(ui, missing, |ui| {
+        let mut on = extra.content.includes_traffic();
+        let help = "Other cars show in your paint and windows.";
+        if kit::toggle(ui, "Traffic in reflections", &mut on, default.content.includes_traffic(), help) {
+            extra.content = match on {
+                true => ReflectionContent::Restored,
+                false => ReflectionContent::Original,
+            };
+        }
+    });
     let mut choices = ReflectionDistance::ALL.to_vec();
     if !choices.contains(&extra.distance) {
         choices.push(extra.distance);

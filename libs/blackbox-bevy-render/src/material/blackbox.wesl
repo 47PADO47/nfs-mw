@@ -23,8 +23,6 @@ struct Params {
     fog_range: vec4<f32>,
     // xyz: the direction the light travels (Bevy axes).
     light_dir: vec4<f32>,
-    // x: bridge display-authored colours into the ACES scene range.
-    tone_map: vec4<f32>,
     surface_ambient: vec4<f32>,
     surface_diffuse: vec4<f32>,
     scatter_rayleigh: vec4<f32>,
@@ -168,20 +166,8 @@ fn gamma_from_linear(c: vec3<f32>) -> vec3<f32> {
     return select(high, low, c <= vec3(0.0031308));
 }
 
-// Match the authored SDR neutral levels to ACES, reserving 10% display-linear highlight headroom.
-// The neutral RRT/ODT fit is Bevy's ACES fitted curve; see material/color.rs for the CPU clear colour.
 fn scene_from_gamma(gamma: vec3<f32>) -> vec3<f32> {
-    let linear = linear_from_gamma(max(gamma, vec3(0.0)));
-    if scene.params.tone_map.x == 0.0 {
-        return linear;
-    }
-    let y = min(linear, vec3(1.0)) * 0.9;
-    let a = 1.0 - 0.983729 * y;
-    let b = 0.0245786 - 0.432951 * y;
-    let c = 0.000090537 + 0.238081 * y;
-    let reference = (-b + sqrt(b * b + 4.0 * a * c)) / (2.0 * a);
-    let scene = reference * (1.0 + max(linear - 1.0, vec3(0.0)));
-    return select(scene, vec3(0.0), linear <= vec3(0.0));
+    return linear_from_gamma(max(gamma, vec3(0.0)));
 }
 
 struct Shaded {
@@ -299,9 +285,6 @@ fn shade(in: VertexOutput) -> vec4<f32> {
     @if(PRELIT) {
         // Pre-lit geometry: vertex colours use 0x80 for full brightness.
         lit = min(base.rgb * 2.0, vec3<f32>(1.0));
-        if scene.params.tone_map.x != 0.0 {
-            lit = base.rgb * 2.0;
-        }
         @if(FOG) {
             // Prelit scenery has no separable direct term. Retain its baked ambient light.
             // Modulate radiance, not display bytes: 35% ambient must not become ~10% radiance.

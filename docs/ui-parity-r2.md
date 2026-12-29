@@ -33,7 +33,7 @@ Ruled out:
 
 - **Room choice and camera.** Both match.
 - **Front-end shadows.** Identical room brightness with and without them.
-- **Remake post-processing.** Visual treatment, bloom and tone mapping leave the menu backdrop unchanged in the
+- **Remake post-processing.** Visual treatment and bloom leave the menu backdrop unchanged in the
   off-screen render.
 - **The pre-lit formula.** The room uses the same doubled texture × vertex colour as world scenery, matching the
   original's pre-lit convention.

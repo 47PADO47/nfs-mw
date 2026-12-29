@@ -2,7 +2,7 @@
 
 use super::{Gpu, near, validate};
 use crate::gpu::post::picture::{self, NAME};
-use blackbox_gfx::{Antialiasing, PictureGrade, PictureLook, PostSettings, Tonemap};
+use blackbox_gfx::{Antialiasing, PictureGrade, PictureLook, PostSettings};
 
 const SIZE: (u32, u32) = (16, 16);
 const LOOKS: [PictureLook; 3] = [PictureLook::Natural, PictureLook::Modern, PictureLook::Film];
@@ -41,24 +41,19 @@ fn picture_vulkan() {
     let _guard = crate::gpu::test_support::serial();
     let gpu = Gpu::new(wgpu::Backends::VULKAN);
 
-    // It stands between the scene's light and the tone mapping, and goes in and out without a rebuild.
-    let around = PostSettings {
-        physical_bloom: 0.3,
-        tonemap: Tonemap::Aces,
-        antialiasing: Antialiasing::Fxaa,
-        ..PostSettings::default()
-    };
+    // It stands between the scene's light and the anti-aliasing, and goes in and out without a rebuild.
+    let around = PostSettings { physical_bloom: 0.3, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
     let mut chain = gpu.chain_with(around);
-    assert_eq!(chain.names(), ["bloom", "tonemap", "fxaa"]);
+    assert_eq!(chain.names(), ["bloom", "fxaa"]);
     let on = PostSettings { picture: with(PictureLook::Film, 1.0).picture, ..around };
     assert!(!chain.keeps_highlights());
     chain.set_effects(&gpu.device, on);
-    assert_eq!(chain.names(), ["bloom", NAME, "tonemap", "fxaa"]);
+    assert_eq!(chain.names(), ["bloom", NAME, "fxaa"]);
     assert!(chain.keeps_highlights());
     chain.set_effects(&gpu.device, PostSettings { physical_bloom: 0.0, vignette: 0.2, ..on });
-    assert_eq!(chain.names(), [NAME, "tonemap", "vignette", "fxaa"]);
+    assert_eq!(chain.names(), [NAME, "vignette", "fxaa"]);
     chain.set_effects(&gpu.device, around);
-    assert_eq!(chain.names(), ["bloom", "tonemap", "fxaa"]);
+    assert_eq!(chain.names(), ["bloom", "fxaa"]);
 
     let shown = |settings, body: &str, night| {
         gpu.run_at(&mut gpu.chain_with(settings), SIZE, body, 0.0, night)[SIZE.0 as usize * 8 + 8]

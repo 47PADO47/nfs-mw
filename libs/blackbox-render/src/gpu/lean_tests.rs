@@ -6,7 +6,7 @@ use super::post::{PassContext, PostChain};
 use super::resources::Shared;
 use super::targets::{FrameTargets, HDR_FORMAT};
 use super::variants::Kind;
-use crate::{Antialiasing, BlendMode, GlossyMaterialHandle, PostSettings, Shading, Tonemap};
+use crate::{Antialiasing, BlendMode, GlossyMaterialHandle, PostSettings, Shading};
 
 #[test]
 #[ignore = "needs a Vulkan GPU"]
@@ -89,14 +89,9 @@ fn check(backend: wgpu::Backends) {
     assert!(!chain.set_effects(&device, PostSettings::default()), "the defaults add nothing");
     assert!(chain.names().is_empty());
 
-    // Every effect: the tone map folds into the bloom composite, so two render-size passes run (bloom, then FXAA
+    // Every effect: two render-size passes run (bloom, then FXAA
     // into the output) and one ping-pong image is enough.
-    let all = PostSettings {
-        tonemap: Tonemap::Aces,
-        physical_bloom: 0.5,
-        antialiasing: Antialiasing::Fxaa,
-        ..PostSettings::default()
-    };
+    let all = PostSettings { physical_bloom: 0.5, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
     assert!(chain.set_effects(&device, all));
     assert!(chain.has_passes());
     run(&device, &queue, &mut chain, size);

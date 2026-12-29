@@ -2,11 +2,10 @@
 //! tests on a real backend (ignored without a GPU).
 
 use super::bloom::{self, mip_sizes};
-use super::filter::{Params, bloom_wgsl, fxaa_wgsl, tonemap_wgsl};
-use super::tonemap::aces;
+use super::filter::{Params, bloom_wgsl, fxaa_wgsl};
 use super::{PassContext, PassIo, PostChain, PostPass, fxaa};
 use crate::gpu::targets::{FrameTargets, HDR_FORMAT};
-use crate::{Antialiasing, PostSettings, Tonemap};
+use crate::{Antialiasing, PostSettings};
 
 #[path = "auto_exposure_tests.rs"]
 mod auto_exposure_tests;
@@ -16,8 +15,6 @@ mod colour_cube_tests;
 mod film_tests;
 #[path = "focus_tests.rs"]
 mod focus_tests;
-#[path = "fusion_tests.rs"]
-mod fusion_tests;
 #[path = "grade_tests.rs"]
 mod grade_tests;
 #[path = "picture_tests.rs"]
@@ -50,11 +47,10 @@ fn validate_with(name: &str, source: &str, capabilities: wgpu::naga::valid::Capa
 
 #[test]
 fn the_effect_shaders_validate_and_expose_their_entry_points() {
-    let (tonemap, fxaa, bloom) = (tonemap_wgsl(), fxaa_wgsl(), bloom_wgsl());
+    let (fxaa, bloom) = (fxaa_wgsl(), bloom_wgsl());
     for (name, source, entries) in [
-        ("tonemap", &tonemap, &["vs_main", "fs_main"][..]),
         ("fxaa", &fxaa, &["vs_main", "fs_main"][..]),
-        ("bloom", &bloom, &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_composite", "fs_composite_tonemap"][..]),
+        ("bloom", &bloom, &["vs_main", "fs_prefilter", "fs_down", "fs_up", "fs_composite"][..]),
     ] {
         let module = validate(name, source);
         for entry in entries {
@@ -67,8 +63,8 @@ fn the_effect_shaders_validate_and_expose_their_entry_points() {
 #[test]
 fn every_effect_shader_binds_the_shared_filter_layout() {
     use wgpu::naga::{AddressSpace, ResourceBinding};
-    let (tonemap, fxaa, bloom) = (tonemap_wgsl(), fxaa_wgsl(), bloom_wgsl());
-    for (name, source) in [("tonemap", &tonemap), ("fxaa", &fxaa), ("bloom", &bloom)] {
+    let (fxaa, bloom) = (fxaa_wgsl(), bloom_wgsl());
+    for (name, source) in [("fxaa", &fxaa), ("bloom", &bloom)] {
         let module = validate(name, source);
         let mut bindings: Vec<(u32, u32)> = module
             .global_variables
@@ -94,26 +90,10 @@ fn the_parameter_block_is_two_vec4() {
 
 #[test]
 fn parameters_follow_the_settings() {
-    let settings = PostSettings { exposure: 2.0, ..PostSettings::default() };
-    assert_eq!(super::tonemap::params(&settings).a[0], 2.0);
-    assert_eq!(bloom::params(0.3, 4, Some(2.0)).a, [0.3, 0.25, 2.0, 0.0]);
-    assert_eq!(bloom::params(0.3, 0, None).a, [0.3, 1.0, 0.0, 0.0]);
+    assert_eq!(bloom::params(0.3, 4).a, [0.3, 0.25, 0.0, 0.0]);
+    assert_eq!(bloom::params(0.3, 0).a, [0.3, 1.0, 0.0, 0.0]);
     let aa = fxaa::params();
     assert!(aa.a[0] > 0.0 && aa.a[1] > 0.0 && aa.a[2] > 0.0);
-}
-
-#[test]
-fn the_filmic_curve_is_monotonic_and_bounded() {
-    assert_eq!(aces(0.0), 0.0);
-    assert!((aces(1.0) - 0.804).abs() < 0.001, "1.0 maps to about 0.80");
-    assert_eq!(aces(1000.0), 1.0);
-    assert_eq!(aces(-3.0), 0.0);
-    let mut last = 0.0;
-    for i in 0..400 {
-        let y = aces(i as f32 * 0.025);
-        assert!(y >= last && y <= 1.0);
-        last = y;
-    }
 }
 
 #[test]
@@ -367,16 +347,6 @@ fn check(backend: wgpu::Backends) {
     let plain = gpu.run(&mut chain, size, flat);
     assert!(plain.iter().all(|&p| near(p, [255, 128, 64, 255], 1)), "{:?}", plain[0]);
 
-    // Tone mapping: exposure, then the curve, per channel.
-    for exposure in [1.0, 2.0, 0.5] {
-        let settings = PostSettings { tonemap: Tonemap::Aces, exposure, ..PostSettings::default() };
-        let mut chain = gpu.chain_with(settings);
-        assert_eq!(chain.names(), ["tonemap"]);
-        let expected = [byte(aces(1.5 * exposure)), byte(aces(0.5 * exposure)), byte(aces(0.25 * exposure)), 255];
-        let mapped = gpu.run(&mut chain, size, flat);
-        assert!(mapped.iter().all(|&p| near(p, expected, 2)), "exposure {exposure}: {:?} vs {expected:?}", mapped[0]);
-    }
-
     let physical = PostSettings { physical_bloom: 1.0, ..PostSettings::default() };
     let mut live = gpu.chain_with(physical);
     let initial = std::ptr::from_ref(live.passes[0].as_ref()).cast::<()>();
@@ -436,20 +406,20 @@ fn check(backend: wgpu::Backends) {
 
     // The whole stack, in order; inserted passes stay behind the effects, and clearing restores the plain chain.
     let all = PostSettings {
-        tonemap: Tonemap::Aces,
         physical_bloom: 0.5,
+        vignette: 0.2,
         antialiasing: Antialiasing::Fxaa,
         ..PostSettings::default()
     };
     let mut chain = gpu.chain_with(all);
-    assert_eq!(chain.names(), ["bloom", "tonemap", "fxaa"]);
+    assert_eq!(chain.names(), ["bloom", "vignette", "fxaa"]);
     chain.insert(0, Box::new(Marker));
-    assert_eq!(chain.names(), ["bloom", "tonemap", "fxaa", "marker"]);
+    assert_eq!(chain.names(), ["bloom", "vignette", "fxaa", "marker"]);
     let stacked = gpu.run(&mut chain, size, square);
     assert_eq!(stacked.len(), 64 * 64);
-    assert!(chain.set_effects(&gpu.device, PostSettings { tonemap: Tonemap::Off, ..all }));
+    assert!(chain.set_effects(&gpu.device, PostSettings { vignette: 0.0, ..all }));
     assert_eq!(chain.names(), ["bloom", "fxaa", "marker"]);
-    assert!(!chain.set_effects(&gpu.device, PostSettings { tonemap: Tonemap::Off, ..all }), "same settings, no change");
+    assert!(!chain.set_effects(&gpu.device, PostSettings { vignette: 0.0, ..all }), "same settings, no change");
     assert!(chain.set_effects(&gpu.device, PostSettings::default()));
     assert_eq!(chain.names(), ["marker"]);
 }

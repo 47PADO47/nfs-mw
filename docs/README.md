@@ -58,7 +58,7 @@ against a local install selected with `NFSMW_GAME_DIR`.
 | [bevy-backend.md](bevy-backend.md) | The optional Bevy renderer spike: how it fits the game's `App`, axes, colour, instancing, the measured results against the native renderer, known gaps |
 | [texture-streaming.md](texture-streaming.md) | Big shared textures at full size only near the camera: what is read, when, and how a texture changes size while it is drawn |
 | [low-end.md](low-end.md) | Weak GPUs and laptops: what each graphics setting costs, the low, medium and high presets, a low-end config and how to read the performance overlay |
-| [post-processing.md](post-processing.md) | Optional tone mapping, bloom and anti-aliasing (FXAA; SMAA and TAA on the Bevy renderer): settings, menu rows, what each does and how to compare them |
+| [post-processing.md](post-processing.md) | Optional bloom and anti-aliasing (FXAA; SMAA and TAA on the Bevy renderer): settings, menu rows, what each does and how to compare them |
 | [colour-looks.md](colour-looks.md) | The one list for the colours of the picture, brighter nights, the order of the colour steps and where bright light is cut off |
 | [film-effects.md](film-effects.md) | Film grain, lens distortion and colour fringes: off by default, settings, how they are drawn and how world marks follow the bend |
 | [visual-treatment.md](visual-treatment.md) | Installed PC midday colour treatment for the native renderer |

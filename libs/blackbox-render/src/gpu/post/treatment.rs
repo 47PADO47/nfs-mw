@@ -112,11 +112,7 @@ impl PostPass for TreatmentPass {
     }
 
     fn absorb_vignette(&mut self, intensity: f32) -> bool {
-        self.composite.set_vignette(intensity)
-    }
-
-    fn absorb_tonemap(&mut self, exposure: Option<f32>) -> bool {
-        self.composite.set_tonemap(exposure);
+        self.composite.set_vignette(intensity);
         true
     }
 

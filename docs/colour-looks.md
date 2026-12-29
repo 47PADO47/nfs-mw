@@ -20,6 +20,7 @@ of the picture as the world turns to night, with any look, and leaves a day alon
 | `colour_look modern` | `visual_treatment` for the first three looks; `modern_look` in `[appearance.colour]` for the others |
 | `colour_look_strength 80` | `treatment_strength` for the first two; `natural`, `modern` and `film` in `[appearance.colour]` |
 | `brighter_nights on` | `brighter_nights` in `[appearance.colour]` |
+| `highlight_roll_off off` | `highlight_roll_off` in `[appearance.colour]` |
 
 An existing profile keeps its picture: `visual_treatment` `off` is Untouched, `low` is Original at 50%, `high` is Original and
 `reference` is MW subtle, each with the strength it had. A modern look does not touch those keys, so a build that does not know it
@@ -35,12 +36,11 @@ still shows the treatment.
 | 2 | DLSS or FSR 3 | encoded, 16-bit float | the same |
 | 3 | Auto exposure | encoded; meters the light, multiplies the picture | the same |
 | 4 | Bloom | linear | the same |
-| 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before and after | not cut |
+| 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before; its highlights [roll off](#highlights-of-the-treatment) | not cut, no roll-off |
 | 6 | **Picture step**: brighter nights, then the look, then its tone curve | linear | no tone curve |
-| 7 | ACES tone mapping, when chosen and no modern look is on | encoded | left out |
-| 8 | Vignette, FXAA, a mod's colour cube, radial blur, spatial upscaling, drops on the lens, film effects | encoded | the same |
-| 9 | Display mapping | clamp | PsychoV in linear light, then the screen's own peak |
-| 10 | SMAA, then the HUD and the menus | display | display |
+| 7 | Vignette, FXAA, a mod's colour cube, radial blur, spatial upscaling, drops on the lens, film effects | encoded | the same |
+| 8 | Display mapping | clamp | PsychoV in linear light, then the screen's own peak |
+| 9 | SMAA, then the HUD and the menus | display | display |
 
 The interface is drawn after all of this, so no look changes its colours.
 
@@ -55,6 +55,26 @@ same extension the HDR output uses (`PostChain::keeps_highlights`). The other lo
 
 What the original arithmetic clamps halfway (its ambient and sun light, the lamps' own glow) stays clamped, and textures that were
 painted bright or yellow stay so. A look recovers the light on them, not detail that was never stored.
+
+## Highlights of the treatment
+
+The treatment of the original adds tinted light to a picture that can already be full, up to 1.8 times white in red, and then cuts it off
+at white. Skies, light sidewalks and yellow leaves lose their detail that way, and their hue shifts, because red is cut first. Its black
+curve takes nine tenths of the light from the darkest places.
+
+**Highlight Roll-Off** (on by default) prevents that at every strength of Original and MW subtle. Off is the treatment as the original has
+it, so Original at 100% with the switch off is the original game. The Original PC style never uses it, the other looks have a
+tone curve of their own, and HDR output has PsychoV for it.
+
+- Light above 0.55 bends so that the brightest value this treatment can make of white, which is worked out per pixel, arrives at white. A
+  treatment that adds no light is not changed. As in the tone curve below, it mixes bending all channels together (65%, keeps the
+  hue) with bending each alone.
+- The sun, its glow and lamps still turn white. They are told apart by the light before the treatment: bright in all channels, from 0.74
+  and in full from 1.05. A sunny sidewalk and the wide sky stay below that. They go a little past white, so that the vignette,
+  which comes later, does not turn them gray.
+- The deepest shadows keep a little more light.
+
+The shader is `treatment_composite.wgsl`.
 
 ## Tone curve and look
 

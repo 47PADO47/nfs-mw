@@ -1,8 +1,8 @@
 //! The native backend's capabilities, `resolve` and `apply_graphics`, on a real renderer.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, GraphicsApi, GraphicsSettings, PostSettings, RenderBackend, Setting, Tonemap, TonemapSet,
-    UpscaleQuality, Upscaler, UpscalerSet, scaled_size, suggested_texture_lod_bias,
+    AaSet, Antialiasing, GraphicsApi, GraphicsSettings, PostSettings, RenderBackend, Setting, UpscaleQuality, Upscaler,
+    UpscalerSet, scaled_size, suggested_texture_lod_bias,
 };
 
 use super::SIZE;
@@ -28,7 +28,6 @@ fn the_native_capabilities_are_the_frozen_set() {
         upscalers.insert(Upscaler::Fsr3);
     }
     assert_eq!(caps.upscalers, upscalers);
-    assert_eq!(caps.tonemaps, TonemapSet::all());
     assert!(caps.bloom);
     assert_eq!(caps.ray_tracing.is_available(), crate::ray_session() != crate::RaySession::Unsupported);
     assert!(caps.restart_required.is_empty());
@@ -54,13 +53,7 @@ fn the_native_capabilities_are_the_frozen_set() {
 fn a_request_the_renderer_can_run_is_applied_as_asked() {
     let Some((_gpu, mut renderer)) = renderer() else { return };
     let wanted = GraphicsSettings {
-        post: PostSettings {
-            tonemap: Tonemap::Aces,
-            exposure: 1.25,
-            physical_bloom: 0.4,
-            antialiasing: Antialiasing::Fxaa,
-            ..PostSettings::default()
-        },
+        post: PostSettings { physical_bloom: 0.4, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() },
         upscaler: Upscaler::Fsr1,
         render_scale: 0.5,
         upscale_sharpness: 0.4,

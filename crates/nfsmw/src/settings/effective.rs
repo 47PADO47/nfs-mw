@@ -4,9 +4,9 @@
 //! not run now stays there). A menu row should say what is happening, so it reads this view instead: `taa` on the
 //! native renderer reads `fxaa`, `dlss` reads `fsr1`.
 
-use blackbox_gfx::{Antialiasing, Capabilities, RayTracing, Tonemap, Upscaler, resolve};
+use blackbox_gfx::{Antialiasing, Capabilities, RayTracing, Upscaler, resolve};
 
-use super::{PostAa, PostTonemap, RayTracingLevel, Settings, UpscaleMode};
+use super::{PostAa, RayTracingLevel, Settings, UpscaleMode};
 
 impl Settings {
     /// These settings with every value the renderer cannot run replaced by what it runs instead
@@ -22,7 +22,6 @@ impl Settings {
                 _ => super::VisualTreatment::Off,
             },
             upscaler: upscaler(run.upscaler),
-            post_tonemap: tonemap(run.post.tonemap),
             ray_tracing: ray_tracing(run.ray_tracing),
             reflections: run.reflections,
             texture_filtering: run.texture_filtering,
@@ -61,13 +60,6 @@ fn upscaler(u: Upscaler) -> UpscaleMode {
     }
 }
 
-fn tonemap(t: Tonemap) -> PostTonemap {
-    match t {
-        Tonemap::Off => PostTonemap::Off,
-        Tonemap::Aces => PostTonemap::Aces,
-    }
-}
-
 fn ray_tracing(r: RayTracing) -> RayTracingLevel {
     match r {
         RayTracing::Off => RayTracingLevel::Off,
@@ -87,7 +79,6 @@ mod tests {
             post_aa: Some(PostAa::Taa),
             upscaler: Some(UpscaleMode::Dlss),
             ray_tracing: Some(RayTracingLevel::High),
-            post_tonemap: Some(PostTonemap::Aces),
             ..Partial::default()
         })
     }
@@ -100,7 +91,6 @@ mod tests {
             (shown.post_aa, shown.upscaler, shown.ray_tracing),
             (PostAa::Fxaa, UpscaleMode::Fsr1, RayTracingLevel::Off)
         );
-        assert_eq!(shown.post_tonemap, PostTonemap::Aces, "it can do this");
         assert_eq!(
             (stored.post_aa, stored.upscaler, stored.ray_tracing),
             (PostAa::Taa, UpscaleMode::Dlss, RayTracingLevel::High)

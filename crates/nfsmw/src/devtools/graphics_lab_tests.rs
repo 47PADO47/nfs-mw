@@ -200,12 +200,10 @@ fn quality_buttons_change_cost_and_preserve_the_enhanced_art_treatment() {
     assert_eq!(lab.options.shadow_detail_resolution, 4096);
     assert!(lab.options.contact_shadows && lab.options.clearcoat && lab.options.soft_shadows);
     assert_eq!(settings.ao, AoQuality::High);
-    assert_eq!(settings.post_tonemap, PostTonemap::Off);
     choose(&ctx, &mut lab, &mut settings, "Graphics preset", "Performance");
     assert_eq!(lab.options.shadow_resolution, 1024);
     assert!(!lab.options.contact_shadows && lab.options.clearcoat);
     assert_eq!(settings.ao, AoQuality::Low);
-    assert_eq!(settings.post_tonemap, PostTonemap::Off);
 }
 
 #[test]
