@@ -2,13 +2,14 @@
 
 use crate::i18n::t;
 use crate::i18n::tables;
-use eframe::egui::{Align, Layout, ScrollArea, Ui};
+use eframe::egui::{Align, Layout, Rect, ScrollArea, Stroke, Ui, UiBuilder, pos2};
 use nfsmw_config::settings::basics::SETTINGS;
 use nfsmw_config::settings::setting::Setting;
 
+use super::theme;
 use super::widgets::{self, Tone};
 use crate::actions::open;
-use crate::app::{App, Pick};
+use crate::app::{App, Pick, SettingsTab};
 use crate::paths::shown;
 
 const STYLES: [(&str, &str); 2] = [("original", "Original"), ("custom", "Custom")];
@@ -72,26 +73,67 @@ pub fn columns(ui: &mut Ui, mut fill: impl FnMut(&mut Ui, usize)) {
 
 impl App {
     pub fn show_settings(&mut self, ui: &mut Ui) {
-        widgets::title(ui, t!("settings"));
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            self.show_message(ui);
-            self.settings_rows(ui, true);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            widgets::title(ui, t!("settings"));
+            let tabs: Vec<_> = SettingsTab::ALL.iter().map(|tab| tab.title()).collect();
+            let chosen = SettingsTab::ALL.iter().position(|tab| *tab == self.settings_tab).unwrap_or(0);
+            if let Some(at) =
+                ui.push_id("settings_tab", |ui| widgets::tabs(ui, tabs.iter().map(String::as_str), chosen)).inner
+            {
+                self.settings_tab = SettingsTab::ALL[at];
+                self.message = None;
+            }
         });
+        let note = match self.settings_tab {
+            SettingsTab::General => Some(t!("settings-in-game")),
+            SettingsTab::Advanced => Some(t!("settings-advanced-help")),
+            SettingsTab::Files => None,
+        };
+        let whole = ui.available_rect_before_wrap();
+        let foot_h = note.as_deref().map_or(0.0, |text| {
+            let galley = ui.painter().layout(text.to_owned(), theme::body(14.5), theme::QUIET, whole.width());
+            galley.size().y + 14.0
+        });
+        let body = Rect::from_min_max(whole.min, pos2(whole.right(), (whole.bottom() - foot_h).max(whole.top())));
+        let id = match self.settings_tab {
+            SettingsTab::General => "settings_general",
+            SettingsTab::Advanced => "settings_advanced",
+            SettingsTab::Files => "settings_files",
+        };
+        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+            ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
+                self.show_message(ui);
+                match self.settings_tab {
+                    SettingsTab::General => self.settings_rows(ui),
+                    SettingsTab::Advanced => self.show_advanced_body(ui),
+                    SettingsTab::Files => columns(ui, |ui, column| match column {
+                        0 => self.exchange_rows(ui),
+                        _ => self.mods_folder_rows(ui),
+                    }),
+                }
+            });
+        });
+        if let Some(note) = note {
+            let rule_right = whole.left() + (whole.width().min(1120.0) - 14.0).max(0.0);
+            ui.painter().hline(whole.left()..=rule_right, body.bottom() + 4.0, Stroke::new(1.0, theme::rule()));
+            let foot = Rect::from_min_max(pos2(whole.left(), body.bottom() + 8.0), whole.max);
+            ui.scope_builder(UiBuilder::new().max_rect(foot), |ui| {
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    widgets::quiet(ui, note);
+                });
+            });
+        }
     }
 
-    /// The game's own settings, saved in its config file, and with `all` the launcher's after them.
-    pub fn settings_rows(&mut self, ui: &mut Ui, all: bool) {
-        columns(ui, |ui, column| self.settings_column(ui, column, all));
+    /// The game's own settings, saved in its config file.
+    pub fn settings_rows(&mut self, ui: &mut Ui) {
+        columns(ui, |ui, column| self.settings_column(ui, column));
     }
 
-    fn settings_column(&mut self, ui: &mut Ui, column: usize, all: bool) {
-        let short = ui.ctx().viewport_rect().height() < 800.;
+    fn settings_column(&mut self, ui: &mut Ui, column: usize) {
         if column == 1 {
             self.interface_row(ui);
-            if short {
-                self.vendor_row(ui, crate::vendor::Kit::Nvidia);
-                self.vendor_row(ui, crate::vendor::Kit::Amd);
-            }
         }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
             widgets::section(ui, crate::i18n::text(group, &crate::i18n::Args::new()));
@@ -102,22 +144,10 @@ impl App {
                 self.preset_row(ui);
                 self.rays_row(ui);
             }
-            if *group == GRAPHICS && all {
-                if widgets::button_sized(ui, Tone::Plain, t!("advanced-graphics"), 15.0).clicked() {
-                    self.advanced = true;
-                }
-                ui.add_space(8.0);
-            }
         }
-        if column == 0 && !short {
+        if column == 0 {
             self.vendor_row(ui, crate::vendor::Kit::Nvidia);
             self.vendor_row(ui, crate::vendor::Kit::Amd);
-        }
-        if all && column == 0 {
-            self.exchange_rows(ui);
-        }
-        if all && column == 1 {
-            self.mods_folder_rows(ui);
         }
     }
 
@@ -156,7 +186,7 @@ impl App {
         }
         self.set_elsewhere(ui, setting, chosen);
         widgets::quiet(ui, help);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
     }
 
     /// What the setting is when none of the choices that are shown is on.
@@ -204,8 +234,7 @@ impl App {
                 self.save_own(&ctx);
             }
         });
-        ui.add_space(10.0);
-        widgets::quiet(ui, t!("settings-in-game"));
+        ui.add_space(8.0);
     }
 }
 

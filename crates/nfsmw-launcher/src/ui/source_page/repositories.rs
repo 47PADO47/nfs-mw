@@ -1,7 +1,13 @@
 //! Remember the chosen sources separately from any listing or network request.
-use super::{App, Browser, Context, Job, Mark, Repo, Tone, Ui, egui, sources, theme, widgets};
+use super::{
+    App, Browser, Catalog, Context, Job, Mark, Repo, Selection, Status, Tone, Ui, egui, sources, theme, widgets,
+};
 use crate::i18n::t;
-use crate::{config, sources::saved::Saved, ui::mods};
+use crate::{
+    config,
+    sources::saved::{DEFAULT_SOURCE, Saved},
+    ui::mods,
+};
 
 impl Browser {
     fn load(&mut self, ctx: &Context, repo: Repo, launcher: std::path::PathBuf) {
@@ -49,6 +55,39 @@ impl App {
         {
             self.browser.load(ctx, repo, self.paths.launcher.clone());
         }
+    }
+
+    /// The set of mods the launcher comes with: open its list, and mark every mod that is not installed yet. The player
+    /// unmarks what they do not want; the review and the install are those of any other source.
+    pub(crate) fn load_preset(&mut self, ctx: &Context) {
+        let Ok(repo) = Repo::parse(DEFAULT_SOURCE) else { return };
+        self.open_sources(ctx);
+        self.change_source(ctx, &repo, false);
+        self.browser.preset = self.browser.work.is_some();
+    }
+
+    pub(super) fn mark_preset(&mut self) {
+        if !self.browser.preset || self.reading.is_some() {
+            return;
+        }
+        let Some(list) = self.browser.listing.clone() else { return };
+        self.browser.preset = false;
+        self.browser.search.clear();
+        self.browser.category = None;
+        self.browser.status = Status::All;
+        let catalog = Catalog { list: &list, library: &self.library, places: &self.places, setup: None };
+        let all: Vec<_> = (0..list.mods.len()).collect();
+        let mut marks = Selection::default();
+        self.browser.skipped = catalog.select_all(&mut marks, &all);
+        let line = match marks.order.len() {
+            0 if self.browser.skipped.iter().all(|(&n, _)| list.mods[n].status(&self.library) == Status::Installed) => {
+                t!("preset-installed")
+            }
+            0 => t!("preset-nothing"),
+            count => t!("preset-marked", count = count),
+        };
+        self.message = Some((Mark::Good, line));
+        self.browser.marks = marks;
     }
 
     fn change_source(&mut self, ctx: &Context, repo: &Repo, remove: bool) {

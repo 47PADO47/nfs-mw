@@ -16,7 +16,7 @@ impl Browser {
         }));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5., 4.);
-            let width = (ui.available_width() - 570.).clamp(112., 300.);
+            let width = (ui.available_width() - 612.).clamp(112., 300.);
             ui.add_sized(
                 vec2(width, 30.),
                 egui::TextEdit::singleline(&mut self.search)
@@ -149,7 +149,10 @@ impl Browser {
                             self.selected = n;
                         }
                         let left = rect.left_center() + vec2(46., 0.);
-                        let width = rect.width() - 56.;
+                        let right = rect.right_center() - vec2(10., 0.);
+                        let width =
+                            rect.width() - 56. - mods::game_tag(ui, right, item.installs.keys(), catalog.places);
+                        let missing = item.missing_game(catalog.places).is_some();
                         let note = match item.status(catalog.library) {
                             Status::Update => t!("update"),
                             Status::Installed => t!("installed"),
@@ -165,7 +168,8 @@ impl Browser {
                             (_, _, Some(&parent)) => {
                                 (t!("sources-needed-by", name = &catalog.list.mods[parent].name), theme::SIGNAL)
                             }
-                            _ if unavailable.is_some() => (unavailable.unwrap_or_default(), theme::CAUTION),
+                            // The tag says it already.
+                            _ if unavailable.is_some() && !missing => (unavailable.unwrap_or_default(), theme::CAUTION),
                             _ if item.blocked() => (t!("sources-has-code"), theme::CAUTION),
                             _ => (format!("{note}   /   {}", size(item.size)), theme::QUIET),
                         };

@@ -25,7 +25,7 @@ pub const GROUPS: &[Group] = &[
             Setting {
                 key: "upscaler",
                 label: "Upscaler",
-                help: "Draws fewer pixels and fills in the rest. Auto takes DLSS on an NVIDIA RTX card, FSR 4 on a recent Radeon under DirectX 12, and FSR 3 on most others.",
+                help: "Draws fewer pixels and fills in the rest. Auto takes DLSS on an NVIDIA RTX card, FSR 4 on a recent Radeon under DirectX 12, and FSR 3 on most others. Choosing FSR 4 uses DirectX 12.",
                 choices: &[
                     choice("auto", "Auto"),
                     choice("bilinear", "None"),

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use eframe::egui::Context;
+use nfsmw_config::modding::catalog::Category;
 use nfsmw_config::modding::other_games::{self, KNOWN};
 use nfsmw_config::settings::card;
 use nfsmw_config::settings::setting::{Choice, Setting};
@@ -22,7 +23,7 @@ use crate::{exchange, import, library, mod_files, play};
 
 impl App {
     /// Tell the player how something went.
-    fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: impl AsRef<str>) -> Option<T> {
+    pub fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: impl AsRef<str>) -> Option<T> {
         let good = good.as_ref();
         match result {
             Ok(value) => {
@@ -265,6 +266,16 @@ impl App {
         self.read_library(ctx);
     }
 
+    /// Switch every mod of a category off, or back on, whatever the list shows now.
+    pub fn toggle_category(&mut self, ctx: &Context, category: Category) {
+        let library = std::rc::Rc::clone(&self.library);
+        let ids: Vec<_> =
+            library.items.iter().filter(|i| i.row.category() == category).map(|i| i.row.id.as_str()).collect();
+        let done = crate::switches::flip_category(&self.paths, category.label(), &ids);
+        self.say(done.map_err(operation_error), "");
+        self.read_library(ctx);
+    }
+
     pub fn move_mod(&mut self, ctx: &Context, from: usize, to: usize) {
         let library = std::rc::Rc::clone(&self.library);
         self.say(library.shift(&self.paths.config, from, to).map_err(operation_error), "");
@@ -361,11 +372,8 @@ impl App {
             return;
         }
         self.failure = None;
-        // FSR 4 with the API on automatic would start under Vulkan, without it.
-        if !self.is_shot() && card::wants_directx(&self.config, self.graphics_files.card()) {
-            self.change(ctx, card::take_directx);
-        }
-        let started = play::start(&self.paths, &self.own, self.game_dir(), self.is_shot());
+        let directx = !self.is_shot() && card::wants_directx(&self.config, self.graphics_files.card());
+        let started = play::start(&self.paths, &self.own, self.game_dir(), directx, self.is_shot());
         if let Some(running) =
             self.say(started.map_err(|error| t!("play-start-error", error = format!("{error:#}"))), "")
         {

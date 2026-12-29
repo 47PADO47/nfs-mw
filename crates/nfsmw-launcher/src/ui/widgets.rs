@@ -310,6 +310,42 @@ pub fn choices<'a>(ui: &mut Ui, labels: impl Iterator<Item = &'a str>, chosen: O
     pressed
 }
 
+/// Top-level tabs beside a page title. Gives the one that was pressed.
+pub fn tabs<'a>(ui: &mut Ui, labels: impl Iterator<Item = &'a str>, chosen: usize) -> Option<usize> {
+    let mut pressed = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        let max_width = ui.available_width().max(120.0);
+        for (index, label) in labels.enumerate() {
+            let on = chosen == index;
+            let colour = if on { INK } else { TEXT };
+            let galley = fit_slanted(ui, label, 15.5, colour, max_width - 28.0);
+            let size = vec2(galley.size().x + 28.0, (galley.size().y + 10.0).max(32.0));
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+            let lit = response.hovered() || response.has_focus();
+            let painter = ui.painter();
+            match on {
+                true => bar_blend(painter, rect, SIGNAL, EMBER),
+                false => {
+                    bar(painter, rect, if lit { SIGNAL.gamma_multiply(0.25) } else { theme::raised() });
+                    bar_outline(painter, rect, Stroke::new(1.1, if lit { SIGNAL } else { theme::rule() }));
+                }
+            }
+            if response.has_focus() {
+                bar_outline(painter, rect.expand(1.5), Stroke::new(1.5, TEXT));
+            }
+            painter.galley(rect.center() - galley.size() / 2.0, galley, colour);
+            response.widget_info(|| {
+                eframe::egui::WidgetInfo::selected(eframe::egui::WidgetType::RadioButton, true, on, label)
+            });
+            if response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand).clicked() && !on {
+                pressed = Some(index);
+            }
+        }
+    });
+    pressed
+}
+
 /// A dark card.
 pub fn card<R>(ui: &mut Ui, inside: impl FnOnce(&mut Ui) -> R) -> R {
     let frame =

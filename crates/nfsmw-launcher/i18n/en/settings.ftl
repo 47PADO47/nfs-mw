@@ -1,5 +1,7 @@
 settings = Settings
+settings-tab-general = General
 advanced-graphics = Advanced graphics
+settings-tab-files = Profile & files
 settings-interface = Interface
 settings-mod-theme = A mod theme is selected. Change it in the game's Mods menu.
 settings-share = Keep or share your settings

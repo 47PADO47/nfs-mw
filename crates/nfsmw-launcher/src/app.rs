@@ -14,7 +14,7 @@ use toml::Table;
 use crate::choices::Own;
 use crate::exchange::Undo;
 use crate::game_files::{self, Install};
-use crate::i18n::{self, Language};
+use crate::i18n;
 use crate::job::{Job, take};
 use crate::library::Library;
 use crate::mod_files::Found;
@@ -25,10 +25,10 @@ use crate::shot::Shot;
 use crate::ui::widgets::Mark;
 use crate::ui::{self, dialog::Dialog};
 use crate::updates::{Answer, Build};
-use crate::{config, front, updates};
+use crate::{config, front, mw2012, updates};
 
 mod page;
-pub use page::Page;
+pub use page::{Page, SettingsTab};
 
 /// What a file dialog was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,8 +91,8 @@ pub struct App {
     pub took: Table,
     pub config_error: Option<String>,
     pub page: Page,
-    /// The Settings page shows its second part.
-    pub advanced: bool,
+    /// Which tab of the Settings page is open.
+    pub settings_tab: SettingsTab,
     /// The way back from the last import.
     pub undo: Option<Undo>,
     /// The step of the first start, while that is going on.
@@ -101,6 +101,8 @@ pub struct App {
     pub found: Vec<Install>,
     pub searching: Option<Job<Vec<Install>>>,
     pub places: Vec<Place>,
+    /// Whether the Most Wanted 2012 mode is on.
+    pub mw2012: bool,
     pub setup_games: crate::choices::SetupGames,
     pub picking: Option<(Pick, Job<Vec<PathBuf>>)>,
     pub discs: Vec<PathBuf>,
@@ -148,13 +150,14 @@ impl App {
             took: Table::new(),
             config_error: None,
             page: Page::Play,
-            advanced: false,
+            settings_tab: SettingsTab::General,
             undo: None,
             setup: None,
             game: None,
             found: Vec::new(),
             searching: Some(Job::start(ctx, |_| game_files::search())),
             places: Vec::new(),
+            mw2012: false,
             setup_games: crate::choices::SetupGames::read(settings),
             picking: None,
             discs: Vec::new(),
@@ -231,6 +234,7 @@ impl App {
             Ok(table) => (self.config, self.config_error) = (table, None),
             Err(error) => self.config_error = Some(format!("{error:#}")),
         }
+        self.mw2012 = mw2012::is_on(&config::read(&self.paths.launcher).unwrap_or_default(), &self.config);
         self.game = game_files::current(&self.config);
         let env = |name: &str| std::env::var(name).ok();
         self.places = other_games::find(&self.config, &env, self.game_dir().unwrap_or(Path::new("")));
@@ -241,32 +245,8 @@ impl App {
         self.game.as_ref().map(|game| game.dir.as_path())
     }
 
-    fn title(ctx: &Context) {
+    pub fn title(ctx: &Context) {
         ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(i18n::t!("window-title")));
-    }
-
-    pub fn language_switch(&mut self, ui: &mut Ui) {
-        let current = i18n::current();
-        let pressed = ui.push_id("launcher language", |ui| {
-            ui.horizontal(|ui| {
-                let mut selected = None;
-                for language in Language::ALL {
-                    if ui.selectable_label(language == current, language.name()).clicked() {
-                        selected = Some(language);
-                    }
-                }
-                selected
-            })
-            .inner
-        });
-        let Some(language) = pressed.inner.filter(|&language| self.own.language != Some(language)) else { return };
-        self.own.language = Some(language);
-        i18n::set(language);
-        Self::title(ui.ctx());
-        self.message = None;
-        self.browser.forget_skipped();
-        self.graphics_files.clear_message();
-        self.save_own(ui.ctx());
     }
 
     /// Read the mods again, on a thread.
@@ -376,8 +356,8 @@ impl App {
             self.page = self.page.beside(-1);
         }
         if pressed(Key::Escape) {
-            let inside = self.page == Page::Settings && self.advanced;
-            self.advanced = false;
+            let inside = self.page == Page::Settings && self.settings_tab != SettingsTab::General;
+            self.settings_tab = SettingsTab::General;
             self.page = if inside { Page::Settings } else { Page::Play };
         }
     }
@@ -452,6 +432,7 @@ impl eframe::App for App {
         let enlarged = self.gallery.is_some();
         if !enlarged {
             ui::frame::show(ui, whole);
+            self.language_switch(ui, whole);
         }
         let menu = Rect::from_min_max(whole.min + vec2(40.0, 64.0), pos2(whole.left() + 330.0, whole.bottom() - 24.0));
         let page = Rect::from_min_max(pos2(menu.right() + 22.0, whole.top() + 64.0), whole.max - vec2(40.0, 24.0));
@@ -480,7 +461,6 @@ impl eframe::App for App {
                 Page::Play => self.show_home(ui),
                 Page::Files if self.xbox.open => self.show_xbox(ui),
                 Page::Files => self.show_files(ui),
-                Page::Settings if self.advanced => self.show_advanced(ui),
                 Page::Settings => self.show_settings(ui),
                 Page::Mods => self.show_mods(ui),
                 Page::Updates => self.show_updates(ui),

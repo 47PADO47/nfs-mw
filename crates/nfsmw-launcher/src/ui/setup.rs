@@ -37,8 +37,6 @@ impl App {
                 let about = ui.painter().layout(step_text(about), theme::body(13.5), QUIET, 232.0);
                 ui.painter().galley(rect.min + vec2(52.0, 31.0), about, QUIET);
             }
-            ui.add_space(12.0);
-            self.language_switch(ui);
         });
         let ctx = ui.ctx().clone();
         let last = step == 3;
@@ -61,7 +59,7 @@ impl App {
                 }
                 match step {
                     0 => self.game_choice(ui),
-                    1 => self.settings_rows(ui, false),
+                    1 => self.settings_rows(ui),
                     _ => self.other_games(ui),
                 }
             });

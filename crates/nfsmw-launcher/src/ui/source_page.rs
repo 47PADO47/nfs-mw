@@ -48,6 +48,8 @@ pub struct Browser {
     running: Option<(Arc<Batch>, Job<Outcome>)>,
     report: Option<Outcome>,
     closing: bool,
+    /// Mark the whole list once it and the installed mods are read.
+    preset: bool,
 }
 
 #[derive(Default)]
@@ -189,6 +191,7 @@ impl App {
             self.browser.back();
         }
         self.collect_batch(ctx);
+        self.mark_preset();
         let Some(result) = take(&mut self.browser.work) else { return };
         match result {
             Err(error) => self.browser.notice = Some(error),
