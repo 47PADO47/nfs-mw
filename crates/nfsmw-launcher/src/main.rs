@@ -57,7 +57,7 @@ fn main() -> anyhow::Result<()> {
         .with_icon(ui::art::icon())
         .with_decorations(false)
         .with_min_inner_size(vec2(1080.0, 680.0))
-        .with_inner_size(vec2(1280.0, 760.0));
+        .with_inner_size(vec2(1320.0, 760.0));
     let (window, centered) = match &shot {
         Some(shot) => (shot.window(window), false),
         None => (window, true),

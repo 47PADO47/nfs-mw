@@ -8,7 +8,7 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
 
 ## Launcher language
 
-Choose **English** or **Русский** below the side menu or during first-start setup.
+Choose **EN** or **RU** in the top edge of the window, beside its buttons.
 The window changes immediately and saves the choice as `language = "en"` or
 `language = "ru"` in `launcher.toml`. Without a saved choice, the launcher
 uses Russian when the first system locale is Russian and English otherwise.

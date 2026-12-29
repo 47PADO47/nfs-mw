@@ -14,7 +14,7 @@ use toml::Table;
 use crate::choices::Own;
 use crate::exchange::Undo;
 use crate::game_files::{self, Install};
-use crate::i18n::{self, Language};
+use crate::i18n;
 use crate::job::{Job, take};
 use crate::library::Library;
 use crate::mod_files::Found;
@@ -241,32 +241,8 @@ impl App {
         self.game.as_ref().map(|game| game.dir.as_path())
     }
 
-    fn title(ctx: &Context) {
+    pub fn title(ctx: &Context) {
         ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(i18n::t!("window-title")));
-    }
-
-    pub fn language_switch(&mut self, ui: &mut Ui) {
-        let current = i18n::current();
-        let pressed = ui.push_id("launcher language", |ui| {
-            ui.horizontal(|ui| {
-                let mut selected = None;
-                for language in Language::ALL {
-                    if ui.selectable_label(language == current, language.name()).clicked() {
-                        selected = Some(language);
-                    }
-                }
-                selected
-            })
-            .inner
-        });
-        let Some(language) = pressed.inner.filter(|&language| self.own.language != Some(language)) else { return };
-        self.own.language = Some(language);
-        i18n::set(language);
-        Self::title(ui.ctx());
-        self.message = None;
-        self.browser.forget_skipped();
-        self.graphics_files.clear_message();
-        self.save_own(ui.ctx());
     }
 
     /// Read the mods again, on a thread.
@@ -452,6 +428,7 @@ impl eframe::App for App {
         let enlarged = self.gallery.is_some();
         if !enlarged {
             ui::frame::show(ui, whole);
+            self.language_switch(ui, whole);
         }
         let menu = Rect::from_min_max(whole.min + vec2(40.0, 64.0), pos2(whole.left() + 330.0, whole.bottom() - 24.0));
         let page = Rect::from_min_max(pos2(menu.right() + 22.0, whole.top() + 64.0), whole.max - vec2(40.0, 24.0));

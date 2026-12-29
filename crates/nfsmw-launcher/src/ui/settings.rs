@@ -72,7 +72,15 @@ pub fn columns(ui: &mut Ui, mut fill: impl FnMut(&mut Ui, usize)) {
 
 impl App {
     pub fn show_settings(&mut self, ui: &mut Ui) {
-        widgets::title(ui, t!("settings"));
+        // Where the second page has its way back.
+        ui.horizontal(|ui| {
+            widgets::title(ui, t!("settings"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::button_sized(ui, Tone::Plain, t!("advanced-graphics"), 16.0).clicked() {
+                    self.advanced = true;
+                }
+            });
+        });
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             self.show_message(ui);
             self.settings_rows(ui, true);
@@ -101,12 +109,6 @@ impl App {
             if *group == GRAPHICS {
                 self.preset_row(ui);
                 self.rays_row(ui);
-            }
-            if *group == GRAPHICS && all {
-                if widgets::button_sized(ui, Tone::Plain, t!("advanced-graphics"), 15.0).clicked() {
-                    self.advanced = true;
-                }
-                ui.add_space(8.0);
             }
         }
         if column == 0 && !short {

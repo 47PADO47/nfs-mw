@@ -35,7 +35,6 @@ impl App {
             }
         }
         ui.add_space(10.0);
-        self.language_switch(ui);
         if widgets::button_sized(ui, Tone::Plain, t!("report-bug"), 16.).clicked() {
             self.report = Some(Default::default());
         }

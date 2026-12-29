@@ -7,6 +7,7 @@ pub mod dialog;
 pub mod files;
 pub mod frame;
 pub mod home;
+mod language;
 pub mod mod_page;
 pub mod mods;
 pub mod pictures;
