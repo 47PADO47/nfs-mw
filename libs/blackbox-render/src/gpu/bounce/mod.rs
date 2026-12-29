@@ -23,6 +23,8 @@ mod sky;
 #[cfg(test)]
 mod sky_tests;
 #[cfg(test)]
+mod specular_tests;
+#[cfg(test)]
 mod tests;
 
 use blackbox_gfx::{FrameParams, Projection};
@@ -294,7 +296,8 @@ impl Renderer {
         let reflection_cells = pass.cache.as_ref().filter(|_| caches).map(|c| c.cells.clone());
         let reflection_flags = u32::from(bounces > 1)
             | u32::from(reflection_cells.is_some()) << 1
-            | u32::from(self.experiments.enhanced_windows) << 2;
+            | u32::from(self.experiments.enhanced_windows) << 2
+            | (bounces << 8);
         let reflection_bounce = [
             self.experiments.bounce_light_strength,
             self.experiments.bounce_light_floor,
