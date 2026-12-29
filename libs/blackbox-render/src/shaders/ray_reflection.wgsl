@@ -130,7 +130,9 @@ fn rt_sun_visibility(position:vec3<f32>,n:vec3<f32>,plane_n:vec3<f32>,cutout:boo
     let through=cutout && towards<0.0;
     let facing=towards*select(1.0,-0.6,through);
     if facing<=0.0 || all(sun_colour<=vec3<f32>(0.0)) { return 0.0; }
-    let origin=position+select(plane_n,-plane_n,through)*0.015;
+    // `n` may face away from the ray; the sun ray starts on the sun's side of a two-sided cutout.
+    let behind=cutout && dot(plane_n,sun)<0.0;
+    let origin=position+select(plane_n,-plane_n,behind)*0.015;
     return select(0.0,facing,!rt_shadow_hit(origin,sun,300.0));
 }
 struct RtSurface {

@@ -36,6 +36,20 @@ fn centre_bounce(r: &Renderer) -> Vec4 {
     all.iter().map(|&(x, y)| pixel(x, y)).sum::<Vec4>() / all.len() as f32
 }
 
+fn centre_rgb(image: &RgbaImage) -> Vec3 {
+    let (cx, cy) = (image.width / 2, image.height / 2);
+    let mut sum = Vec3::ZERO;
+    let mut count = 0.0;
+    for y in cy - 8..=cy + 8 {
+        for x in cx - 8..=cx + 8 {
+            let p = image.pixel(x, y).expect("centre pixel");
+            sum += Vec3::new(f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
+            count += 1.0;
+        }
+    }
+    sum / count
+}
+
 fn texture(r: &mut Renderer, rgba: [u8; 4]) -> TextureHandle {
     r.create_texture(&TextureDesc {
         label: "review texture",
@@ -123,6 +137,21 @@ fn frame(eye: Vec3, sun: Vec3, diffuse: f32) -> FrameParams {
     }
 }
 
+fn mirror(r: &mut Renderer) -> Instance {
+    let material = r.create_glossy_material(&GlossyMaterial {
+        model: GlossyModel::Custom,
+        surface: Some(GlossySurface { kind: SurfaceKind::Conductor, roughness: 0.04, coat: 0.0 }),
+        diffuse_min: [1.0, 1.0, 1.0, 1.0],
+        diffuse_range: [0.0; 4],
+        specular_min: [0.0; 3],
+        specular_range: [0.0; 3],
+        envmap_min: 2.0,
+        envmap_range: 0.0,
+        ..Default::default()
+    });
+    floor(r, Shading::Glossy(material))
+}
+
 #[test]
 #[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
 fn single_bounce_takes_no_path_tracing_sky_or_emission() {
@@ -204,5 +233,39 @@ fn bounce_tag_keeps_the_skylight_when_bounce_light_has_no_strength() {
     r.capture(SIZE.0, SIZE.1, &view, &[ground]).expect("no strength");
     let none = centre_bounce(&r);
     assert!((none.w - 1.0).abs() < 0.05, "a factor of one must not replace the skylight: {none}");
+}
+
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn a_leaf_seen_from_behind_does_not_shadow_itself_in_a_reflection() {
+    if !rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let black = [0, 0, 0, 255];
+    r.set_environment(Environment::Faces { size: 1, faces: [&black; 6] });
+    let mirror = mirror(&mut r);
+    let green = texture(&mut r, [180, 180, 180, 255]);
+    // The winding turns the vertex normal to +Y, away from the mirror, and the sun stands on that side.
+    let corners =
+        [Vec3::new(8.0, 8.0, 0.2), Vec3::new(-8.0, 8.0, 0.2), Vec3::new(-8.0, 8.0, 8.0), Vec3::new(8.0, 8.0, 8.0)];
+    let leaf = quad(&mut r, corners, Some(green), Shading::World, BlendMode::AlphaTest);
+    r.set_render_experiments(RenderExperiments {
+        ray_car_reflections: true,
+        paint_response: true,
+        bounce_light: true,
+        diffuse_bounces: 2,
+        diffuse_cache: false,
+        bounce_light_strength: 0.0,
+        ..Default::default()
+    });
+    let mut reflected = |diffuse| {
+        let view = frame(Vec3::new(0.0, -8.0, 4.0), Vec3::new(0.0, 0.8, 0.6), diffuse);
+        r.render(&view, &[mirror, leaf]).unwrap();
+        centre_rgb(&r.read_output().unwrap().unwrap())
+    };
+    let (without_sun, with_sun) = (reflected(0.0), reflected(0.65));
+    assert!(with_sun.x > without_sun.x + 25.0, "the sun must reach the leaf: {without_sun} then {with_sun}");
 }
 
