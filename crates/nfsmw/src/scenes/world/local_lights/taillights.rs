@@ -13,7 +13,7 @@ pub(super) fn emit(lamps: &CarLights, transform: Mat4, state: LampState, out: &m
     if strength <= 0.0 {
         return;
     }
-    out.extend(pair(lamps.lamps(), transform, state.broken, strength));
+    out.extend(pair(lamps.lamps(), transform, state.broken, strength, None));
 }
 
 pub(super) fn pair(
@@ -21,20 +21,26 @@ pub(super) fn pair(
     transform: Mat4,
     broken: u32,
     strength: f32,
+    bumper_axis: Option<Vec3>,
 ) -> impl Iterator<Item = LocalLight> + '_ {
     lamps.iter().filter(move |l| l.kind == Kind::Tail && l.flags & broken == 0).take(2).map(move |lamp| {
         let rear = transform.transform_vector3(lamp.direction).normalize_or_zero();
         let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
+        let at = transform.transform_point3(lamp.at);
+        let (position, direction, colour) = match bumper_axis {
+            Some(axis) => (at, axis, Vec3::new(1.0, 0.005, 0.0)),
+            None => (at + rear * 0.15, (rear - up * 0.35).normalize_or_zero(), Vec3::new(1.0, 0.025, 0.012)),
+        };
         LocalLight {
-            position: (transform.transform_point3(lamp.at) + rear * 0.15).to_array(),
-            direction: (rear - up * 0.35).normalize_or_zero().to_array(),
+            position: position.to_array(),
+            direction: direction.to_array(),
             casts_shadow: false,
             shadow_exclude: None,
             upper_plane: None,
             range: 5.0,
             outer_cos: 0.15,
             inner_cos: 0.72,
-            color: (Vec3::new(1.0, 0.025, 0.012) * strength).to_array(),
+            color: (colour * strength).to_array(),
         }
     })
 }

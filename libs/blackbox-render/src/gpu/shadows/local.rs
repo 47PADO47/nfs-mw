@@ -56,8 +56,22 @@ impl Renderer {
     }
 
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
+        self.take_lights(lights, 0..0);
+    }
+
+    pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], tails: std::ops::Range<usize>) {
         self.local_lights.clear();
-        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());
+        self.tail_lights = 0..0;
+        // Remap the marked run after rejecting invalid sources and applying the hardware limit.
+        for (index, &light) in lights.iter().enumerate().filter(|(_, l)| l.valid()).take(LIGHTS) {
+            if tails.contains(&index) {
+                if self.tail_lights.is_empty() {
+                    self.tail_lights.start = self.local_lights.len();
+                }
+                self.tail_lights.end = self.local_lights.len() + 1;
+            }
+            self.local_lights.push(light);
+        }
     }
     /// Makes the lamps' shadow maps before the first lamp shines: their images and pipelines take several frames' time.
     pub(in crate::gpu) fn prepare_lamp_maps(&mut self) {
@@ -193,6 +207,9 @@ impl Renderer {
             params.positions[slot] = position.extend(light.range).to_array();
             params.directions[slot] = direction.extend(light.outer_cos).to_array();
             params.colors[slot] = Vec3::from_array(light.color).extend(light.inner_cos).to_array();
+            if self.tail_lights.contains(&slot) {
+                params.uppers[slot][3] = -1.0;
+            }
             if let Some(up) = light.upper_plane {
                 // Zero denotes an ordinary spot. Modes 1/2 have a cutoff, 3/4 add the long-throw core.
                 let mode = 1 + u8::from(up.asymmetric_projector) + 2 * u8::from(up.long_throw);

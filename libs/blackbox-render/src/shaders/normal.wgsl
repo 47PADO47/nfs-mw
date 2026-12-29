@@ -225,7 +225,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     reflected *= specular_occlusion(ao,dot(n,v),0.32);
     var surface = 2.0*(tex.rgb*ambient*ao+(tex.rgb*diffuse_light*clamp(d,0.0,1.0)+specular)*q+reflected);
     // A wet receiver walks its local lights once, for the dry terms below and its own glint.
-    var local = LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    var local = LocalLights(vec3(0.0),vec3(0.0),vec3(0.0),0.0);
     var local_done = false;
     // A wet receiver applies the night tint itself, to its own lighting only (`wet_surface`).
     if uv_offset.value.z>0.5 && light.wet_tuning.x>0.5 && light.water.x>0.0 {
@@ -241,6 +241,12 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
                 RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));
         }
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
+        // The blue night fill otherwise turns red light purple, especially on white paint.
+        // Replace some of that fill only within the footprint, keeping the red wet streak intact.
+        if local.rear > 0.0 && in.normal.z > 0.5 {
+            let coverage = 1.0 - exp2(-7.0 * local.rear);
+            surface *= vec3(1.0, 1.0 - 0.66 * coverage, 1.0 - 0.94 * coverage);
+        }
         surface += sheet_return(uv_offset.material.w, in.world, in.normal, globals.camera_pos.xyz-in.world, tex.rgb, surface);
     }
     let clear = clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0);

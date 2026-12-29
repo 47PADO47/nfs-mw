@@ -41,7 +41,10 @@ pub(super) fn emit<'a>(
             true => 0.65,
             false => 0.15,
         };
-        let mut pair = taillights::pair(lamps, car.transform, car.state.broken, strength * level);
+        // Lens normals can point outwards or upwards. Keep the two pools aligned with the bumper
+        // and centred on the physical lamp positions, including a truck's higher mounts.
+        let axis = -car.transform.x_axis.truncate().normalize_or_zero();
+        let mut pair = taillights::pair(lamps, car.transform, car.state.broken, strength * level, Some(axis));
         let Some(first) = pair.next() else { continue };
         // Ease the score towards the range limit at the screen edges and as a car turns away.
         // This keeps a departing car from abruptly releasing the next one in the queue.
@@ -91,6 +94,25 @@ mod tests {
         let mut lights = Vec::new();
         emit(cars, Lens::look_at(Vec3::ZERO, Vec3::X, 60., 0.1, 1.6), night, spare, &mut lights);
         lights
+    }
+
+    #[test]
+    fn high_lenses_keep_their_height_and_project_along_the_bumper_axis() {
+        let lamps = CarLights::new(vec![Lamp {
+            at: Vec3::new(-2.2, 0.9, 1.25),
+            direction: Vec3::Y,
+            flags: 8,
+            kind: Kind::Tail,
+        }]);
+        let state = LampState { headlights: true, brake: 1.0, ..Default::default() };
+        let transform = Mat4::from_translation(Vec3::X * 12.0);
+        let car = VehicleLamps { key: 1, lamps: &lamps, transform, state };
+        let mut lights = Vec::new();
+        emit([car].into_iter(), Lens::look_at(Vec3::ZERO, Vec3::X, 60., 0.1, 1.6), 1.0, 12, &mut lights);
+        assert_eq!(lights.len(), 1);
+        assert_eq!(lights[0].position, [9.8, 0.9, 1.25]);
+        assert_eq!(lights[0].direction, Vec3::NEG_X.to_array());
+        assert_eq!(lights[0].color[2], 0.0);
     }
 
     #[test]

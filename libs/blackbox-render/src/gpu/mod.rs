@@ -158,6 +158,7 @@ pub struct Renderer {
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,
     local_lights: Vec<blackbox_gfx::LocalLight>,
+    tail_lights: std::ops::Range<usize>,
     night_blend: Option<f32>,
     smaa: Option<spatial_aa::SpatialAa>,
     shadow_casters: Option<Vec<blackbox_gfx::Instance>>,

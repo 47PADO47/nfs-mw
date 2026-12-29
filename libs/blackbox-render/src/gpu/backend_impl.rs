@@ -1,8 +1,5 @@
-//! The native renderer as a [`RenderBackend`].
-//!
-//! Every method forwards to the inherent method of the same job, so existing callers keep working
-//! until they migrate to the trait. Where the two differ in shape (sizes as arrays, `FrameStatus`
-//! instead of a `bool`) the conversion happens here.
+//! The native [`RenderBackend`] forwards to the renderer's inherent methods,
+//! converting argument and return types where the two interfaces differ.
 
 use blackbox_gfx::{
     BackendInfo, Capabilities, CaptureId, EffectLayer, Environment, FrameParams, FrameStatus, GlossyMaterial,
@@ -22,6 +19,9 @@ impl RenderBackend for Renderer {
     }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
+    }
+    fn set_local_lights_with_tails(&mut self, lights: &[blackbox_gfx::LocalLight], tails: std::ops::Range<usize>) {
+        self.take_lights(lights, tails);
     }
     fn set_display_settings(&mut self, settings: blackbox_gfx::DisplaySettings) {
         Renderer::set_display_settings(self, settings);

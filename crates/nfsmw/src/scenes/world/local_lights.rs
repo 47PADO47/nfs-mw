@@ -51,6 +51,7 @@ pub(super) struct VehicleLamps<'a> {
 pub(super) struct Scratch {
     lights: Vec<LocalLight>,
     tail: Vec<LocalLight>,
+    traffic_tails: std::ops::Range<usize>,
     traffic: Vec<LocalLight>,
     bars: Vec<LocalLight>,
     candidates: Vec<Candidate>,
@@ -240,6 +241,7 @@ impl WorldScene {
         lights.extend(tail.drain(..).take(remaining));
         // Only spend slots left after all beams, police, street lamps and the player's rear lights.
         let spare = selection::remaining_slots(options.local_light_limit, lights.len());
+        let first_tail = lights.len();
         if options.local_tail_lights
             && (options.full_day_night || options.experimental_night)
             && traffic_strength > 0.0
@@ -249,6 +251,7 @@ impl WorldScene {
             let lens = self.gameplay_lens(renderer.aspect_ratio());
             traffic_tail::emit(cars.rear_lamps(), lens, traffic_strength, spare, lights);
         }
+        scratch.traffic_tails = first_tail..lights.len();
         // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
     }

@@ -80,10 +80,20 @@ fn world_highlight(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,alpha2:f32)->f32 {
 // uses `normal` and `power`, `glint` (skipped when `glint_power` is 0) uses `glint_normal`; all share each light's cone,
 // attenuation and shadow visibility (looked up along `normal`). `size` > 0 (car paint) gives each emitter that radius
 // in metres, so its mirror image grows as it nears, and leaves the glint brighter before it is compressed.
-struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
+// Model the illuminated area below each rear lens in metres. A spotlight's angular cutoff
+// otherwise cuts a short, almost straight line across the asphalt behind the bumper.
+fn rear_pool(along: f32, distance2: f32) -> f32 {
+    let across2 = max(0.0, distance2 - along * along);
+    let width = 1.05 + 0.39 * max(along, 0.0);
+    let side = exp2(-0.88 * across2 / (width * width));
+    let front = smoothstep(-0.82, 1.12, along - 0.16 * across2);
+    return 1.48 * side * front;
+}
+
+struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32>, rear:f32 };
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
-    var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0),0.0);
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
     let glinting=shiny && glint_power>0.0;
@@ -114,12 +124,13 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let lambert=max(dot(n,l),0.0);
         let facing=dot(-l,shadow_data.local_directions[i].xyz);
         var cone=smoothstep(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w,facing);
+        let beam_mode = shadow_data.local_uppers[i].w;
+        if beam_mode < -0.5 { cone = rear_pool(facing*d, distance2); }
         // Only a specular image of the emitter can contribute outside its beam.
         // Do this before the projector profile, half-vector and GGX evaluation.
         let side_min=select(-0.1,-0.7,size>0.0);
         if cone<=0.0 && (!glinting || facing<=side_min) { continue; }
         var spill=0.0;
-        let beam_mode = shadow_data.local_uppers[i].w;
         if beam_mode==2.0 || beam_mode==4.0 {
             // Approximate faint reflected light above a dipped projector at close range.
             // Confine it to diffuse, upright receivers inside the visible cone.
@@ -204,6 +215,7 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let colour=shadow_data.local_colors[i].rgb*(falloff*visibility);
         if lit {
             result.diffuse+=colour*(lambert*diffuse_cone);
+            if beam_mode < -0.5 { result.rear += colour.r * lambert * cone; }
             // A narrow forward lobe fills the road beyond the near pool. Keep the
             // cutoff, shadow and smooth range fade, without boosting mirror glints.
             if beam_mode>2.5 {
