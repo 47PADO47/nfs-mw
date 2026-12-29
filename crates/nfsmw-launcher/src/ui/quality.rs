@@ -1,6 +1,7 @@
 //! The graphics preset, the quality choices it is made of, and ray tracing, as in the game's own menu.
 
 use eframe::egui::Ui;
+use nfsmw_config::settings::card;
 use nfsmw_config::settings::quality::{self, Level, PRESETS, QUALITIES, Quality, RAYS, STEPS};
 
 use super::widgets::{self, Mark};
@@ -32,7 +33,10 @@ impl App {
         let chosen = quality::rays(&self.config, self.own.asks_for_rays(&self.config));
         if let Some(at) = ui.push_id("rays", |ui| widgets::choices(ui, RAYS.into_iter(), chosen)).inner {
             let ctx = ui.ctx().clone();
-            self.change(&ctx, |table| quality::put_rays(table, at));
+            self.change(&ctx, |table| {
+                quality::put_rays(table, at);
+                card::settle_rays(table, at != 0);
+            });
             // From here on the settings file says it.
             if self.own.ray_tracing && self.message.is_none() {
                 self.own.ray_tracing = false;
@@ -42,7 +46,10 @@ impl App {
         if chosen.is_none() {
             widgets::quiet(ui, "Now a mix of your own, set in the game.");
         }
-        widgets::quiet(ui, "For cards that have it, such as NVIDIA RTX. It costs speed.");
+        widgets::quiet(
+            ui,
+            "Needs a card with hardware ray tracing, such as an RTX or a recent Radeon. It costs speed.",
+        );
         ui.add_space(8.0);
     }
 

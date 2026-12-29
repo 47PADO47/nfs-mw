@@ -33,6 +33,20 @@ fn rtx_requires_the_right_vendor_and_product() {
     assert!(!is_rtx(0x1002, "RTX"));
 }
 
+#[test]
+fn the_card_with_the_most_memory_counts_unless_there_is_an_rtx_card() {
+    let card = |vendor, name: &str, gib: usize| (vendor, name.to_owned(), gib << 30);
+    let inside = card(0x1002, "AMD Radeon(TM) Graphics", 0);
+    assert_eq!(kind(&[]), Adapter::Unknown);
+    assert_eq!(kind(&[inside.clone(), card(0x1002, "AMD Radeon RX 9070 XT", 16)]), Adapter::Radeon);
+    assert_eq!(kind(&[inside.clone(), card(0x10de, "NVIDIA GeForce GTX 1080", 8)]), Adapter::Other);
+    assert_eq!(
+        kind(&[card(0x1002, "AMD Radeon RX 7900", 20), card(0x10de, "NVIDIA GeForce RTX 4060", 8)]),
+        Adapter::Rtx
+    );
+    assert_eq!(kind(&[inside]), Adapter::Radeon);
+}
+
 #[cfg(windows)]
 #[test]
 fn setup_only_prompts_rtx_and_never_prompts_a_supplied_build() {
@@ -44,6 +58,7 @@ fn setup_only_prompts_rtx_and_never_prompts_a_supplied_build() {
     assert!(!Kit::DirectX.offered(Missing, Rtx, true));
     for setup in [true, false] {
         assert!(!Kit::Nvidia.offered(Missing, Other, setup));
+        assert!(!Kit::Nvidia.offered(Missing, Radeon, setup));
         assert!(!Kit::Nvidia.offered(Supplied, Rtx, setup));
         assert!(!Kit::DirectX.offered(Supplied, Rtx, setup));
     }

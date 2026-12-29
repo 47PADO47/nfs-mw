@@ -3,6 +3,8 @@ use super::{
     theme,
     widgets::{self, Mark, Tone},
 };
+use nfsmw_config::settings::card::Card;
+
 use crate::{
     app::App,
     job::{Job, take},
@@ -47,6 +49,15 @@ impl GraphicsFiles {
             terms: None,
             message: None,
             closing: false,
+        }
+    }
+
+    /// The card that was found, for the settings that depend on it.
+    pub fn card(&self) -> Card {
+        match self.adapter {
+            Adapter::Rtx => Card::Rtx,
+            Adapter::Radeon => Card::Radeon,
+            Adapter::Other | Adapter::Unknown => Card::Unsure,
         }
     }
 

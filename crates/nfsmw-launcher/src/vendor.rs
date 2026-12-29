@@ -26,7 +26,10 @@ pub enum Kit {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Adapter {
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     Rtx,
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    Radeon,
     Other,
     Unknown,
 }
@@ -69,6 +72,20 @@ const ROOT: &str = ".nfsmw-graphics";
 #[cfg(any(windows, test))]
 fn is_rtx(vendor: u32, name: &str) -> bool {
     vendor == 0x10de && name.split_whitespace().any(|word| word.eq_ignore_ascii_case("RTX"))
+}
+
+/// The card a game would run on, of vendor, name and own memory each: an RTX card if there is one, else the one with the
+/// most memory. A Ryzen brings a small Radeon of its own, which says nothing about the card beside it.
+#[cfg(any(windows, test))]
+fn kind(cards: &[(u32, String, usize)]) -> Adapter {
+    if cards.iter().any(|(vendor, name, _)| is_rtx(*vendor, name)) {
+        return Adapter::Rtx;
+    }
+    match cards.iter().max_by_key(|card| card.2) {
+        Some((0x1002, ..)) => Adapter::Radeon,
+        Some(_) => Adapter::Other,
+        None => Adapter::Unknown,
+    }
 }
 
 pub fn detect() -> Adapter {
@@ -158,7 +175,7 @@ impl Kit {
         match self {
             Self::DirectX => !setup,
             Self::Nvidia if setup => adapter == Adapter::Rtx && state == State::Missing,
-            Self::Nvidia => adapter != Adapter::Other || state != State::Missing,
+            Self::Nvidia => !matches!(adapter, Adapter::Other | Adapter::Radeon) || state != State::Missing,
         }
     }
     pub fn remove(self, root: &Path) -> Result<()> {

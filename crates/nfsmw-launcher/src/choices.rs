@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use nfsmw_config::settings::card::{self, Card};
 use nfsmw_config::settings::look;
 use nfsmw_config::settings::setting::{Choice, Setting};
 use toml::{Table, Value};
@@ -12,8 +13,11 @@ use crate::config;
 use crate::updates::Build;
 
 /// Save one of the settings the launcher shows.
-pub fn save(path: &Path, setting: &Setting, choice: &Choice) -> Result<()> {
-    config::edit(path, |table| setting.put(table, choice))
+pub fn save(path: &Path, setting: &Setting, choice: &Choice, card: Card) -> Result<()> {
+    config::edit(path, |table| {
+        setting.put(table, choice);
+        card::settle(table, setting.key, card);
+    })
 }
 
 /// Save the folder of the player's game.
@@ -143,7 +147,7 @@ mod tests {
         for setting in &SETTINGS {
             assert!(setting.chosen(&Table::new()).is_some(), "{}", setting.key);
             for (index, choice) in setting.choices.iter().enumerate() {
-                save(&path, setting, choice).unwrap();
+                save(&path, setting, choice, Card::Unsure).unwrap();
                 assert_eq!(setting.chosen(&config::read(&path).unwrap()), Some(index), "{}", setting.key);
             }
         }

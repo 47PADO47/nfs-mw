@@ -148,14 +148,14 @@ impl App {
         if let Some(at) = pressed {
             self.set(&ui.ctx().clone(), setting, &setting.choices[at]);
         }
-        self.set_elsewhere(ui, setting);
+        self.set_elsewhere(ui, setting, chosen);
         widgets::quiet(ui, setting.help);
         ui.add_space(8.0);
     }
 
-    /// What the setting is when none of the choices is on.
-    pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting) {
-        if setting.chosen(&self.config).is_none() {
+    /// What the setting is when none of the choices that are shown is on.
+    pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting, chosen: Option<usize>) {
+        if chosen.is_none() {
             let now = setting.read(&self.config).unwrap_or_default();
             widgets::quiet(ui, format!("Now {now}, set in the game."));
         }
