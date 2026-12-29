@@ -22,6 +22,7 @@ pub fn show(ui: &mut Ui, build: &Build) {
         ui.horizontal_wrapped(|ui| {
             link(ui, "47PADO47", "https://github.com/47PADO47");
             link(ui, "meneerprins", "https://github.com/meneerprins");
+            link(ui, "FenixUzb", "https://github.com/FenixUzb");
             link(ui, t!("about-everyone"), &format!("{repo}/graphs/contributors"));
         });
         widgets::section(ui, t!("about-licenses"));
