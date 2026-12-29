@@ -24,6 +24,10 @@ The native renderer runs AMD's FSR 4 under DirectX 12 on a Radeon. Put `amd_fide
 (`Kits/FidelityFX/signedbin`, tag v2.4.0) next to the game, with `dxcompiler.dll` and `dxil.dll`, and start with
 `--backend dx12 --upscaler fsr4` (or Auto). Without them the game falls back to FSR 3.
 
+The launcher can fetch all four for a Radeon player: **AMD FSR 4** under Settings, see
+[optional graphics files](windows-releases.md#optional-graphics-files). A game started by the launcher looks for AMD's
+DLLs next to itself and then in the folder named by `FIDELITYFX_PLUGIN_DIR`.
+
 ## Controls
 
 Settings resolve independently: CLI, environment, per-user TOML, then defaults, like every other
@@ -38,10 +42,10 @@ setting.
 
 - **Render scale** is the scene's width and height as a percent of the window's, 50 to 200. `67`,
   `67%` and `0.67` all mean the same.
-- **Upscaler** is `auto`, `fsr1`, `bilinear`, `off` or `fsr3` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
-  storage limits it needs: 4 storage textures and 8 storage buffers per stage; not OpenGL). The Bevy renderer has
-  `fsr3` in the default build (the `fsr3` feature) and `dlss` with the `dlss` or `dlss-mock` feature. `fsr4` is not
-  built yet. A renderer without the one asked for runs the next best along the fallback chain at the render size of
+- **Upscaler** is `auto`, `fsr1`, `bilinear`, `off`, `fsr3` or `fsr4` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
+  storage limits it needs: 4 storage textures and 8 storage buffers per stage; not OpenGL. `fsr4` on a Radeon under DX12, see [FSR 4](#fsr-4)). The Bevy renderer has
+  `fsr3` in the default build (the `fsr3` feature) and `dlss` with the `dlss` or `dlss-mock` feature. It does not have
+  `fsr4`. A renderer without the one asked for runs the next best along the fallback chain at the render size of
   its quality mode, and logs the downgrade (`dlss` on the native renderer is `fsr3`, or `fsr1` without the limits). See
   [renderers.md](renderers.md).
 - **Upscale quality** is `auto`, `native`, `quality`, `balanced`, `performance` or `ultra_performance`. It only

@@ -70,6 +70,7 @@ pub(super) fn signature(kit: Kit, path: &Path) -> Result<()> {
         let publisher = match kit {
             Kit::Nvidia => "NVIDIA Corporation",
             Kit::DirectX => "Microsoft Corporation",
+            Kit::Amd => "Advanced Micro Devices",
         };
         let matches = status == 0 && signer(&trust).as_deref() == Some(publisher);
         trust.dwStateAction = WTD_STATEACTION_CLOSE;

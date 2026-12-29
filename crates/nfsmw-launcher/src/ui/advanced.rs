@@ -84,16 +84,8 @@ impl App {
         if setting.key == "backend" {
             self.vendor_row(ui, crate::vendor::Kit::DirectX);
         }
-        if setting.key == "upscaler"
-            && card == card::Card::Radeon
-            && !["amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll"]
-                .iter()
-                .all(|name| self.paths.build.join(name).is_file())
-        {
-            widgets::quiet(
-                ui,
-                "FSR 4 needs the AMD FSR SDK runtime files beside the game. Until then, it falls back to FSR 3.",
-            );
+        if setting.key == "upscaler" && card == card::Card::Radeon {
+            self.vendor_row(ui, crate::vendor::Kit::Amd);
         }
         ui.add_space(8.0);
     }

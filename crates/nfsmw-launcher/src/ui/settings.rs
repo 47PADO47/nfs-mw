@@ -90,6 +90,7 @@ impl App {
             self.interface_row(ui);
             if short {
                 self.vendor_row(ui, crate::vendor::Kit::Nvidia);
+                self.vendor_row(ui, crate::vendor::Kit::Amd);
             }
         }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
@@ -110,6 +111,7 @@ impl App {
         }
         if column == 0 && !short {
             self.vendor_row(ui, crate::vendor::Kit::Nvidia);
+            self.vendor_row(ui, crate::vendor::Kit::Amd);
         }
         if all && column == 0 {
             self.exchange_rows(ui);

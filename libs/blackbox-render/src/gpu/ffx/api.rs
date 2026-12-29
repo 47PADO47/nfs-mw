@@ -23,14 +23,29 @@
 
 //! The part of AMD's FidelityFX API (FSR SDK 2.4.0, MIT headers) that the upscaler needs: `ffx_api.h`,
 //! `ffx_upscale.h` and `dx12/ffx_api_dx12.h`. AMD's signed DLLs are loaded at run time from the folder of the
-//! program and are not part of this repository.
+//! program, or from the folder the launcher downloaded them to, and are not part of this repository.
 use std::ffi::{c_char, c_void};
 use std::os::windows::ffi::OsStrExt;
+use std::path::PathBuf;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
 use windows::core::Interface;
 use windows::core::{PCWSTR, s};
 
 const LOADER: &str = "amd_fidelityfx_loader_dx12.dll";
+/// The launcher names the folder of its download here, for the game it starts.
+const FOLDER: &str = "FIDELITYFX_PLUGIN_DIR";
+
+/// A loader next to the program wins over a downloaded one.
+fn locate() -> Result<PathBuf, String> {
+    let beside = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(LOADER);
+    if beside.is_file() {
+        return Ok(beside);
+    }
+    std::env::var_os(FOLDER)
+        .map(|folder| PathBuf::from(folder).join(LOADER))
+        .filter(|path| path.is_absolute() && path.is_file())
+        .ok_or_else(|| format!("{LOADER} is neither next to the program nor in {FOLDER}"))
+}
 
 pub(super) const CREATE_UPSCALE: u64 = 0x0001_0000;
 pub(super) const DISPATCH_UPSCALE: u64 = 0x0001_0001;
@@ -206,11 +221,7 @@ pub(super) struct Entry {
 
 impl Entry {
     pub(super) fn load() -> Result<Self, String> {
-        let folder = std::env::current_exe().map_err(|e| e.to_string())?;
-        let path = folder.with_file_name(LOADER);
-        if !path.is_file() {
-            return Err(format!("{LOADER} is not next to the program"));
-        }
+        let path = locate()?;
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         // SAFETY: a terminated absolute path; the altered search path finds the upscaler DLL next to the loader.
         let module = unsafe { LoadLibraryExW(PCWSTR(wide.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH) }
