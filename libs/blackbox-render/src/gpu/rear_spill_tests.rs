@@ -3,7 +3,7 @@ use super::*;
 // Look down on the receiver. The rear axis is +X, and one metre spans about 30 pixels.
 #[test]
 #[ignore = "requires GPU"]
-fn rear_spill_rolls_under_the_lamp_and_keeps_blue_fill_out_of_the_red_pool() {
+fn rear_spill_fades_under_the_bumper_without_removing_the_blue_night_fill() {
     let _gpu = test_support::serial();
     let mut r = test_support::headless((192, 192)).unwrap();
     let flat = upload(&mut r, [128, 128, 255, 255]);
@@ -28,7 +28,7 @@ fn rear_spill_rolls_under_the_lamp_and_keeps_blue_fill_out_of_the_red_pool() {
         range: 5.0,
         outer_cos: 0.15,
         inner_cos: 0.72,
-        color: [0.65, 0.00325, 0.0],
+        color: [0.325, 0.325 * 0.045, 0.325 * 0.008],
         upper_plane: None,
         casts_shadow: false,
         shadow_exclude: None,
@@ -52,8 +52,16 @@ fn rear_spill_rolls_under_the_lamp_and_keeps_blue_fill_out_of_the_red_pool() {
             let profile = [60, 83, 96, 108, 119, 130, 178].map(gain);
             assert!(gain(96) > 0 && gain(96) < gain(119), "bumper fade at {grey} {dampness}: {profile:?}");
             assert!(gain(119) > gain(178), "the far side fades away");
-            let peak = &lit[offset(119)..offset(119) + 3];
-            assert!(peak[0] > peak[2] && peak[2] < unlit[offset(119) + 2], "{grey} {dampness} {peak:?}");
+            for x in 60..179 {
+                for c in 0..3 {
+                    let i = offset(x) + c;
+                    assert!(lit[i] >= unlit[i], "ambient channel {c} at {grey} {dampness} {x}");
+                }
+            }
+            let high = LocalLight { position: [0.0, 0.0, 1.65], ..lamp };
+            r.set_local_lights_with_tails(&[high], 0..1);
+            let suv = render(&mut r);
+            assert!(suv[offset(87)] > lit[offset(87)], "higher lamps should reach under the bumper");
             r.set_local_lights(&[lamp]);
             let ordinary = render(&mut r);
             assert_eq!(ordinary[offset(96)], unlit[offset(96)], "ordinary cones regain their angular cutoff");

@@ -28,7 +28,7 @@ pub(super) fn pair(
         let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
         let at = transform.transform_point3(lamp.at);
         let (position, direction, colour) = match bumper_axis {
-            Some(axis) => (at, axis, Vec3::new(1.0, 0.005, 0.0)),
+            Some(axis) => (at, axis, Vec3::new(1.0, 0.045, 0.008)),
             None => (at + rear * 0.15, (rear - up * 0.35).normalize_or_zero(), Vec3::new(1.0, 0.025, 0.012)),
         };
         LocalLight {

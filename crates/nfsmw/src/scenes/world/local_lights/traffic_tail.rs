@@ -38,7 +38,7 @@ pub(super) fn emit<'a>(
         }
         let lamps = car.lamps.flare_lamps(car.state.adaptive);
         let strength = match car.state.brake > 0.0 {
-            true => 0.65,
+            true => 0.325,
             false => 0.15,
         };
         // Lens normals can point outwards or upwards. Keep the two pools aligned with the bumper
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(lights.len(), 1);
         assert_eq!(lights[0].position, [9.8, 0.9, 1.25]);
         assert_eq!(lights[0].direction, Vec3::NEG_X.to_array());
-        assert_eq!(lights[0].color[2], 0.0);
+        assert!(lights[0].color[0] > lights[0].color[2]);
     }
 
     #[test]
@@ -122,7 +122,11 @@ mod tests {
         let at = [Vec3::X * 15.0];
         let rear = |state| spill(&at, state, 1.0, 12);
         assert_eq!(rear(on).len(), 2);
-        assert!(rear(braking)[0].color[0] > 3.0 * rear(on)[0].color[0]);
+        let running = rear(on)[0].color;
+        let stop = rear(braking)[0].color;
+        assert_eq!(running[0], 0.15);
+        assert!(stop[0] > 2.0 * running[0] && stop[0] < 2.3 * running[0]);
+        assert!(stop[0] > stop[1] && stop[1] > stop[2] && stop[2] > 0.0);
         assert_eq!(rear(LampState { broken: 8, ..braking }).len(), 1);
         assert!(rear(LampState { broken: 24, ..braking }).is_empty());
         assert!(rear(LampState { dark: true, ..braking }).is_empty());
