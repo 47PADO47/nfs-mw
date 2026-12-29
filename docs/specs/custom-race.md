@@ -277,7 +277,8 @@ availability for saves without a complete score table, including the last comple
 
 Turn on **Time Trial** in Custom Race options for a single-player Sprint or Circuit. The only other
 choices are the number of laps (Circuit) and **Ghost**. There are no opponents, traffic or police.
-The clock stays at noon in clear weather. Turning the option off restores the previous race options.
+The clock stays at noon with sunny weather and a fixed cloud amount of 0.15. Turning the option
+off restores the previous race options.
 Career, Quick Play, split screen and the stock rules do not start a trial.
 
 - Car Select shows the track best across cars and the best with this model. A Circuit time covers

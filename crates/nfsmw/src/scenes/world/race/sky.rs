@@ -29,8 +29,15 @@ impl Time {
     }
 }
 
+/// Only the fixed sunny Time Trial uses scattered clouds. The player's
+/// Clear choice in ordinary races retains the normal clear sky.
+fn trial_clouds(trial: bool, mode: WeatherMode) -> Option<f32> {
+    (trial && mode == WeatherMode::Clear).then_some(0.15)
+}
+
 struct Weather {
     chosen: WeatherMode,
+    held_clouds: Option<f32>,
     /// What the panels held by hand: the clouds, the wet of the road and the rain.
     clouds: Option<f32>,
     wet: Option<f32>,
@@ -60,7 +67,7 @@ impl WorldScene {
     }
 
     /// Starts a race under what was chosen for it. The clock runs on from its time; the weather stays.
-    pub(super) fn wear_race_sky(&mut self, time: Option<DayTime>, weather: Option<WeatherMode>) {
+    pub(super) fn wear_race_sky(&mut self, time: Option<DayTime>, weather: Option<WeatherMode>, trial: bool) {
         if let Some(chosen) = time {
             let had_cycle = self.sun.cycle().is_some();
             self.race_sky.time = Some(Time { chosen, before: self.day.clone(), had_cycle });
@@ -68,14 +75,16 @@ impl WorldScene {
             self.update_day(0.0, true);
         }
         if let Some(chosen) = weather {
+            let held_clouds = trial_clouds(trial, chosen);
             self.race_sky.weather = Some(Weather {
                 chosen,
+                held_clouds,
                 clouds: self.atmosphere.override_amount(),
                 wet: self.wet_road.override_amount.take(),
                 rain: self.rain.setting(),
             });
             self.rain.configure(FREE_RAIN.0, FREE_RAIN.1);
-            self.hold_clouds(None);
+            self.hold_clouds(held_clouds);
             self.start_race_weather(chosen);
         }
         self.reflection_last = None;
@@ -94,7 +103,7 @@ impl WorldScene {
         if self.rain.setting() == FREE_RAIN {
             self.rain.configure(before.rain.0, before.rain.1);
         }
-        if self.atmosphere.override_amount().is_none() {
+        if self.atmosphere.override_amount() == before.held_clouds {
             self.hold_clouds(before.clouds);
         }
         self.wet_road.override_amount = self.wet_road.override_amount.or(before.wet);
@@ -109,6 +118,14 @@ impl WorldScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_clear_time_trial_holds_scattered_clouds() {
+        assert_eq!(trial_clouds(true, WeatherMode::Clear), Some(0.15));
+        assert_eq!(trial_clouds(false, WeatherMode::Clear), None);
+        assert_eq!(trial_clouds(true, WeatherMode::LightRain), None);
+        assert_eq!(trial_clouds(false, WeatherMode::Cloudy), None);
+    }
 
     #[test]
     fn a_temporary_night_releases_the_cycle_before_the_fixed_sun_returns() {
