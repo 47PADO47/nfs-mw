@@ -23,6 +23,19 @@ impl Page {
         }
     }
 
+    pub fn title(self) -> String {
+        use crate::i18n::t;
+
+        match self {
+            Self::Play => t!("play"),
+            Self::Files => t!("game-files"),
+            Self::Settings => t!("settings"),
+            Self::Mods => t!("mods"),
+            Self::Updates => t!("updates"),
+            Self::About => t!("about"),
+        }
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|page| page.label().to_lowercase().starts_with(&name.to_lowercase()))
     }

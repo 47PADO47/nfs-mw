@@ -1,5 +1,6 @@
 //! Starting the game, and saying what went wrong when it does not come up.
 
+use crate::i18n::t;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -46,12 +47,18 @@ pub struct Running {
 /// How a run ended badly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
-    /// What happened, in a sentence.
-    pub told: String,
+    starting: bool,
+    code: Option<i32>,
     /// The end of what the game wrote.
     pub lines: Vec<String>,
     /// The folder with the whole log.
     pub folder: PathBuf,
+}
+
+impl Failure {
+    pub fn told(&self) -> String {
+        told(self.code, self.starting, &self.lines)
+    }
 }
 
 /// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
@@ -74,11 +81,7 @@ fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command
 
 /// Start the game. `hidden` keeps it off the screen and silent, for a run that takes pictures of the launcher.
 pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, hidden: bool) -> Result<Running> {
-    ensure!(
-        paths.game.is_file(),
-        "{} is not beside the launcher. Unpack the whole download into one folder.",
-        name(&paths.game)
-    );
+    ensure!(paths.game.is_file(), t!("play-missing-exe", name = name(&paths.game)));
     std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
     let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
@@ -113,9 +116,9 @@ impl Running {
         if lines.is_empty() {
             lines = tail(&self.log);
         }
-        let told = told(status.code(), self.since.elapsed() < START, &lines);
+        let starting = self.since.elapsed() < START;
         let folder = self.output.parent().map(Path::to_path_buf).unwrap_or_default();
-        Some(Err(Failure { told, lines, folder }))
+        Some(Err(Failure { starting, code: status.code(), lines, folder }))
     }
 }
 
@@ -148,23 +151,26 @@ fn plain(line: &str) -> String {
 
 /// What went wrong, in the game's own words when it gave any.
 fn told(code: Option<i32>, starting: bool, lines: &[String]) -> String {
-    let when = if starting { "The game did not start." } else { "The game stopped with an error." };
+    let when = match starting {
+        true => t!("play-did-not-start"),
+        false => t!("play-stopped-with-error"),
+    };
     let error = lines.iter().rev().find_map(|line| line.strip_prefix("Error: ").or(line.strip_prefix("error: ")));
     if let Some(error) = error {
-        return format!("{when} It says: {error}");
+        return t!("play-logged-error", when = when, error = error);
     }
     if lines.iter().any(|line| line.contains("panicked at")) {
-        return format!("{when} This is a fault in the game, not in your files. The log below helps to fix it.");
+        return t!("play-panic", when = when);
     }
     match code.map(|code| code as u32) {
         Some(0xC000_0135) => {
-            format!("{when} A file (DLL) it needs is missing. Unpack the whole download into one folder.")
+            t!("play-missing-dll", when = when)
         }
         Some(code) if code >= 0xC000_0000 => {
-            format!("{when} Windows ended it (code {code:#010X}). Often an update of the graphics driver helps.")
+            t!("play-windows-error", when = when, code = format!("{code:#010X}"))
         }
-        Some(code) => format!("{when} It ended with code {code}."),
-        None => when.to_owned(),
+        Some(code) => t!("play-exit-code", when = when, code = code.to_string()),
+        None => when,
     }
 }
 

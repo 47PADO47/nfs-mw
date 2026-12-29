@@ -1,5 +1,6 @@
 //! One reviewed transaction per package. A failure only blocks its dependents.
 use super::{Install, install};
+use crate::i18n::t;
 use crate::job::Progress;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,18 +15,14 @@ pub struct Outcome {
 impl Outcome {
     pub fn summary(&self) -> String {
         let total = self.installed.len() + self.failed.len() + self.remaining;
-        let noun = match total {
-            1 => "mod",
-            _ => "mods",
-        };
-        let mut line = format!("Installed {} of {total} {noun}.", self.installed.len());
+        let mut parts = vec![t!("sources-installed-count", installed = self.installed.len(), count = total)];
         if !self.failed.is_empty() {
-            line.push_str(&format!(" {} failed.", self.failed.len()));
+            parts.push(t!("sources-failed-count", count = self.failed.len()));
         }
         if self.remaining > 0 {
-            line.push_str(&format!(" Cancelled with {} left.", self.remaining));
+            parts.push(t!("sources-cancelled-count", count = self.remaining));
         }
-        line
+        parts.join(" ")
     }
 }
 

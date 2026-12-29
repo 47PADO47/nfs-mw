@@ -1,5 +1,6 @@
 //! Human-readable relationships between installed mods. Installation always goes through Sources.
 use super::widgets::{self, Mark, Tone};
+use crate::i18n::t;
 use crate::{
     app::App,
     library::{Item, Library},
@@ -41,12 +42,12 @@ fn relations<'a>(library: &'a Library, item: &'a Item) -> Vec<Note<'a>> {
         let title = other.map(name).or_else(|| hint.map(str::to_owned)).unwrap_or_else(|| short(id));
         let (label, action, met) = match other {
             Some(m) if !matches(req, m) => {
-                (format!("Needs a different version of {title}"), Some(Action::Install(id, req, hint.is_some())), false)
+                (t!("mod-needs-version", name = title), Some(Action::Install(id, req, hint.is_some())), false)
             }
-            Some(m) if !m.row.enabled => (format!("Needs {title}"), Some(Action::Switch(id, true)), false),
-            Some(m) if m.row.loaded => (format!("Works with {title}"), None, true),
-            Some(_) => (format!("Needs {title} to load"), None, false),
-            None => (format!("Needs {title}"), Some(Action::Install(id, req, hint.is_some())), false),
+            Some(m) if !m.row.enabled => (t!("mod-needs", name = title), Some(Action::Switch(id, true)), false),
+            Some(m) if m.row.loaded => (t!("mod-works-with", name = title), None, true),
+            Some(_) => (t!("mod-needs-loaded", name = title), None, false),
+            None => (t!("mod-needs", name = title), Some(Action::Install(id, req, hint.is_some())), false),
         };
         notes.push(Note { label, action, met });
     }
@@ -60,14 +61,14 @@ fn relations<'a>(library: &'a Library, item: &'a Item) -> Vec<Note<'a>> {
                 || other.conflicts.get(&item.row.id).is_some_and(|req| matches(req, item)))
         {
             notes.push(Note {
-                label: format!("Conflicts with {}", name(other)),
+                label: t!("mod-conflicts", name = name(other)),
                 action: Some(Action::Switch(id, false)),
                 met: false,
             });
             continue;
         }
         if other.row.loaded && item.recommends.get(id).is_some_and(|req| matches(req, other)) {
-            notes.push(Note { label: format!("Works with {}", name(other)), action: None, met: true });
+            notes.push(Note { label: t!("mod-works-with", name = name(other)), action: None, met: true });
         }
     }
     notes
@@ -78,8 +79,17 @@ pub(super) fn problem(library: &Library, item: &Item) -> String {
         .into_iter()
         .find(|note| !note.met)
         .map(|note| note.label)
-        .or_else(|| item.row.reason.clone())
-        .unwrap_or_else(|| "Cannot load this mod".into())
+        .or_else(|| rejection(item))
+        .unwrap_or_else(|| t!("mod-cannot-load"))
+}
+
+fn rejection(item: &Item) -> Option<String> {
+    let english = item.row.reason.as_deref()?;
+    Some(
+        item.rejection
+            .as_ref()
+            .map_or_else(|| english.to_owned(), |reason| crate::i18n::mod_reason::show(reason, english)),
+    )
 }
 
 impl App {
@@ -88,7 +98,7 @@ impl App {
         if item.row.enabled
             && !item.row.loaded
             && !notes.iter().any(|note| !note.met)
-            && let Some(reason) = &item.row.reason
+            && let Some(reason) = rejection(item)
         {
             widgets::marked(ui, Mark::Bad, reason);
         }
@@ -97,8 +107,8 @@ impl App {
             match note.action {
                 Some(Action::Switch(id, on)) => {
                     let label = match on {
-                        true => "Turn it on",
-                        false => "Turn it off",
+                        true => t!("mod-turn-on"),
+                        false => t!("mod-turn-off"),
                     };
                     if widgets::button_sized(ui, Tone::Plain, label, 15.).clicked() {
                         self.toggle_mod(ui.ctx(), id);
@@ -106,8 +116,8 @@ impl App {
                 }
                 Some(Action::Install(id, req, known)) => {
                     let label = match known {
-                        true => "Install it",
-                        false => "Find in sources",
+                        true => t!("mod-install-dependency"),
+                        false => t!("mod-find-source"),
                     };
                     if widgets::button_sized(ui, Tone::Main, label, 16.).clicked() {
                         self.find_requirement(ui.ctx(), id, req);

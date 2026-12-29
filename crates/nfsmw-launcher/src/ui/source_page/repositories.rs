@@ -1,5 +1,6 @@
 //! Remember the chosen sources separately from any listing or network request.
 use super::{App, Browser, Context, Job, Mark, Repo, Tone, Ui, egui, sources, theme, widgets};
+use crate::i18n::t;
 use crate::{config, sources::saved::Saved, ui::mods};
 
 impl Browser {
@@ -35,7 +36,7 @@ impl App {
             if Saved::needs_migration(&settings)
                 && let Err(e) = saved.save(&self.paths.launcher)
             {
-                self.message = Some((Mark::Caution, format!("Could not save sources. {e}")));
+                self.message = Some((Mark::Caution, t!("sources-save-error", error = e.to_string())));
             }
             self.browser.link = saved.active();
             self.browser.saved = Some(saved);
@@ -60,7 +61,7 @@ impl App {
         if self.browser.saved.as_ref().is_none_or(|old| old.links != saved.links)
             && let Err(error) = saved.save(&self.paths.launcher)
         {
-            self.message = Some((Mark::Caution, format!("Could not save sources. {error}")));
+            self.message = Some((Mark::Caution, t!("sources-save-error", error = error.to_string())));
             return;
         }
         self.browser.link = saved.active();
@@ -77,7 +78,8 @@ impl App {
             if let Some(saved) = &self.browser.saved
                 && !saved.links.is_empty()
             {
-                let button = widgets::button_sized(ui, Tone::Plain, &format!("Saved ({})", saved.links.len()), 15.);
+                let button =
+                    widgets::button_sized(ui, Tone::Plain, t!("sources-saved-count", count = saved.links.len()), 15.);
                 mods::popup(&button, |ui| {
                     ui.set_width(340.);
                     egui::ScrollArea::vertical().max_height(240.).show(ui, |ui| {
@@ -95,7 +97,7 @@ impl App {
                             }
                         }
                     });
-                    if widgets::button_sized(ui, Tone::Plain, "Add source", 15.).clicked() {
+                    if widgets::button_sized(ui, Tone::Plain, t!("sources-add"), 15.).clicked() {
                         choice = Some(String::new());
                         ui.close();
                     }
@@ -110,7 +112,7 @@ impl App {
                 .hint_text("https://github.com/owner/repository")
                 .font(theme::body(16.))
                 .vertical_align(egui::Align::Center);
-            let input = ui.add_sized([ui.available_width() - 212., 32.], field);
+            let input = ui.add_sized([(ui.available_width() - 265.).max(140.), 32.], field);
             if input.changed() {
                 self.message = None;
                 self.browser.reset();
@@ -120,8 +122,8 @@ impl App {
                 .as_ref()
                 .is_ok_and(|repo| self.browser.saved.as_ref().is_some_and(|s| s.links.contains(&repo.link())));
             let label = match known {
-                true => "Refresh",
-                false => "Add",
+                true => t!("refresh"),
+                false => t!("add"),
             };
             let submit = widgets::button_sized(ui, Tone::Plain, label, 16.).clicked()
                 || (input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
@@ -130,7 +132,7 @@ impl App {
                 input.request_focus();
                 return;
             }
-            let remove = known && widgets::button_sized(ui, Tone::Plain, "Remove", 15.).clicked();
+            let remove = known && widgets::button_sized(ui, Tone::Plain, t!("remove"), 15.).clicked();
             if submit || remove || picked || (pasted && parsed.is_ok()) {
                 match parsed {
                     Ok(repo) => self.change_source(ui.ctx(), &repo, remove),
@@ -190,7 +192,7 @@ impl App {
                 if let Some(found) = &local
                     && marks.order.iter().any(|&i| list.mods[i].id == found.id)
                 {
-                    self.message = Some((Mark::Caution, "These mods need each other in a loop.".into()));
+                    self.message = Some((Mark::Caution, t!("sources-cycle")));
                     return;
                 }
                 self.browser.marks = marks;

@@ -1,4 +1,5 @@
 use super::{Browser, Catalog, Category, ScrollArea, Status, Tone, Ui, size, theme, widgets};
+use crate::i18n::t;
 use crate::ui::mods;
 use eframe::egui::{self, RichText, Sense, vec2};
 use std::collections::BTreeMap;
@@ -9,26 +10,28 @@ impl Browser {
         for entry in &catalog.list.mods {
             *counts.entry(Category::parse(&entry.category).unwrap_or_default()).or_insert(0usize) += 1;
         }
-        let mut categories = vec![(None, "All categories".into())];
-        categories.extend(counts.into_iter().map(|(cat, count)| (Some(cat), format!("{} ({count})", cat.label()))));
+        let mut categories = vec![(None, t!("all-categories"))];
+        categories.extend(counts.into_iter().map(|(cat, count)| {
+            (Some(cat), t!("category-count", name = crate::i18n::tables::category(cat), count = count))
+        }));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5., 4.);
             let width = (ui.available_width() - 570.).clamp(112., 300.);
             ui.add_sized(
                 vec2(width, 30.),
                 egui::TextEdit::singleline(&mut self.search)
-                    .hint_text(RichText::new("Search mods").color(theme::QUIET))
+                    .hint_text(RichText::new(t!("mods-search")).color(theme::QUIET))
                     .font(theme::body(16.))
                     .vertical_align(egui::Align::Center),
             );
             mods::category(ui, &categories, &mut self.category);
             for (status, label) in [
-                (Status::All, "All"),
-                (Status::New, "Not installed"),
-                (Status::Update, "Updates"),
-                (Status::Installed, "Installed"),
+                (Status::All, t!("sources-all")),
+                (Status::New, t!("sources-new")),
+                (Status::Update, t!("updates")),
+                (Status::Installed, t!("installed")),
             ] {
-                if mods::filter_button(ui, label, self.status == status) {
+                if mods::filter_button(ui, &label, self.status == status) {
                     self.status = status;
                 }
             }
@@ -66,7 +69,7 @@ impl Browser {
             let mut selected = all;
             let response = ui.add_enabled(
                 !shown.is_empty(),
-                egui::Checkbox::new(&mut selected, RichText::new("Select all").font(theme::strong(16.)))
+                egui::Checkbox::new(&mut selected, RichText::new(t!("sources-select-all")).font(theme::strong(16.)))
                     .indeterminate(!all && checked > 0),
             );
             if response.clicked() {
@@ -83,23 +86,22 @@ impl Browser {
             }
             let count = self.marks.order.len();
             let skipped = shown.iter().filter(|n| self.skipped.contains_key(n)).count();
-            let mut info = format!("{} shown   /   {count} marked", shown.len());
-            if skipped > 0 {
-                info.push_str(&format!("   /   {skipped} skipped"));
-            }
+            let info = match skipped {
+                0 => t!("sources-count", shown = shown.len(), marked = count),
+                _ => t!("sources-count-skipped", shown = shown.len(), marked = count, skipped = skipped),
+            };
             widgets::quiet(ui, info);
             if self.setup {
                 return;
             }
             let total = self.marks.order.iter().map(|&n| catalog.list.mods[n].size).sum();
             let label = match count {
-                0 => "Install marked".into(),
-                1 => format!("Install 1 mod ({})", size(total)),
-                _ => format!("Install {count} mods ({})", size(total)),
+                0 => t!("sources-install-marked"),
+                _ => t!("sources-install-count", count = count, size = size(total)),
             };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(count > 0, |ui| {
-                    install = widgets::button_sized(ui, Tone::Main, &label, 16.).clicked();
+                    install = widgets::button_sized(ui, Tone::Main, label, 16.).clicked();
                 });
             });
         });
@@ -113,7 +115,7 @@ impl Browser {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if shown.is_empty() {
-                    widgets::quiet(ui, "No matching mods.");
+                    widgets::quiet(ui, t!("mods-no-match"));
                 }
                 for &n in shown {
                     let item = &catalog.list.mods[n];
@@ -149,22 +151,22 @@ impl Browser {
                         let left = rect.left_center() + vec2(46., 0.);
                         let width = rect.width() - 56.;
                         let note = match item.status(catalog.library) {
-                            Status::Update => "Update",
-                            Status::Installed => "Installed",
-                            _ => item.category_name(),
+                            Status::Update => t!("update"),
+                            Status::Installed => t!("installed"),
+                            _ => super::category_name(item),
                         };
                         let (label, ink) = match (
                             self.report.as_ref().and_then(|r| r.failed.get(&item.id)),
                             self.skipped.get(&n),
                             self.marks.needed_by.get(&n),
                         ) {
-                            (Some(_), _, _) => ("Failed   /   Select for details".into(), theme::DANGER),
+                            (Some(_), _, _) => (t!("sources-failed-details"), theme::DANGER),
                             (_, Some(reason), _) => (reason.clone(), theme::CAUTION),
                             (_, _, Some(&parent)) => {
-                                (format!("Needed by {}", catalog.list.mods[parent].name), theme::SIGNAL)
+                                (t!("sources-needed-by", name = &catalog.list.mods[parent].name), theme::SIGNAL)
                             }
                             _ if unavailable.is_some() => (unavailable.unwrap_or_default(), theme::CAUTION),
-                            _ if item.blocked() => ("Contains code".into(), theme::CAUTION),
+                            _ if item.blocked() => (t!("sources-has-code"), theme::CAUTION),
                             _ => (format!("{note}   /   {}", size(item.size)), theme::QUIET),
                         };
                         widgets::line(ui, left - vec2(0., 9.), width, &item.name, theme::strong(15.5), theme::TEXT);

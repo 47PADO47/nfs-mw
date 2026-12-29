@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use blackbox_modding::host::{
-    Candidate, HostOffer, MANIFEST_FILE, MenuKind, Policy, Rejected, Setting, discover, parse, resolve,
+    Candidate, HostOffer, MANIFEST_FILE, MenuKind, Policy, RejectReason, Rejected, Setting, discover, parse, resolve,
 };
 use game_install::GameDir;
 use nfsmw_config::modding::changes::Changes;
@@ -15,6 +15,7 @@ use nfsmw_config::modding::{layers, live, menu_store, other_games, policy, row_v
 use nfsmw_config::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, parse_list, read_mode};
 use toml::Table;
 
+use crate::i18n::Language;
 use crate::order::{self, Place};
 
 /// One mod.
@@ -22,6 +23,7 @@ use crate::order::{self, Place};
 pub struct Item {
     /// What the shared manager knows: id, title, switch, why it is left out.
     pub row: Row,
+    pub rejection: Option<RejectReason>,
     pub place: Place,
     pub needs: Vec<Need>,
     pub previous: Option<PathBuf>,
@@ -50,9 +52,10 @@ pub struct Shown {
 /// Every mod, the one that wins over the others first.
 #[derive(Debug, Default)]
 pub struct Library {
+    pub language: Language,
     pub items: Vec<Item>,
     /// Folders that hold no readable mod, with the reason.
-    pub broken: Vec<(String, String)>,
+    pub broken: Vec<(String, RejectReason)>,
     pub changes: Changes,
     pub hints: crate::sources::repair::Hints,
     pub mode: ModsMode,
@@ -71,7 +74,7 @@ pub(crate) fn choice(text: &str, config: &Table) -> ModsSettings {
 
 impl Library {
     /// Read the mods in `roots`. `game` is the player's install, to tell which files of the game a mod replaces.
-    pub fn read(config_file: &Path, roots: &[PathBuf], game: Option<&Path>) -> Self {
+    pub fn read(config_file: &Path, roots: &[PathBuf], game: Option<&Path>, language: Language) -> Self {
         let text = std::fs::read_to_string(config_file).unwrap_or_default();
         let config: Table = text.parse().unwrap_or_default();
         let settings = choice(&text, &config);
@@ -100,10 +103,12 @@ impl Library {
             folders.entry(candidate.manifest.id.clone()).or_insert_with(|| candidate.dir.clone());
             manager.describe(&candidate.manifest.id, &candidate.dir, None);
         }
+        let mut rejected = BTreeMap::new();
         for Rejected { id, dir, reason, .. } in &run.rejected {
             if let Some(id) = id {
                 folders.entry(id.clone()).or_insert_with(|| dir.clone());
                 manager.describe(id, dir, Some(reason));
+                rejected.insert(id, reason);
             }
         }
         let changes = read_changes(game, &loaded, &run.ordered, &priorities);
@@ -123,17 +128,20 @@ impl Library {
         let items = manager.rows().into_iter().filter_map(|row| {
             let dir = folders.get(&row.id)?;
             let rank = ranks.get(row.id.as_str()).copied().unwrap_or(usize::MAX);
-            Some(item(row, dir, rank, &text, &manager, &offer))
+            let rejection = rejected.get(&row.id).map(|reason| (*reason).clone());
+            let mut item = item(row, dir, rank, &text, &manager, &offer, language);
+            item.rejection = rejection;
+            Some(item)
         });
         let mut items: Vec<Item> = items.collect();
         items.sort_by_key(|item| order::rank(&item.place));
         let broken = run.rejected.iter().filter(|rejected| rejected.id.is_none());
-        let broken = broken.map(|rejected| (rejected.folder.clone(), rejected.reason.to_string())).collect();
+        let broken = broken.map(|rejected| (rejected.folder.clone(), rejected.reason.clone())).collect();
         let hints = match items.iter().any(|i| !i.dependencies.is_empty()) {
             true => crate::sources::repair::Hints::read(&config_file.with_file_name("launcher.toml")),
             false => Default::default(),
         };
-        Self { items, broken, changes, mode, manager, priorities, hints }
+        Self { language, items, broken, changes, mode, manager, priorities, hints }
     }
 
     /// Switch a mod on or off, in the config file. The library is read again after it.
@@ -164,18 +172,33 @@ fn read_changes(game: Option<&Path>, loaded: &[String], found: &[Candidate], pri
     Changes::read(&dir)
 }
 
-fn item(row: Row, dir: &Path, rank: usize, config: &str, manager: &ModManager, offer: &HostOffer) -> Item {
+fn item(
+    row: Row,
+    dir: &Path,
+    rank: usize,
+    config: &str,
+    manager: &ModManager,
+    offer: &HostOffer,
+    language: Language,
+) -> Item {
     let manifest = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok().and_then(|text| parse(&text).ok());
     row.details.inventory();
-    let labels = Labels::read(dir);
+    let labels = Labels::read(dir, language);
+    let mut needs = manager.needs(&row.id, offer);
+    if language == Language::Ru
+        && let Some(manifest) = &manifest
+    {
+        crate::i18n::mod_reason::requirements(&mut needs, manifest, offer);
+    }
     let settings = manifest.iter().flat_map(|manifest| &manifest.settings).map(|setting| {
         let saved = menu_store::saved_in(config, &row.id, &setting.id);
         let value = row_value::fit(&setting.kind, saved.unwrap_or(setting.default));
         Shown { setting: labels.translate(setting), value }
     });
     Item {
+        rejection: None,
         settings: settings.collect(),
-        needs: manager.needs(&row.id, offer),
+        needs,
         place: Place {
             id: row.id.clone(),
             own: manifest.as_ref().map_or(0, |manifest| manifest.priority),
@@ -218,25 +241,49 @@ pub fn save_setting(config_file: &Path, id: &str, setting: &Setting, value: f32)
     crate::config::edit(config_file, |table| *table = changed).map_err(|error| format!("{error:#}"))
 }
 
-/// The English texts of a mod's own catalogue (`lang/en`), for settings that name a message instead of a text.
-struct Labels(BTreeMap<String, String>);
+/// Resolve a mod's own setting labels in the selected language, with its English catalogue as fallback.
+struct Labels(blackbox_i18n::Strings);
 
 impl Labels {
-    fn read(dir: &Path) -> Self {
-        let files = std::fs::read_dir(dir.join("lang/en")).into_iter().flatten().flatten().map(|entry| entry.path());
-        let texts = files.filter(|path| path.extension().is_some_and(|ext| ext == "ftl"));
-        let texts: Vec<String> = texts.filter_map(|path| std::fs::read_to_string(path).ok()).collect();
-        let lines = texts.iter().flat_map(|text| text.lines()).filter(|line| !line.starts_with(['#', ' ', '\t']));
-        let pairs = lines.filter_map(|line| line.split_once('='));
-        Self(pairs.map(|(id, text)| (id.trim().to_owned(), text.trim().to_owned())).collect())
+    fn read(dir: &Path, language: Language) -> Self {
+        use blackbox_i18n::{Catalog, Source};
+
+        let locale = language.locale();
+        let sources: Vec<_> = locale
+            .chain()
+            .into_iter()
+            .map(|locale| {
+                let entries = std::fs::read_dir(dir.join("lang").join(locale.to_string()));
+                let mut paths: Vec<_> = entries
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| path.extension().is_some_and(|ext| ext == "ftl"))
+                    .collect();
+                paths.sort();
+                let files = paths
+                    .iter()
+                    .filter_map(|path| {
+                        let name = path.file_name()?.to_string_lossy().into_owned();
+                        Some((name, std::fs::read_to_string(path).ok()?))
+                    })
+                    .collect();
+                Source { namespace: "settings".into(), locale, origin: dir.display().to_string(), files }
+            })
+            .collect();
+        let (catalog, problems) = Catalog::build(&sources, false);
+        for problem in problems {
+            log::warn!("{problem}");
+        }
+        Self(blackbox_i18n::Strings::new(locale, Vec::new(), catalog))
     }
 
     fn text(&self, text: &str) -> String {
         self.0
-            .get(text)
-            .filter(|found| !found.is_empty() && !found.contains('{'))
-            .map_or(text, String::as_str)
-            .to_owned()
+            .try_text("settings", text, &blackbox_i18n::Args::new())
+            .filter(|found| !found.is_empty())
+            .unwrap_or_else(|| text.to_owned())
     }
 
     fn translate(&self, setting: &Setting) -> Setting {

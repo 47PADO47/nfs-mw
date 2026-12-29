@@ -1,5 +1,6 @@
 //! What the launcher knows, and what happens each frame. What a press does is in [`crate::actions`]; how it looks is in [`crate::ui`].
 
+use crate::i18n::t;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,6 +14,7 @@ use toml::Table;
 use crate::choices::Own;
 use crate::exchange::Undo;
 use crate::game_files::{self, Install};
+use crate::i18n::{self, Language};
 use crate::job::{Job, take};
 use crate::library::Library;
 use crate::mod_files::Found;
@@ -57,11 +59,11 @@ pub enum Done {
 }
 
 impl Done {
-    pub fn told(&self) -> &'static str {
+    pub fn told(&self) -> String {
         match self {
-            Done::Added(_) => "Mod installed. See Installed mods for its switch and requirements.",
-            Done::Removed => "The mod is removed.",
-            Done::Cancelled => "Import cancelled. Your mods are unchanged.",
+            Done::Added(_) => t!("mod-installed"),
+            Done::Removed => t!("mod-removed"),
+            Done::Cancelled => t!("mod-cancelled"),
         }
     }
 }
@@ -133,11 +135,10 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(ctx: &Context, paths: Paths, shot: Option<Shot>) -> Self {
+    pub fn new(ctx: &Context, paths: Paths, shot: Option<Shot>, settings: &Table) -> Self {
         ui::theme::install(ctx);
         let build = Build::read(&paths.build);
-        let settings = config::read(&paths.launcher).unwrap_or_default();
-        let own = Own::read(&settings, &build);
+        let own = Own::read(settings, &build);
         let source = updates::Source::of(&own, &build);
         let first = !paths.config.is_file();
         let mut app = Self {
@@ -154,7 +155,7 @@ impl App {
             found: Vec::new(),
             searching: Some(Job::start(ctx, |_| game_files::search())),
             places: Vec::new(),
-            setup_games: crate::choices::SetupGames::read(&settings),
+            setup_games: crate::choices::SetupGames::read(settings),
             picking: None,
             discs: Vec::new(),
             xbox: Default::default(),
@@ -201,7 +202,7 @@ impl App {
             }
         }
         if app.setup.is_some() {
-            app.browser.begin_setup(ctx, &settings, app.paths.launcher.clone());
+            app.browser.begin_setup(ctx, settings, app.paths.launcher.clone());
         }
         if app.own.check_updates {
             app.check_updates(ctx);
@@ -240,6 +241,34 @@ impl App {
         self.game.as_ref().map(|game| game.dir.as_path())
     }
 
+    fn title(ctx: &Context) {
+        ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(i18n::t!("window-title")));
+    }
+
+    pub fn language_switch(&mut self, ui: &mut Ui) {
+        let current = i18n::current();
+        let pressed = ui.push_id("launcher language", |ui| {
+            ui.horizontal(|ui| {
+                let mut selected = None;
+                for language in Language::ALL {
+                    if ui.selectable_label(language == current, language.name()).clicked() {
+                        selected = Some(language);
+                    }
+                }
+                selected
+            })
+            .inner
+        });
+        let Some(language) = pressed.inner.filter(|&language| self.own.language != Some(language)) else { return };
+        self.own.language = Some(language);
+        i18n::set(language);
+        Self::title(ui.ctx());
+        self.message = None;
+        self.browser.forget_skipped();
+        self.graphics_files.clear_message();
+        self.save_own(ui.ctx());
+    }
+
     /// Read the mods again, on a thread.
     pub fn read_library(&mut self, ctx: &Context) {
         if self.reading.is_some() {
@@ -248,7 +277,8 @@ impl App {
         }
         let (file, game) = (self.paths.config.clone(), self.game_dir().map(Path::to_path_buf));
         let roots = policy::roots(Some(&file), self.own.mods_dir.as_deref());
-        self.reading = Some(Job::start(ctx, move |_| Library::read(&file, &roots, game.as_deref())));
+        let language = i18n::current();
+        self.reading = Some(Job::start(ctx, move |_| Library::read(&file, &roots, game.as_deref(), language)));
     }
 
     /// Take what the threads have finished.
@@ -258,7 +288,9 @@ impl App {
             self.use_found(ctx);
         }
         if let Some(library) = take(&mut self.reading) {
-            self.library = Rc::new(library);
+            if library.language == i18n::current() {
+                self.library = Rc::new(library);
+            }
             if std::mem::take(&mut self.stale) {
                 self.read_library(ctx);
             }

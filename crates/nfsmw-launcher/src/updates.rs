@@ -3,6 +3,7 @@
 //! The question holds the repository, the branch and this build's own revision, and a fixed program name. Nothing about the player or the
 //! PC is in it. A check only reads metadata. Package downloads need an explicit click.
 
+use crate::i18n::t;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -59,9 +60,9 @@ impl Build {
 
     pub fn label(&self) -> String {
         if let Some(version) = &self.version {
-            return format!("Version {version}");
+            return t!("build-version", version = version);
         }
-        self.short().map_or_else(|| "Most Wanted".to_string(), |short| format!("Version {short}"))
+        self.short().map_or_else(|| "Most Wanted".to_string(), |short| t!("build-version", version = short))
     }
 
     /// The first letters of the revision, as people write it.
@@ -125,12 +126,12 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Kind::New => "New",
-            Kind::Fixed => "Fixed",
-            Kind::Faster => "Faster",
-            Kind::Other => "Other",
+            Kind::New => t!("updates-kind-new"),
+            Kind::Fixed => t!("updates-kind-fixed"),
+            Kind::Faster => t!("updates-kind-faster"),
+            Kind::Other => t!("updates-kind-other"),
         }
     }
 }
@@ -181,7 +182,7 @@ fn branch(source: &Source, build: &Build, agent: &Agent) -> Result<Answer> {
             let Some(release) = get(agent, &format!("{api}/releases/latest"))? else {
                 bail!("There is no download yet.");
             };
-            let tag = release["tag_name"].as_str().context("the release has no name")?.to_owned();
+            let tag = release["tag_name"].as_str().with_context(|| t!("updates-release-nameless"))?.to_owned();
             let page = format!("{site}/releases/tag/{tag}");
             (tag.clone(), release["name"].as_str().filter(|name| !name.is_empty()).unwrap_or(&tag).to_owned(), page)
         }
@@ -192,7 +193,7 @@ fn branch(source: &Source, build: &Build, agent: &Agent) -> Result<Answer> {
         get(agent, &format!("{api}/compare/{revision}...{target}?per_page={per_page}&page={page}"))
     };
     let Some(summary) = compare(1, 2)? else { return Ok(Answer::Unknown { page }) };
-    let count = summary["ahead_by"].as_u64().context("GitHub gave an answer this version does not know")?;
+    let count = summary["ahead_by"].as_u64().with_context(|| t!("updates-github-unknown"))?;
     if count == 0 {
         return Ok(Answer::Current);
     }
@@ -217,15 +218,20 @@ fn agent() -> Agent {
 /// The answer at `url`; `None` when there is nothing there.
 pub(crate) fn get(agent: &Agent, url: &str) -> Result<Option<Value>> {
     let request = agent.get(url).header("Accept", "application/vnd.github+json");
-    let mut answer = request.call().context("GitHub cannot be reached. Is the PC online?")?;
+    let mut answer = request.call().with_context(|| t!("updates-github-offline"))?;
     match answer.status().as_u16() {
         200 => {}
         404 | 422 => return Ok(None),
-        403 | 429 => bail!("GitHub takes no more questions from this connection for now. Try again in an hour."),
-        status => bail!("GitHub answered with error {status}"),
+        403 | 429 => bail!(t!("updates-github-limit")),
+        status => bail!(t!("updates-github-error", status = format!("{status}"))),
     }
-    let text = answer.body_mut().with_config().limit(MOST_BYTES).read_to_string().context("reading GitHub's answer")?;
-    Ok(Some(serde_json::from_str(&text).context("GitHub gave an answer this version does not know")?))
+    let text = answer
+        .body_mut()
+        .with_config()
+        .limit(MOST_BYTES)
+        .read_to_string()
+        .with_context(|| t!("updates-github-reading"))?;
+    Ok(Some(serde_json::from_str(&text).with_context(|| t!("updates-github-unknown"))?))
 }
 
 /// The commits that mean something to a player, the latest first: their titles without the marks the project puts on them.

@@ -1,5 +1,6 @@
 //! Questions the launcher asks before it copies or removes something.
 
+use crate::i18n::t;
 use std::path::PathBuf;
 
 use eframe::egui::{Align2, Area, Color32, Frame, Id, Margin, Order, Stroke, Ui, vec2};
@@ -53,7 +54,7 @@ impl App {
                 match dialog {
                     Dialog::Copy(into) => copy(ui, into, self.discs.len()),
                     Dialog::Add(_) if self.reading.is_some() => {
-                        widgets::quiet(ui, "Checking installed versions…");
+                        widgets::quiet(ui, t!("checking-installed-versions"));
                         None
                     }
                     Dialog::Add(found) => add(ui, found, &self.library),
@@ -76,25 +77,24 @@ impl App {
 }
 
 /// The two buttons at the bottom. Gives `Some(true)` for yes.
-fn answer(ui: &mut Ui, tone: Tone, yes: &str) -> Option<bool> {
+fn answer(ui: &mut Ui, tone: Tone, yes: impl AsRef<str>) -> Option<bool> {
     ui.add_space(10.0);
     let pressed = ui.horizontal(|ui| {
         let yes = widgets::button(ui, tone, yes).clicked().then_some(true);
-        yes.or(widgets::button(ui, Tone::Plain, "Cancel").clicked().then_some(false))
+        yes.or(widgets::button(ui, Tone::Plain, t!("cancel")).clicked().then_some(false))
     });
     pressed.inner
 }
 
 fn copy(ui: &mut Ui, into: &std::path::Path, discs: usize) -> Option<Reply> {
-    widgets::title(ui, "Copy the game");
-    let count = if discs == 1 { "one image".to_owned() } else { format!("{discs} images") };
-    widgets::text(ui, format!("From {count} to {}.", shown(&into.join(FOLDER))));
-    widgets::quiet(ui, "This takes a few gigabytes and some minutes. The images stay as they are.");
-    answer(ui, Tone::Main, "Copy").map(|yes| if yes { Reply::Copy(into.to_path_buf()) } else { Reply::Close })
+    widgets::title(ui, t!("copy-game"));
+    widgets::text(ui, t!("copy-disc-count", count = discs, path = shown(&into.join(FOLDER))));
+    widgets::quiet(ui, t!("copy-game-help"));
+    answer(ui, Tone::Main, t!("copy")).map(|yes| if yes { Reply::Copy(into.to_path_buf()) } else { Reply::Close })
 }
 
 fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Option<Reply> {
-    widgets::title(ui, "Add a mod");
+    widgets::title(ui, t!("add-mod"));
     let mut reply = None;
     for (index, one) in found.iter().take(6).enumerate() {
         ui.push_id(index, |ui| {
@@ -107,7 +107,7 @@ fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Optio
                 match crate::versions::compare(&item.dir, one) {
                     Ok(message) => widgets::marked(ui, Mark::Caution, &message),
                     Err(error) => {
-                        widgets::marked(ui, Mark::Bad, &error.to_string());
+                        widgets::marked(ui, Mark::Bad, crate::actions::operation_error(error));
                         return;
                     }
                 }
@@ -115,21 +115,45 @@ fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Optio
             if let Some(min) = &one.manifest.min_game
                 && !one.manifest.supports_version(env!("CARGO_PKG_VERSION"))
             {
-                widgets::marked(ui, Mark::Caution, &format!("Needs game {min} or newer. It will not load yet."));
+                widgets::marked(ui, Mark::Caution, t!("mod-min-game-blocked", version = min.to_string()));
             }
             if one.has_code {
-                let line = "This mod runs program code of its own on your PC. Add it only when you trust who made it.";
+                let line = t!("mod-code-warning");
                 widgets::marked(ui, Mark::Caution, line);
             }
-            let label = if before.is_some() { "Replace" } else { "Add" };
+            let replacing = before.is_some();
+            let label = match replacing {
+                true => t!("replace"),
+                false => t!("add"),
+            };
             let needs = crate::sources::repair::missing(one, library);
             if !needs.is_empty() {
-                widgets::quiet(ui, "Other mods are needed. Check Sources and review them before adding this copy.");
+                widgets::quiet(ui, t!("mod-dependency-help"));
                 ui.horizontal_wrapped(|ui| {
-                    if widgets::button_sized(ui, Tone::Main, &format!("{label} with requirements"), 16.).clicked() {
+                    if widgets::button_sized(
+                        ui,
+                        Tone::Main,
+                        match replacing {
+                            true => t!("replace-with-dependencies"),
+                            false => t!("add-with-dependencies"),
+                        },
+                        16.,
+                    )
+                    .clicked()
+                    {
                         reply = Some(Reply::WithRequirements(one.clone(), needs));
                     }
-                    if widgets::button_sized(ui, Tone::Plain, &format!("{label} this mod only"), 16.).clicked() {
+                    if widgets::button_sized(
+                        ui,
+                        Tone::Plain,
+                        match replacing {
+                            true => t!("replace-only-mod"),
+                            false => t!("add-only-mod"),
+                        },
+                        16.,
+                    )
+                    .clicked()
+                    {
                         reply = Some(Reply::Add(one.clone()));
                     }
                 });
@@ -142,40 +166,36 @@ fn add(ui: &mut Ui, found: &[Found], library: &crate::library::Library) -> Optio
         ui.add_space(6.0);
     }
     if found.len() > 6 {
-        widgets::quiet(ui, format!("And {} more. Add them one folder at a time.", found.len() - 6));
+        widgets::quiet(ui, t!("mod-more-found", count = found.len() - 6));
     }
-    reply.or(widgets::button(ui, Tone::Plain, "Cancel").clicked().then_some(Reply::Close))
+    reply.or(widgets::button(ui, Tone::Plain, t!("cancel")).clicked().then_some(Reply::Close))
 }
 
 fn import(ui: &mut Ui, incoming: &Incoming) -> Option<Reply> {
-    widgets::title(ui, "Import settings");
+    widgets::title(ui, t!("import-settings"));
     widgets::text(ui, &incoming.name);
     let line = match incoming.changes {
-        0 => "The file is fine, and the same as what you have.".to_owned(),
-        1 => "The file is fine. One setting changes.".to_owned(),
-        count => format!("The file is fine. {count} settings change."),
+        0 => t!("import-no-changes"),
+        count => t!("import-count", count = count),
     };
     widgets::text(ui, line);
-    widgets::quiet(
-        ui,
-        "Your game folders and mods stay as they are. A copy of your settings is kept, and you can undo this.",
-    );
+    widgets::quiet(ui, t!("import-preserve"));
     if incoming.changes == 0 {
         ui.add_space(10.0);
-        return widgets::button(ui, Tone::Plain, "Close").clicked().then_some(Reply::Close);
+        return widgets::button(ui, Tone::Plain, t!("close")).clicked().then_some(Reply::Close);
     }
-    answer(ui, Tone::Main, "Import").map(|yes| if yes { Reply::Import(incoming.clone()) } else { Reply::Close })
+    answer(ui, Tone::Main, t!("import")).map(|yes| if yes { Reply::Import(incoming.clone()) } else { Reply::Close })
 }
 
 fn remove(ui: &mut Ui, name: &str, dir: &std::path::Path, linked_to: Option<&PathBuf>) -> Option<Reply> {
-    widgets::title(ui, "Remove the mod");
+    widgets::title(ui, t!("remove-mod"));
     widgets::text(ui, name);
     match linked_to {
         Some(target) => {
-            let line = format!("Only the link in your mods folder goes. The files stay in {}.", shown(target));
+            let line = t!("remove-link", path = shown(target));
             widgets::quiet(ui, line);
         }
-        None => widgets::quiet(ui, format!("The folder {} goes to the recycle bin.", shown(dir))),
+        None => widgets::quiet(ui, t!("remove-folder", path = shown(dir))),
     }
-    answer(ui, Tone::Danger, "Remove").map(|yes| if yes { Reply::Remove(dir.to_path_buf()) } else { Reply::Close })
+    answer(ui, Tone::Danger, t!("remove")).map(|yes| if yes { Reply::Remove(dir.to_path_buf()) } else { Reply::Close })
 }

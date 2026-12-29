@@ -1,5 +1,7 @@
 //! The menu, and the page with the start button.
 
+use crate::i18n::t;
+use crate::i18n::tables;
 use eframe::egui::{Align2, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
 use nfsmw_config::settings::basics::SETTINGS;
 
@@ -9,6 +11,10 @@ use crate::actions::open;
 use crate::app::{App, Page};
 use crate::paths::shown;
 use crate::updates::Answer;
+
+fn setting_label(setting: &nfsmw_config::settings::setting::Setting) -> String {
+    tables::words(nfsmw_config::settings::card::Card::Unsure, setting).0
+}
 
 impl App {
     pub fn show_menu(&mut self, ui: &mut Ui) {
@@ -23,13 +29,14 @@ impl App {
                 Page::Updates if matches!(self.answer, Some(Ok(Answer::Newer { .. }))) => Some(Mark::Caution),
                 _ => None,
             };
-            if widgets::menu_item(ui, page.label(), self.page == page, mark).clicked() {
+            if widgets::menu_item(ui, &page.title(), self.page == page, mark).clicked() {
                 self.page = page;
                 self.message = None;
             }
         }
         ui.add_space(10.0);
-        if widgets::button_sized(ui, Tone::Plain, "Report a bug", 16.).clicked() {
+        self.language_switch(ui);
+        if widgets::button_sized(ui, Tone::Plain, t!("report-bug"), 16.).clicked() {
             self.report = Some(Default::default());
         }
         let version = self.build.label();
@@ -43,7 +50,7 @@ impl App {
             widgets::marked(ui, *mark, line);
         }
         if let Some(error) = &self.config_error {
-            widgets::marked(ui, Mark::Bad, &format!("The settings cannot be read, so nothing is saved. {error}"));
+            widgets::marked(ui, Mark::Bad, t!("config-read-failure", error = error));
         }
     }
 
@@ -51,7 +58,7 @@ impl App {
         if self.failure.is_some() {
             return self.show_failure(ui);
         }
-        widgets::title(ui, if self.is_ready() { "Ready to race" } else { "Almost there" });
+        widgets::title(ui, if self.is_ready() { t!("ready-to-race") } else { t!("almost-there") });
         ui.add_space(6.0);
         ui.set_max_width(620.0);
         // The start button is the page's foot, big and always in the same place.
@@ -75,12 +82,12 @@ impl App {
     fn show_start(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         if self.running.is_some() {
-            widgets::strong(ui, "The game is running.");
-            widgets::quiet(ui, "Change settings and mods when it is closed, or in the game itself.");
+            widgets::strong(ui, t!("game-running"));
+            widgets::quiet(ui, t!("game-running-help"));
             return;
         }
         let ready = self.is_ready();
-        let main = widgets::button_sized(ui, Tone::Main, if ready { "Play" } else { "Choose the game" }, 54.0);
+        let main = widgets::button_sized(ui, Tone::Main, if ready { t!("play") } else { t!("choose-the-game") }, 54.0);
         // The first thing the arrow keys and Enter act on.
         if ctx.memory(|memory| memory.focused().is_none()) {
             main.request_focus();
@@ -97,36 +104,43 @@ impl App {
         widgets::card(ui, |ui| {
             match &self.game {
                 Some(game) if game.is_ready() && self.build.version.is_some() => {
-                    widgets::marked(ui, Mark::Good, "Game files found")
+                    widgets::marked(ui, Mark::Good, t!("game-found"))
                 }
-                Some(game) if game.is_ready() => widgets::marked(ui, Mark::Good, &shown(&game.dir)),
-                Some(game) => widgets::marked(ui, Mark::Bad, &game.told()),
-                None if self.found.is_empty() => widgets::marked(ui, Mark::Bad, "The game files are not chosen yet."),
-                None => widgets::marked(ui, Mark::Bad, "The game is on this PC. Choose which copy to use."),
+                Some(game) if game.is_ready() => widgets::marked(ui, Mark::Good, shown(&game.dir)),
+                Some(game) => widgets::marked(ui, Mark::Bad, game.told()),
+                None if self.found.is_empty() => widgets::marked(ui, Mark::Bad, t!("game-not-chosen")),
+                None => widgets::marked(ui, Mark::Bad, t!("game-choose-copy")),
             }
             let on = self.library.items.iter().filter(|item| item.row.loaded).count();
             let out = self.library.items.iter().filter(|item| item.row.enabled && !item.row.loaded).count();
             let mods = match (self.library.items.len(), out) {
-                (0, _) if self.reading.is_some() => "Reading the mods".to_owned(),
-                (0, _) => "No mods".to_owned(),
-                (all, 0) => format!("{on} of {all} mods on"),
-                (all, _) => format!("{on} of {all} mods on; {out} cannot load, see Mods"),
+                (0, _) if self.reading.is_some() => t!("reading-mods"),
+                (0, _) => t!("no-mods"),
+                (all, 0) => t!("home-active-mods", on = on, all = all),
+                (all, _) => t!("home-mod-problems", on = on, all = all, out = out),
             };
             widgets::marked(ui, if out > 0 { Mark::Caution } else { Mark::of(true) }, &mods);
-            let values = SETTINGS.iter().take(2).map(|setting| match setting.chosen(&self.config) {
-                Some(at) => format!("{}: {}", setting.label, setting.choices[at].label.to_lowercase()),
-                None => format!("{}: {}", setting.label, setting.read(&self.config).unwrap_or_default()),
+            let values = SETTINGS.iter().take(2).enumerate().map(|(index, setting)| {
+                // Russian keeps a capital for the first word of the line only.
+                let label = match index > 0 && crate::i18n::current() == crate::i18n::Language::Ru {
+                    true => setting_label(setting).to_lowercase(),
+                    false => setting_label(setting).to_string(),
+                };
+                match setting.chosen(&self.config) {
+                    Some(at) => format!("{label}: {}", tables::choice(setting, &setting.choices[at]).to_lowercase()),
+                    None => format!("{label}: {}", setting.read(&self.config).unwrap_or_default()),
+                }
             });
-            widgets::marked(ui, Mark::Good, &values.chain([self.graphics_told()]).collect::<Vec<_>>().join(", "));
+            widgets::marked(ui, Mark::Good, values.chain([self.graphics_told()]).collect::<Vec<_>>().join(", "));
         });
     }
 
     fn show_failure(&mut self, ui: &mut Ui) {
         let Some(failure) = self.failure.clone() else { return };
-        widgets::title(ui, "That went wrong");
+        widgets::title(ui, t!("game-failed"));
         ui.add_space(4.0);
         widgets::hazard(ui);
-        ScrollArea::vertical().id_salt("failure").max_height(90.).show(ui, |ui| widgets::text(ui, failure.told));
+        ScrollArea::vertical().id_salt("failure").max_height(90.).show(ui, |ui| widgets::text(ui, failure.told()));
         let room = ui.available_height() - 78.0;
         widgets::card(ui, |ui| {
             ScrollArea::both().max_height(room.max(120.0)).auto_shrink([false, false]).stick_to_bottom(true).show(
@@ -137,7 +151,7 @@ impl App {
                         ui.add(eframe::egui::Label::new(text).extend());
                     }
                     if failure.lines.is_empty() {
-                        widgets::quiet(ui, "The game wrote nothing before it stopped.");
+                        widgets::quiet(ui, t!("game-no-log"));
                     }
                 },
             );
@@ -145,19 +159,19 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 6.0);
-            if widgets::button(ui, Tone::Main, "Try again").clicked() {
+            if widgets::button(ui, Tone::Main, t!("try-again")).clicked() {
                 self.play(&ctx);
             }
-            if widgets::button(ui, Tone::Plain, "Report a bug").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("report-bug")).clicked() {
                 self.report = Some(Default::default());
             }
-            if widgets::button(ui, Tone::Plain, "Copy raw log").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("copy-raw-log")).clicked() {
                 ctx.copy_text(failure.lines.join("\n"));
             }
-            if widgets::button(ui, Tone::Plain, "Open logs").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("open-logs")).clicked() {
                 open(&failure.folder.display().to_string());
             }
-            if widgets::button(ui, Tone::Plain, "Back").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("back")).clicked() {
                 self.failure = None;
             }
         });

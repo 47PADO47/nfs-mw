@@ -1,6 +1,7 @@
 //! Small named sets of switches and priorities. All values go in one file beside config.toml.
 //! Applying a set changes the switch list and the priorities in one write.
 
+use crate::i18n::t;
 use anyhow::{Context, Result, ensure};
 use eframe::egui::Ui;
 use nfsmw_config::modding::priority;
@@ -14,7 +15,7 @@ use crate::{app::App, config, library::Library};
 const RECOVERY: &str = "Before turning off all";
 
 fn save(path: &Path, name: &str, library: &Library) -> Result<()> {
-    ensure!(!name.trim().is_empty() && name.len() <= 80, "Name the profile in up to 80 bytes");
+    ensure!(!name.trim().is_empty() && name.len() <= 80, t!("profiles-name-length"));
     let mut profile = Table::new();
     for item in &library.items {
         let row = &item.row;
@@ -30,7 +31,7 @@ fn save(path: &Path, name: &str, library: &Library) -> Result<()> {
 
 fn apply(path: &Path, library: &Library, profile: Option<&Table>) -> Result<()> {
     let key = match library.mode {
-        ModsMode::Off => anyhow::bail!("Mods are disabled in the config file"),
+        ModsMode::Off => anyhow::bail!(t!("profiles-mods-off")),
         ModsMode::All => DISABLED_KEY,
         ModsMode::Allowlist => ALLOWLIST_KEY,
     };
@@ -45,10 +46,13 @@ fn apply(path: &Path, library: &Library, profile: Option<&Table>) -> Result<()> 
             let Some(entry) = set.get(id) else {
                 continue;
             };
-            on = entry.get("enabled").and_then(Value::as_bool).context("invalid switch")?;
+            on = entry.get("enabled").and_then(Value::as_bool).with_context(|| t!("profiles-invalid-switch"))?;
             priorities.remove(id);
             if let Some(value) = entry.get("priority") {
-                priorities.insert(id.clone(), i32::try_from(value.as_integer().context("invalid priority")?)?);
+                priorities.insert(
+                    id.clone(),
+                    i32::try_from(value.as_integer().with_context(|| t!("profiles-invalid-priority"))?)?,
+                );
             }
         }
         list.retain(|other| other != id);
@@ -67,31 +71,39 @@ impl App {
     pub(super) fn profile_controls(&mut self, ui: &mut Ui, library: &Library) {
         let path = self.paths.config.with_file_name("mod-profiles.toml");
         let Some(sets) = &self.mods.sets else {
-            widgets::marked(ui, Mark::Bad, "Could not read mod-profiles.toml.");
+            widgets::marked(ui, Mark::Bad, t!("profiles-read-error"));
             return;
         };
         let mut result = None;
         ui.horizontal_wrapped(|ui| {
             ui.add(
-                eframe::egui::TextEdit::singleline(&mut self.mods.name).hint_text("Profile name").desired_width(140.),
+                eframe::egui::TextEdit::singleline(&mut self.mods.name)
+                    .hint_text(t!("profiles-name"))
+                    .desired_width(140.),
             );
             let name = self.mods.name.trim();
             let label = match sets.contains_key(name) {
-                true => "Replace profile",
-                false => "Save profile",
+                true => t!("profiles-replace"),
+                false => t!("profiles-save"),
             };
             if widgets::button_sized(ui, Tone::Plain, label, 14.).clicked() {
-                result = Some(save(&path, name, library).map(|()| "Profile saved."));
+                result = Some(save(&path, name, library).map(|()| t!("profiles-saved")));
             }
             if !sets.is_empty() {
-                eframe::egui::ComboBox::from_id_salt("profiles").selected_text("Load profile").show_ui(ui, |ui| {
+                eframe::egui::ComboBox::from_id_salt("profiles").selected_text(t!("profiles-load")).show_ui(ui, |ui| {
                     for (name, set) in sets {
-                        if ui.selectable_label(false, name).clicked() {
+                        if ui
+                            .selectable_label(
+                                false,
+                                if name == RECOVERY { t!("profiles-recovery-name") } else { name.clone() },
+                            )
+                            .clicked()
+                        {
                             result = Some(
                                 set.as_table()
-                                    .context("invalid profile")
+                                    .with_context(|| t!("profiles-invalid"))
                                     .and_then(|set| apply(&self.paths.config, library, Some(set)))
-                                    .map(|()| "Profile loaded."),
+                                    .map(|()| t!("profiles-loaded")),
                             );
                             self.mods.name = name.clone();
                         }
@@ -99,19 +111,19 @@ impl App {
                 });
             }
             if library.items.iter().any(|i| i.row.enabled)
-                && widgets::button_sized(ui, Tone::Danger, "Turn off all", 14.).clicked()
+                && widgets::button_sized(ui, Tone::Danger, t!("profiles-off"), 14.).clicked()
             {
                 result = Some(
                     save(&path, RECOVERY, library)
                         .and_then(|()| apply(&self.paths.config, library, None))
-                        .map(|()| "All off. Load “Before turning off all” to undo."),
+                        .map(|()| t!("profiles-recovery-help")),
                 );
             }
         });
         if let Some(result) = result {
             self.message = Some(match result {
                 Ok(line) => (Mark::Good, line.to_owned()),
-                Err(error) => (Mark::Bad, format!("{error:#}")),
+                Err(error) => (Mark::Bad, crate::actions::operation_error(error)),
             });
             self.mods.sets = config::read(&path).ok();
             self.read_library(ui.ctx());

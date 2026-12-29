@@ -1,6 +1,7 @@
 //! Adapter discovery and the extra publisher check on the pinned DLLs.
 #![allow(unsafe_code, reason = "DXGI enumeration and Windows Authenticode verification")]
 use super::{Adapter, Kit};
+use crate::i18n::t;
 use anyhow::{Result, ensure};
 use std::path::Path;
 use windows::{
@@ -77,7 +78,7 @@ pub(super) fn signature(kit: Kit, path: &Path) -> Result<()> {
         WinVerifyTrust(HWND::default(), &mut policy, std::ptr::from_mut(&mut trust).cast());
         matches
     };
-    ensure!(valid, "The publisher signature could not be verified.");
+    ensure!(valid, t!("download-signature"));
     Ok(())
 }
 

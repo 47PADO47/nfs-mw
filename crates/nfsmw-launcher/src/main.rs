@@ -11,6 +11,7 @@ mod config;
 mod exchange;
 mod front;
 mod game_files;
+mod i18n;
 mod icon;
 mod import;
 mod job;
@@ -49,8 +50,10 @@ fn main() -> anyhow::Result<()> {
         return restart(&profile, shot.is_some());
     }
     let Some(paths) = paths::Paths::find() else { anyhow::bail!("this system has no folder for settings") };
+    let settings = config::read(&paths.launcher).unwrap_or_default();
+    i18n::set(choices::Own::language_from(&settings).unwrap_or_else(i18n::Language::system));
     let window = ViewportBuilder::default()
-        .with_title("Most Wanted Launcher")
+        .with_title(i18n::t!("window-title"))
         .with_icon(ui::art::icon())
         .with_decorations(false)
         .with_min_inner_size(vec2(1080.0, 680.0))
@@ -64,7 +67,7 @@ fn main() -> anyhow::Result<()> {
         "nfsmw-launcher",
         options,
         Box::new(move |created| {
-            let app = app::App::new(&created.egui_ctx, paths, shot);
+            let app = app::App::new(&created.egui_ctx, paths, shot, &settings);
             if updated {
                 updater::transaction::ready(&app.paths.build)?;
             }

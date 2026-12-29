@@ -1,5 +1,6 @@
 //! What a press does: file dialogs, saving, copying, the mods, the update check and the start of the game.
 
+use crate::i18n::t;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -21,7 +22,8 @@ use crate::{exchange, import, library, mod_files, play};
 
 impl App {
     /// Tell the player how something went.
-    fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: &str) -> Option<T> {
+    fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: impl AsRef<str>) -> Option<T> {
+        let good = good.as_ref();
         match result {
             Ok(value) => {
                 self.message = (!good.is_empty()).then(|| (Mark::Good, good.to_owned()));
@@ -50,16 +52,16 @@ impl App {
         };
         let job = Job::start(ctx, move |_| {
             let title = match pick {
-                Pick::Game => "The folder of Need for Speed: Most Wanted (2005)",
-                Pick::Discs => "The images of your PC discs (pick all of them)",
-                Pick::Xbox => "Your Most Wanted (2005) Xbox 360 USA disc image",
-                Pick::CopyTo => "The folder to copy the game to",
-                Pick::Other(at) => KNOWN[at].name,
-                Pick::ModsFolder => "The folder with your mods",
-                Pick::ModFolder => "The folder of the mod",
-                Pick::ModArchive => "The mod's zip archive",
-                Pick::Export => "Save the settings as",
-                Pick::Import => "The file with settings",
+                Pick::Game => t!("pick-game"),
+                Pick::Discs => t!("pick-discs"),
+                Pick::Xbox => t!("pick-xbox"),
+                Pick::CopyTo => t!("pick-copy-to"),
+                Pick::Other(at) => KNOWN[at].name.to_owned(),
+                Pick::ModsFolder => t!("pick-mods"),
+                Pick::ModFolder => t!("pick-mod"),
+                Pick::ModArchive => t!("pick-zip"),
+                Pick::Export => t!("pick-export"),
+                Pick::Import => t!("pick-import"),
             };
             let mut dialog = rfd::FileDialog::new().set_title(title);
             if let Some(start) = start.filter(|start| start.is_dir()) {
@@ -67,11 +69,13 @@ impl App {
             }
             let one = |path: Option<PathBuf>| path.into_iter().collect::<Vec<_>>();
             match pick {
-                Pick::Discs => dialog.add_filter("Disc images", &["iso"]).pick_files().unwrap_or_default(),
-                Pick::Xbox => one(dialog.add_filter("Xbox 360 disc image", &["iso"]).pick_file()),
-                Pick::ModArchive => one(dialog.add_filter("Zip archives", &["zip"]).pick_file()),
-                Pick::Export => one(dialog.add_filter("Settings", &["toml"]).set_file_name(exchange::NAME).save_file()),
-                Pick::Import => one(dialog.add_filter("Settings", &["toml"]).pick_file()),
+                Pick::Discs => dialog.add_filter(t!("filter-iso"), &["iso"]).pick_files().unwrap_or_default(),
+                Pick::Xbox => one(dialog.add_filter(t!("filter-xbox"), &["iso"]).pick_file()),
+                Pick::ModArchive => one(dialog.add_filter(t!("filter-zip"), &["zip"]).pick_file()),
+                Pick::Export => {
+                    one(dialog.add_filter(t!("settings"), &["toml"]).set_file_name(exchange::NAME).save_file())
+                }
+                Pick::Import => one(dialog.add_filter(t!("settings"), &["toml"]).pick_file()),
                 _ => one(dialog.pick_folder()),
             }
         });
@@ -90,7 +94,7 @@ impl App {
             self.picked(ctx, pick, paths);
         }
         if let Some(result) = take(&mut self.importing)
-            && let Some(dir) = self.say(result, "The game is copied and ready.")
+            && let Some(dir) = self.say(result, t!("copy-ready"))
         {
             self.use_game(ctx, &dir);
         }
@@ -105,7 +109,7 @@ impl App {
                     Done::Cancelled => Mark::Off,
                     _ => Mark::Good,
                 };
-                self.message = Some((mark, done.told().to_owned()));
+                self.message = Some((mark, done.told()));
                 if let Done::Added(id) = done {
                     self.mods.chosen = Some(id);
                     self.picture = None;
@@ -132,7 +136,7 @@ impl App {
             Pick::Other(at) => {
                 let folder = path.display().to_string();
                 let saved = other_games::save(&self.paths.config, &KNOWN[at], &folder);
-                if let Some(place) = self.say(saved, "")
+                if let Some(place) = self.say(saved.map_err(operation_error), "")
                     && place.found().is_some()
                     && KNOWN[at].id == "nfsc"
                 {
@@ -147,11 +151,11 @@ impl App {
             Pick::ModFolder | Pick::ModArchive => self.look_at_mod(ctx, path),
             Pick::Export => {
                 let saved = exchange::export(&self.paths.config, self.own.ray_tracing, &path);
-                self.say(saved, &format!("The settings are in {}.", shown(&path)));
+                self.say(saved.map_err(operation_error), t!("settings-exported", path = shown(&path)));
             }
             Pick::Import => {
                 let looked = exchange::look(&self.paths.config, self.own.ray_tracing, &path)
-                    .map_err(|error| format!("Nothing is imported: {error:#}."));
+                    .map_err(|error| t!("settings-import-error", error = format!("{error:#}")));
                 self.dialog = self.say(looked, "").map(Dialog::Import);
             }
         }
@@ -165,7 +169,7 @@ impl App {
             return;
         }
         let saved = choices::save_game_dir(&self.paths.config, &install.dir);
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
         self.reload(ctx);
     }
 
@@ -182,7 +186,7 @@ impl App {
         let discs = self.discs.clone();
         self.message = None;
         self.importing = Some(Job::start(ctx, move |progress| {
-            import::run(&discs, &into, progress).map_err(|error| format!("The game is not copied: {error:#}"))
+            import::run(&discs, &into, progress).map_err(|error| t!("game-copy-error", error = format!("{error:#}")))
         }));
     }
 
@@ -197,37 +201,40 @@ impl App {
             place.iter().find(|place| place.game.id == "nfsc").and_then(|place| place.found()).map(Path::to_path_buf);
         let Some(folder) = folder else { return };
         let saved = choices::save_carbon(&self.paths.config, on, &folder);
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
     }
 
     pub fn set(&mut self, ctx: &Context, setting: &Setting, choice: &Choice) {
         let saved = choices::save(&self.paths.config, setting, choice, self.graphics_files.card());
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
         self.reload(ctx);
     }
 
     /// Change the game's settings in a way that takes more than one key.
     pub fn change(&mut self, ctx: &Context, change: impl FnOnce(&mut toml::Table)) {
         let saved = crate::config::edit(&self.paths.config, change);
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
         self.reload(ctx);
     }
 
     /// Take the settings of a file over.
     pub fn import_settings(&mut self, ctx: &Context, incoming: &Incoming) {
         if self.running.is_some() {
-            self.message = Some((Mark::Bad, "Stop the game first: it saves its settings while it runs.".to_owned()));
+            self.message = Some((Mark::Bad, t!("stop-game-for-settings")));
             return;
         }
         let done = exchange::import(&self.paths.config, self.own.ray_tracing, incoming);
-        let Some(undo) = self.say(done, "") else { return };
+        let Some(undo) = self.say(done.map_err(operation_error), "") else { return };
         let kept = undo.before.as_ref().and_then(|path| path.file_name()).map(|name| name.to_string_lossy());
-        let kept = kept.map(|name| format!(" The ones you had are in {name}, beside the config file."));
+        let line = match kept {
+            Some(name) => t!("settings-imported-backup", name = name.as_ref()),
+            None => t!("settings-imported"),
+        };
         self.undo = Some(undo);
         self.own.ray_tracing = incoming.ray_tracing.unwrap_or(self.own.ray_tracing);
         self.save_own(ctx);
         if self.message.is_none() {
-            self.message = Some((Mark::Good, format!("The settings are imported.{}", kept.unwrap_or_default())));
+            self.message = Some((Mark::Good, line));
         }
         self.reload(ctx);
     }
@@ -235,45 +242,45 @@ impl App {
     /// Put the settings from before the last import back.
     pub fn undo_import(&mut self, ctx: &Context) {
         if self.running.is_some() {
-            self.message = Some((Mark::Bad, "Stop the game first: it saves its settings while it runs.".to_owned()));
+            self.message = Some((Mark::Bad, t!("stop-game-for-settings")));
             return;
         }
         let Some(undo) = self.undo.take() else { return };
         self.own.ray_tracing = undo.ray_tracing;
         self.save_own(ctx);
         let done = exchange::undo(&self.paths.config, &undo);
-        self.say(done, "Your own settings are back.");
+        self.say(done.map_err(operation_error), t!("settings-back"));
         self.reload(ctx);
     }
 
     pub fn save_own(&mut self, ctx: &Context) {
         let saved = self.own.save(&self.paths.launcher, &self.build);
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
         self.read_library(ctx);
     }
 
     pub fn toggle_mod(&mut self, ctx: &Context, id: &str) {
         let library = std::rc::Rc::clone(&self.library);
-        self.say(library.toggle(id), "");
+        self.say(library.toggle(id).map_err(operation_error), "");
         self.read_library(ctx);
     }
 
     pub fn move_mod(&mut self, ctx: &Context, from: usize, to: usize) {
         let library = std::rc::Rc::clone(&self.library);
-        self.say(library.shift(&self.paths.config, from, to), "");
+        self.say(library.shift(&self.paths.config, from, to).map_err(operation_error), "");
         self.read_library(ctx);
     }
 
     /// Give every mod its own place back.
     pub fn forget_order(&mut self, ctx: &Context) {
         let saved = nfsmw_config::modding::priority::save(&self.paths.config, &Default::default());
-        self.say(saved, "The mods are in their own order again.");
+        self.say(saved.map_err(operation_error), t!("mods-order-reset"));
         self.read_library(ctx);
     }
 
     pub fn set_mod(&mut self, ctx: &Context, id: &str, setting: &blackbox_modding::host::Setting, value: f32) {
         let saved = library::save_setting(&self.paths.config, id, setting, value);
-        self.say(saved, "");
+        self.say(saved.map_err(operation_error), "");
         self.read_library(ctx);
     }
 
@@ -281,7 +288,9 @@ impl App {
         if self.adding.is_some() {
             return;
         }
-        self.looking = Some(Job::start(ctx, move |_| mod_files::look(&path).map_err(|error| format!("{error:#}"))));
+        self.looking = Some(Job::start(ctx, move |_| {
+            mod_files::look(&path).map_err(|error| t!("mod-look-error", error = format!("{error:#}")))
+        }));
     }
 
     pub fn add_mod(&mut self, ctx: &Context, found: mod_files::Found) {
@@ -298,7 +307,7 @@ impl App {
             .unwrap_or_else(|| self.paths.mods(self.own.mods_dir.as_deref()));
         self.adding = Some(Job::start(ctx, move |progress| {
             let added = mod_files::add(&found, &mods, progress).map(|_| Done::Added(found.id.clone()));
-            added.map_err(|error| format!("{} is not added: {error:#}", found.name))
+            added.map_err(|error| t!("mod-add-error", name = &found.name, error = format!("{error:#}")))
         }));
     }
 
@@ -311,7 +320,7 @@ impl App {
         self.adding = Some(Job::start(ctx, move |_| {
             mod_files::remove(&dir)
                 .map(|()| Done::Removed)
-                .map_err(|error| format!("The mod is not removed: {error:#}"))
+                .map_err(|error| t!("mod-remove-error", error = format!("{error:#}")))
         }));
     }
 
@@ -348,7 +357,7 @@ impl App {
             return;
         }
         if self.adding.is_some() {
-            self.message = Some((Mark::Caution, "Wait for the mod installation to finish.".into()));
+            self.message = Some((Mark::Caution, t!("mods-install-wait")));
             return;
         }
         self.failure = None;
@@ -357,12 +366,18 @@ impl App {
             self.change(ctx, card::take_directx);
         }
         let started = play::start(&self.paths, &self.own, self.game_dir(), self.is_shot());
-        if let Some(running) = self.say(started, "") {
+        if let Some(running) =
+            self.say(started.map_err(|error| t!("play-start-error", error = format!("{error:#}"))), "")
+        {
             self.running = Some(running);
             self.setup = None;
             ctx.request_repaint();
         }
     }
+}
+
+pub(crate) fn operation_error(error: impl std::fmt::Display) -> String {
+    t!("operation-error", error = format!("{error:#}"))
 }
 
 /// Show a folder, or a page of the project's site, in the system's own program.

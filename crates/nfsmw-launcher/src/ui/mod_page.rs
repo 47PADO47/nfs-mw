@@ -1,6 +1,8 @@
 //! One mod: what it is, its settings, what it needs, and which files it shares with others.
 
 use super::pictures::{self, Gallery, Picture};
+use crate::i18n::t;
+use crate::i18n::tables;
 use blackbox_modding::host::MenuKind;
 use eframe::egui::{ScrollArea, Sense, Slider, Ui, Vec2};
 
@@ -16,7 +18,7 @@ impl App {
     pub fn show_mod(&mut self, ui: &mut Ui, library: &Library) {
         let chosen = self.mods.chosen.as_deref();
         let Some(at) = library.items.iter().position(|item| Some(item.row.id.as_str()) == chosen) else {
-            widgets::quiet(ui, "Choose a mod to see what it does.");
+            widgets::quiet(ui, t!("mod-choose"));
             return;
         };
         let item = &library.items[at];
@@ -35,54 +37,58 @@ impl App {
                 widgets::text(ui, &item.row.about);
             }
             if !details.authors.is_empty() {
-                widgets::quiet(ui, format!("By {}", details.authors));
+                widgets::quiet(ui, t!("mod-authors", authors = &details.authors));
             }
             let timing = match item.row.live {
-                true => "Switches live",
-                false => "Restart to switch",
+                true => t!("mod-live"),
+                false => t!("mod-restart"),
             };
             widgets::quiet(
                 ui,
                 format!(
                     "v{}   /   {}   /   {}   /   {timing}",
                     item.row.version,
-                    item.row.category().label(),
-                    details.inventory().size()
+                    tables::category(item.row.category()),
+                    inventory_size(details.inventory().size())
                 ),
             );
             if let Some(repo) = &item.source {
-                widgets::quiet(ui, format!("From {repo}"));
+                widgets::quiet(ui, t!("mod-source", repo = repo));
             }
-            self.requirements(ui, library, item);
+            if library.language == crate::i18n::current() {
+                self.requirements(ui, library, item);
+            }
             self.picture(ui, item);
             if item.has_code {
-                widgets::marked(ui, Mark::Off, "It runs program code of its own.");
+                widgets::marked(ui, Mark::Off, t!("mod-runs-code"));
             }
             self.buttons(ui, library, at, item);
-            self.settings_of(ui, item);
+            if library.language == crate::i18n::current() {
+                self.settings_of(ui, item);
+            }
             shared(ui, library, item);
             inventory_ui(ui, item);
             if !details.changelog.is_empty() {
-                widgets::section(ui, "What changed");
+                widgets::section(ui, t!("mod-changelog"));
                 widgets::text(ui, &details.changelog);
             }
             if !details.license.is_empty() {
-                widgets::quiet(ui, format!("License - {}", details.license));
+                widgets::quiet(ui, t!("mod-license", license = &details.license));
             }
             if !details.credits.is_empty() {
                 widgets::quiet(ui, &details.credits);
             }
             if let Some(url) = &details.homepage {
-                ui.hyperlink_to("Project homepage", url);
+                ui.hyperlink_to(t!("mod-homepage"), url);
             }
             if let Some(previous) = &item.previous
-                && widgets::button_sized(ui, Tone::Plain, "Restore previous copy", 15.).clicked()
+                && widgets::button_sized(ui, Tone::Plain, t!("mod-restore"), 15.).clicked()
             {
                 self.look_at_mod(ui.ctx(), previous.clone());
             }
             ui.add_space(18.);
             ui.separator();
-            if widgets::button_sized(ui, Tone::Danger, "Remove", 15.0).clicked() {
+            if widgets::button_sized(ui, Tone::Danger, t!("remove"), 15.0).clicked() {
                 self.dialog = Some(Dialog::Remove {
                     name: item.row.title.clone(),
                     dir: item.dir.clone(),
@@ -95,32 +101,37 @@ impl App {
     fn buttons(&mut self, ui: &mut Ui, library: &Library, at: usize, item: &Item) {
         let ctx = ui.ctx().clone();
         ui.horizontal_wrapped(|ui| {
-            let small = |ui: &mut Ui, label: &str| widgets::button_sized(ui, Tone::Plain, label, 15.0).clicked();
+            let small = |ui: &mut Ui, label: String| widgets::button_sized(ui, Tone::Plain, label, 15.0).clicked();
             let last = library.items.len() - 1;
-            if widgets::button_sized(ui, Tone::Main, if item.row.enabled { "Turn off" } else { "Turn on" }, 15.0)
-                .clicked()
+            if widgets::button_sized(
+                ui,
+                Tone::Main,
+                if item.row.enabled { t!("turn-off") } else { t!("turn-on") },
+                15.0,
+            )
+            .clicked()
             {
                 self.toggle_mod(&ctx, &item.row.id);
             }
-            if self.mods.grouped && library.changes.shadowed(&item.row.id) && at > 0 && small(ui, "Move to top") {
+            if self.mods.grouped && library.changes.shadowed(&item.row.id) && at > 0 && small(ui, t!("mod-move-top")) {
                 self.move_mod(&ctx, at, 0);
             }
-            if self.mods.grouped && small(ui, "Change order") {
+            if self.mods.grouped && small(ui, t!("mod-change-order")) {
                 self.mods.grouped = false;
                 self.mods.category = None;
                 self.mods.filter = Default::default();
                 self.mods.search.clear();
             }
-            if !self.mods.grouped && at > 0 && small(ui, "Up") {
+            if !self.mods.grouped && at > 0 && small(ui, t!("up")) {
                 self.move_mod(&ctx, at, at - 1);
             }
-            if !self.mods.grouped && at < last && small(ui, "Down") {
+            if !self.mods.grouped && at < last && small(ui, t!("down")) {
                 self.move_mod(&ctx, at, at + 1);
             }
-            if !self.mods.grouped && at > 0 && small(ui, "To the top") {
+            if !self.mods.grouped && at > 0 && small(ui, t!("mod-to-top")) {
                 self.move_mod(&ctx, at, 0);
             }
-            if small(ui, "Open folder") {
+            if small(ui, t!("open-folder")) {
                 open(&item.dir.display().to_string());
             }
         });
@@ -130,7 +141,7 @@ impl App {
         if item.settings.is_empty() {
             return;
         }
-        widgets::section(ui, "Its settings");
+        widgets::section(ui, t!("mod-settings"));
         let ctx = ui.ctx().clone();
         for shown in &item.settings {
             if let Some(value) = ui.push_id(&shown.setting.id, |ui| control(ui, shown)).inner {
@@ -195,36 +206,26 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     if files.is_empty() && !item.replaces {
         return;
     }
-    widgets::section(ui, "What it changes");
-    let count = |n: usize| match n {
-        1 => "1 file".to_owned(),
-        n => format!("{n} files"),
-    };
+    widgets::section(ui, t!("mod-changes"));
     let cars = item.row.details.inventory().car_definitions;
     if item.row.loaded {
         if cars > 0 {
-            widgets::text(
-                ui,
-                match cars {
-                    1 => "Includes 1 car.".into(),
-                    n => format!("Includes {n} cars."),
-                },
-            );
+            widgets::text(ui, t!("mod-car-count", count = cars));
         }
         let replaced = files.iter().filter(|f| f.stock && f.shared_with.is_empty()).count();
         let added = files.iter().filter(|f| !f.stock && f.shared_with.is_empty()).count();
         if item.replaces {
-            widgets::text(ui, "Includes model or texture replacements.");
+            widgets::text(ui, t!("mod-replacements"));
         }
         let mut lines = Vec::new();
         if added > 0 && cars == 0 {
-            lines.push(format!("Adds {}.", count(added)));
+            lines.push(t!("mod-file-add", count = added));
         }
         if replaced > 0 {
-            lines.push(format!("Replaces {} from the game.", count(replaced)));
+            lines.push(t!("mod-file-replace", count = replaced));
         }
         if !files.is_empty() && !files.iter().any(|file| file.stock) {
-            lines.push("Doesn't replace any original game files.".into());
+            lines.push(t!("mod-no-replacements"));
         }
         if !lines.is_empty() {
             widgets::quiet(ui, lines.join(" "));
@@ -233,7 +234,7 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     let shared: Vec<_> = files.iter().filter(|f| !f.shared_with.is_empty()).collect();
     let show = |ui: &mut Ui| {
         for file in shared.iter().take(200) {
-            ui.collapsing(file.sharing(), |ui| {
+            ui.collapsing(crate::i18n::mod_reason::sharing(file), |ui| {
                 widgets::quiet(ui, file.path.to_ascii_uppercase());
                 for other in &file.shared_with {
                     widgets::quiet(ui, name(other));
@@ -244,10 +245,47 @@ fn shared(ui: &mut Ui, library: &Library, item: &Item) {
     match shared.len() {
         0..=3 => show(ui),
         n => {
-            ui.collapsing(format!("{n} shared files"), show);
+            ui.collapsing(t!("mod-files-shared", count = n), show);
         }
     }
     ui.allocate_space(Vec2::new(1.0, 10.0));
+}
+
+fn inventory_size(size: String) -> String {
+    if crate::i18n::current() == crate::i18n::Language::En {
+        return size;
+    }
+    let partial = size.starts_with("at least ");
+    let amount = size.strip_prefix("at least ").unwrap_or(&size);
+    let Some((value, unit)) = amount.split_once(' ') else { return size };
+    let unit = match unit {
+        "B" => "Б",
+        "KiB" => "КиБ",
+        "MiB" => "МиБ",
+        "GiB" => "ГиБ",
+        "TiB" => "ТиБ",
+        _ => unit,
+    };
+    let size = format!("{} {unit}", value.replace('.', ","));
+    match partial {
+        true => t!("inventory-partial-size", size = size),
+        false => size,
+    }
+}
+
+fn inventory_kind(kind: &str) -> String {
+    match kind {
+        "Cars" => tables::category(nfsmw_config::modding::catalog::Category::Cars),
+        "Texture files" => t!("inventory-textures"),
+        "Audio files" => t!("inventory-audio"),
+        "Replacement sets" => t!("inventory-replacements"),
+        "World files" => t!("inventory-world"),
+        "Race files" => t!("inventory-races"),
+        "Interface files" => t!("inventory-interface"),
+        "Car parts" => t!("inventory-car-parts"),
+        "Effect files" => t!("inventory-effects"),
+        _ => kind.to_owned(),
+    }
 }
 
 fn inventory_ui(ui: &mut Ui, item: &Item) {
@@ -255,14 +293,14 @@ fn inventory_ui(ui: &mut Ui, item: &Item) {
     if inventory.groups.is_empty() {
         return;
     }
-    widgets::section(ui, "In this mod");
+    widgets::section(ui, t!("mod-contents"));
     for (kind, names) in &inventory.groups {
-        ui.collapsing(format!("{kind} ({})", names.len()), |ui| {
+        ui.collapsing(t!("category-count", name = inventory_kind(kind), count = names.len()), |ui| {
             for name in names.iter().take(200) {
                 widgets::quiet(ui, name);
             }
             if names.len() > 200 {
-                widgets::quiet(ui, "Open the folder for the rest.");
+                widgets::quiet(ui, t!("mod-more-files"));
             }
         });
     }

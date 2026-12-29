@@ -6,6 +6,18 @@ optional: `nfsmw` starts without it and reads the same files.
 Source: `crates/nfsmw-launcher`. What it shares with the game (mod switches, priorities, mod settings, other games, the
 choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read by `libs/disc-image`.
 
+## Launcher language
+
+Choose **English** or **Русский** below the side menu or during first-start setup.
+The window changes immediately and saves the choice as `language = "en"` or
+`language = "ru"` in `launcher.toml`. Without a saved choice, the launcher
+uses Russian when the first system locale is Russian and English otherwise.
+The game's language has its own setting. Mod setting labels use the mod's
+`lang/ru` entries when available and fall back to `lang/en`.
+
+Bug reports and logs use English. Mod descriptions, release notes, vendor license
+text, file names, and technical error details are shown as supplied by their source.
+
 ## Pages
 
 - **Play**: what the game will start with, and the start button. When the game stops with an error, this page shows the

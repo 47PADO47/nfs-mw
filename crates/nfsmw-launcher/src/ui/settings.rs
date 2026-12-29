@@ -1,5 +1,7 @@
 //! The settings that matter before the first start.
 
+use crate::i18n::t;
+use crate::i18n::tables;
 use eframe::egui::{Align, Layout, ScrollArea, Ui};
 use nfsmw_config::settings::basics::SETTINGS;
 use nfsmw_config::settings::setting::Setting;
@@ -9,10 +11,7 @@ use crate::actions::open;
 use crate::app::{App, Pick};
 use crate::paths::shown;
 
-const STYLES: [(&str, &str, &str); 2] = [
-    ("original", "Original", "The 2005 menus and driving HUD."),
-    ("custom", "Custom", "Redesigned menus and a modern driving HUD."),
-];
+const STYLES: [(&str, &str); 2] = [("original", "Original"), ("custom", "Custom")];
 
 fn interface(table: &toml::Table) -> Option<usize> {
     let legacy = match crate::config::text(table, "radio_hud") {
@@ -31,11 +30,12 @@ pub fn interface_name(table: &toml::Table) -> &'static str {
     }
 }
 
-fn interface_help(table: &toml::Table) -> &'static str {
+fn interface_help(table: &toml::Table) -> String {
     match interface(table) {
-        Some(at) => STYLES[at].2,
-        None if interface_name(table) == "Remastered" => "Current style is Remastered, set in the game.",
-        None => "Set in the game.",
+        Some(0) => t!("interface-original-help"),
+        Some(_) => t!("interface-custom-help"),
+        None if crate::config::text(table, "ui_style") == Some("remastered") => t!("interface-remastered-help"),
+        None => t!("interface-in-game"),
     }
 }
 
@@ -46,11 +46,11 @@ fn set_interface(table: &mut toml::Table, index: usize) {
 
 /// Which settings stand together, and in which of the two columns.
 const GROUPS: [(&str, usize, &[&str]); 3] = [
-    ("Screen", 0, &["window_mode", "resolution", "max_fps", "vsync"]),
+    ("settings-screen", 0, &["window_mode", "resolution", "max_fps", "vsync"]),
     (GRAPHICS, 1, &[]),
-    ("Start", 1, &["boot_to_menu"]),
+    ("settings-start", 1, &["boot_to_menu"]),
 ];
-const GRAPHICS: &str = "Graphics";
+const GRAPHICS: &str = "settings-graphics";
 /// A narrower page has one column.
 const TWO_COLUMNS: f32 = 660.0;
 
@@ -72,7 +72,7 @@ pub fn columns(ui: &mut Ui, mut fill: impl FnMut(&mut Ui, usize)) {
 
 impl App {
     pub fn show_settings(&mut self, ui: &mut Ui) {
-        widgets::title(ui, "Settings");
+        widgets::title(ui, t!("settings"));
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             self.show_message(ui);
             self.settings_rows(ui, true);
@@ -94,7 +94,7 @@ impl App {
             }
         }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
-            widgets::section(ui, group);
+            widgets::section(ui, crate::i18n::text(group, &crate::i18n::Args::new()));
             for setting in SETTINGS.iter().filter(|setting| keys.contains(&setting.key)) {
                 self.setting_row(ui, setting);
             }
@@ -103,7 +103,7 @@ impl App {
                 self.rays_row(ui);
             }
             if *group == GRAPHICS && all {
-                if widgets::button_sized(ui, Tone::Plain, "Advanced graphics", 15.0).clicked() {
+                if widgets::button_sized(ui, Tone::Plain, t!("advanced-graphics"), 15.0).clicked() {
                     self.advanced = true;
                 }
                 ui.add_space(8.0);
@@ -122,10 +122,12 @@ impl App {
     }
 
     fn interface_row(&mut self, ui: &mut Ui) {
-        widgets::section(ui, "Interface");
-        let labels = STYLES.iter().map(|style| style.1);
+        widgets::section(ui, t!("settings-interface"));
+        let labels = [t!("interface-original"), t!("interface-custom")];
         let chosen = interface(&self.config);
-        if let Some(at) = ui.push_id("ui_style", |ui| widgets::choices(ui, labels, chosen)).inner {
+        if let Some(at) =
+            ui.push_id("ui_style", |ui| widgets::choices(ui, labels.iter().map(String::as_str), chosen)).inner
+        {
             self.change(ui.ctx(), |table| set_interface(table, at));
         }
         widgets::quiet(ui, interface_help(&self.config));
@@ -137,21 +139,23 @@ impl App {
             .and_then(toml::Value::as_str)
             .is_some_and(|s| !s.is_empty())
         {
-            widgets::quiet(ui, "A mod theme is selected. Change it in the game's Mods menu.");
+            widgets::quiet(ui, t!("settings-mod-theme"));
         }
         ui.add_space(8.);
     }
 
     fn setting_row(&mut self, ui: &mut Ui, setting: &'static Setting) {
-        widgets::strong(ui, setting.label);
+        let (label, help) = tables::words(nfsmw_config::settings::card::Card::Unsure, setting);
+        widgets::strong(ui, label);
         let chosen = setting.chosen(&self.config);
-        let labels = setting.choices.iter().map(|choice| choice.label);
-        let pressed = ui.push_id(setting.key, |ui| widgets::choices(ui, labels, chosen)).inner;
+        let labels: Vec<_> = setting.choices.iter().map(|choice| tables::choice(setting, choice)).collect();
+        let pressed =
+            ui.push_id(setting.key, |ui| widgets::choices(ui, labels.iter().map(String::as_str), chosen)).inner;
         if let Some(at) = pressed {
             self.set(&ui.ctx().clone(), setting, &setting.choices[at]);
         }
         self.set_elsewhere(ui, setting, chosen);
-        widgets::quiet(ui, setting.help);
+        widgets::quiet(ui, help);
         ui.add_space(8.0);
     }
 
@@ -159,49 +163,49 @@ impl App {
     pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting, chosen: Option<usize>) {
         if chosen.is_none() {
             let now = setting.read(&self.config).unwrap_or_default();
-            widgets::quiet(ui, format!("Now {now}, set in the game."));
+            widgets::quiet(ui, t!("settings-current-value", value = now));
         }
     }
 
     fn exchange_rows(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        widgets::section(ui, "Keep or share your settings");
+        widgets::section(ui, t!("settings-share"));
         ui.horizontal_wrapped(|ui| {
-            if widgets::button_sized(ui, Tone::Plain, "Export", 15.0).clicked() {
+            if widgets::button_sized(ui, Tone::Plain, t!("export"), 15.0).clicked() {
                 self.pick(&ctx, Pick::Export);
             }
-            if widgets::button_sized(ui, Tone::Plain, "Import", 15.0).clicked() {
+            if widgets::button_sized(ui, Tone::Plain, t!("import"), 15.0).clicked() {
                 self.pick(&ctx, Pick::Import);
             }
-            if self.undo.is_some() && widgets::button_sized(ui, Tone::Plain, "Undo the import", 15.0).clicked() {
+            if self.undo.is_some() && widgets::button_sized(ui, Tone::Plain, t!("settings-undo"), 15.0).clicked() {
                 self.undo_import(&ctx);
             }
         });
-        widgets::quiet(ui, "All settings of the game in one file. Folders, mods and your online name are not in it.");
+        widgets::quiet(ui, t!("settings-share-help"));
         ui.add_space(8.0);
     }
 
     fn mods_folder_rows(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        widgets::section(ui, "Mods folder");
+        widgets::section(ui, t!("settings-mods-folder"));
         let folder = self.paths.mods(self.own.mods_dir.as_deref());
         widgets::text(ui, shown(&folder));
         ui.horizontal_wrapped(|ui| {
-            if widgets::button_sized(ui, Tone::Plain, "Pick a folder", 15.0).clicked() {
+            if widgets::button_sized(ui, Tone::Plain, t!("pick-folder"), 15.0).clicked() {
                 self.pick(&ctx, Pick::ModsFolder);
             }
-            if folder.is_dir() && widgets::button_sized(ui, Tone::Plain, "Open it", 15.0).clicked() {
+            if folder.is_dir() && widgets::button_sized(ui, Tone::Plain, t!("settings-open-folder"), 15.0).clicked() {
                 open(&folder.display().to_string());
             }
             if self.own.mods_dir != self.build.mods_dir
-                && widgets::button_sized(ui, Tone::Plain, "Use the usual one", 15.0).clicked()
+                && widgets::button_sized(ui, Tone::Plain, t!("settings-default-folder"), 15.0).clicked()
             {
                 self.own.mods_dir = self.build.mods_dir.clone();
                 self.save_own(&ctx);
             }
         });
         ui.add_space(10.0);
-        widgets::quiet(ui, "Sound, controls, cameras and the rest are in the game: Options, and F8 for graphics.");
+        widgets::quiet(ui, t!("settings-in-game"));
     }
 }
 
