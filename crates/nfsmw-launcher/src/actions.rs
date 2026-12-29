@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use eframe::egui::Context;
+use nfsmw_config::modding::catalog::Category;
 use nfsmw_config::modding::other_games::{self, KNOWN};
 use nfsmw_config::settings::card;
 use nfsmw_config::settings::setting::{Choice, Setting};
@@ -262,6 +263,16 @@ impl App {
     pub fn toggle_mod(&mut self, ctx: &Context, id: &str) {
         let library = std::rc::Rc::clone(&self.library);
         self.say(library.toggle(id).map_err(operation_error), "");
+        self.read_library(ctx);
+    }
+
+    /// Switch every mod of a category off, or back on, whatever the list shows now.
+    pub fn toggle_category(&mut self, ctx: &Context, category: Category) {
+        let library = std::rc::Rc::clone(&self.library);
+        let ids: Vec<_> =
+            library.items.iter().filter(|i| i.row.category() == category).map(|i| i.row.id.as_str()).collect();
+        let done = crate::switches::flip_category(&self.paths, category.label(), &ids);
+        self.say(done.map_err(operation_error), "");
         self.read_library(ctx);
     }
 

@@ -4,13 +4,17 @@ use crate::i18n::t;
 use crate::i18n::tables;
 use std::rc::Rc;
 
-use eframe::egui::{self, Align2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{
+    self, Align2, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
+};
 
 use super::theme::{self, QUIET, SIGNAL, TEXT};
 use super::widgets::{self, Mark, Tone};
 use crate::app::{App, Pick};
 use crate::library::{Item, Library};
+use crate::sources::selection::game_name;
 use nfsmw_config::modding::catalog::{Category, Filter};
+use nfsmw_config::modding::other_games::Place;
 use nfsmw_config::settings::mods::ModsMode;
 
 const ROW: f32 = 46.0;
@@ -22,6 +26,7 @@ struct Dragged(usize);
 enum Act {
     Choose(String),
     Toggle(String),
+    Category(Category),
     Move(usize, usize),
 }
 
@@ -114,6 +119,7 @@ impl App {
             None => {}
             Some(Act::Choose(id)) => self.mods.chosen = Some(id),
             Some(Act::Toggle(id)) => self.toggle_mod(&ctx, &id),
+            Some(Act::Category(cat)) => self.toggle_category(&ctx, cat),
             Some(Act::Move(from, to)) => self.move_mod(&ctx, from, to),
         }
     }
@@ -156,7 +162,9 @@ impl App {
                 for &(index, item) in shown {
                     let cat = item.row.category();
                     if self.mods.grouped && last != Some(cat) {
-                        widgets::section(ui, tables::category(cat));
+                        if category_row(ui, library, cat) {
+                            act = Some(Act::Category(cat));
+                        }
                         last = Some(cat);
                     }
                     let done = ui.push_id(&item.row.id, |ui| self.row(ui, library, index, item)).inner;
@@ -186,8 +194,9 @@ impl App {
         let dropped = response.dnd_release_payload::<Dragged>().map(|from| Act::Move(from.0, index));
         let colour = if item.row.enabled { TEXT } else { QUIET };
         let left = rect.left_center() + vec2(66.0, 0.0);
-        let width = rect.width() - 106.0;
         let (line, wrong) = standing(library, item, self.mods.grouped);
+        let taken = game_tag(ui, rect.right_center() - vec2(36.0, 0.0), item.games.iter(), &self.places);
+        let width = rect.width() - 106.0 - taken;
         widgets::line(ui, left - vec2(0.0, 9.0), width, &item.row.title, theme::strong(15.5), colour);
         widgets::line(
             ui,
@@ -220,6 +229,50 @@ impl App {
         // Moving to it with the arrow keys shows it too.
         (response.clicked() || response.gained_focus()).then(|| Act::Choose(item.row.id.clone())).or(dropped)
     }
+}
+
+/// The name of a category, with one switch for all its mods. Gives whether that was pressed.
+fn category_row(ui: &mut Ui, library: &Library, category: Category) -> bool {
+    let mods = || library.items.iter().filter(|item| item.row.category() == category);
+    let (all, on) = (mods().count(), mods().filter(|item| item.row.enabled).count());
+    let name = tables::category(category);
+    ui.add_space(4.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 28.0), Sense::hover());
+    let place = Rect::from_center_size(rect.left_center() + vec2(33.0, 0.0), vec2(46.0, 22.0));
+    let pressed = ui
+        .push_id(("category", category.label()), |ui| {
+            ui.scope_builder(UiBuilder::new().max_rect(place), |ui| widgets::switch(ui, &name, on > 0)).inner
+        })
+        .inner;
+    let galley = widgets::slanted(ui, &name, theme::display(20.0), SIGNAL);
+    let at = rect.left_center() + vec2(66.0, -galley.size().y / 2.0);
+    let after = at.x + galley.size().x + 12.0;
+    ui.painter().galley(at, galley, SIGNAL);
+    let count = t!("mods-category-count", on = on, all = all);
+    let count = ui.painter().text(pos2(after, rect.center().y), Align2::LEFT_CENTER, count, theme::body(13.0), QUIET);
+    if count.right() + 12.0 < rect.right() {
+        let line = count.right() + 12.0..=rect.right();
+        ui.painter().hline(line, rect.center().y, Stroke::new(1.0, theme::rule()));
+    }
+    pressed
+}
+
+/// Which other game a mod needs, at the right end of its row: loud while its folder is not known. Gives the room it took.
+pub(super) fn game_tag<'a>(ui: &Ui, right: Pos2, games: impl Iterator<Item = &'a String>, places: &[Place]) -> f32 {
+    let found = |id: &str| places.iter().any(|place| place.game.id == id && place.found().is_some());
+    // The one that is missing says more than one that is there.
+    let Some(id) = games.min_by_key(|id| found(id)) else { return 0.0 };
+    let (text, ink) = match found(id) {
+        true => (game_name(id).to_owned(), theme::GOOD),
+        false => (t!("mod-needs", name = game_name(id)), theme::CAUTION),
+    };
+    let galley = ui.painter().layout_no_wrap(text, theme::strong(12.5), ink);
+    let size = galley.size() + vec2(22.0, 5.0);
+    let rect = Rect::from_min_size(right - vec2(size.x, size.y / 2.0), size);
+    widgets::bar(ui.painter(), rect, ink.gamma_multiply(0.14));
+    widgets::bar_outline(ui.painter(), rect, Stroke::new(1.0, ink.gamma_multiply(0.7)));
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
+    size.x + 8.0
 }
 
 /// The small line under a mod's name, and whether something is wrong.

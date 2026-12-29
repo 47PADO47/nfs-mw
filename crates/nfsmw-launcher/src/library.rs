@@ -40,6 +40,8 @@ pub struct Item {
     pub dependencies: BTreeMap<String, semver::VersionReq>,
     pub recommends: BTreeMap<String, semver::VersionReq>,
     pub conflicts: BTreeMap<String, semver::VersionReq>,
+    /// The other games whose files it reads, by id.
+    pub games: Vec<String>,
 }
 
 /// A setting of a mod with its value.
@@ -218,6 +220,7 @@ fn item(
             .map(|d| (d.id.clone(), d.requirement.clone()))
             .collect(),
         conflicts: manifest.iter().flat_map(|m| &m.conflicts).map(|d| (d.id.clone(), d.requirement.clone())).collect(),
+        games: manifest.iter().flat_map(|m| &m.installs).map(|need| need.id.clone()).collect(),
         has_code: manifest.is_some_and(|manifest| manifest.library.file_for(std::env::consts::OS).is_some()),
         pictures: crate::ui::pictures::installed(dir, row.details.picture()),
         linked_to: link(dir),

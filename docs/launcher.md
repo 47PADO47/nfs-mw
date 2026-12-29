@@ -28,6 +28,10 @@ text, file names, and technical error details are shown as supplied by their sou
   the game starts. The rest stays in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
 - **Mods**, **Author's preset**: opens the source the launcher comes with and marks every mod that is not installed yet.
+- **Mods**, by category: the switch beside a category's name turns all its mods off at once. Pressed again it turns on those
+  that were on before (`mods_category_off` in `launcher.toml`), or all of them if they were switched off one by one.
+- **Mods** that read the files of another game carry its name, here and in the sources: orange with "Needs" while the
+  launcher does not know a folder with that game, green once it does.
 - **Mods**: see [mod-manager.md](specs/mod-manager.md) and [public mod sources](modding/sources.md).
 - **Updates**: see below.
 - **About** links to the GitHub project, contributors, credits and licenses.

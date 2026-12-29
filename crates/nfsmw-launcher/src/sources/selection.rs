@@ -71,6 +71,15 @@ pub struct Catalog<'a> {
     pub setup: Option<&'a crate::choices::SetupGames>,
 }
 
+/// A game's name where there is little room.
+pub fn game_name(id: &str) -> &str {
+    match id {
+        "nfsc" => "Carbon",
+        "nfsmw2012" => "Most Wanted (2012)",
+        other => other,
+    }
+}
+
 fn satisfies(requirement: &str, version: &str) -> bool {
     VersionReq::parse(requirement).is_ok_and(|req| Version::parse(version).is_ok_and(|v| req.matches(&v)))
 }
@@ -83,12 +92,7 @@ impl Catalog<'_> {
         let mut needs = entry.installs.keys().map(String::as_str).chain(palmont.then_some("nfsc"));
         let id = needs
             .find(|id| !games.selected(id) || !self.places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
-        let name = match id {
-            "nfsc" => "Carbon",
-            "nfsmw2012" => "Most Wanted (2012)",
-            other => other,
-        };
-        Some(t!("mod-needs", name = name))
+        Some(t!("mod-needs", name = game_name(id)))
     }
 
     pub fn available_marks(&self, marks: &Selection) -> Selection {

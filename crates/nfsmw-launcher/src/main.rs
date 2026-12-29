@@ -25,6 +25,7 @@ mod report;
 mod safe_path;
 mod shot;
 mod sources;
+mod switches;
 mod ui;
 mod updater;
 mod updates;

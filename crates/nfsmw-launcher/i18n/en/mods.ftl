@@ -2,6 +2,7 @@ mods = Mods
 profiles = Profiles
 sources = Sources
 preset = Author's preset
+mods-category-count = { $on } of { $all } on
 preset-marked = { $count ->
     [one] Marked { $count } mod of the author's preset. Unmark what you do not want, then install.
    *[other] Marked { $count } mods of the author's preset. Unmark what you do not want, then install.
