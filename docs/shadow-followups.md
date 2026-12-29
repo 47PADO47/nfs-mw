@@ -151,9 +151,11 @@ F8 Lighting > **Long screen-space shadows** (under Contact shadow detail, off by
 [Bend Studio's screen space shadows](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/)
 (Apache-2.0, 2023 release; `screen_shadow.wgsl` and `gpu/contact/wavefront.rs` carry the notice and list their
 changes). Compute wavefronts of 64 threads are laid out around the sun's place on screen so that each thread
-walks one ray towards it; the wavefront shares its depth reads, so every pixel tests 60 depth samples for four
-depth loads. A light needs one to eight dispatches. The result goes to the mask the contact march fills and
-is consumed the same way; ray-traced sun shadows still bypass both.
+walks one ray towards it. Sharing four depth reads per pixel lets each pixel test 60 samples. If a pair of
+depths differs by more than 2%, one extra read on the opposite side checks whether the slope continues
+(up to two extra reads per pixel). This keeps an open road from shadowing itself at grazing angles, while
+a discontinuity such as a railing still casts a shadow. A light needs one to eight dispatches. The result
+uses the same mask as the contact march. Ray-traced sun shadows bypass both.
 
 It uses the original's starting values: 0.5% surface thickness, 2% bilinear threshold, contrast 4, 4 hard and
 8 fade-out samples. Depth is reverse-Z with far at zero, and loads outside the image return far. As the

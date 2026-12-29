@@ -98,6 +98,33 @@ fn cascade_receivers_keep_their_bindings_and_follow_contact_mode_changes() {
 
 #[test]
 #[ignore = "needs a GPU"]
+fn screen_shadows_leave_a_road_lit_at_grazing_angles() {
+    let _gpu = test_support::serial();
+    let mut r = test_support::headless(SIZE).expect("GPU required");
+    let (mut frame, ground, _) = scene(&mut r);
+    // At road height, depth varies by more than 2% per row near the horizon.
+    // The projected sun is off to the left, so successive ray steps can land in the same row.
+    let eye = Vec3::Z * 1.5;
+    frame.camera_position = eye;
+    frame.view = glam::camera::rh::view::look_at_mat4(eye, eye + Vec3::Y, Vec3::Z);
+    frame.light_dir = Vec3::new(0.8, -0.4, -0.45).normalize();
+    let road = [Instance::new(ground.mesh, Mat4::from_scale(Vec3::splat(100.0)))];
+    r.set_render_experiments(Default::default());
+    let off = r.capture(SIZE.0, SIZE.1, &frame, &road).unwrap();
+    r.set_render_experiments(RenderExperiments {
+        contact_shadows: true,
+        screen_space_shadows: true,
+        ..Default::default()
+    });
+    let on = r.capture(SIZE.0, SIZE.1, &frame, &road).unwrap();
+    // Leave the actual silhouette and the viewport edges out of the comparison.
+    let strip = |y: u32| ((y * SIZE.0 + 64) * 4) as usize..(((y + 1) * SIZE.0 - 64) * 4) as usize;
+    let bars: usize = (210..245).map(|y| darker(&off[strip(y)], &on[strip(y)])).sum();
+    assert_eq!(bars, 0, "an unobstructed road shadowed itself");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn screen_shadows_leave_open_planes_lit_and_outreach_the_contact_march() {
     let _gpu = test_support::serial();
     let Some(mut r) = test_support::headless(SIZE) else { return };

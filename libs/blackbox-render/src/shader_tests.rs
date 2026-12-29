@@ -2,11 +2,12 @@
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
-const SHADERS: [(&str, &str); 16] = [
+const SHADERS: [(&str, &str); 17] = [
     ("screen displacement", include_str!("shaders/screen_distortion.wgsl")),
     ("scene", include_str!("shaders/scene.wgsl")),
     ("resolve", include_str!("shaders/resolve.wgsl")),
     ("contact", include_str!("shaders/contact.wgsl")),
+    ("screen shadows", include_str!("shaders/screen_shadow.wgsl")),
     ("contact prepass", include_str!("shaders/contact_prepass.wgsl")),
     ("irradiance", include_str!("shaders/irradiance.wgsl")),
     ("shadow depth", include_str!("shaders/shadow_depth.wgsl")),
