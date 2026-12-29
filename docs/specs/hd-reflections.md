@@ -175,7 +175,7 @@ Shared by sections 2, 3, 4 and 6.
 - **Proposed setting.** `reflection_lod`: `original` (default, the port's current behaviour) or `high`. `high`
   raises the reference height used for reflection LOD by a fixed factor (2) and lowers the detail threshold for
   the mirror. The exact numbers are to be set by a test scene.
-- **Console and menu.** `reflection_lod`; row "Reflection Detail".
+- **Console and menu.** `reflection_lod`; no menu row.
 - **Backends.** Native.
 - **Target.** `crates/nfsmw/src/scenes/world/reflections.rs` (height argument) and `visibility.rs` (threshold).
 
@@ -305,9 +305,9 @@ a menu row and an availability rule.
 | `road_reflections` | off / on | off | 4 | yes | Road Reflections (hidden until pass) |
 | `reflection_auto_size` | bool | false | 5 | yes | Auto Reflection Size |
 | `reflection_pow2` | bool | false | 5 | yes | Power-of-Two Cube Size |
-| `reflection_lod` | original / high | original | 6 | yes | Reflection Detail |
+| `reflection_lod` | original / high | original | 6 | yes | none |
 | `reflection_distance` | original / unlimited | original | 7 | yes | Reflection Distance |
-| `reflection_content` | original / restored | original | 8 | yes | Reflection Content |
+| `reflection_content` | original / restored | original | 8 | yes | Traffic in Reflections |
 | `reflection_frontend` | off / on | off | 13 | yes | Front-End Reflections (hidden) |
 | `vehicle_reflection_brightness` | percent 0-300 | 100 | 9 | yes | Vehicle Reflection Brightness |
 | `mirror_tint` | 3 x int 0-255 | 255 255 255 | 10 | yes | Mirror Tint |
@@ -439,8 +439,8 @@ Values follow part 1's text rules. Every key is native-only in effect; the menu 
 | Key | Default | Values | Env | CLI | Console | Menu row (Video options) |
 |---|---|---|---|---|---|---|
 | `reflection_distance` | `unlimited` | `unlimited`, `original`, `25m`–`2000m` | `NFSMW_REFLECTION_DISTANCE` | `--reflection-distance` | yes | Reflection Distance |
-| `reflection_lod` | `capture` | `capture`, `view` | `NFSMW_REFLECTION_LOD` | `--reflection-lod` | yes | Reflection Detail |
-| `reflection_content` | `original` | `original`, `restored` | `NFSMW_REFLECTION_CONTENT` | `--reflection-content` | yes | Reflection Content |
+| `reflection_lod` | `capture` | `capture`, `view` | `NFSMW_REFLECTION_LOD` | `--reflection-lod` | yes | none |
+| `reflection_content` | `original` | `original`, `restored` | `NFSMW_REFLECTION_CONTENT` | `--reflection-content` | yes | Traffic in Reflections |
 | `vehicle_reflection_brightness` | `100%` | `N%` or `N`, 0 to 300 | `NFSMW_VEHICLE_REFLECTION_BRIGHTNESS` | `--vehicle-reflection-brightness` | yes | Vehicle Reflection Brightness |
 
 The four rows sit after Power-of-Two Cube Size and before Mirror Reflection Size. Brightness needs glossy cars; detail and

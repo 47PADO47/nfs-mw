@@ -325,7 +325,7 @@ Very High raises the first two maps to 8K while retaining 4K distant maps. Its
 640 MiB atlas and higher shadow time are explicit costs, not a different art style.
 Balanced uses 4K detail / 2K distant maps. Low uses regular 1K maps without PCSS
 or contact detail. Legacy tight focus is disabled by presets. Road capture sizes
-are original / 2× / 2× / 4×; reflection content remains independently selectable.
+are original / 2× / 2× / 4×; traffic in reflections remains independently selectable.
 F8 separates **Visual style** (overall look), **Overall quality** (cost),
 **Saved graphics** (complete named snapshots) and **Lighting comparisons**
 (diagnostic combinations under Comparison tools). The game Video menu offers

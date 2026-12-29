@@ -133,6 +133,7 @@ options-needs-day-and-night = Needs the Enhanced style with day and night.
 options-needs-sun-shadows = Needs the Enhanced sun shadows.
 options-needs-road-materials = Needs the native renderer and the original road materials.
 options-needs-glossy-cars = Not with simple car shading.
+options-needs-car-reflections = Turn on Car Reflections first.
 options-needs-motion-blur = Turn on Motion Blur first.
 options-needs-treatment-strength = This visual treatment has no strength.
 options-needs-tire-smoke = Turn on Tire Smoke first.

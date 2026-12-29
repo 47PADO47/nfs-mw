@@ -125,11 +125,12 @@ fn the_extra_reflection_rows_cycle_and_record_their_keys() {
     assert_eq!(GraphicsSetting::VehicleBrightness.data(&s), Data::Text("100%".into()));
     assert!(GraphicsSetting::VehicleBrightness.step(&mut s, &mut changed, true));
     assert_eq!(changed.vehicle_reflection_brightness, Some(VehicleBrightness(1.5)));
-    assert_eq!(GraphicsSetting::ReflectionDetail.data(&s), Data::Text("Capture".into()));
-    assert!(GraphicsSetting::ReflectionDetail.step(&mut s, &mut changed, true));
-    assert_eq!(GraphicsSetting::ReflectionDetail.data(&s), Data::Text("Main View".into()));
+    assert_eq!(GraphicsSetting::ReflectionContent.data(&s), Data::Label(crate::frontend::ids::LABEL_OFF));
     assert!(GraphicsSetting::ReflectionContent.step(&mut s, &mut changed, true));
     assert_eq!(changed.reflection_content, Some(ReflectionContent::Restored));
+    assert_eq!(GraphicsSetting::ReflectionContent.data(&s), Data::Label(crate::frontend::ids::LABEL_ON));
+    let without = Settings { reflections: ReflectionQuality::Off, ..s };
+    assert_eq!(GraphicsSetting::ReflectionContent.missing(&without), Some(Need::CarReflections));
     assert!(GraphicsSetting::ReflectionDistance.step(&mut s, &mut changed, true));
     assert_eq!(GraphicsSetting::ReflectionDistance.data(&s), Data::Text("Original".into()));
     assert_eq!(changed.reflection_distance, Some(ReflectionDistance::Original));
