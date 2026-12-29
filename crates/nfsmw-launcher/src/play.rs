@@ -62,7 +62,8 @@ impl Failure {
 }
 
 /// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
-fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command {
+/// `directx`: launch under DirectX 12 while keeping `backend = "auto"` in the config file.
+fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool, directx: bool) -> Command {
     let mut command = Command::new(&paths.game);
     command.arg("play").current_dir(&paths.build);
     crate::vendor::configure(&mut command, &paths.build);
@@ -76,17 +77,20 @@ fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command
     if rays {
         command.env("BLACKBOX_RT_REFLECTIONS", "1").env("BLACKBOX_RT_SHADOWS", "1");
     }
+    if directx {
+        command.env("NFSMW_BACKEND", "dx12");
+    }
     command
 }
 
 /// Start the game. `hidden` keeps it off the screen and silent, for a run that takes pictures of the launcher.
-pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, hidden: bool) -> Result<Running> {
+pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, directx: bool, hidden: bool) -> Result<Running> {
     ensure!(paths.game.is_file(), t!("play-missing-exe", name = name(&paths.game)));
     std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
     let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
     let rays = config::read(&paths.config).is_ok_and(|config| own.asks_for_rays(&config));
-    let mut command = command(paths, own, game, rays);
+    let mut command = command(paths, own, game, rays, directx);
     if hidden {
         // The game stays off the screen only for a run of a set length.
         command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
@@ -204,12 +208,14 @@ mod tests {
             build: "b".into(),
         };
         let mut own = Own::read(&toml::Table::new(), &crate::updates::Build::default());
-        assert_eq!(command(&paths, &own, None, false).get_args().collect::<Vec<_>>(), ["play"]);
+        assert_eq!(command(&paths, &own, None, false, false).get_args().collect::<Vec<_>>(), ["play"]);
         own.mods_dir = Some("my mods".into());
-        let command = command(&paths, &own, Some(Path::new("chosen")), true);
+        let command = command(&paths, &own, Some(Path::new("chosen")), true, true);
         let game = command.get_envs().find(|(name, _)| *name == SPEC.env_var).and_then(|(_, value)| value);
+        let backend = command.get_envs().find(|(name, _)| *name == "NFSMW_BACKEND").and_then(|(_, value)| value);
         assert_eq!(game, Some("chosen".as_ref()), "the game follows the launcher's choice");
+        assert_eq!(backend, Some("dx12".as_ref()), "Automatic launches under DirectX 12 when needed");
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["play", "--mods-dir", "my mods"]);
-        assert_eq!(command.get_envs().count(), 3);
+        assert_eq!(command.get_envs().count(), 4);
     }
 }

@@ -35,7 +35,7 @@ impl Card {
     pub fn words(self, setting: &Setting) -> (&'static str, &'static str) {
         match (self, setting.key) {
             (Self::Radeon, "reflex") => {
-                ("AMD Anti-Lag 2", "The car answers the controls sooner. Turning it on takes DirectX 12.")
+                ("AMD Anti-Lag 2", "The car answers the controls sooner. Needs DirectX 12; Automatic picks it for you.")
             }
             _ => (setting.label, setting.help),
         }
@@ -59,16 +59,30 @@ fn is(table: &Table, key: &str, value: &str) -> bool {
     now(table, key).as_deref() == Some(value)
 }
 
-/// What a setting does with the rest of the file, where that is not what the file says: Anti-Lag 2 is on in a new
-/// profile, as Reflex is, but does nothing without DirectX 12.
-pub fn in_effect(table: &Table, key: &str, card: Card) -> Option<&'static str> {
-    (card == Card::Radeon && key == "reflex" && !is(table, "backend", "dx12")).then_some("off")
+fn explicit(table: &Table, key: &str) -> bool {
+    Setting::with_key(key).is_some_and(|setting| setting.is_there(table))
 }
 
-/// After the player changed `key`: FSR 4 and Anti-Lag 2 run under DirectX 12 only, so choosing one takes that API along.
-/// Choosing another API leaves the upscaler to the game again.
+/// Whether Anti-Lag 2 was explicitly enabled for a Radeon, rather than inherited from the new-profile `reflex = "on"` default.
+fn anti_lag_wanted(table: &Table, card: Card) -> bool {
+    card == Card::Radeon && explicit(table, "reflex") && !is(table, "reflex", "off")
+}
+
+/// What a setting does with the rest of the file, where that is not what the file says: Anti-Lag 2 is on in a new
+/// profile, as Reflex is, but stays off until the player uses DirectX 12 or turns it on explicitly under Automatic.
+pub fn in_effect(table: &Table, key: &str, card: Card) -> Option<&'static str> {
+    if card != Card::Radeon || key != "reflex" {
+        return None;
+    }
+    let active = is(table, "backend", "dx12") || (is(table, "backend", "auto") && anti_lag_wanted(table, card));
+    (!active).then_some("off")
+}
+
+/// After the player changed `key`: FSR 4 and Anti-Lag 2 run under DirectX 12 only. Under Automatic the launcher starts
+/// the game with DirectX 12 without overwriting the API choice; from an explicit other API such as Vulkan, choosing one
+/// switches the API to DirectX 12. Choosing Vulkan afterwards leaves the upscaler to the game again.
 pub fn settle(table: &mut Table, key: &str, card: Card) {
-    if is(table, "backend", "dx12") {
+    if is(table, "backend", "dx12") || is(table, "backend", "auto") {
         return;
     }
     match key {
@@ -86,14 +100,13 @@ pub fn settle_rays(table: &mut Table, enabled: bool) {
     }
 }
 
-/// Whether the file asks for FSR 4 and leaves the API on automatic, which is Vulkan: FSR 3 would run instead. A file that
-/// was not written by this page can say that.
+/// Whether the game should be launched under DirectX 12 while keeping `backend = "auto"` in the config file:
+/// Automatic in the renderer defaults to Vulkan, while FSR 4 and explicit AMD Anti-Lag 2 require DirectX 12.
 pub fn wants_directx(table: &Table, card: Card) -> bool {
-    card != Card::Rtx && is(table, "upscaler", "fsr4") && is(table, "backend", "auto")
-}
-
-pub fn take_directx(table: &mut Table) {
-    set(table, "backend", "dx12");
+    if !is(table, "backend", "auto") || card == Card::Rtx {
+        return false;
+    }
+    is(table, "upscaler", "fsr4") || anti_lag_wanted(table, card)
 }
 
 #[cfg(test)]
@@ -116,37 +129,56 @@ mod tests {
     }
 
     #[test]
-    fn fsr_4_takes_directx_12_and_another_api_drops_fsr_4() {
+    fn fsr_4_keeps_automatic_and_only_switches_an_explicit_vulkan_api() {
         let mut table = Table::new();
         choose(&mut table, "upscaler", "fsr4");
-        assert!(is(&table, "backend", "dx12"));
+        assert!(is(&table, "backend", "auto"), "Automatic stays Automatic");
+        assert!(wants_directx(&table, Card::Radeon) && !wants_directx(&table, Card::Rtx));
         choose(&mut table, "backend", "vulkan");
         assert!(is(&table, "upscaler", "auto"));
+        assert!(!wants_directx(&table, Card::Radeon));
+        choose(&mut table, "upscaler", "fsr4");
+        assert!(is(&table, "backend", "dx12"), "explicit Vulkan switches to DirectX 12");
+        assert!(!wants_directx(&table, Card::Radeon), "already explicit DirectX 12");
+        choose(&mut table, "backend", "auto");
+        assert!(is(&table, "upscaler", "fsr4"), "returning to Automatic keeps FSR 4");
+        assert!(wants_directx(&table, Card::Radeon));
+        choose(&mut table, "backend", "vulkan");
         choose(&mut table, "upscaler", "fsr3");
         assert!(is(&table, "backend", "vulkan"));
     }
 
     #[test]
-    fn anti_lag_takes_directx_12_when_it_is_chosen_and_not_by_being_the_default() {
+    fn anti_lag_keeps_automatic_when_chosen_and_switches_explicit_vulkan() {
         let mut table = Table::new();
         assert!(is(&table, "reflex", "on"), "a new profile has it on");
         assert!(!wants_directx(&table, Card::Radeon), "nobody asked for DirectX 12");
         assert_eq!(in_effect(&table, "reflex", Card::Radeon), Some("off"));
         assert_eq!(in_effect(&table, "reflex", Card::Rtx), None);
+
         choose(&mut table, "reflex", "on");
-        assert!(is(&table, "backend", "dx12"));
+        assert!(is(&table, "backend", "auto"), "Automatic stays Automatic");
         assert_eq!(in_effect(&table, "reflex", Card::Radeon), None);
+        assert!(wants_directx(&table, Card::Radeon) && !wants_directx(&table, Card::Rtx));
+
+        choose(&mut table, "reflex", "off");
+        assert!(is(&table, "backend", "auto"));
+        assert!(!wants_directx(&table, Card::Radeon));
+
+        choose(&mut table, "backend", "vulkan");
+        choose(&mut table, "reflex", "on");
+        assert!(is(&table, "backend", "dx12"), "explicit Vulkan switches to DirectX 12");
+        assert_eq!(in_effect(&table, "reflex", Card::Radeon), None);
+        assert!(!wants_directx(&table, Card::Radeon));
+
         choose(&mut table, "backend", "vulkan");
         assert!(is(&table, "reflex", "on"), "the choice is kept for the next time");
-    }
+        assert_eq!(in_effect(&table, "reflex", Card::Radeon), Some("off"));
+        assert!(!wants_directx(&table, Card::Radeon));
 
-    #[test]
-    fn a_file_with_fsr_4_on_automatic_is_given_directx_12_unless_the_card_has_dlss() {
-        let mut table = Table::new();
-        table.insert("upscaler".into(), "fsr4".into());
-        assert!(wants_directx(&table, Card::Radeon) && !wants_directx(&table, Card::Rtx));
-        take_directx(&mut table);
-        assert!(is(&table, "backend", "dx12") && !wants_directx(&table, Card::Radeon));
+        choose(&mut table, "backend", "auto");
+        assert_eq!(in_effect(&table, "reflex", Card::Radeon), None);
+        assert!(wants_directx(&table, Card::Radeon));
     }
 
     #[test]

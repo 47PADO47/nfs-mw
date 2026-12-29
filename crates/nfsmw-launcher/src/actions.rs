@@ -372,11 +372,8 @@ impl App {
             return;
         }
         self.failure = None;
-        // FSR 4 with the API on automatic would start under Vulkan, without it.
-        if !self.is_shot() && card::wants_directx(&self.config, self.graphics_files.card()) {
-            self.change(ctx, card::take_directx);
-        }
-        let started = play::start(&self.paths, &self.own, self.game_dir(), self.is_shot());
+        let directx = !self.is_shot() && card::wants_directx(&self.config, self.graphics_files.card());
+        let started = play::start(&self.paths, &self.own, self.game_dir(), directx, self.is_shot());
         if let Some(running) =
             self.say(started.map_err(|error| t!("play-start-error", error = format!("{error:#}"))), "")
         {
