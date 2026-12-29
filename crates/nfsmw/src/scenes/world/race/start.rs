@@ -240,7 +240,7 @@ impl WorldScene {
         if options.career {
             self.apply_career_environment(&race.story);
         }
-        self.wear_race_sky(options.time, options.weather);
+        self.wear_race_sky(options.time, options.weather, trial.is_some());
         self.race = Some(RaceSession {
             trial,
             event: crate::career::race_event_id(&race),
