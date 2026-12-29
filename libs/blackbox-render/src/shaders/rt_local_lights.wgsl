@@ -17,14 +17,19 @@ fn rt_local_casts_shadow(index: u32) -> bool {
     return (shadow_data.local_shadow_mask[index / 128u][(index % 128u) / 32u] & (1u << (index % 32u))) != 0u;
 }
 
+// Shadow rays one surface point may trace. The lamps after that, in slot order, take their shadow map where they have
+// one and are unshadowed otherwise; without this a point under many lamps would trace up to 256 rays.
+const RT_MAX_LAMP_RAYS = 16u;
+
 // Diffuse contribution of all local lamps and headlights reaching `origin` (already offset off the surface plane)
-// with shading normal `normal`. Traces a hardware shadow ray per shadow-casting lamp when the TLAS is complete,
-// removing the 64-map shadow cap and light leaking through walls/overpasses.
+// with shading normal `normal`. Traces a hardware shadow ray per shadow-casting lamp, up to `RT_MAX_LAMP_RAYS`,
+// when the TLAS is complete, so lamps past the 64 shadow maps do not leak through walls and overpasses.
 fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     if shadow_data.local_options.x < 0.5 { return vec3<f32>(0.0); }
     let n = normal / max(length(normal), 0.0001);
     let complete = rt_control.scene.y != 0u;
     var diffuse = vec3<f32>(0.0);
+    var rays = 0u;
     let buckets = local_light_buckets();
     for (var bucket = 0u; bucket < buckets; bucket++) {
         var mask = local_light_mask(origin, bucket);
@@ -58,14 +63,12 @@ fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
             let diffuse_cone = max(cone, spill);
             if diffuse_cone <= 0.0 { continue; }
             var visibility = 1.0;
-            if complete {
-                if rt_local_casts_shadow(i) {
-                    // Stop short of the lamp housing (street fixture globe/pole or headlight bezel).
-                    let end_margin = select(0.65, 0.22, beam_mode > 0.5);
-                    if d > end_margin + 0.05 && rt_lamp_occluded(origin, l, d - end_margin) {
-                        visibility = 0.0;
-                    }
-                }
+            // Stop short of the lamp housing (street fixture globe/pole or headlight bezel).
+            let end_margin = select(0.65, 0.22, beam_mode > 0.5);
+            let casts = complete && rt_local_casts_shadow(i);
+            if casts && rays < RT_MAX_LAMP_RAYS && d > end_margin + 0.05 {
+                rays++;
+                if rt_lamp_occluded(origin, l, d - end_margin) { visibility = 0.0; }
             } else if i < u32(shadow_data.local_options.y) && shadow_data.local_weights[i / 4u][i % 4u] > 0.0 {
                 let projected = shadow_data.local_matrices[i] * vec4<f32>(origin, 1.0);
                 let p = projected.xyz / max(projected.w, 1e-6);

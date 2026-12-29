@@ -166,9 +166,8 @@ fn single_bounce_takes_no_path_tracing_sky_or_emission() {
     let pane = texture(&mut r, [200, 200, 200, 255]);
     let lens = texture(&mut r, [245, 25, 20, 255]);
     let ground = floor(&mut r, Shading::World);
-    let window_material = r
-        .create_window_material(&WindowMaterialDesc { diffuse: pane, reflection: pane })
-        .expect("window material");
+    let window_material =
+        r.create_window_material(&WindowMaterialDesc { diffuse: pane, reflection: pane }).expect("window material");
     let window = quad(&mut r, wall_corners(), Some(pane), Shading::WorldWindow(window_material), BlendMode::Opaque);
     let painted = quad(&mut r, wall_corners(), Some(pane), Shading::Prelit, BlendMode::Opaque);
     let lamp = |r: &mut Renderer, kind| {
@@ -194,7 +193,7 @@ fn single_bounce_takes_no_path_tracing_sky_or_emission() {
     };
     r.set_render_experiments(options);
     let sky = SkyState { celestial_sun: Some([0.99, 0.0, 0.14]), sky_sunset_warmth: 1.4, ..Default::default() };
-    let mut trace = |r: &mut Renderer, enhanced, wall: Instance| {
+    let trace = |r: &mut Renderer, enhanced, wall: Instance| {
         r.set_sky_state(SkyState { enhanced, ..sky });
         r.capture(SIZE.0, SIZE.1, &view, &[ground, wall]).expect("single bounce");
         centre_bounce(r)
@@ -269,3 +268,61 @@ fn a_leaf_seen_from_behind_does_not_shadow_itself_in_a_reflection() {
     assert!(with_sun.x > without_sun.x + 25.0, "the sun must reach the leaf: {without_sun} then {with_sun}");
 }
 
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn lamps_beyond_the_ray_budget_of_a_hit_trace_no_shadow_ray() {
+    if !rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let black = [0, 0, 0, 255];
+    r.set_environment(Environment::Faces { size: 1, faces: [&black; 6] });
+    let mirror = mirror(&mut r);
+    let white = texture(&mut r, [255; 4]);
+    let wall_at = |r: &mut Renderer, y: f32, low: f32, texture| {
+        let corners =
+            [Vec3::new(-8.0, y, low), Vec3::new(8.0, y, low), Vec3::new(8.0, y, 8.0), Vec3::new(-8.0, y, 8.0)];
+        quad(r, corners, Some(texture), Shading::Prelit, BlendMode::Opaque)
+    };
+    let black_texture = texture(&mut r, [0, 0, 0, 255]);
+    let wall = wall_at(&mut r, 8.0, 0.0, white);
+    let blocker = wall_at(&mut r, 5.0, 3.2, black_texture);
+    r.set_render_experiments(RenderExperiments {
+        ray_car_reflections: true,
+        paint_response: true,
+        bounce_light: true,
+        diffuse_bounces: 2,
+        diffuse_cache: false,
+        bounce_light_strength: 0.0,
+        experimental_night: true,
+        local_shadow_count: 0,
+        ..Default::default()
+    });
+    let lamp = LocalLight {
+        position: [0.0, 2.0, 4.0],
+        range: 14.0,
+        direction: [0.0, 1.0, 0.0],
+        outer_cos: 0.25,
+        inner_cos: 0.75,
+        color: [0.0, 3.0, 0.0],
+        casts_shadow: true,
+        shadow_exclude: None,
+        upper_plane: None,
+    };
+    let view = frame(Vec3::new(0.0, -8.0, 4.0), Vec3::Z, 0.0);
+    let mut reflected = |lights: &[LocalLight]| {
+        r.set_local_lights(lights);
+        r.render(&view, &[mirror, wall, blocker]).unwrap();
+        centre_rgb(&r.read_output().unwrap().unwrap())
+    };
+    let shadowed = reflected(&[lamp]);
+    let open = reflected(&[LocalLight { casts_shadow: false, ..lamp }]);
+    assert!(open.y > shadowed.y + 6.0, "the blocker must shadow the lamp: {shadowed} then {open}");
+    // Sixteen all but dark lamps in the same place take the whole budget before the bright one.
+    let mut lights = vec![LocalLight { color: [0.0001; 3], ..lamp }; 16];
+    lights.push(lamp);
+    let over_budget = reflected(&lights);
+    assert!((over_budget.y - open.y).abs() < 2.0, "lamp 17 must trace no ray: {open} then {over_budget}");
+    r.set_local_lights(&[]);
+}

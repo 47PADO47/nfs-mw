@@ -24,8 +24,8 @@ An exact visible hit may reuse current scene colour to retain decals and detaile
 material shading. Offscreen hits interpolate texture UVs, vertex colour and normals,
 with approximate authored ambient/sun light and existing shadow-map visibility. When
 path tracing (`bounce_light` with `diffuse_bounces > 1`) is active, reflection hits
-instead trace hardware sun shadow rays and hardware shadows for all 256 local lamps and
-headlights (falling back to shadow maps while the TLAS is incomplete), add night window
+instead trace hardware sun shadow rays and hardware shadows for up to 16 of the local lamps and
+headlights that reach a point (falling back to shadow maps beyond that and while the TLAS is incomplete), add night window
 and emissive car-lens glow, modulate their ambient term with the settled indirect light
 stored in the world-space light cache, and chain up to `diffuse_bounces` (2 or 3)
 specular bounces across smooth car paint/chrome/glass, architectural windows and wet

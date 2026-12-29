@@ -17,10 +17,10 @@ mod night_tests;
 mod pipelines;
 #[cfg(test)]
 mod reflection_tests;
-#[cfg(test)]
-mod review_tests;
 #[cfg(windows)]
 mod regeneration;
+#[cfg(test)]
+mod review_tests;
 mod sky;
 #[cfg(test)]
 mod sky_tests;

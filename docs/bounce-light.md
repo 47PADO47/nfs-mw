@@ -80,10 +80,10 @@ Reflections and the sun's shadows are the ray-traced ones of the choices before 
 [vulkan-ray-shadows.md](vulkan-ray-shadows.md)). While path tracing (`diffuse_bounces > 1`) is active:
 
 - reflection hits on roads and cars (`ray_reflection.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`)
-  and evaluate hardware ray-traced sun visibility, ray-traced shadows for all 256 local lamps and headlights
-  (`rt_local_lights.wgsl`, using a 256-bit `local_shadow_mask`), and the cached indirect light beside the authored
+  and evaluate hardware ray-traced sun visibility, ray-traced shadows for up to 16 of the local lamps and headlights
+  that reach a point (`rt_local_lights.wgsl`, using a 256-bit `local_shadow_mask`), and the cached indirect light beside the authored
   ambient;
-- diffuse paths (`bounce_trace.wgsl`) also trace hardware shadow rays for all shadow-casting local lamps/headlights
+- diffuse paths (`bounce_trace.wgsl`) also trace hardware shadow rays for up to 16 shadow-casting local lamps/headlights per surface
   and pick up display-scaled self-emission from neon/lit signs (`WorldEmissive`), night-lit architectural windows
   (`WorldWindow`, matching `window.wgsl`'s room selection analytically), and emissive vehicle lenses (`Glossy`
   headlamps and brake/tail lamps);
