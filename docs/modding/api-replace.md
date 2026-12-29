@@ -200,6 +200,17 @@ any other name.
 The offsets are fixed in the world, so use it for things that stand still: on a prop that gets knocked away the picture would swim.
 Stored names are cut at 23 characters; the ending must fit.
 
+### Reflective sign faces
+
+The **Player headlights** option lets road signs return the driver's beams at night. Replacement images that
+keep a recognised road sign texture name inherit its finish. For a new face, end its diffuse texture name in
+`_RETRO` (e.g. `EXIT_7_RETRO`) or `_RETRO_OLD` for worn sheeting. Keep the suffix within the pack's name
+length limit. The renderer reads the texture name, independent of the image filename.
+
+Use a separate material for the front with its normals pointing towards approaching cars. Give backs, posts
+and frames their own unmarked textures. Both the lettering and background return their printed colours.
+The separate `ROAD_STUD_OPTICS` name is for pavement reflectors with a bright insert and a dark housing.
+
 ## Options, choice and conflicts
 
 - Option id `<kind>_variant`, list, first value `original`; shown while it has more than one value. The choice is saved as

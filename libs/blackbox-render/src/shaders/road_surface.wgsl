@@ -201,7 +201,7 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
 fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, albedo: vec3<f32>) -> vec3<f32> {
     if shadow_data.local_options.x < 0.5 || light.paint.y <= 0.0 { return vec3(0.0); }
     let width = ROAD_RETRO_WIDTH * (1.0 + ROAD_MARKER_SPREAD * road_marker_cover);
-    let sum = retro_incident(world, normal, view, width, false);
+    let sum = retro_incident(world, normal, view, width, RETRO_PAINT);
     // Water floods the beads of paint; a raised marker's cube corners stand above it and stay bright.
     let wet = mix(mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0) * rain_reach), 1.0, road_marker_cover);
     let retro = sum * light.paint.y * wet * (1.0 + ROAD_MARKER_GAIN * road_marker_cover);

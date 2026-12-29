@@ -141,15 +141,19 @@ fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f3
         let lens = smoothstep(0.25, 0.60, max(max(source.r, source.g), source.b));
         if lens > 0.0 {
             let view = globals.camera_pos.xyz - in.world;
-            let incident = retro_incident(in.world, in.normal, view, 0.032, true);
+            let incident = retro_incident(in.world, in.normal, view, 0.032, RETRO_STUD);
             let gain = 24.0 * incident;
             return extended_output(vec4(shaded.rgb + source.rgb * lens * gain / (1.0 + gain * 0.35), shaded.a));
         }
     }
-    if !MASKED_EMISSIVE { return shaded; }
+    var rgb = shaded.rgb;
+    if globals.fog_range.w < 0.5 {
+        rgb += sheet_return(texture_scroll.w, in.world, in.normal, globals.camera_pos.xyz-in.world, source.rgb, rgb);
+    }
+    if !MASKED_EMISSIVE { return vec4(rgb, shaded.a); }
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
-    return extended_output(vec4<f32>(shaded.rgb + source.rgb * source.a * in.emission * (1.0 - fog), shaded.a));
+    return extended_output(vec4<f32>(rgb + source.rgb * source.a * in.emission * (1.0 - fog), shaded.a));
 }
 
 // The painted light alone. The strongest lit sign has an emission of about 0.6, at which a card shows in full.

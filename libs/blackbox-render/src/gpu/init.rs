@@ -410,6 +410,7 @@ fn assemble(
         shadows: None,
         local_shadows: None,
         local_lights: Vec::new(),
+        tail_lights: 0..0,
         fog_view: Some(blackbox_gpu_passes::FogView::Main),
         night_blend: None,
         smaa: None,

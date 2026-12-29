@@ -10,6 +10,7 @@ use glam::{Mat4, Vec3};
 
 use super::TrafficWorld;
 use crate::scenes::world::drive::upload_box;
+use crate::scenes::world::local_lights::VehicleLamps;
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::vehicle_effects::geometry;
 
@@ -138,13 +139,12 @@ impl TrafficWorld {
     }
 
     /// Every car whose light bar runs this frame: its key, lamps, frame and lamp state (see `AiCar::light_bar`).
-    pub(in crate::scenes::world) fn light_bars(
-        &self,
-    ) -> impl Iterator<Item = crate::scenes::world::local_lights::LightBar<'_>> + '_ {
-        self.cars.iter().filter_map(|car| {
-            let (lamps, transform, state) = car.light_bar(self.alpha)?;
-            Some(crate::scenes::world::local_lights::LightBar { key: car.key(), lamps, transform, state })
-        })
+    pub(in crate::scenes::world) fn light_bars(&self) -> impl Iterator<Item = VehicleLamps<'_>> + '_ {
+        self.cars.iter().filter_map(|car| car.light_bar(self.alpha))
+    }
+
+    pub(in crate::scenes::world) fn rear_lamps(&self) -> impl Iterator<Item = VehicleLamps<'_>> + '_ {
+        self.cars.iter().map(|car| car.vehicle_lamps(self.alpha))
     }
 
     /// The colour the lamp of an approach is shown in: its own, or the one `signals force` asks for.

@@ -51,3 +51,72 @@ fn pavement_lens_returns_headlights_in_the_observation_direction() {
     r.set_local_lights(&[beam]);
     assert!(super::tests::dark_pixels(&capture(&mut r), &diffuse) > 40, "aligned headlight brightens the insert");
 }
+
+#[test]
+#[ignore = "requires GPU"]
+fn sign_sheeting_returns_only_aligned_player_beams_at_night() {
+    use blackbox_gfx::{BeamCutoff, PixelFormat, Sheeting, TextureDesc, TextureVariation};
+    let _gpu = test_support::serial();
+    let mut r = test_support::headless((240, 160)).expect("headlight GPU");
+    let (mut frame, _, _) = super::tests::scene(&mut r);
+    let eye = Vec3::Z * 32.0;
+    frame.camera_position = eye;
+    frame.view = glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y);
+    let tex = r.create_texture(&TextureDesc {
+        label: "green sign",
+        width: 1,
+        height: 1,
+        format: PixelFormat::Rgba8,
+        mips: vec![&[48, 180, 90, 255]],
+    });
+    let mut mesh = MeshBuilder::new();
+    mesh.state(Some(tex), BlendMode::Opaque, Shading::Prelit);
+    mesh.flat_quad(
+        [Vec3::new(-4., -2., 0.), Vec3::new(4., -2., 0.), Vec3::new(4., 2., 0.), Vec3::new(-4., 2., 0.)],
+        prelit([0.14; 3], 1.),
+    );
+    let receiver = [Instance::new(mesh.finish().upload(&mut r, "sign"), Mat4::IDENTITY)];
+    let cutoff = BeamCutoff { normal: [0., 3.2, -0.24], asymmetric_projector: false, long_throw: true };
+    let beam = LocalLight {
+        position: eye.to_array(),
+        range: 90.0,
+        direction: Vec3::NEG_Z.to_array(),
+        outer_cos: 0.6,
+        inner_cos: 0.85,
+        color: [1.0; 3],
+        casts_shadow: false,
+        shadow_exclude: None,
+        upper_plane: Some(cutoff),
+    };
+    let mut capture = |night, lights: &[LocalLight], sheeting| {
+        r.set_night_blend(Some(night));
+        r.set_local_lights(lights);
+        r.set_texture_variation(tex, TextureVariation { sheeting, ..Default::default() });
+        r.capture(240, 160, &frame, &receiver).unwrap()
+    };
+    let traffic = LocalLight { upper_plane: Some(BeamCutoff { long_throw: false, ..cutoff }), ..beam };
+    let side = LocalLight { position: [12., 0., 32.], ..beam };
+    let near = LocalLight { position: [0., 0., 4.], ..beam };
+    for (night, lights) in [(0., &[beam][..]), (1., &[]), (1., &[traffic]), (1., &[side]), (1., &[near])] {
+        assert_eq!(capture(night, lights, Sheeting::None), capture(night, lights, Sheeting::Standard));
+    }
+    let centre = (80 * 240 + 120) * 4;
+    let diffuse = capture(1., &[beam], Sheeting::None);
+    let worn = capture(1., &[beam], Sheeting::Weathered);
+    let bright = capture(1., &[beam], Sheeting::Standard);
+    assert!(bright[centre + 1] > worn[centre + 1] && worn[centre + 1] > diffuse[centre + 1]);
+    assert!(bright[centre + 1] > bright[centre] && bright[centre] > diffuse[centre]);
+    // Keep the eye on the sign and dip the entire projector, as on a downhill approach to a gantry.
+    let dip = Mat4::from_rotation_x(-0.36);
+    let overhead = LocalLight {
+        direction: dip.transform_vector3(Vec3::NEG_Z).to_array(),
+        upper_plane: Some(BeamCutoff {
+            normal: dip.transform_vector3(Vec3::from_array(cutoff.normal)).to_array(),
+            ..cutoff
+        }),
+        ..beam
+    };
+    let high = capture(1., &[overhead], Sheeting::Standard);
+    let plain = capture(1., &[overhead], Sheeting::None);
+    assert!(high[centre + 1] > plain[centre + 1] + 8 && high[centre + 1] < bright[centre + 1]);
+}

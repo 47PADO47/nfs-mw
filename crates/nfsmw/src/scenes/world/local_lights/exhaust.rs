@@ -29,7 +29,9 @@ impl Scratch {
         if let Some(flash) = self.flash {
             self.lights.insert(0, flash);
         }
-        renderer.set_local_lights(&self.lights);
+        let shift = usize::from(self.flash.is_some());
+        let tails = self.traffic_tails.start + shift..self.traffic_tails.end + shift;
+        renderer.set_local_lights_with_tails(&self.lights, tails);
         if self.flash.is_some() {
             self.lights.remove(0);
         }

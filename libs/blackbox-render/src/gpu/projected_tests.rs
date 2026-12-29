@@ -424,6 +424,8 @@ fn projected_capture_goes_out_with_the_next_submission() {
 
 #[path = "enhanced_wet_tests.rs"]
 mod enhanced;
+#[path = "rear_spill_tests.rs"]
+mod rear_spill;
 #[path = "wet_glint_tests.rs"]
 mod wet_glints;
 

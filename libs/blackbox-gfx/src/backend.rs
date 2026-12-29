@@ -80,6 +80,10 @@ pub trait RenderBackend {
     fn set_shadow_casters(&mut self, _casters: Option<&[Instance]>) {}
     /// Up to four shadowed local spotlights; unsupported backends ignore them.
     fn set_local_lights(&mut self, _lights: &[crate::LocalLight]) {}
+    /// As above, with a run of rear lamps. Their direction points along the car's rear axis.
+    fn set_local_lights_with_tails(&mut self, lights: &[crate::LocalLight], _tails: std::ops::Range<usize>) {
+        self.set_local_lights(lights);
+    }
     /// Override the scene night blend; None uses the manual night option.
     fn set_night_blend(&mut self, _blend: Option<f32>) {}
     /// Optional hardware reflection geometry, including objects outside the camera view.

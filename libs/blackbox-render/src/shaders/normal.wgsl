@@ -241,6 +241,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
                 RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));
         }
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
+        surface += sheet_return(uv_offset.material.w, in.world, in.normal, globals.camera_pos.xyz-in.world, tex.rgb, surface);
     }
     let clear = clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0);
     var rgb = surface*mix(vec3(1.0),in.extinction,clear)+in.scatter*clear*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);

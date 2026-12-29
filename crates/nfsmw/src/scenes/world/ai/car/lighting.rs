@@ -4,6 +4,7 @@ use super::super::manners::Signal;
 use super::AiCar;
 use crate::scenes::world::car_light_flares::FlareView;
 use crate::scenes::world::car_lights::LampState;
+use crate::scenes::world::local_lights::VehicleLamps;
 use blackbox_render::TexturedEffect;
 
 impl AiCar {
@@ -99,13 +100,19 @@ impl AiCar {
         }
     }
 
+    pub(in crate::scenes::world::ai) fn vehicle_lamps(&self, alpha: f32) -> VehicleLamps<'_> {
+        VehicleLamps {
+            key: self.key(),
+            lamps: self.rig.lights(),
+            transform: self.lamp_frame(alpha),
+            state: self.lamp_state(),
+        }
+    }
+
     /// The lamps, frame and lamp state of the car's light bar while it runs, for the light it casts; `None` when the
     /// bar is off or the car has no siren lamps. The state carries the same `time` as the flares, so both flash
     /// together. Reads only.
-    pub(in crate::scenes::world::ai) fn light_bar(
-        &self,
-        alpha: f32,
-    ) -> Option<(&crate::scenes::world::car_lights::CarLights, glam::Mat4, LampState)> {
+    pub(in crate::scenes::world::ai) fn light_bar(&self, alpha: f32) -> Option<VehicleLamps<'_>> {
         if !self.shows_emergency() {
             return None;
         }
@@ -113,8 +120,9 @@ impl AiCar {
         if !lamps.lamps().iter().any(|lamp| crate::scenes::world::local_lights::siren_colour(lamp.kind).is_some()) {
             return None;
         }
-        let state = LampState { time: self.lamp_time(alpha), ..self.lamp_state() };
-        Some((lamps, self.lamp_frame(alpha), state))
+        let mut bar = self.vehicle_lamps(alpha);
+        bar.state.time = self.lamp_time(alpha);
+        Some(bar)
     }
 
     /// Shows the indicators of `signal` lit all the time: a debug aid.
