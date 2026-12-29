@@ -1,7 +1,7 @@
 //! The rows of the Video pages that stand for one value inside a quality choice or beside it: what is traced with rays,
 //! Ray Reconstruction, sun shafts, how far scenery is drawn. The same values have a row in the F8 panel.
 
-use blackbox_gfx::{Capabilities, Denoiser, RtSupport, Upscaler};
+use blackbox_gfx::{BounceLightMode, Capabilities, Denoiser, RtSupport, Upscaler};
 use blackbox_render::RaySession;
 
 use super::graphics_page::{nudge, percent};
@@ -9,6 +9,7 @@ use super::ids::{LABEL_OFF, LABEL_ON};
 use super::needs::{Need, Running, unless};
 use super::options::{Data, message};
 use super::post_options::pick;
+use crate::i18n::t;
 use crate::settings::appearance::colour::Look;
 use crate::settings::detail::DrawDistance;
 use crate::settings::{GraphicsQuality, Partial, RayTracingLevel, RoadReflections, Settings, UpscaleMode};
@@ -36,6 +37,14 @@ fn traced(s: &Settings, session: RaySession) -> bool {
         RaySession::Unsupported => false,
         RaySession::Off => s.ray_tracing != RayTracingLevel::Off,
         RaySession::On => true,
+    }
+}
+
+pub(crate) fn bounce_name(mode: &BounceLightMode) -> String {
+    match mode {
+        BounceLightMode::Off => t!("options-off"),
+        BounceLightMode::Performance => t!("options-bounce-performance"),
+        BounceLightMode::Quality => t!("options-bounce-quality"),
     }
 }
 
@@ -111,7 +120,7 @@ impl Switch {
             Self::RayReconstruction => s.appearance.ray_reconstruction.enabled,
             Self::RayReflections => light.ray_car_reflections || light.ray_road_reflections,
             Self::RayShadows => light.ray_sun_shadows,
-            Self::BounceLight => light.bounce_light,
+            Self::BounceLight => light.bounce_light.enabled(),
             Self::SoftShadows => light.soft_shadows,
             Self::ContactShadows => light.contact_shadows,
             Self::WetRoads => light.enhanced_wet_surfaces,
@@ -124,6 +133,10 @@ impl Switch {
 
     pub fn data(self, s: &Settings) -> Data {
         match self {
+            Self::BounceLight => match s.appearance.lighting.bounce_light {
+                BounceLightMode::Off => Data::Label(LABEL_OFF),
+                mode => Data::Text(bounce_name(&mode)),
+            },
             Self::RayTextures => {
                 let at = s.appearance.lighting.ray_texture_quality as usize;
                 Data::Text(GraphicsQuality::ALL[at.min(GraphicsQuality::ALL.len() - 1)].label())
@@ -152,7 +165,7 @@ impl Switch {
                 light.ray_road_reflections = on;
             }
             Self::RayShadows => light.ray_sun_shadows = on,
-            Self::BounceLight => light.bounce_light = on,
+            Self::BounceLight => light.bounce_light = pick(&BounceLightMode::ALL, light.bounce_light, forward),
             Self::RayTextures => {
                 light.ray_texture_quality = pick(&[0, 1, 2, 3], light.ray_texture_quality, forward);
             }
@@ -177,7 +190,7 @@ impl Switch {
         changed.appearance = Some(s.appearance);
         let rays = matches!(self, Self::RayReflections | Self::RayShadows | Self::BounceLight);
         // A launcher can start a session with rays while the setting is off: what is switched on has to last.
-        if rays && on && s.ray_tracing == RayTracingLevel::Off {
+        if rays && self.is_on(s) && s.ray_tracing == RayTracingLevel::Off {
             s.ray_tracing = RayTracingLevel::High;
             changed.ray_tracing = Some(s.ray_tracing);
         }

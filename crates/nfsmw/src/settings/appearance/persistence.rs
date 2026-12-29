@@ -1,5 +1,6 @@
 //! Versioned stable lighting data. Runtime clock/debug state is never saved.
 use super::*;
+use blackbox_gfx::BounceLightMode;
 use serde::{Deserialize, Serialize};
 
 macro_rules! lighting {
@@ -8,6 +9,9 @@ macro_rules! lighting {
         #[serde(default)]
         struct Lighting {
             projected_shadows: bool,
+            // Keep the original boolean readable by builds with only the Quality path.
+            bounce_light: bool,
+            bounce_light_performance: bool,
             // Older profiles have a single strength setting for both sets of lamps.
             #[serde(default)]
             local_traffic_headlight_strength: Option<f32>,
@@ -18,6 +22,8 @@ macro_rules! lighting {
             fn from(v: RenderExperiments) -> Self {
                 Self {
                     projected_shadows: v.shadow_projection.is_some(),
+                    bounce_light: v.bounce_light.enabled(),
+                    bounce_light_performance: v.bounce_light == BounceLightMode::Performance,
                     local_traffic_headlight_strength: Some(v.local_traffic_headlight_strength),
                     $($field: v.$field,)*
                 }
@@ -27,6 +33,11 @@ macro_rules! lighting {
             fn from(v: Lighting) -> Self {
                 Self {
                     shadow_projection: v.projected_shadows.then_some(super::shadows::PROJECTION),
+                    bounce_light: match (v.bounce_light, v.bounce_light_performance) {
+                        (false, _) => BounceLightMode::Off,
+                        (true, false) => BounceLightMode::Quality,
+                        (true, true) => BounceLightMode::Performance,
+                    },
                     local_traffic_headlight_strength: v.local_traffic_headlight_strength.unwrap_or(v.local_headlight_strength),
                     $($field: v.$field,)*
                     ..Self::default()
@@ -52,7 +63,7 @@ lighting! {
     ray_texture_quality: u32,
     ray_soft_shadows: bool, ray_shadow_samples: u32, ray_shadow_resolution: u32, ray_shadow_temporal: bool, ray_shadow_filter: f32,
     ray_shadow_adaptive: bool,
-    bounce_light: bool, bounce_light_strength: f32, bounce_light_sun: f32, bounce_light_floor: f32,
+    bounce_light_strength: f32, bounce_light_sun: f32, bounce_light_floor: f32,
     ray_shadow_atlas_budget: bool, ray_sun_shadows: bool, ray_shadow_range: f32, ray_shadow_length: f32, ray_shadow_bias: f32,
     ray_car_reflections: bool, ray_car_range: f32, ray_car_blend: f32,
     ray_road_reflections: bool, ray_road_blend: f32, ray_road_screen_reuse: f32,
@@ -72,6 +83,30 @@ lighting! {
     cached_shadows: bool, wide_shadow_detail: bool, shadow_detail_resolution: u32, cached_reflections: bool, screen_reflections: bool,
     sun_angle: f32, shadow_resolution: u32, shadow_distance: f32, shadow_caster_min_radius: f32, shadow_filter: f32, contact_length: f32,
 }
+#[cfg(test)]
+#[test]
+fn bounce_light_keeps_the_legacy_boolean_and_defaults_to_quality_when_enabled() {
+    // The old reader accepts other fields and uses this boolean for its only bounce mode.
+    #[derive(Deserialize)]
+    struct LegacyLighting {
+        bounce_light: bool,
+        bounce_light_strength: f32,
+    }
+    let read = |text: &str| RenderExperiments::from(toml::from_str::<Lighting>(text).unwrap()).bounce_light;
+    assert_eq!(read(""), BounceLightMode::Off);
+    assert_eq!(read("bounce_light = false"), BounceLightMode::Off);
+    assert_eq!(read("bounce_light = true"), BounceLightMode::Quality);
+    assert_eq!(read("bounce_light = false\nbounce_light_performance = true"), BounceLightMode::Off);
+    for mode in BounceLightMode::ALL {
+        let options = RenderExperiments { bounce_light: mode, bounce_light_strength: 0.8, ..Default::default() };
+        let text = toml::to_string(&Lighting::from(options)).unwrap();
+        let old: LegacyLighting = toml::from_str(&text).unwrap();
+        assert_eq!(old.bounce_light, mode.enabled());
+        assert_eq!(old.bounce_light_strength, 0.8);
+        assert_eq!(read(&text), mode);
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn legacy_light_strength_seeds_both_beams_once() {

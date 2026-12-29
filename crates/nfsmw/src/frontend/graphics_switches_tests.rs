@@ -47,6 +47,34 @@ fn a_new_player_can_turn_on_ray_reconstruction_and_sees_what_it_needs() {
 }
 
 #[test]
+fn bounce_light_cycles_in_both_directions_and_saves_the_mode() {
+    let (mut s, mut changed) = (look::standard(), Partial::default());
+    let row = Setting::Page(PageSetting::Switch(Switch::BounceLight));
+    assert_eq!(s.appearance.lighting.bounce_light, BounceLightMode::Off);
+    assert!(!row.advance_on(&mut s, &mut changed, true, &on(RaySession::Unsupported)));
+    s.ray_tracing = RayTracingLevel::Off;
+    assert!(!row.advance_on(&mut s, &mut changed, true, &on(RaySession::Off)));
+    let mut text = String::new();
+    for (forward, name, mode) in [
+        (true, "Performance", BounceLightMode::Performance),
+        (true, "Quality", BounceLightMode::Quality),
+        (true, "Off", BounceLightMode::Off),
+        (false, "Quality", BounceLightMode::Quality),
+        (false, "Performance", BounceLightMode::Performance),
+        (false, "Off", BounceLightMode::Off),
+    ] {
+        assert!(row.advance_on(&mut s, &mut changed, forward, &on(RaySession::On)));
+        assert_eq!(Switch::BounceLight.data(&s), shown(name));
+        assert_eq!(s.ray_tracing, RayTracingLevel::High);
+        text = crate::settings::write::merge(&text, &changed).unwrap();
+        let read: Settings = crate::settings::file::parse(&text, "test").or(look::layer()).into();
+        assert_eq!(read.appearance.lighting.bounce_light, mode);
+    }
+    s.select_rays(crate::settings::levels::RayMode::Everything);
+    assert_eq!(s.appearance.lighting.bounce_light, BounceLightMode::Quality);
+}
+
+#[test]
 fn every_switch_changes_something_and_saves_all_of_it() {
     for switch in ALL {
         let (mut s, mut changed) = (look::standard(), Partial::default());
