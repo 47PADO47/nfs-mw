@@ -78,3 +78,47 @@ fn a_falling_box_meets_the_track_ledge_without_a_barrier_pack() {
     assert_eq!(hits[0].normal, Vec3::Y);
     assert!((hits[0].overlap - 0.15).abs() < 1e-5);
 }
+
+#[test]
+fn a_second_wall_uses_the_start_of_the_step_after_the_first_push() {
+    let wall = |z| WorldBarrier {
+        barrier: blackbox_collision::Barrier {
+            p0: [2.0, 0.0, z],
+            p1: [-2.0, 4.0, z],
+            surface: 0,
+            flags: 0,
+            inv_xz_len: 0.25,
+        },
+        normal: Vec3::Z.to_array(),
+        distance_sq: 0.0,
+        surface_hash: 0,
+        section: 0,
+        instance: 0,
+        group: 0,
+    };
+    let geometry = BodyGeometry {
+        primitives: vec![BodyPrimitive {
+            name: 0,
+            centre: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            half: Vec3::splat(0.5),
+            shape: Shape::Box,
+            flags: bounds_flags::PRIM_VS_WORLD,
+            surface: 0,
+        }],
+        ..Default::default()
+    };
+    // Start between two two-sided walls. Each wall must push back toward the starting side.
+    let pose = |z| (Vec3::new(0.0, 2.0, z), Quat::IDENTITY);
+    let frame = BodyGeometryFrame { geometry: &geometry, previous: pose(-0.05) };
+    let mut normals = Vec::new();
+    visit_world_contacts(
+        frame,
+        pose(0.05),
+        &blackbox_collision::CollisionWorld::default(),
+        &[wall(0.0), wall(-0.1)],
+        |_, _, _| true,
+        |hit, _| normals.push(hit.normal),
+    );
+    assert_eq!(normals, [Vec3::NEG_Z, Vec3::Z]);
+}

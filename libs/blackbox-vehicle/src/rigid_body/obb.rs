@@ -30,13 +30,24 @@ pub struct ObbContact {
 impl Obb {
     /// The corner of the box furthest along `direction`.
     pub fn support(&self, direction: Vec3) -> Vec3 {
-        let sign = |axis: Vec3| match axis.dot(direction) {
-            v if v > 0.0 => 1.0,
-            v if v < 0.0 => -1.0,
-            _ => 0.0,
-        };
-        let (x, y, z) = (self.axes.x_axis, self.axes.y_axis, self.axes.z_axis);
-        self.centre + x * (self.half.x * sign(x)) + y * (self.half.y * sign(y)) + z * (self.half.z * sign(z))
+        self.project(direction, 0.0).1
+    }
+
+    /// The overlap and the support point use the very same stored half axes.
+    /// Scaling after the sign test would discard small projections between parallel boxes.
+    fn project(&self, direction: Vec3, mut distance: f32) -> (f32, Vec3) {
+        let mut point = self.centre;
+        for i in 0..3 {
+            let extent = self.axes.col(i) * self.half[i];
+            let projection = direction.dot(extent);
+            distance -= projection.abs();
+            if projection > 0.0 {
+                point += extent;
+            } else if projection < 0.0 {
+                point -= extent;
+            }
+        }
+        (distance, point)
     }
 }
 
@@ -64,30 +75,29 @@ pub fn box_contact(a: &Obb, b: &Obb, travel_a: Vec3, travel_b: Vec3) -> Option<O
     for (reference, incident, dr, di, point_on_first) in
         [(a, b, travel_a, travel_b, false), (b, a, travel_b, travel_a, true)]
     {
-        let mut delta = reference.centre.as_dvec3() - incident.centre.as_dvec3();
-        delta.z = f64::from(delta.z as f32);
-        let relative = dr.as_dvec3() - di.as_dvec3();
-        let previous = (delta - relative).as_vec3().as_dvec3();
+        let delta = reference.centre - incident.centre;
+        let relative = dr - di;
+        let previous = delta - relative;
         for axis in [0, 2, 1] {
             let axis_vector = reference.axes.col(axis);
-            let normal = match axis_vector.as_dvec3().dot(previous) < 0.0 {
+            // The live PC game rounds the products and additions to single precision.
+            // Preserve its addition order where a tie chooses the incident face.
+            let side = axis_vector * previous;
+            let normal = match side.z + side.y + side.x < 0.0 {
                 true => -axis_vector,
                 false => axis_vector,
             };
-            let n = normal.as_dvec3();
-            let projections = (0..3).map(|i| n.dot((incident.axes.col(i) * incident.half[i]).as_dvec3()).abs());
-            let signed = projections.fold((delta.dot(n) - f64::from(reference.half[axis])) as f32, |d, extent| {
-                (f64::from(d) - extent) as f32
-            });
+            let centre = delta * normal;
+            let (signed, point) = incident.project(normal, centre.z + centre.y + centre.x - reference.half[axis]);
             if signed > 0.0 {
                 return None;
             }
-            let score = f64::from(signed) - relative.dot(n);
-            // The original compares an x87 intermediate with the stored single-precision score.
-            if score <= f64::from(best_score) {
+            let travel = relative * normal;
+            let score = signed - (travel.z + travel.x + travel.y);
+            if score <= best_score {
                 continue;
             }
-            best_score = score as f32;
+            best_score = score;
             let output_normal = match point_on_first {
                 true => -normal,
                 false => normal,
@@ -97,13 +107,8 @@ pub fn box_contact(a: &Obb, b: &Obb, travel_a: Vec3, travel_b: Vec3) -> Option<O
                 incident,
                 axis,
                 normal,
-                travel: relative.as_vec3(),
-                contact: ObbContact {
-                    normal: output_normal,
-                    point: incident.support(normal),
-                    overlap: -signed,
-                    point_on_first,
-                },
+                travel: relative,
+                contact: ObbContact { normal: output_normal, point, overlap: -signed, point_on_first },
             });
         }
     }

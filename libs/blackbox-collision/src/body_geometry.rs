@@ -180,6 +180,9 @@ impl BodyGeometry {
 
 fn quaternion(value: [f32; 4]) -> Quat {
     let q = Quat::from_array(value);
+    if q.is_normalized() {
+        return q;
+    }
     if q.is_finite() && q.length_squared() > 1e-6 {
         return q.normalize();
     }

@@ -23,7 +23,7 @@ pub struct ObjectGeometry {
 
 pub fn primitive_at(p: &BodyPrimitive, pose: BodyPose) -> Obb {
     let rotation = Mat3::from_quat(pose.1);
-    Obb { centre: pose.0 + rotation * p.centre, axes: rotation * Mat3::from_quat(p.rotation), half: p.half }
+    Obb { centre: pose.0 + rotation * p.centre, axes: Mat3::from_quat(pose.1 * p.rotation), half: p.half }
 }
 
 /// A barrier as the volume bodies meet: a box as wide and high as the barrier, without thickness.
@@ -91,6 +91,8 @@ pub(super) fn visit_world_contacts(
             let push = hit.normal * hit.overlap;
             centre += push;
             shape.bounds.centre += push;
+            // Keep the original sweep start for the next barrier's face selection.
+            shape.travel += push;
             respond(hit, Some(barrier));
         }
     }

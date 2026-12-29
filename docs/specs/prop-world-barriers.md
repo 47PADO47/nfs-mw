@@ -18,7 +18,9 @@ barrier. Original sphere construction always sets this runtime flag; it is not
 the serialized bounds mesh flag at the same numeric bit.
 Translate the body out by the contact overlap before responding. Translate the
 contact point too only when it belongs to the moving primitive. Subsequent
-barriers for that primitive see its corrected geometry.
+barriers for that primitive see its corrected geometry. Add each accepted
+push to both the centre and the accumulated travel. This preserves the
+start of the sweep when the next barrier chooses a side.
 
 World response uses the linked `WALL_FRICTION`, `WALL_ELASTICITY` and
 `WORLD_MOMENT_SCALE`. Multiply both friction coefficients by the contacted

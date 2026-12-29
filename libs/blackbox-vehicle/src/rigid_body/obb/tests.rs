@@ -112,3 +112,18 @@ fn tumbling_contact_clips_side_planes_in_original_order() {
         true,
     );
 }
+
+#[test]
+fn scaled_half_axes_choose_the_support_edge_before_clipping() {
+    let right = Vec3::new(0.8, 0.0, 0.6);
+    let forward = Vec3::new(-0.6, 0.0, 0.8);
+    assert_eq!(right.dot(forward), 0.0);
+    for (depth, edge) in [(2.3, 2.3), (1.7, -1.7), (0.4, 0.0)] {
+        let b = Obb {
+            centre: Vec3::ZERO,
+            axes: Mat3::from_cols(right, Vec3::Y, forward),
+            half: Vec3::new(1.0, 0.5, depth),
+        };
+        assert_eq!(b.support(right), right + forward * edge);
+    }
+}

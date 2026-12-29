@@ -59,3 +59,29 @@ a broken bench the car started first on Z and three vehicle contacts came
 before two debris contacts. A tall light assembly started first on X and
 contacted another piece before the car. Ordering every fragment pair ahead
 of every vehicle misses the former case.
+
+### Support points on parallel debris
+
+Inspected the PC box preparation and six-face test. The support point
+uses the signed projection of the stored half-axis, the same projection
+whose magnitude contributes to the overlap. In a direct replay using both
+recorded boxes, the former independent sign test on unit axes picked a point
+13 cm away on a loose seat. The next pair falsely touched a second foot.
+Synthetic tests use an orthogonal basis with different rounded half lengths.
+
+A bounded live probe of the PC game captured 912 face evaluations across
+a bench, crates and shelter. Single-precision evaluation reproduced every
+recorded overlap, normal and support point. Using extended intermediates
+changed 564 overlaps and 46 points. This supersedes the earlier precision
+assumption from isolated execution. Reading the placement, trigger storage,
+trigger expansion and body orientation paths explained the remaining small
+differences in the starting axes. Both rotation conversions together
+reproduced the four initial quaternion components on 16 recorded placements.
+
+The PC primitive builder combines quaternions before expansion. A rotated
+crate primitive identified the difference from multiplying two normalized
+matrices. On the shelter even one unit in the last place in a half length
+changed the selected face. Bounds readers use a stored reciprocal scale.
+The wall callback adds the push to both centre and travel. On the fourth
+step of a seat impact the second wall saw travel of about (0.101, -0.011,
+-0.305) m after a push, compared with (-0.132, -0.011, 0.293) m before it.

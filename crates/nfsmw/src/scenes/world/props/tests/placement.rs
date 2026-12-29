@@ -155,3 +155,27 @@ fn the_sweep_can_put_a_car_before_or_after_two_loose_pieces() {
         assert!(world.active_scratch.is_empty(), "a second car must not replay loose pairs");
     }
 }
+
+#[test]
+fn placement_and_fragment_keep_the_trigger_rotation_at_first_contact() {
+    // Synthetic signed rotations checked with the single-precision matrix conversion.
+    for (q, expected) in [
+        ([0.0, 0.6, 0.0, 0.79998], [0, 0x3f19_9811, 0, 0x3f4c_cd89]),
+        ([0.96, 0.0, 0.0, 0.27999], [0x3f75_c28f, 0, 0, 0x3e8f_5adb]),
+        ([0.0, 0.96, 0.0, 0.27999], [0, 0x3f75_c28f, 0, 0x3e8f_5adb]),
+        ([0.0, 0.0, 0.96, 0.27999], [0, 0, 0x3f75_c28f, 0x3e8f_5adb]),
+    ] {
+        let mut p = placement(1, Vec3::ZERO, 100.0, false, 0.0);
+        let spawn = p.spawner.as_mut().unwrap();
+        spawn.orientation = q;
+        let shape = p.prop.as_ref().unwrap();
+        let bounds = shape.bounds.as_ref().unwrap();
+        let spec = shape.dynamics.as_ref().unwrap();
+        let parent = PropBody::new(spawn, bounds, spec, p.transform).unwrap();
+        let pose = (parent.rigid.position, parent.rigid.orientation);
+        let part = PropBody::fragment(bounds, 0, spec, pose, p.transform).unwrap();
+        for body in [parent, part] {
+            assert_eq!(body.rigid.orientation.to_array().map(f32::to_bits), expected);
+        }
+    }
+}

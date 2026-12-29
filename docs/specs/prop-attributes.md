@@ -189,3 +189,16 @@ the first participating vehicle's list and orders these together. Its axis
 choice covers this local set. With no loose pairs it retains placement order.
 Other vehicles still dispatch independently,
 so this does not establish a global pair order across a fleet.
+
+### Rotation at activation
+
+The placement expands the authored quaternion into a matrix to position
+its pivot. The trigger stores a quaternion reconstructed from this matrix.
+Activation expands that quaternion back into a matrix and the rigid body
+extracts a quaternion from it again. Each conversion uses single precision.
+For positive trace, extract the scalar first. Otherwise extract the largest
+diagonal component first, preferring X then Y on ties. Use the reciprocal
+scale from the square root, without a final normalization. A fragment
+with identity local rotation retains this stored orientation. Angular
+integration resumes the normal unit rotation update. Small differences
+in nearly parallel axes can change the support point at first contact.
