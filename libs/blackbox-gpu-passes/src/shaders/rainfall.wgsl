@@ -20,7 +20,7 @@ struct Rain {
     splash: vec4<f32>,     // origin of the splashes' grid; number of roofs; number of veils
     air: vec4<f32>,        // origin of the gusts' grid; speed of the player
     haze: vec4<f32>,       // colour of the air at the horizon; how even the distant rain is
-    streak: array<vec4<f32>, 8>,  // of each group: its direction, as long as a second of it
+    streak: array<vec4<f32>, 8>,  // of each group: its direction, as long as a second of it; diameter of its drops
     layers: array<vec4<f32>, 4>,  // sides of the box; first drop
     origin: array<vec4<f32>, 32>, // group after group for each layer
     lights: array<Light, 24>,
@@ -159,12 +159,12 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let pace = length(fall);
     let storm = rain.weather.x;
     // Nearer than this a drop is out of focus. At speed the nearest would be bars across the picture.
-    let clear = array<f32, 4>(1.4, 5.0, 14.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(70.0, 160.0, 400.0, 400.0)[layer]);
+    let clear = array<f32, 4>(1.4, 3.5, 12.0, 26.0)[layer] * (1.0 + rain.air.z / array<f32, 4>(70.0, 160.0, 400.0, 400.0)[layer]);
     shown *= smoothstep(clear * 0.6, clear * 1.5, away);
     if shown <= 0.0 { return out; }
 
-    // Seconds the eye holds a drop.
-    let open = mix(0.034, 0.046, storm) * (0.75 + 0.5 * own_look.x);
+    // Seconds the eye holds a drop. The same in every rain, so that a faster drop leaves a longer streak.
+    let open = 0.05 * (0.85 + 0.3 * own_look.x);
     var trail = fall * open;
     let even = rain.haze.w;
     // The large even veils overlap many times over: fewer and denser ones look the same and cost less.
@@ -205,17 +205,14 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
         out.kind = vec4(PATCH, own_look.z * 97.0, even, 0.0);
         return out;
     }
-    // Drops of 2 to 5 mm. The few nearest are out of focus: wide and faint.
-    let size_share = f32(group) / 7.0;
-    let thick = mix(0.0009, 0.0021, size_share * 0.6 + own_look.y * 0.4);
-    let real = 2.0 * thick * rain.screen.z / w;
+    // The few nearest are out of focus: wide and faint.
+    let real = rain.streak[group].w * rain.screen.z / w;
     let blur = select(0.0, 9.0 * scale * saturate(4.5 / w), layer == 0u);
     let drawn = max(real, max(1.15 * scale, 1.0)) + blur;
-    if layer == 0u && own_look.z > 0.45 { return out; }
     // A streak that comes straight at the camera would be a speck, and rain has none.
     shown *= smoothstep(10.0, 34.0, long / drawn);
-    // What is finer than a pixel is as much fainter.
-    shown *= pow(real / drawn, mix(0.62, 0.48, storm));
+    // What is finer than a pixel is as much fainter, a little less so where many overlap.
+    shown *= pow(real / drawn, mix(0.95, 0.75, storm));
     // Few drops catch the light well.
     shown *= mix(0.35, 1.0, own_look.y * own_look.y);
     if shown < 0.004 { return out; }
@@ -224,7 +221,7 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     out.kind = vec4(SINGLE, own_look.z, (drawn * 0.5 + 0.75) / (drawn * 0.5), 0.0);
     // Before a ground that rushes past, the same streaks would hardly show.
     let seen = 1.0 + array<f32, 3>(0.0, 0.7, 0.9)[layer] * smoothstep(5.0, 45.0, rain.air.z);
-    out.colour.a = shown * mix(1.0, gust(offset.xy), 0.6) * array<f32, 3>(0.40, 0.62, 0.68)[layer] * seen;
+    out.colour.a = shown * mix(1.0, gust(offset.xy), 0.6) * array<f32, 3>(0.50, 0.70, 0.62)[layer] * seen;
     return out;
 }
 

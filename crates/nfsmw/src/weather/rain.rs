@@ -11,6 +11,8 @@ use glam::Vec3;
 
 /// Metres in one step that only a cut to another place makes. A look back moves the camera less.
 const CUT: f32 = 30.0;
+/// How fast the camera's speed can change, metres a second squared. A crash stays below it; a cut takes effect slowly.
+const CHANGE: f32 = 60.0;
 
 #[derive(Debug, Clone, Copy)]
 enum RainOverride {
@@ -37,7 +39,6 @@ pub struct Rain {
     layer: Option<Layer>,
     intensity: f32,
     pool: DropPool,
-    shower: super::shower::Shower,
     downpour: super::downpour::Downpour,
     breeze: Breeze,
     lens: LensRain,
@@ -56,7 +57,8 @@ pub struct Rain {
     previous: Option<Vec3>,
     /// The velocity of the player's car.
     car: Vec3,
-    forward: Vec3,
+    /// How fast the camera goes, without its cuts.
+    camera: Vec3,
 }
 impl Default for Rain {
     fn default() -> Self {
@@ -71,7 +73,6 @@ impl Rain {
             layer: None,
             intensity: 0.0,
             pool: DropPool::default(),
-            shower: Default::default(),
             downpour: Default::default(),
             breeze: Breeze::default(),
             lens: LensRain::default(),
@@ -86,7 +87,7 @@ impl Rain {
             exposed: true,
             previous: None,
             car: Vec3::ZERO,
-            forward: Vec3::ZERO,
+            camera: Vec3::ZERO,
         }
     }
     pub fn read(metadata: &[u8]) -> anyhow::Result<Self> {
@@ -220,10 +221,9 @@ impl Rain {
         self.pool.update(dt, camera, forward, self.intensity * self.amount, exposed);
         let falling = self.intensity * self.amount;
         self.breeze.step(dt, falling);
-        let before = self.shower.camera_velocity();
-        self.shower.update(dt, displacement, falling, self.breeze.velocity());
+        let before = self.camera;
+        self.camera += (displacement / dt - self.camera).clamp_length_max(CHANGE * dt);
         self.downpour.update(dt, self.car, falling, self.breeze.velocity());
-        self.shower.turn(dt, forward.angle_between(std::mem::replace(&mut self.forward, forward)));
         self.step_lens_water(dt, before, forward, displacement.length() > CUT);
         let zone = self.zones.as_ref().and_then(|zones| {
             zones.zones.iter().find(|zone| {
@@ -235,7 +235,7 @@ impl Rain {
     }
     /// `before` is the camera's velocity before this step.
     fn step_lens_water(&mut self, dt: f32, before: Vec3, forward: Vec3, cut: bool) {
-        let velocity = self.shower.camera_velocity();
+        let velocity = self.camera;
         let right = forward.cross(Vec3::Z).normalize_or_zero();
         // Water stays behind when the camera is pushed aside.
         let turn = ((velocity - before) / dt).dot(right).clamp(-12.0, 12.0);
@@ -252,7 +252,7 @@ impl Rain {
         }
         self.lens_water.step(dt, air);
     }
-    /// The rain that the renderer draws drop by drop. `light` is that of the air, `ground` the height of the road.
+    /// The rain that the renderer draws drop by drop. `ground` is the height of the road.
     /// `light` is that in the air and the colour of the air at the horizon.
     pub fn rainfall(&self, light: [Vec3; 2], night: f32, ground: f32) -> blackbox_gfx::Rainfall {
         self.downpour.rainfall(self.visible_intensity(), light, night, ground)
@@ -263,16 +263,6 @@ impl Rain {
     pub fn quads(&self, camera: Vec3, out: &mut Vec<([Vec3; 4], usize)>) {
         self.pool.quads(camera, out);
         self.curtain.quads(camera, out);
-    }
-    /// The enhanced rain in place of [`Self::quads`], which falls beside and beyond a roof too. `pixel` is the width of a
-    /// pixel one metre away.
-    pub fn streaks(&self, camera: Vec3, pixel: f32, out: impl FnMut(super::shower::Streak)) {
-        let at = camera.truncate();
-        let near = |zone: &&blackbox_roads::TrackZone| {
-            matches!(zone.kind, 3 | 4 | 5 | 7) && at.distance(at.clamp(zone.bbox_min, zone.bbox_max)) < 95.0
-        };
-        let shelters: Vec<_> = self.zones.iter().flat_map(|zones| &zones.zones).filter(near).collect();
-        self.shower.streaks(camera, pixel, &shelters, out);
     }
 }
 #[cfg(test)]

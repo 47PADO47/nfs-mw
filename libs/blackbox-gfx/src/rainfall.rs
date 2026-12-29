@@ -14,6 +14,8 @@ pub struct Rainfall {
     /// The direction each group's streaks are drawn in, and what a second of them would be long. A drop smeared by the
     /// speed of the camera would point at where the camera goes, and rain that does so looks tied to it.
     pub streaks: [Vec3; RAIN_GROUPS],
+    /// The diameter of each group's drops, metres.
+    pub sizes: [f32; RAIN_GROUPS],
     /// How fast the player goes, metres a second. It only keeps drops farther from the camera.
     pub speed: f32,
     /// How far the gusts have blown, in metres.

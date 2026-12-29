@@ -88,12 +88,7 @@ fn particle_color(in: VsOut) -> vec4<f32> {
     if in.detail.y <= -BODY_RAIN_SEED {
         // These live within centimetres of the body: the usual fade would hide them.
         let water = body_rain(in.uv, in.detail.x, -in.detail.y, in.color);
-        let sheet = -in.detail.y >= RAIN_SHEET_SEED;
-        var shown = intersection_over(in, select(0.015, 4.0, sheet));
-        if textureLoad(scene_depth, vec2<i32>(in.clip.xy), 0) <= 0.0 {
-            shown *= rain_before_sky(in.detail.x, -in.detail.y);
-        }
-        return vec4<f32>(water.rgb, water.a * shown);
+        return vec4<f32>(water.rgb, water.a * intersection_over(in, 0.015));
     }
     if in.detail.y < 0.0 {
         let spray = liquid_wake(in.uv, in.detail.x, -in.detail.y, in.world, in.color.a);

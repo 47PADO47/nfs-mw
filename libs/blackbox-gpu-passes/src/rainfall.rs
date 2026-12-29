@@ -34,11 +34,12 @@ struct Layer {
     fill: f32,
 }
 
-/// The last one's drops are patches of many.
+/// The nearest ones show how fast the rain is: farther drops cross the picture slowly, and light rain has few of them. The last
+/// one's drops are patches of many.
 const LAYERS: [Layer; 4] = [
-    Layer { drops: 2600, size: Vec3::new(17.0, 17.0, 11.0), fill: 1.1 },
-    Layer { drops: 15_000, size: Vec3::new(44.0, 44.0, 22.0), fill: 0.9 },
-    Layer { drops: 26_000, size: Vec3::new(104.0, 104.0, 40.0), fill: 0.7 },
+    Layer { drops: 4400, size: Vec3::new(17.0, 17.0, 11.0), fill: 0.7 },
+    Layer { drops: 9500, size: Vec3::new(32.0, 32.0, 18.0), fill: 0.9 },
+    Layer { drops: 20_000, size: Vec3::new(104.0, 104.0, 40.0), fill: 1.4 },
     Layer { drops: 5000, size: Vec3::new(190.0, 190.0, 52.0), fill: 0.6 },
 ];
 
@@ -121,8 +122,8 @@ fn block(rain: &Rainfall, view: &RainView, lights: &[LocalLight], roofs: &[FogSh
     let air = part((camera - rain.gusts) / GUST_PERIOD) * GUST_PERIOD as f32;
     out.air = air.truncate().extend(rain.speed).extend(0.0);
     out.haze = rain.haze.extend(evenness(rain.night));
-    for (streak, drawn) in out.streak.iter_mut().zip(rain.streaks) {
-        *streak = drawn.extend(0.0);
+    for ((streak, drawn), size) in out.streak.iter_mut().zip(rain.streaks).zip(rain.sizes) {
+        *streak = drawn.extend(size);
     }
     let mut first = 0;
     for (index, (layer, count)) in LAYERS.iter().zip(counts(rain.amount)).enumerate() {
