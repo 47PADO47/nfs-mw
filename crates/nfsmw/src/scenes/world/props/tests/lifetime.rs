@@ -11,7 +11,7 @@ fn spec(dropout: [f32; 2], kill: f32) -> Arc<PropDynamics> {
 }
 
 fn observation(fragment: bool, visible: bool) -> Observation {
-    Observation { fragment, vehicle_part: fragment, visible, in_world: true, resting: false }
+    Observation { fragment, vehicle_part: fragment, visible, in_world: true, resting: false, attached: false }
 }
 
 #[test]
@@ -216,4 +216,19 @@ fn visible_dropout_waits_for_looking_away_instead_of_disabling_cleanup_forever()
     visible.visible = false;
     assert!(matches!(life.tick(&spec, visible, 1.0 / 60.0), Change::Keep));
     assert!(life.sinking, "the pending dropout starts when visibility permits it");
+}
+
+#[test]
+fn an_untouched_attachment_rearms_on_the_second_rest_check_without_sinking() {
+    let spec = spec([0.3, 1.0], 8.0);
+    let mut life = Lifetime::default();
+    let view = Observation { resting: true, attached: true, ..observation(false, false) };
+    for _ in 0..2 {
+        life.activate(&spec);
+        for tick in 1..=20 {
+            assert!(matches!(life.tick(&spec, view, 1.0 / 60.0), Change::Keep));
+            assert_eq!(life.active, tick < 20, "tick {tick}");
+            assert!(!life.sinking);
+        }
+    }
 }

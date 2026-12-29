@@ -55,3 +55,10 @@ does not keep colliding or expire into its intact placement. The fragment
 callback at `0x63B320` invokes `IModel::HideModel` for `HideParent`; it is not just
 a drawing flag. The rewrite now shares this transition between both hide paths
 while retaining explicit model release as a separate operation.
+
+On 2026-12-29 the PC rest check was logged during slow and fast approaches to an upper window.
+With the vehicle moving at 3 m/s the untouched window was activated twice. Each time the first
+rest check came ten physics ticks later with a 1/6 second step and a 0.125 second timer. The
+next check ended simulation after another ten ticks. At 8 m/s the impact happened between
+the two checks. The attached branch in the dropout routine rejects sinking. These observations
+cover the still-attached simulation, independent of loose debris visibility and later respawn.

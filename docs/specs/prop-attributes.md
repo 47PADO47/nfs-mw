@@ -12,14 +12,21 @@ There is no 150 kg cutoff for movable scenery. Names do not determine behavior.
 ### Placed trigger and physical contact
 
 The PC spawner registers a box with the root half dimensions and physical centre. Its trigger keeps
-the placement's right and forward axes and uses world up. The full rigid vehicle box at the end of
-its motion must intersect this trigger to activate the prop. The detailed contact solver still
+the placement's right and forward axes and uses world up. [exe] The first distance check is horizontal for
+a box. It uses the predicted vehicle position and both radii plus one step of travel. The full
+rigid vehicle box at the end of its motion must intersect this trigger to activate the prop. The detailed contact solver still
 uses the original physical orientation. A barrel lying on its side can therefore be close enough
 for a collision primitive to reach the vehicle while its activation box misses.
 
-The port checks this condition on first vehicle contact with a placed model. Moving props,
-fragments and models without a trigger bypass the check. This approximates the separate trigger
-phase by using the integrated pose and the actual travel since the previous step.
+[exe] Trigger processing can start the placed model's simulation before the first physical
+contact. Once active, the model participates in ordinary collision checks even if the vehicle
+no longer passes the trigger test. The activation box and the physical shapes can occupy different
+parts of the model. Entering the box alone does not detach it or cause an impact. Releasing the
+simulation and restoring the placement re-arms the trigger.
+
+The port tests the integrated vehicle box and its travel before the primitive pairs. Moving props,
+fragments and models without a trigger bypass that test. This approximates the original's separate
+trigger processing and does not change impact admission during a reset.
 
 The linked `rigidbodyspecs` collection supplies gravity, drag, sleep threshold,
 ground and object friction, elasticity and contact inertia scales just as it does

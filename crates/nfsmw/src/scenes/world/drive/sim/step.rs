@@ -1,7 +1,8 @@
 use blackbox_vehicle::air_control::AirAxes;
 
-use super::terrain::{BodyGround, refresh_ground_reference};
+use super::terrain::refresh_ground_reference;
 use super::*;
+use crate::scenes::world::body_ground::BodyGround;
 
 mod air;
 

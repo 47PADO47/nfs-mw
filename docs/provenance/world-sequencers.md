@@ -37,3 +37,16 @@
   event dispatch and CPU body tests do not establish live rendering, explosion,
   audio, pursuit-breaker or full original-game parity. Offscreen fragment timers,
   damage visuals, jointed fragments and other event effects remain pending.
+
+## Scenery part selection
+
+2026-12-29. Inspected the PC 1.3 fragment event handler, the live scenery model's
+creation method and both name searches. The visual search reads the current node's
+child range. The bounds search reads the corresponding bounds child range. The
+installed track has repeated node names in 21 of 133 hierarchies. In a live upper
+bus station crossing the right pane and its replacement requested the same name.
+The second request came from that pane, with a different physical subtree. The
+original view after the impact showed a narrow frame where the pane had been.
+A repeat with the lookup result recorded confirmed the two visual selections
+on successive ticks. The second returned the end pane's child and rejected
+two names that only matched siblings of the pane.

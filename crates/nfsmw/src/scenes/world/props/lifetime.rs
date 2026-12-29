@@ -3,6 +3,7 @@
 use nfsmw_data::world::PropDynamics;
 
 const REST_DELAY: f32 = 0.125;
+const ATTACHED_CHECK_INTERVAL: f32 = 1.0 / 6.0;
 
 #[derive(Debug, Clone)]
 pub(super) struct Lifetime {
@@ -11,6 +12,7 @@ pub(super) struct Lifetime {
     offscreen: f32,
     part_offscreen: f32,
     rest: f32,
+    attached_elapsed: f32,
     sink: f32,
     off_world: f32,
 }
@@ -23,6 +25,7 @@ impl Default for Lifetime {
             offscreen: 0.0,
             part_offscreen: 0.0,
             rest: REST_DELAY,
+            attached_elapsed: 0.0,
             sink: 0.0,
             off_world: 0.0,
         }
@@ -36,6 +39,7 @@ pub(super) struct Observation {
     pub visible: bool,
     pub in_world: bool,
     pub resting: bool,
+    pub attached: bool,
 }
 
 pub(super) enum Change {
@@ -54,6 +58,7 @@ impl Lifetime {
         self.part_offscreen = 0.0;
         self.rest = REST_DELAY;
         self.off_world = 0.0;
+        self.attached_elapsed = 0.0;
     }
 
     pub fn tick(&mut self, spec: &PropDynamics, view: Observation, dt: f32) -> Change {
@@ -91,6 +96,24 @@ impl Lifetime {
         };
         if self.off_world >= 1.0 {
             return Change::Release;
+        }
+        if view.attached {
+            // An untouched placement runs the rest task at its own cadence. It cannot sink.
+            self.attached_elapsed += dt;
+            while self.attached_elapsed >= ATTACHED_CHECK_INTERVAL {
+                self.attached_elapsed -= ATTACHED_CHECK_INTERVAL;
+                if !view.resting {
+                    self.rest = REST_DELAY;
+                    self.attached_elapsed %= ATTACHED_CHECK_INTERVAL;
+                    break;
+                }
+                if self.rest <= 0.0 {
+                    self.active = false;
+                    break;
+                }
+                self.rest -= ATTACHED_CHECK_INTERVAL;
+            }
+            return Change::Keep;
         }
         if !view.resting {
             self.rest = REST_DELAY;
@@ -167,9 +190,8 @@ impl super::PropWorld {
                 vehicle_part: self.fragments.get(&id).is_some_and(|fragment| !fragment.scenery),
                 visible,
                 in_world,
-                resting: body.rigid.state == blackbox_vehicle::rigid_body::BodyState::Asleep
-                    && !body.attached
-                    && !body.object_contact,
+                attached: body.attached,
+                resting: body.rigid.state == blackbox_vehicle::rigid_body::BodyState::Asleep && !body.object_contact,
             };
             match body.lifetime.tick(spec, observation, dt) {
                 Change::Keep => {}

@@ -5,7 +5,7 @@ use crate::app::test_backend::NullBackend;
 use crate::scenes::world::{
     drive::{STEP, walls::Impact},
     object_geometry::BodyGeometryFrame,
-    resident::{SectionResources, place},
+    resident::{Placed, SectionResources, place},
 };
 use blackbox_gfx::{Capabilities, GraphicsApi};
 use blackbox_vehicle::{FlatGround, Vehicle};
@@ -42,10 +42,19 @@ fn installed_bus_station_ramp_window_breaks_on_the_upper_exit() {
     own.upload_textures(&mut renderer, &section);
     own.upload_meshes(&mut renderer, &section, &shared);
     let (placed, _) = place(&section, &own, &shared, &catalog, &Default::default());
+    for (name, count, frames) in
+        [("XB_BusBacktGlsDoor1", 2, 2), ("XB_BusFrntGlsDoor1", 6, 0), ("XB_BusSideGlsDoor1", 4, 4)]
+    {
+        let door = placed.iter().find(|p| p.prop.as_ref().is_some_and(|s| s.name.starts_with(name))).unwrap();
+        check_door(&data, tile, door.clone(), count, frames);
+    }
     let mut window = placed
         .into_iter()
         .find(|p| p.prop.as_ref().is_some_and(|s| s.name.starts_with("XB_BusStationUpWindow")))
         .unwrap();
+    for (speed, breaks) in [(0.6, false), (3.0, false), (8.0, true), (35.0, true)] {
+        assert_eq!(cross_end(&data, tile, window.clone(), speed), breaks, "approach at {speed} m/s");
+    }
     let mut world = PropWorld::default();
     world.add_tile(tile, std::slice::from_mut(&mut window));
     let id = window.prop_id;
@@ -94,4 +103,102 @@ fn installed_bus_station_ramp_window_breaks_on_the_upper_exit() {
     assert!(!world.colliders[&id].collidable);
     own.release(&mut renderer);
     shared.release(&mut renderer);
+}
+
+/// Other windows share the sequence but have different branches and numbers of sections.
+fn check_door(data: &PhysicsData, tile: usize, mut door: Placed, count: usize, frames: usize) {
+    let mut world = PropWorld::default();
+    world.add_tile(tile, std::slice::from_mut(&mut door));
+    world.enqueue(door.prop_id, vlt_hash("WORLD_DETACHED"));
+    world.update_scenery(data);
+    assert_eq!(world.fragments.len(), count);
+    let primary: Vec<_> = world.fragments.keys().copied().collect();
+    for &id in &primary {
+        let pane = &world.scenery.models[&id];
+        let nodes = &pane.parts.as_ref().unwrap().hierarchy.nodes;
+        assert_eq!(nodes[pane.render_root].parent, 0);
+        world.contact_event(id, false, 10.0, 1.0, Some(true));
+    }
+    world.update_scenery(data);
+    assert_eq!(world.fragments.len(), count + frames);
+    for id in world.fragments.keys().filter(|id| !primary.contains(id)) {
+        let piece = &world.scenery.models[id];
+        let nodes = &piece.parts.as_ref().unwrap().hierarchy.nodes;
+        let parent = usize::from(nodes[piece.render_root].parent);
+        assert!(primary.iter().any(|id| world.scenery.models[id].render_root == parent));
+    }
+}
+
+/// The car enters the large activation box before reaching the offset glass. At walking pace
+/// that simulation ends before contact. At speed the same path must release all five sections.
+fn cross_end(data: &PhysicsData, tile: usize, mut window: Placed, speed: f32) -> bool {
+    let mut world = PropWorld::default();
+    world.add_tile(tile, std::slice::from_mut(&mut window));
+    let physics = data.car("911turbo").unwrap();
+    let geometry = &physics.geometry.as_ref().unwrap().body;
+    let mut car = Vehicle::new(physics.spec);
+    let orientation = glam::Quat::from_rotation_y(-91.33_f32.to_radians());
+    let velocity = orientation * Vec3::Z * speed;
+    let start = Vec3::new(-1404.0, 154.6, 2105.64);
+    let ground = FlatGround::new(153.88);
+    let mut previous = start;
+    let mut sections = Vec::new();
+    for frame in 0..=(7.0 / (speed * STEP)).ceil() as usize {
+        world.begin_native(STEP);
+        let position = start + velocity * (STEP * frame as f32);
+        car.body_mut().place(position, orientation);
+        car.body_mut().linear_velocity = velocity;
+        let source = BodyGeometryFrame { geometry, previous: (previous, orientation) };
+        world.collide_vehicle(&mut car, Some(source), &mut Impact::default());
+        world.resolve_native_pairs();
+        world.finish_native(&ground, STEP);
+        world.update_scenery(data);
+        world.update_lifetimes(&ground, Mat4::IDENTITY, STEP);
+        if !sections.is_empty() {
+            assert_eq!(sections.iter().filter(|&&id| world.hidden(id)).count(), 1);
+            assert_eq!(world.fragments.len(), 6, "the end section leaves one smaller piece");
+            let pane = sections.iter().copied().find(|&id| world.hidden(id)).unwrap();
+            let remnant = world.fragments.keys().copied().find(|id| !sections.contains(id)).unwrap();
+            let pane = &world.scenery.models[&pane];
+            let remnant = &world.scenery.models[&remnant];
+            let nodes = &pane.parts.as_ref().unwrap().hierarchy.nodes;
+            let frame = &nodes[remnant.render_root];
+            assert_eq!(usize::from(frame.parent), pane.render_root);
+            assert_eq!(frame.name_hash, nodes[pane.render_root].name_hash);
+            assert_ne!(frame.model_hash, nodes[pane.render_root].model_hash);
+            return true;
+        }
+        if world.hidden(window.prop_id) {
+            sections.extend(world.fragments.keys().copied());
+            assert_eq!(sections.len(), 5);
+        }
+        previous = position;
+    }
+    false
+}
+
+#[test]
+fn a_repeated_part_name_is_local_to_the_pane_that_broke() {
+    use blackbox_scenery::ModelNode;
+    let node = |name_hash, parent, first_child, child_count| ModelNode {
+        name_hash,
+        model_hash: 0,
+        parent,
+        first_child,
+        child_count,
+        flags: 1,
+    };
+    let parts = ModelParts {
+        hierarchy: Arc::new(ModelHierarchy {
+            name_hash: 1,
+            nodes: vec![node(0, 255, 1, 2), node(7, 0, 3, 1), node(8, 0, 4, 1), node(7, 1, 5, 0), node(7, 2, 5, 0)],
+        }),
+        meshes: BTreeMap::new(),
+        available: BTreeSet::new(),
+    };
+    assert_eq!(parts.fragment_root(0, 7), Some(1));
+    assert_eq!(parts.fragment_root(1, 7), Some(3));
+    assert_eq!(parts.fragment_root(2, 7), Some(4));
+    assert_eq!(parts.fragment_root(1, 8), None);
+    assert_eq!(parts.fragment_root(3, 7), None);
 }

@@ -4,7 +4,7 @@ Sources: the user's hashed PC 1.3 executable, isolated lifecycle routines, and
 the CC0 reference `SimModel.cpp`, `DrawVehicle.cpp`, `SmackableRender.cpp`.
 No original code or installation data is distributed.
 
-Placed scenery starts a temporary simulation on contact. Its positive
+Placed scenery can start a temporary simulation on [trigger entry](prop-attributes.md#placed-trigger-and-physical-contact), before physical contact. Its positive
 `KILL_OFF_SCREEN` countdown is loaded when simulation starts, reset to the
 attribute value while visible, and decremented while invisible. Expiry uses a
 strict negative comparison. Zero/negative values disable this task. Visibility
@@ -16,6 +16,12 @@ A detached vehicle part instead accumulates invisible time, resets it to zero
 while visible, and releases the model when time is strictly greater than the
 positive allowance. Releasing a parent releases its children. Removing a child
 does not restore the parent's hidden mesh or spawn another load.
+
+[exe, verified] A placed object still attached after activation can return to waiting for its
+trigger. Its rest task runs at 6 Hz from activation. At rest the first check subtracts the
+task interval from the 0.125 s delay. The next check sees an expired delay and ends simulation.
+The attachment prevents dropout. A subsequent trigger entry can start the simulation again.
+This matters when crossing a large trigger slowly, before touching an offset shape.
 
 For a sleeping, unattached scenery body without a new object contact, the
 original waits 0.125 seconds before ending simulation. A positive `DROPOUT[0]`
