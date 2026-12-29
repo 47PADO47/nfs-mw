@@ -163,6 +163,8 @@ pub struct RenderExperiments {
     pub diffuse_artistic: bool,
     /// Paths end in light that earlier frames brought to the place.
     pub diffuse_cache: bool,
+    /// Bounced light is smoothed by AMD Ray Regeneration, where this machine has it.
+    pub diffuse_regeneration: bool,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -318,6 +320,7 @@ impl Default for RenderExperiments {
             diffuse_paths: 1,
             diffuse_artistic: false,
             diffuse_cache: true,
+            diffuse_regeneration: false,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,

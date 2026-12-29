@@ -8,10 +8,13 @@
 //! with `bounce_light` in `shadow_receiver.wgsl`.
 //!
 //! With more than one bounce ("Path tracing") the light is followed from surface to surface (`diffuse_path.wgsl`), and
-//! places remember what reached them (`cache.rs`).
+//! places remember what reached them (`cache.rs`). On a Radeon under Direct3D 12, AMD Ray Regeneration can take the
+//! place of the history and the blurs (`regeneration.rs`).
 mod cache;
 mod images;
 mod pipelines;
+#[cfg(windows)]
+mod regeneration;
 #[cfg(test)]
 mod tests;
 
@@ -55,8 +58,12 @@ pub(super) struct Params {
 struct Previous {
     to_world: Mat4,
     near: f32,
+    camera: Vec3,
     path: [u32; 4],
 }
+
+/// Set in `path.w`: the trace writes the length of its rays for Ray Regeneration.
+const RAY_LENGTHS: u32 = 4;
 
 pub(super) struct BounceLight {
     pipelines: Pipelines,
@@ -67,6 +74,8 @@ pub(super) struct BounceLight {
     /// Made when paths first use it, let go when they no longer do.
     cache: Option<LightCache>,
     no_cells: wgpu::Buffer,
+    #[cfg(windows)]
+    regeneration: Option<regeneration::Regenerated>,
 }
 
 impl Renderer {
@@ -106,7 +115,40 @@ impl Renderer {
         let caches = bounces > 1 && self.experiments.diffuse_cache;
         let settles = caches && !still;
         let cache_use = u32::from(caches) | u32::from(settles) << 1;
-        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use];
+        // Pictures between the frames keep the present filter: the denoiser's history is the live frames'.
+        #[cfg(windows)]
+        let regeneration = match self.experiments.diffuse_regeneration && motion.is_some() {
+            true => self.regeneration.runtime(&self.adapter, &self.device),
+            false => None,
+        };
+        #[cfg(windows)]
+        {
+            match &regeneration {
+                Some(runtime) if pass.regeneration.as_ref().is_none_or(|r| r.size() != Images::half(size)) => {
+                    pass.regeneration = None;
+                    match regeneration::Regenerated::new(
+                        runtime,
+                        &self.device,
+                        &self.queue,
+                        cache,
+                        encoder,
+                        &pass.images,
+                    ) {
+                        Ok(made) => pass.regeneration = Some(made),
+                        Err(error) => runtime.fail(&error),
+                    }
+                }
+                None if !self.experiments.diffuse_regeneration => pass.regeneration = None,
+                _ => {}
+            }
+        }
+        #[cfg(windows)]
+        let regeneration = regeneration.filter(|_| pass.regeneration.is_some());
+        #[cfg(windows)]
+        let lengths = if regeneration.is_some() { RAY_LENGTHS } else { 0 };
+        #[cfg(not(windows))]
+        let lengths = 0;
+        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use | lengths];
         let previous = pass.previous.filter(|p| motion.is_some() && p.path == path);
         let jitter = motion.map_or(glam::Vec2::ZERO, |m| m.jitter_delta);
         let clip_to_world = self.world_to_clip(frame).inverse();
@@ -161,10 +203,45 @@ impl Renderer {
             cells: pass.cache.as_ref().map_or(&pass.no_cells, |cache| &cache.cells),
             settles,
         };
-        pass.pipelines.encode(&self.device, encoder, &sources, rt);
+        let [first, second] = &pass.images.work;
+        let noisy = if lengths == 0 { first } else { second };
+        pass.pipelines.trace(&self.device, encoder, &sources, rt, noisy);
+        #[cfg(windows)]
+        let light = match (&regeneration, &mut pass.regeneration, sources.motion) {
+            (Some(runtime), Some(regenerated), Some(motion)) => {
+                let camera = crate::gpu::ffx::Camera {
+                    view: frame.view,
+                    projection: frame.view_proj() * frame.view.inverse(),
+                    moved: previous.map_or(Vec3::ZERO, |p| p.camera - frame.camera_position),
+                    jitter: self.temporal.current().map_or(glam::Vec2::ZERO, |t| t.jitter * 0.5),
+                    reset: previous.is_none(),
+                };
+                let inputs = regeneration::Sources { params: &pass.params, motion, images: &pass.images };
+                let pending = &self.queued_captures.commands;
+                match regenerated.encode(&self.device, &self.queue, encoder, pending, &inputs, &camera) {
+                    Ok(()) => first,
+                    Err(error) => {
+                        // This frame shows the rays as they are; the present filter is back with the next.
+                        runtime.fail(&error);
+                        second
+                    }
+                }
+            }
+            _ => {
+                pass.pipelines.filter(&self.device, encoder, &sources);
+                first
+            }
+        };
+        #[cfg(not(windows))]
+        let light = {
+            pass.pipelines.filter(&self.device, encoder, &sources);
+            first
+        };
+        pass.pipelines.resolve(&self.device, encoder, &sources, light);
         if !still {
             pass.images.swap();
-            pass.previous = Some(Previous { to_world: clip_to_world, near, path });
+            let camera = frame.camera_position;
+            pass.previous = Some(Previous { to_world: clip_to_world, near, camera, path });
         }
         let output = pass.images.output.clone();
         self.bounce = Some(pass);
@@ -204,6 +281,8 @@ impl BounceLight {
             turn: 0,
             cache: None,
             no_cells: cache::placeholder(device),
+            #[cfg(windows)]
+            regeneration: None,
         }
     }
 }

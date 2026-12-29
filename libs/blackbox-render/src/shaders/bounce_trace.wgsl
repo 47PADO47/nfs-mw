@@ -57,6 +57,9 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
     return rayQueryGetCommittedIntersection(&query);
 }
 
+// How far the last ray that looked for a surface went.
+var<private> ray_length: f32;
+
 // The surface a ray came to, or the light it brings when there is none that reflects any.
 struct Hit {
     ends: bool,
@@ -83,6 +86,7 @@ fn brings(light: vec3<f32>) -> Hit {
 }
 fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     let hit = trace(origin, ray, bounce.camera.w, 0u);
+    ray_length = select(hit.t, bounce.camera.w, hit.kind == 0u);
     if hit.kind == 0u { return brings(surroundings(ray.z)); }
     let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
     let a = rt_vertices[t.x];
@@ -185,7 +189,8 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), 1.0));
     if rt_control.scene.y == 0u {
         // Part of the scene is still loading: no gap in it may pass for open sky.
-        textureStore(out_light, cell, vec4<f32>(open_light(normal), 0.0));
+        let none = select(0.0, bounce.camera.w, (bounce.path.w & 4u) != 0u);
+        textureStore(out_light, cell, vec4<f32>(open_light(normal), none));
         return;
     }
     let origin = world + normal * (bounce.sun.w + distance * 0.0015) - away * 0.0005;
@@ -195,6 +200,7 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let count = u32(bounce.sampling.w);
     let seed = vec2<f32>(hash(vec3<u32>(id.xy, 7u)).xy >> vec2<u32>(8u)) / 16777216.0;
     var sum = vec3<f32>(0.0);
+    var lengths = 0.0;
     for (var i = 0u; i < count; i++) {
         // The R2 sequence over the frames, shifted per pixel: each pixel fills its hemisphere evenly in time.
         let turn = f32((u32(bounce.sampling.z) * count + i) & 4095u);
@@ -204,9 +210,13 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
         let ray = tangent * (radius * cos(angle)) + bitangent * (radius * sin(angle)) + normal * sqrt(max(1.0 - r.x, 0.0));
         if bounce.path.x == 1u {
             sum += shown_light(find(origin, normalize(ray)));
+            lengths += ray_length;
             continue;
         }
         sum += path_light(origin, normalize(ray), vec3<u32>(id.xy, u32(bounce.sampling.z) * count + i));
+        lengths += first_length;
     }
-    textureStore(out_light, cell, vec4<f32>(sum / f32(count), 1.0));
+    // Alpha: a surface was traced, or for Ray Regeneration how far its rays went.
+    let alpha = select(1.0, lengths / f32(count), (bounce.path.w & 4u) != 0u);
+    textureStore(out_light, cell, vec4<f32>(sum / f32(count), alpha));
 }

@@ -262,3 +262,28 @@ fn no_light_comes_through_the_walls_of_a_closed_room() {
     let cached = after(&mut r, &frame, &scene, kept, 120);
     assert!(cached < dark + 0.03, "{dark} by paths, {cached} with the cache");
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a Radeon under Direct3D 12, AMD's DLLs and BLACKBOX_RT_REFLECTIONS=1"]
+fn ray_regeneration_gives_what_the_present_filter_gives() {
+    if !vulkan_rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let options = crate::RendererOptions { backend: crate::Backend::Dx12, ..test_support::options() };
+    let mut r = Renderer::headless(SIZE, options).expect("hardware RT renderer");
+    if r.regeneration.runtime(&r.adapter, &r.device).is_none() {
+        eprintln!("skipping: no Ray Regeneration here");
+        return;
+    }
+    let scene = [painted(&mut r, level(40.0, 0.0)), painted(&mut r, level(3.5, 2.5))];
+    let frame = looking_down(1.8);
+    let filtered = after(&mut r, &frame, &scene, RenderExperiments::default(), 40);
+    let options = RenderExperiments { diffuse_regeneration: true, ..Default::default() };
+    let denoised = after(&mut r, &frame, &scene, options, 40);
+    let ran = r.bounce.as_ref().and_then(|b| b.regeneration.as_ref()).map(|p| p.frames());
+    eprintln!("present filter {filtered}, Ray Regeneration {denoised}, frames denoised {ran:?}");
+    assert!(ran.is_some_and(|frames| frames >= 30), "the denoiser did not run: {ran:?}");
+    assert!((denoised / filtered - 1.0).abs() < 0.1, "{filtered} by the filter, {denoised} regenerated");
+}

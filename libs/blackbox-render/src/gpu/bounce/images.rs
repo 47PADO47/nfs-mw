@@ -52,6 +52,20 @@ impl Images {
 }
 
 fn image(device: &wgpu::Device, label: &str, size: (u32, u32)) -> wgpu::TextureView {
+    image_of(device, label, size, wgpu::TextureFormat::Rgba16Float)
+}
+
+pub(super) fn image_of(
+    device: &wgpu::Device,
+    label: &str,
+    size: (u32, u32),
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
+    // R32Float cannot be drawn into on every backend, and nothing clears it.
+    let attachment = match format {
+        wgpu::TextureFormat::R32Float => wgpu::TextureUsages::empty(),
+        _ => wgpu::TextureUsages::RENDER_ATTACHMENT,
+    };
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
@@ -59,8 +73,9 @@ fn image(device: &wgpu::Device, label: &str, size: (u32, u32)) -> wgpu::TextureV
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
+            format,
+            usage: attachment
+                | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::STORAGE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],

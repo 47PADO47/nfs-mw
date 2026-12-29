@@ -2,6 +2,8 @@
 #![allow(unsafe_code, reason = "FidelityFX and wgpu HAL expose native Direct3D 12 handles through FFI")]
 mod api;
 mod commands;
+mod denoiser;
+mod denoiser_api;
 mod pass;
 #[cfg(test)]
 mod tests;
@@ -9,6 +11,7 @@ mod tests;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+pub(in crate::gpu) use denoiser::{Camera, Denoiser, Images, Regeneration, Runtime as DenoiserRuntime};
 pub(in crate::gpu) use pass::Fsr4Pass;
 
 /// The PCI vendor of AMD.

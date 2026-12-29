@@ -55,6 +55,9 @@ fn bring(at: u32, light: vec3<f32>) {
     atomicAdd(&light_cells[at].samples, 1u);
 }
 
+// How far the first segment of the last path went.
+var<private> first_length: f32;
+
 fn path_light(start: vec3<f32>, direction: vec3<f32>, seed: vec3<u32>) -> vec3<f32> {
     let reads = (bounce.path.w & 1u) != 0u;
     let writes = (bounce.path.w & 2u) != 0u;
@@ -71,6 +74,7 @@ fn path_light(start: vec3<f32>, direction: vec3<f32>, seed: vec3<u32>) -> vec3<f
     var known = false;
     for (var k = 0u; k < min(bounce.path.x, MOST_SURFACES); k++) {
         let hit = find(origin, ray);
+        if k == 0u { first_length = ray_length; }
         if hit.ends {
             beyond = hit.light;
             known = true;

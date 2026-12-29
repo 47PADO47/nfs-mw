@@ -45,6 +45,9 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
                 let help = "Places remember their light, so it bounces on without end and costs less.";
                 kit::toggle(ui, "RT GI light cache", &mut o.diffuse_cache, d.diffuse_cache, help);
             }
+            let help = "Radeon with Direct3D 12 and AMD's denoiser DLL: it smooths the bounced light.";
+            let (value, default) = (&mut o.diffuse_regeneration, d.diffuse_regeneration);
+            kit::toggle(ui, "RT GI AMD Ray Regeneration", value, default, help);
             let value = &mut o.bounce_light_strength;
             kit::slider(ui, "RT GI strength", value, 0.0..=1.0, d.bounce_light_strength, Fmt::NUMBER, "");
             let help = "How much sun and lamp light a surface passes on.";

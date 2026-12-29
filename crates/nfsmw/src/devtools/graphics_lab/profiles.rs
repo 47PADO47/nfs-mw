@@ -110,7 +110,7 @@ fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut
     copy!(from => to; per_car_environment, indirect_strength, sky_strength, ground_strength);
     copy!(from => to; world_ambient, world_ambient_share, world_ambient_tint, world_skylight, world_skylight_strength);
     copy!(from => to; bounce_light, bounce_light_strength, bounce_light_sun, bounce_light_floor);
-    copy!(from => to; diffuse_bounces, diffuse_paths, diffuse_artistic, diffuse_cache);
+    copy!(from => to; diffuse_bounces, diffuse_paths, diffuse_artistic, diffuse_cache, diffuse_regeneration);
     copy!(from => to; sun_shafts, sun_shaft_strength, street_optics, vehicle_glare, moving_spill_shadows);
     copy!(from => to; local_lamps, local_street_lights, local_headlights, local_traffic_headlights, local_tail_lights);
     copy!(from => to; local_emergency_lights, local_emergency_strength, heli_searchlight, heli_searchlight_strength);
