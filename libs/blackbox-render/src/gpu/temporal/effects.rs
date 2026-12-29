@@ -75,7 +75,8 @@ impl Renderer {
         if !(self.graphics.ao.method.temporal() && self.graphics.ao.active())
             && !sun_history
             && !self.cascade_history_active(frame)
-            && !self.bounce_light_active(frame)
+            && !(self.experiments.bounce_light == blackbox_gfx::BounceLightMode::Quality
+                && self.bounce_light_active(frame))
         {
             self.effect_motion = None;
             return;

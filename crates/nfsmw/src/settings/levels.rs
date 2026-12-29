@@ -8,7 +8,7 @@
 //! next to nothing and stay in every preset.
 
 use blackbox_gfx::reflection::{ReflectionSize, content::ReflectionContent, distance::ReflectionDistance};
-use blackbox_gfx::{AoQuality, ReflectionQuality};
+use blackbox_gfx::{AoQuality, BounceLightMode, ReflectionQuality};
 
 use super::detail::DetailRange;
 use super::{
@@ -211,7 +211,7 @@ impl Settings {
         }
         let light = &self.appearance.lighting;
         let reflections = (light.ray_car_reflections, light.ray_road_reflections);
-        match (reflections, light.ray_sun_shadows, light.bounce_light) {
+        match (reflections, light.ray_sun_shadows, light.bounce_light.enabled()) {
             ((false, false), false, false) => Some(RayMode::Off),
             ((true, true), false, false) => Some(RayMode::Reflections),
             ((true, true), true, false) => Some(RayMode::Shadows),
@@ -229,7 +229,10 @@ impl Settings {
         light.ray_car_reflections = mode != RayMode::Off;
         light.ray_road_reflections = mode != RayMode::Off;
         light.ray_sun_shadows = matches!(mode, RayMode::Shadows | RayMode::Everything);
-        light.bounce_light = mode == RayMode::Everything;
+        light.bounce_light = match mode {
+            RayMode::Everything => BounceLightMode::Quality,
+            _ => BounceLightMode::Off,
+        };
     }
 
     /// Whether the quality choices of this file apply: the native renderer with the Enhanced look or a mix of one's own.

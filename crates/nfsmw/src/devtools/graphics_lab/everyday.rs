@@ -49,8 +49,7 @@ fn rays(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
         let help = "They soften far from what casts them. Medium frame rate cost.";
         kit::toggle(ui, "RT soft shadows", &mut o.ray_soft_shadows, d.ray_soft_shadows, help);
     });
-    let help = "Light that bounces off streets and walls. Low frame rate cost.";
-    kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
+    lighting::bounce(ui, o, d);
 }
 
 fn sun(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
