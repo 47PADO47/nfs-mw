@@ -20,12 +20,14 @@ For an object, scale the owner's reported impulse per mass by 0.022369863.
 Use closing speed with the same scale for a wall and 0.1 for ground.
 Clamp to the unit interval. Send levels one through one plus the
 truncated product of six and that value. A later impact may advance
-the sequence again. The activation box only governs the initial contact.
+the sequence again. The [activation box](prop-attributes.md#placed-trigger-and-physical-contact) governs entry into simulation.
 
 The upper bus station window splits on detachment. Its five physical
 sections must still be reachable by the car on subsequent ticks.
 The old pane must leave the road reflection pass as well as the main
 view. Do not remove all sections when the car strikes just one.
+[install, verified] A second object impact on the right end section can replace it
+with a narrow remnant. The same requests need not resolve for other sections.
 
 ## Collision sounds
 

@@ -60,3 +60,36 @@ fn stored_spawner_quaternion_places_root_without_normalizing_its_offset() {
         assert!(body.rigid.position.distance(at + offset) < 1e-5, "restoration retains the authored centre");
     }
 }
+
+#[test]
+fn an_offset_primitive_can_be_hit_after_the_car_has_left_the_trigger() {
+    let mut vehicle = car(15.0);
+    let at = vehicle.position();
+    let mut placed = placement(4, at, 100.0, false, 150.0);
+    let mut world = PropWorld::default();
+    world.add_tile(0, std::slice::from_mut(&mut placed));
+    let id = placed.prop_id;
+    let prop = world.colliders.get_mut(&id).unwrap().body.as_mut().unwrap();
+    prop.geometry.primitives[0].centre = Vec3::Z * 6.0;
+    world.regrid(id);
+    let mut impact = Impact::default();
+    world.collide_vehicle(&mut vehicle, None, &mut impact);
+    assert!(impact.contacts.is_empty(), "entering the trigger alone is not an impact");
+    let prop = world.colliders[&id].body.as_ref().unwrap();
+    assert!(prop.lifetime.active && prop.attached, "the trigger must be in the grid and start simulation");
+    let distance = 6.0 - vehicle.body().dimension().z - 0.3;
+    let hit = at + Vec3::Z * distance;
+    vehicle.body_mut().place(hit, Quat::IDENTITY);
+    vehicle.body_mut().linear_velocity = Vec3::Z * 15.0;
+    let prop = world.colliders[&id].body.as_ref().unwrap();
+    assert!(!contact::enters_trigger(vehicle.body(), None, &prop.rigid));
+    world.collide_vehicle(&mut vehicle, None, &mut impact);
+    assert!(!impact.contacts.is_empty());
+    assert!(!world.colliders[&id].body.as_ref().unwrap().attached);
+    world.restore_all();
+    vehicle.body_mut().place(hit, Quat::IDENTITY);
+    vehicle.body_mut().linear_velocity = Vec3::Z * 15.0;
+    let mut fresh = Impact::default();
+    world.collide_vehicle(&mut vehicle, None, &mut fresh);
+    assert!(fresh.contacts.is_empty(), "restoring the placement must re-arm the trigger");
+}

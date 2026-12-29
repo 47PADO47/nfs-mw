@@ -6,7 +6,7 @@ use glam::{Quat, Vec3};
 use nfsmw_data::car::physics::{CarBounds, CarPhysics, WallSpec};
 
 use super::super::{CarSim, DriveInput, PropWorld, Spawn};
-use super::BodyGround;
+use crate::scenes::world::body_ground::BodyGround;
 
 mod installed;
 

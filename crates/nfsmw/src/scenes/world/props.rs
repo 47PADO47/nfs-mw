@@ -83,6 +83,9 @@ impl Collider {
             });
         };
         let mut bounds = Aabb::EMPTY;
+        if self.shape.dynamics.as_ref().is_some_and(|spec| !spec.no_trigger) {
+            contact::include_trigger(&mut bounds, body);
+        }
         for primitive in &body.geometry.primitives {
             for b in [body.obb(primitive), primitive_at(primitive, body.previous)] {
                 let m = Mat4::from_mat3_translation(b.axes, b.centre);
@@ -358,7 +361,7 @@ impl PropWorld {
         let mut ids = std::mem::take(&mut self.candidate_scratch);
         self.candidates(&bounds, &mut ids);
         for &id in &ids {
-            let Some(p) = self.colliders[&id].body.as_ref() else { continue };
+            let Some(p) = self.activate_for_vehicle(id, vehicle.body(), geometry) else { continue };
             let counts = [contact::shape_count(geometry), contact::shape_count(Some(p.geometry_frame()))];
             for i in 0..counts[0] {
                 for j in 0..counts[1] {
@@ -369,9 +372,6 @@ impl PropWorld {
                     let first = contact::shape(vehicle.body(), geometry, i).unwrap();
                     let second = contact::shape(&p.rigid, Some(p.geometry_frame()), j).unwrap();
                     let Some(hit) = first.contact(&second) else { continue };
-                    if !p.moved && !spec.no_trigger && !contact::enters_trigger(vehicle.body(), geometry, &p.rigid) {
-                        continue;
-                    }
                     if !admit() {
                         continue;
                     }

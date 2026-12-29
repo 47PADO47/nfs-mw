@@ -13,14 +13,59 @@ pub(super) fn shape_count(frame: Option<BodyGeometryFrame<'_>>) -> usize {
     frame.map_or(1, |f| f.geometry.primitives.iter().filter(|p| p.collides(bounds_flags::PRIM_VS_OBJECTS)).count())
 }
 
+/// Broad phase includes the trigger, even when the first physical shape lies in a different cell.
+pub(super) fn include_trigger(bounds: &mut blackbox_scene::Aabb, prop: &super::PropBody) {
+    if prop.moved {
+        return;
+    }
+    let b = trigger_box(&prop.rigid);
+    let extent = b.axes.x_axis.abs() * b.half.x + b.axes.y_axis * b.half.y + b.axes.z_axis.abs() * b.half.z;
+    bounds.extend(super::space::to_render((b.centre - extent).to_array()));
+    bounds.extend(super::space::to_render((b.centre + extent).to_array()));
+}
+
+fn trigger_box(prop: &RigidBody) -> Obb {
+    let mut axes = prop.rotation();
+    axes.y_axis = Vec3::Y;
+    Obb { centre: prop.position, axes, half: prop.dimension() }
+}
+
 /// A placed model's activation box has world up, even on a tipped object. Its physical box keeps
 /// all three rotated axes once activated. See docs/specs/prop-attributes.md.
 pub(super) fn enters_trigger(car: &RigidBody, frame: Option<BodyGeometryFrame<'_>>, prop: &RigidBody) -> bool {
-    let vehicle = Obb { centre: car.position, axes: car.rotation(), half: car.dimension() };
-    let mut trigger = Obb { centre: prop.position, axes: prop.rotation(), half: prop.dimension() };
-    trigger.axes.y_axis = Vec3::Y;
     let travel = frame.map_or(Vec3::ZERO, |g| car.position - g.previous.0);
+    let delta = car.position - prop.position;
+    let radius = car.radius() + prop.radius() + travel.length();
+    if delta.x * delta.x + delta.z * delta.z > radius * radius {
+        return false;
+    }
+    let vehicle = Obb { centre: car.position, axes: car.rotation(), half: car.dimension() };
+    let trigger = trigger_box(prop);
     box_contact(&vehicle, &trigger, travel, Vec3::ZERO).is_some()
+}
+
+impl super::PropWorld {
+    /// Entering an activation box starts simulation. A later impact tests just the physical primitives,
+    /// even if the car has already left the box (see the placed trigger in prop-attributes.md).
+    pub(super) fn activate_for_vehicle(
+        &mut self,
+        id: u32,
+        car: &RigidBody,
+        frame: Option<BodyGeometryFrame<'_>>,
+    ) -> Option<&super::PropBody> {
+        let c = self.colliders.get_mut(&id)?;
+        let prop = c.body.as_mut()?;
+        let spec = c.shape.dynamics.as_ref()?;
+        if prop.moved || prop.lifetime.active || spec.no_trigger {
+            return Some(prop);
+        }
+        if !enters_trigger(car, frame, &prop.rigid) {
+            return None;
+        }
+        prop.lifetime.activate(spec);
+        super::lifetime::track_lifetime(&mut self.live_lifetimes, id);
+        Some(prop)
+    }
 }
 
 /// Prepare only the primitive being visited, retaining its fixed-tick previous centre.

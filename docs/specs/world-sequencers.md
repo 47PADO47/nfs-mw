@@ -70,6 +70,16 @@ and draw from the subtree's frame, preserving the mesh's original world pose.
 Hide only the parent part requested by the event, retaining it on failed spawn.
 Keep detached bodies collidable, renderable and owned after their truck moves.
 
+### Scenery parts
+
+[exe, install] A scenery fragment resolves its visual name among the **direct children**
+of the spawning model's current render node, in table order. Resolve its collision
+name independently among the current bounds node's direct children. Either lookup
+can fail. A matching name on the parent or in another branch is not a substitute.
+The selected visual node becomes the new model's root for drawing and later spawns.
+An upper window, for example, uses the same part name for an end pane and for the
+narrow frame that can replace it on the next hit. See [model hierarchies](../formats/model-hierarchies.md).
+
 ### Runtime fragment attachment
 
 The PC fragment event handler (`0x63B320`) creates its smackable descriptor

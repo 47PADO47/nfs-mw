@@ -1,5 +1,6 @@
 //! Runtime rigid body for an original scenery placement.
 
+use blackbox_collision::ground_reference::GroundReferenceCache;
 use blackbox_collision::{BodyGeometry, BodyPrimitive, BoundsSet, GeometryOptions};
 use blackbox_scenery::ObjectSpawner;
 use blackbox_vehicle::rigid_body::{BodyState, Obb, RigidBody};
@@ -19,6 +20,8 @@ pub(super) struct PropBody {
     pub previous: (Vec3, Quat),
     pub lifetime: super::lifetime::Lifetime,
     pub object_contact: bool,
+    /// Allocated only for loose bodies that actually meet the world.
+    pub terrain: Option<Box<GroundReferenceCache>>,
     initial: RigidBody,
     /// Original visual matrix, including any model scale/quantization.
     visual: Mat4,
@@ -50,6 +53,7 @@ impl PropBody {
         rigid.set_cog(geometry.centre_of_gravity());
         let pose = (rigid.position, rigid.orientation);
         Some(Self {
+            terrain: None,
             initial: rigid.clone(),
             rigid,
             geometry,
@@ -92,6 +96,7 @@ impl PropBody {
         let previous = (rigid.position, rigid.orientation);
         let inverse_initial = pose_matrix(previous).inverse();
         Some(Self {
+            terrain: None,
             initial: rigid.clone(),
             rigid,
             geometry,
@@ -131,6 +136,7 @@ impl PropBody {
     }
 
     pub fn restore(&mut self, spec: &PropDynamics) {
+        self.terrain = None;
         self.rigid = self.initial.clone();
         self.rigid.state = blackbox_vehicle::rigid_body::BodyState::Asleep;
         self.previous = (self.rigid.position, self.rigid.orientation);

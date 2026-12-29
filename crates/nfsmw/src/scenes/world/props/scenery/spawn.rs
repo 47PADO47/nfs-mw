@@ -7,6 +7,17 @@ use glam::{Quat, Vec3};
 use nfsmw_data::{car::physics::PhysicsData, world::sequences::Fragment};
 use std::{collections::BTreeSet, rc::Weak, sync::Arc};
 
+impl super::ModelParts {
+    /// Names can repeat at different levels. Only this model's direct children are eligible.
+    pub(super) fn fragment_root(&self, parent: usize, name: u32) -> Option<usize> {
+        let nodes = &self.hierarchy.nodes;
+        let node = nodes.get(parent)?;
+        let first = usize::from(node.first_child);
+        let children = nodes.get(first..first + usize::from(node.child_count))?;
+        children.iter().position(|child| child.name_hash == name).map(|offset| first + offset)
+    }
+}
+
 impl PropWorld {
     pub(super) fn spawn_scenery_fragment(&mut self, id: u32, fragment: Fragment, data: &PhysicsData) -> Option<u32> {
         if self.scenery.models.len() >= 2297 || fragment.joint != 0 {
@@ -19,7 +30,7 @@ impl PropWorld {
             return None;
         }
         let parts = model.parts.clone()?;
-        let render_root = parts.hierarchy.find(fragment.part)?;
+        let render_root = parts.fragment_root(model.render_root, fragment.part)?;
         let visible = parts.hierarchy.visible_nodes(render_root);
         if !visible.iter().any(|i| parts.available.contains(i)) {
             return None;

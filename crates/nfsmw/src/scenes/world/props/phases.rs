@@ -78,6 +78,7 @@ impl PropWorld {
             if let Some(world) = world
                 && let Some(spec) = &collider.shape.dynamics
             {
+                ground::prepare(prop, world.collision);
                 let start = self.sound_contacts.len();
                 let mut visuals = Vec::new();
                 world_contacts::step(
