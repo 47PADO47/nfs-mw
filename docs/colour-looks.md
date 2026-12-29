@@ -20,6 +20,7 @@ of the picture as the world turns to night, with any look, and leaves a day alon
 | `colour_look modern` | `visual_treatment` for the first three looks; `modern_look` in `[appearance.colour]` for the others |
 | `colour_look_strength 80` | `treatment_strength` for the first two; `natural`, `modern` and `film` in `[appearance.colour]` |
 | `brighter_nights on` | `brighter_nights` in `[appearance.colour]` |
+| `highlight_roll_off off` | `highlight_roll_off` in `[appearance.colour]` |
 
 An existing profile keeps its picture: `visual_treatment` `off` is Untouched, `low` is Original at 50%, `high` is Original and
 `reference` is MW subtle, each with the strength it had. A modern look does not touch those keys, so a build that does not know it
@@ -61,16 +62,19 @@ The treatment of the original adds tinted light to a picture that can already be
 at white. Skies, light sidewalks and yellow leaves lose their detail that way, and their hue shifts, because red is cut first. Its black
 curve takes nine tenths of the light from the darkest places.
 
-| Look | Highlights and shadows |
-|---|---|
-| Original at 100% | exactly the original: cut off |
-| Original from 90% to 100% | from the soft form to the original |
-| Original up to 90%, MW subtle | highlights roll off, the deepest shadows keep a little more light |
+**Highlight Roll-Off** (on by default) prevents that at every strength of Original and MW subtle. Off is the treatment as the original has
+it, so Original at 100% with the switch off is the original game. The Original PC style never uses it, the other looks have a
+tone curve of their own, and HDR output has PsychoV for it.
 
-The roll-off (`treatment_composite.wgsl`) starts at 0.55 and bends the light above it so that the brightest value this treatment can make
-of white, which it works out per pixel, arrives at white. Nothing is cut and a treatment that adds no light is not changed. As in the tone curve
-below, it mixes bending all channels together (65%, keeps the hue) with bending each alone. HDR output takes only the shadows
-from it: PsychoV maps the highlights.
+- Light above 0.55 bends so that the brightest value this treatment can make of white, which is worked out per pixel, arrives at white. A
+  treatment that adds no light is not changed. As in the tone curve below, it mixes bending all channels together (65%, keeps the
+  hue) with bending each alone.
+- The sun, its glow and lamps still turn white. They are told apart by the light before the treatment: bright in all channels, from 0.74
+  and in full from 1.05. A sunny sidewalk and the wide sky stay below that. They go a little past white, so that the vignette,
+  which comes later, does not turn them gray.
+- The deepest shadows keep a little more light.
+
+The shader is `treatment_composite.wgsl`.
 
 ## Tone curve and look
 

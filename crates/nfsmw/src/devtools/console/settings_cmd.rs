@@ -128,6 +128,7 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
             settings.colour_strength().map_or_else(|| "none".to_owned(), |v| (v * 100.0).round().to_string())
         }
         "brighter_nights" => on_off(settings.appearance.colour.brighter_nights).to_owned(),
+        "highlight_roll_off" => on_off(settings.appearance.colour.highlight_roll_off).to_owned(),
         "post_aa" => settings.post_aa.to_string(),
         "visual_treatment" => settings.visual_treatment.to_string(),
         "reflections" => settings.reflections.to_string(),
@@ -290,6 +291,7 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "colour_look" => settings.select_colour_look(value.parse()?),
         "colour_look_strength" => settings.set_colour_strength(value.parse::<Percent>()?.amplitude()),
         "brighter_nights" => settings.appearance.colour.brighter_nights = parse_bool(value)?,
+        "highlight_roll_off" => settings.appearance.colour.highlight_roll_off = parse_bool(value)?,
         "post_aa" => settings.post_aa = PostAa::from_str(value)?,
         "visual_treatment" => settings.visual_treatment = value.parse()?,
         "reflections" => settings.reflections = value.parse()?,
@@ -425,7 +427,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "physical_bloom" => "<0..100>",
         "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" | "colour_look_strength" => "<0..100>",
         "colour_look" => "<original|subtle|untouched|natural|modern|film>",
-        "brighter_nights" => "<on|off>",
+        "brighter_nights" | "highlight_roll_off" => "<on|off>",
         "post_aa" => "<off|fxaa|smaa|taa>",
         "visual_treatment" => "<off|low|high>",
         "reflections" => "<off|low|medium|high>",

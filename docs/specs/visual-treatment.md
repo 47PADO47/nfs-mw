@@ -46,9 +46,9 @@ No temporal history or frame-rate-dependent state is introduced.
 
 ## Roll-off (port addition)
 
-The equations above end in a clamp at white. That is what the full stock profile (High at strength 1) does. Lower strengths and
-the Reference mode bend their highlights into the range instead and lift the lowest black factors by `0.22 * (1 - black)^2`; see
-[colour looks](../colour-looks.md#highlights-of-the-treatment). This is no behaviour of the original.
+The equations above end in a clamp at white. That is what runs with `highlight_roll_off` off and in the Original PC style. With it on,
+the default, highlights bend into the range, sources of light still reach white, and the lowest black factors are lifted by
+`0.22 * (1 - black)^2`; see [colour looks](../colour-looks.md#highlights-of-the-treatment). This is no behaviour of the original.
 
 ## Failure and lifetime
 

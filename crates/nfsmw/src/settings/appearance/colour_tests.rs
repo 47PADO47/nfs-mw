@@ -32,27 +32,30 @@ fn every_older_choice_is_a_look_with_the_picture_it_had() {
 }
 
 #[test]
-fn only_the_original_at_full_strength_cuts_off_at_white() {
-    use VisualTreatment::{High, Low, Reference};
-    for (treatment, saved, roll_off) in [
-        (High, None, 0.0),
-        (High, Some(1.0), 0.0),
-        (High, Some(0.95), 0.5),
-        (High, Some(0.9), 1.0),
-        (Low, None, 1.0),
-        (Reference, None, 1.0),
-        (Reference, Some(0.34), 1.0),
+fn the_roll_off_is_a_switch_that_starts_on_for_the_two_treatments() {
+    use VisualTreatment::{High, Low, Off, Reference};
+    for (treatment, saved, on) in [
+        (High, None, true),
+        (High, Some(0.95), true),
+        (Low, None, true),
+        (Reference, Some(0.34), true),
+        (High, Some(0.0), false),
+        (Off, None, false),
     ] {
-        let post = post_effects(&settings(treatment, saved));
-        assert!(
-            (post.treatment_roll_off - roll_off).abs() < 1e-5,
-            "{treatment} {saved:?}: {}",
-            post.treatment_roll_off
-        );
+        let mut settings = settings(treatment, saved);
+        assert_eq!(post_effects(&settings).treatment_roll_off, on, "{treatment} {saved:?}");
+        settings.appearance.colour.highlight_roll_off = false;
+        assert!(!post_effects(&settings).treatment_roll_off, "{treatment} {saved:?} off");
     }
-    let mut original = settings(VisualTreatment::Off, None);
+    let mut original = settings(High, None);
     original.select_visual_style(VisualStyle::OriginalPc);
-    assert_eq!(post_effects(&original).treatment_roll_off, 0.0, "the Original PC style is the original");
+    assert!(!post_effects(&original).treatment_roll_off, "the Original PC style is the original");
+}
+
+#[test]
+fn an_older_profile_gets_the_roll_off() {
+    let older: Colour = toml::from_str("subtle = 0.4").unwrap();
+    assert!(older.highlight_roll_off);
 }
 
 #[test]

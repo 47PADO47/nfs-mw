@@ -5,14 +5,10 @@
 use blackbox_gfx::{ColourTreatmentOverride, PictureGrade, PictureLook};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{Settings, VisualTreatment};
+use crate::settings::{Settings, VisualStyle, VisualTreatment};
 
 /// How much of the reference treatment the subtle look starts with. Players who like it sit between a fifth and a half.
 const SUBTLE: f32 = 0.34;
-
-/// The original look cuts off at white, as the original does, at its full strength. Below this share of it the highlights
-/// roll off softly and the shadows keep their detail; in between the one goes over into the other.
-const SOFT_BELOW: f32 = 0.9;
 
 /// Which colours the picture has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +66,8 @@ pub struct Colour {
     pub modern: f32,
     pub film: f32,
     pub brighter_nights: bool,
+    /// Original and MW subtle bend bright light into the range instead of cutting it off. Off is the original.
+    pub highlight_roll_off: bool,
 }
 
 impl Default for Colour {
@@ -83,6 +81,7 @@ impl Default for Colour {
             modern: full,
             film: full,
             brighter_nights: false,
+            highlight_roll_off: true,
         }
     }
 }
@@ -90,7 +89,7 @@ impl Default for Colour {
 /// What the colour steps of the renderer are asked for.
 pub(in crate::settings) struct Steps {
     pub treatment: f32,
-    pub roll_off: f32,
+    pub roll_off: bool,
     pub replacement: Option<ColourTreatmentOverride>,
     pub picture: PictureGrade,
 }
@@ -193,11 +192,9 @@ impl Settings {
                 let treatment = own.clamp(0.0, 1.0);
                 return Steps {
                     treatment,
-                    roll_off: match self.visual_treatment {
-                        _ if treatment == 0.0 => 0.0,
-                        VisualTreatment::Reference => 1.0,
-                        _ => ((1.0 - treatment) / (1.0 - SOFT_BELOW)).min(1.0),
-                    },
+                    roll_off: self.appearance.colour.highlight_roll_off
+                        && self.appearance.style != VisualStyle::OriginalPc
+                        && treatment > 0.0,
                     replacement: self.visual_treatment.parameter_override(),
                     picture: PictureGrade { brighter_nights, ..Default::default() },
                 };
@@ -210,7 +207,7 @@ impl Settings {
         let strength = self.colour_strength().unwrap_or_default();
         Steps {
             treatment: 0.0,
-            roll_off: 0.0,
+            roll_off: false,
             replacement: None,
             picture: PictureGrade { look, strength, brighter_nights },
         }

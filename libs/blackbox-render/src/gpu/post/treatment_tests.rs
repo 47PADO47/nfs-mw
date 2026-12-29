@@ -122,8 +122,25 @@ fn check(backend: wgpu::Backends) {
     check_roll_off(&gpu, &mut chain);
 }
 
-/// With the roll-off no light is cut at white, brighter stays brighter, a hue holds better, and the deepest shadows keep
-/// more light. Without it the picture is the hard-cut one.
+/// What the treatment made of a flat colour before there was a roll-off, cut off at white.
+fn cut_off(p: &ColourTreatment, strength: f32, colour: [f32; 3]) -> [u8; 4] {
+    let luma: f32 = colour.iter().zip(p.luminance).map(|(c, w)| c * w).sum();
+    let curve = |c: [f32; 4]| {
+        let u = 1.0 - luma;
+        c[0] * u * u * u + 3.0 * c[1] * u * u * luma + 3.0 * c[2] * u * luma * luma + c[3] * luma * luma * luma
+    };
+    let black = 1.0 + (curve(p.black_curve) - 1.0) * p.black_intensity;
+    let added = curve(p.colour_curve) * p.colour_intensity;
+    let shown = |i: usize| {
+        let base = luma + (colour[i] - luma) * p.desaturation;
+        let graded = base * black + colour[i] * p.tint[i] * added;
+        byte((colour[i] + (graded - colour[i]) * strength).clamp(0.0, 1.0))
+    };
+    [shown(0), shown(1), shown(2), 255]
+}
+
+/// Without the roll-off the picture is the hard-cut one, at every strength. With it nothing but a source of light is cut at
+/// white, brighter stays brighter, a hue holds better, and the deepest shadows keep more light.
 fn check_roll_off(gpu: &Gpu, chain: &mut PostChain) {
     let bright = ColourTreatment {
         black_curve: [0.05, 0.2, 1.1, 1.0],
@@ -139,20 +156,33 @@ fn check_roll_off(gpu: &Gpu, chain: &mut PostChain) {
             luma_format: HDR_FORMAT,
         }),
     );
-    let mut shown = |roll_off: f32, colour: [f32; 3]| {
-        chain.set_effects(&gpu.device, PostSettings { treatment_roll_off: roll_off, ..settings(true) });
+    let mut at = |roll_off: bool, strength: f32, colour: [f32; 3]| {
+        let wanted = PostSettings { treatment_roll_off: roll_off, colour_treatment: strength, ..settings(true) };
+        chain.set_effects(&gpu.device, wanted);
         let [r, g, b] = colour;
         gpu.run(chain, (16, 16), &format!("return vec4<f32>({r:?}, {g:?}, {b:?}, 1.0);"))[0]
     };
-    assert_eq!(shown(0.0, [0.8; 3])[0], 255, "the plain treatment cuts off");
-    let greys = [0.02, 0.2, 0.5, 0.7, 0.8, 0.9].map(|v| shown(1.0, [v; 3]));
+    for strength in [0.25, 0.5, 0.8, 1.0] {
+        for colour in [[0.02; 3], [0.1; 3], [0.4, 0.3, 0.2], [0.7, 0.75, 0.8], [0.9, 0.45, 0.2], [0.95; 3], [1.0; 3]] {
+            let (drawn, before) = (at(false, strength, colour), cut_off(&bright, strength, colour));
+            assert!(near(drawn, before, 1), "off is the old picture: {strength} {colour:?}: {drawn:?} vs {before:?}");
+        }
+    }
+    let lamp = [0.25, 0.5, 0.75, 1.0].map(|strength| at(true, strength, [1.2, 1.15, 1.05]));
+    assert!(lamp.iter().all(|p| p[..3].iter().all(|&c| c >= 250)), "a lamp stays white: {lamp:?}");
+    let sidewalk: Vec<_> = (0..=20u8).map(|i| at(true, f32::from(i) / 20.0, [0.7, 0.7, 0.58])).collect();
+    let steps: Vec<_> = sidewalk.windows(2).map(|w| w[1][0].abs_diff(w[0][0])).collect();
+    assert!(steps.iter().all(|&step| step <= 8), "no jump along the strength: {sidewalk:?}");
+    let mut shown = |roll_off: bool, colour: [f32; 3]| at(roll_off, 1.0, colour);
+    assert_eq!(shown(false, [0.8; 3])[0], 255, "the plain treatment cuts off");
+    let greys = [0.02, 0.2, 0.4, 0.55, 0.65, 0.73].map(|v| shown(true, [v; 3]));
     assert!(greys.windows(2).all(|w| (0..3).all(|c| w[0][c] < w[1][c])), "brighter stays brighter: {greys:?}");
-    assert!(greys[5][0] < 255, "only white reaches white: {greys:?}");
-    assert!(shown(1.0, [1.0; 3])[0] >= 254, "white is still white");
-    assert!(shown(1.0, [0.1; 3])[1] > shown(0.0, [0.1; 3])[1], "shadows keep more light");
+    assert!(greys[5][0] < 255, "a bright surface is not white: {greys:?}");
+    assert!(shown(true, [1.0; 3])[0] >= 254, "white is still white");
+    assert!(shown(true, [0.1; 3])[1] > shown(false, [0.1; 3])[1], "shadows keep more light");
     let red = [0.9, 0.45, 0.2];
     let ratio = |p: [u8; 4]| f32::from(p[1]) / f32::from(p[0]);
-    let (soft, hard) = (shown(1.0, red), shown(0.0, red));
+    let (soft, hard) = (shown(true, red), shown(false, red));
     assert!(soft[0] < 255 && hard[0] == 255, "{soft:?} {hard:?}");
     assert!(ratio(soft) < ratio(hard), "red stays red: {soft:?} {hard:?}");
 }

@@ -11,7 +11,7 @@ fn rtx() -> Running {
     let mut caps = crate::settings::test_caps::native();
     caps.upscalers.insert(blackbox_gfx::Upscaler::Dlss);
     caps.reflex = true;
-    Running { caps, rays: RaySession::On, hdr: true }
+    Running { caps, rays: RaySession::On, hdr: true, hdr_output: false }
 }
 
 /// What the settings are when the changes a row recorded are read back over the look.
@@ -149,7 +149,12 @@ fn a_new_player_whose_upscaler_is_auto_can_change_the_dlss_model() {
 #[test]
 fn reflex_and_hdr_need_the_card_and_the_screen_for_it() {
     let (mut s, _) = fresh();
-    let none = Running { caps: crate::settings::test_caps::native(), rays: RaySession::Unsupported, hdr: false };
+    let none = Running {
+        caps: crate::settings::test_caps::native(),
+        rays: RaySession::Unsupported,
+        hdr: false,
+        hdr_output: false,
+    };
     assert_eq!(PageSetting::Reflex.missing(&s, &none), Some(Need::NvidiaCard));
     assert_eq!(PageSetting::Reflex.missing(&s, &rtx()), None);
     s.frame_generation = crate::settings::FrameGeneration(1);

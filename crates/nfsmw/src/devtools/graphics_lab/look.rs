@@ -10,7 +10,7 @@ const FIRST_STRENGTH: f32 = 0.3;
 pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
     let d = profiles::defaults(settings);
     kit::heading(ui, "Colors");
-    colours(ui, settings, &d);
+    colours(ui, lab, settings, &d);
     kit::heading(ui, "Exposure and bloom");
     let value = &mut settings.appearance.auto_exposure;
     kit::toggle(ui, "Auto exposure", value, d.appearance.auto_exposure, "Adapts to dark and bright places.");
@@ -65,7 +65,7 @@ fn strength(ui: &mut egui::Ui, label: &str, value: &mut f32, default: f32, help:
 }
 
 /// The colours of the whole picture: one list, a strength, and the lift of the nights.
-pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) {
+pub(super) fn colours(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings, d: &Settings) {
     let name = |look: &Look| {
         match look {
             Look::Original => "Original",
@@ -86,12 +86,6 @@ pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) 
     if let Some(mut strength) = settings.colour_strength() {
         let mut usual = *d;
         usual.select_colour_look(look);
-        let help = match look {
-            Look::Original => {
-                "1 is exactly the original, which cuts off bright and dark parts. Up to 0.9 they keep their detail."
-            }
-            _ => "",
-        };
         if kit::slider(
             ui,
             "Visual treatment strength",
@@ -99,11 +93,17 @@ pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) 
             0.0..=1.0,
             usual.colour_strength(),
             Fmt::NUMBER,
-            help,
+            "",
         ) {
             settings.set_colour_strength(strength);
         }
     }
+    rule(ui, lab.missing_switch(settings, Switch::HighlightRollOff), |ui| {
+        let value = &mut settings.appearance.colour.highlight_roll_off;
+        let usual = d.appearance.colour.highlight_roll_off;
+        let help = "Bright and dark parts keep their detail. Off is the look of the original game.";
+        kit::toggle(ui, "Highlight Roll-Off", value, usual, help);
+    });
     let nights = &mut settings.appearance.colour.brighter_nights;
     let usual = d.appearance.colour.brighter_nights;
     let help = "Lifts the dark parts of a night, with any look. The day stays as it is.";

@@ -84,6 +84,7 @@ options-overall-quality = Graphics Preset
 options-preset-changed = { $preset }, changed
 options-graphics-preset = Legacy Preset
 options-treatment-strength = Visual Treatment Strength
+options-highlight-roll-off = Highlight Roll-Off
 options-night-brightness = Night Brightness
 options-bloom = Bloom
 options-vignette = Vignette

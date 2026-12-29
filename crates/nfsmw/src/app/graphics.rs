@@ -23,7 +23,7 @@ impl Applied {
     /// was sent. The renderer also sharpens the world's textures to match a lower resolution.
     pub fn apply(&mut self, renderer: &mut dyn RenderBackend, settings: &Settings, world_camera: bool) -> bool {
         renderer.set_display_settings(settings.appearance.display.request());
-        crate::frontend::needs::note_hdr_screen(renderer.display_status().supported);
+        crate::frontend::needs::note_hdr(&renderer.display_status());
         let mut request = settings.graphics();
         if !world_camera {
             request.post.sun_glare = 0.0;

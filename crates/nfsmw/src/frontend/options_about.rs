@@ -143,7 +143,6 @@ fn about_page(page: PageSetting) -> String {
         PageSetting::NightBrightness => t!("options-about-night-brightness"),
         PageSetting::Bloom => t!("options-about-bloom"),
         PageSetting::Vignette => t!("options-about-vignette"),
-        PageSetting::ColourStrength => t!("options-about-treatment-strength"),
         PageSetting::Reflex => t!("options-about-reflex"),
         PageSetting::DlssModel => t!("options-about-dlss-model"),
         PageSetting::HdrBrightness => t!("options-about-hdr-brightness"),
@@ -166,6 +165,7 @@ fn about_switch(switch: Switch) -> String {
         Switch::RoadReflections => t!("options-about-road-reflections"),
         Switch::SunShafts => t!("options-about-sun-shafts"),
         Switch::LitFog => t!("options-about-lit-fog"),
+        Switch::HighlightRollOff => t!("options-about-highlight-roll-off"),
     }
 }
 

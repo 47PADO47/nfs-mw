@@ -16,7 +16,7 @@ pub(super) struct Parameters {
     strengths: [f32; 4],
     black_curve: [f32; 4],
     colour_curve: [f32; 4],
-    /// `x` is the highlight roll-off, `y` the brightness, `z` the fused vignette.
+    /// `x` is 1 with the highlight roll-off, `y` the brightness, `z` the fused vignette.
     finish: [f32; 4],
 }
 
@@ -33,7 +33,7 @@ fn parameters(settings: &PostSettings, graded: Option<&ColourTreatment>) -> Para
         strengths: [0.0; 4],
         black_curve: [0.0; 4],
         colour_curve: [0.0; 4],
-        finish: [settings.treatment_roll_off, 1.0, 0.0, 0.0],
+        finish: [f32::from(settings.treatment_roll_off), 1.0, 0.0, 0.0],
     };
     let Some(p) = graded.copied() else { return out };
     out.tint[..3].copy_from_slice(&p.tint);
