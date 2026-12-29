@@ -80,6 +80,15 @@ pub fn execute(
             Ok(Some(Command::Help(about))) => {
                 Ok(help(host.scene.commands(), &crate::modding::help_entries(mods.as_deref()), &about))
             }
+            #[cfg(feature = "flicker")]
+            Ok(Some(Command::Scene { name, args })) if name == "flicker" => {
+                let [label, count] = args.as_slice() else {
+                    logbuf::error("usage: flicker <label> <frames>");
+                    continue;
+                };
+                blackbox_render::Renderer::record_frames(label, count.parse().unwrap_or_default())
+                    .map(|()| format!("recording {count} frames in {label}"))
+            }
             Ok(Some(Command::Scene { name, args })) if name == "trace" => lab
                 .as_deref_mut()
                 .ok_or_else(|| "Trace recorder is unavailable".to_owned())
