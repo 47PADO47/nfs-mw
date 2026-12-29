@@ -112,8 +112,8 @@ fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
         + unpack4x8unorm(c.colour) * bary.z).rgb;
     let texel = hit_texture(t.w & 65535u, a.uv * bary.x + b.uv * bary.y + c.uv * bary.z, 3.0);
     let family = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
-    // Artwork with its light painted in shows just that.
-    if family == 0u { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
+    // Artwork with its light painted in shows just that. To a single bounce windows are such artwork too.
+    if family == 0u || (family == 4u && bounce.path.x == 1u) { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
     let plane = transpose(mat3x3<f32>(hit.world_to_object[0], hit.world_to_object[1], hit.world_to_object[2]))
         * cross(b.position - a.position, c.position - a.position);
     if dot(plane, plane) < 1e-24 { return brings(vec3<f32>(0.0)); }
@@ -145,7 +145,9 @@ fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
         let material = rt_materials[family - 5u];
         found.albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
         found.shade = vec3<f32>(1.0);
-        found.emission = rt_glossy_emission(material.surface.w, texel.rgb, saturate(shadow_data.local_options.w));
+        if bounce.path.x > 1u {
+            found.emission = rt_glossy_emission(material.surface.w, texel.rgb, saturate(shadow_data.local_options.w));
+        }
     }
     return found;
 }

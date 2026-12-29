@@ -11,12 +11,12 @@ measures what reaches each surface instead.
    of the prepass surface, up to 90 m. A hit is lit as the screen shows it: ambient and vertex colour, sun with a shadow
    ray, lamps with their shadow maps, lit signs and windows. Leaves pass on part of the sun on their far side. The part that
    sun and lamps add counts several times (`bounce_light_sun`), because the art shows sunlit surfaces much closer to
-   their shade than real sun does. Artwork with painted light brings its own brightness. When the enhanced sky is active,
+   their shade than real sun does. Artwork with painted light brings its own brightness. While paths are traced (`diffuse_bounces > 1`) with the enhanced sky,
    an upward miss samples the rendered sky (`bounce_sky.wgsl`: analytic atmosphere, the shared GPU `cloud_map` and ground
    fog, without the solar disk), scaled once per frame by `compute_sky_scale` (`bounce_sky_mean.wgsl`) so the
    cosine-weighted upper-hemisphere mean matches the authored ambient exposure while keeping directional colour from
-   sunsets, blue shadow sides and clouds. With the original sky a miss brings the flat ambient colour from above; in both
-   modes downward misses bring middling, mostly shaded ground.
+   sunsets, blue shadow sides and clouds. With the original sky, and with a single bounce, a miss brings the flat ambient colour from
+   above; in both modes downward misses bring middling, mostly shaded ground.
 2. **History**: up to 32 frames, reprojected with the object motion and rejected on other surfaces.
 3. **Blurs**: four passes at 1, 2, 4 and 8 cells that stay on the surface. The next frame's history builds on the first.
 4. **Resolve**: a surface-aware step up to full resolution. It writes a factor on the authored ambient light: the

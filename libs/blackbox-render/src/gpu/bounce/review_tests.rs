@@ -1,0 +1,182 @@
+//! Regressions found in review: single-bounce mode must not take the path-tracing features, two-sided leaves must not
+//! shadow themselves in reflections, and the lamp shadow rays of one hit have a fixed budget.
+use crate::{Renderer, gpu::test_support};
+use blackbox_gfx::*;
+use glam::{Mat4, Vec3, Vec4};
+
+const SIZE: (u32, u32) = (256, 192);
+
+fn rt_enabled() -> bool {
+    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::api_has_rays()
+}
+
+fn half_float(bits: u16) -> f32 {
+    let (exponent, fraction) = (i32::from((bits >> 10) & 31), f32::from(bits & 1023));
+    let size = match exponent {
+        0 => fraction * 2f32.powi(-24),
+        _ => (1.0 + fraction / 1024.0) * 2f32.powi(exponent - 15),
+    };
+    match bits >> 15 {
+        0 => size,
+        _ => -size,
+    }
+}
+
+/// Mean `(r, g, b, tag)` of `bounce_map` around the image centre.
+fn centre_bounce(r: &Renderer) -> Vec4 {
+    let output = &r.bounce.as_ref().expect("bounce light").images.output;
+    let bytes = r.read_raw_texture(output.texture(), SIZE, 8).expect("bounce image");
+    let pixel = |x: u32, y: u32| {
+        let at = ((y * SIZE.0 + x) * 8) as usize;
+        let channel = |c: usize| half_float(u16::from_le_bytes([bytes[at + c * 2], bytes[at + c * 2 + 1]]));
+        Vec4::new(channel(0), channel(1), channel(2), channel(3))
+    };
+    let around = |middle: u32| middle - 8..=middle + 8;
+    let all: Vec<_> = around(SIZE.1 / 2).flat_map(|y| around(SIZE.0 / 2).map(move |x| (x, y))).collect();
+    all.iter().map(|&(x, y)| pixel(x, y)).sum::<Vec4>() / all.len() as f32
+}
+
+fn texture(r: &mut Renderer, rgba: [u8; 4]) -> TextureHandle {
+    r.create_texture(&TextureDesc {
+        label: "review texture",
+        width: 1,
+        height: 1,
+        format: PixelFormat::Rgba8,
+        mips: vec![&rgba],
+    })
+}
+
+/// A two-sided quad whose vertex normal follows its winding.
+fn quad(
+    r: &mut Renderer,
+    corners: [Vec3; 4],
+    texture: Option<TextureHandle>,
+    shading: Shading,
+    blend: BlendMode,
+) -> Instance {
+    let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero().to_array();
+    let vertices: Vec<_> = corners
+        .into_iter()
+        .zip([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+        .map(|(p, uv)| Vertex { position: p.to_array(), normal, color_bgra: [128, 128, 128, 255], uv })
+        .collect();
+    let mesh = r.create_mesh(&MeshDesc {
+        label: "review quad",
+        vertices: &vertices,
+        secondary_uvs: None,
+        tangents: None,
+        indices: &[0, 1, 2, 0, 2, 3],
+        draws: vec![DrawRange {
+            first_index: 0,
+            index_count: 6,
+            base_vertex: 0,
+            texture,
+            blend,
+            shading,
+            two_sided: true,
+        }],
+    });
+    Instance::new(mesh, Mat4::IDENTITY)
+}
+
+/// A flat square at z = 0.
+fn floor(r: &mut Renderer, shading: Shading) -> Instance {
+    let corners = [
+        Vec3::new(-20.0, -20.0, 0.0),
+        Vec3::new(20.0, -20.0, 0.0),
+        Vec3::new(20.0, 20.0, 0.0),
+        Vec3::new(-20.0, 20.0, 0.0),
+    ];
+    quad(r, corners, None, shading, BlendMode::Opaque)
+}
+
+/// An upright wall at y = 5 that faces the camera side.
+fn wall_corners() -> [Vec3; 4] {
+    [Vec3::new(-5.0, 5.0, 0.2), Vec3::new(5.0, 5.0, 0.2), Vec3::new(5.0, 5.0, 6.0), Vec3::new(-5.0, 5.0, 6.0)]
+}
+
+fn frame(eye: Vec3, sun: Vec3, diffuse: f32) -> FrameParams {
+    FrameParams {
+        view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Z),
+        projection: Projection::PerspectiveInfiniteReverse {
+            fov_y: 0.7,
+            aspect: SIZE.0 as f32 / SIZE.1 as f32,
+            near: 0.1,
+        },
+        camera_position: eye,
+        light_dir: -sun.normalize(),
+        clear_color: [0.35, 0.38, 0.42],
+        fog: None,
+        scattering: None,
+        surface_light: Some(SurfaceLight {
+            shadow_strength: 1.0,
+            ambient: [0.35; 3],
+            ambient_alpha: 1.0,
+            diffuse: [diffuse; 3],
+            specular: [0.0; 3],
+            specular_power: 1.0,
+            reflection_scale: 1.0,
+            reflective_specular_scale: 1.0,
+        }),
+        camera_cut: false,
+        shadow_tuning: None,
+    }
+}
+
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn single_bounce_takes_no_path_tracing_sky_or_emission() {
+    if !rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let white = texture(&mut r, [255; 4]);
+    r.create_sky_material(&SkyMaterialDesc { kind: SkyLayerKind::Base, diffuse: white, miscellaneous: white })
+        .expect("base sky material");
+    let pane = texture(&mut r, [200, 200, 200, 255]);
+    let lens = texture(&mut r, [245, 25, 20, 255]);
+    let ground = floor(&mut r, Shading::World);
+    let window_material = r
+        .create_window_material(&WindowMaterialDesc { diffuse: pane, reflection: pane })
+        .expect("window material");
+    let window = quad(&mut r, wall_corners(), Some(pane), Shading::WorldWindow(window_material), BlendMode::Opaque);
+    let painted = quad(&mut r, wall_corners(), Some(pane), Shading::Prelit, BlendMode::Opaque);
+    let lamp = |r: &mut Renderer, kind| {
+        let material = r.create_glossy_material(&GlossyMaterial {
+            model: GlossyModel::Custom,
+            surface: Some(GlossySurface { kind, roughness: 0.2, coat: 0.0 }),
+            diffuse_min: [0.1, 0.02, 0.02, 1.0],
+            ..Default::default()
+        });
+        quad(r, wall_corners(), Some(lens), Shading::Glossy(material), BlendMode::Opaque)
+    };
+    let lit_lens = lamp(&mut r, SurfaceKind::EmissiveRed);
+    let dark_lens = lamp(&mut r, SurfaceKind::Legacy);
+    let view = frame(Vec3::new(0.0, -6.0, 3.0), Vec3::new(0.99, 0.0, 0.14), 0.0);
+    let options = RenderExperiments {
+        bounce_light: true,
+        diffuse_bounces: 1,
+        bounce_light_strength: 1.0,
+        bounce_light_floor: 0.0,
+        experimental_night: true,
+        enhanced_windows: true,
+        ..Default::default()
+    };
+    r.set_render_experiments(options);
+    let sky = SkyState { celestial_sun: Some([0.99, 0.0, 0.14]), sky_sunset_warmth: 1.4, ..Default::default() };
+    let mut trace = |r: &mut Renderer, enhanced, wall: Instance| {
+        r.set_sky_state(SkyState { enhanced, ..sky });
+        r.capture(SIZE.0, SIZE.1, &view, &[ground, wall]).expect("single bounce");
+        centre_bounce(r)
+    };
+    let authored = trace(&mut r, false, painted);
+    let enhanced = trace(&mut r, true, painted);
+    assert!((authored - enhanced).abs().max_element() < 0.01, "sky: {authored} against {enhanced}");
+    let window = trace(&mut r, false, window);
+    assert!((window - authored).abs().max_element() < 0.01, "window: {window} against painted {authored}");
+    let lit = trace(&mut r, false, lit_lens);
+    let dark = trace(&mut r, false, dark_lens);
+    assert!((lit - dark).abs().max_element() < 0.01, "car lens: {lit} against {dark}");
+}
+

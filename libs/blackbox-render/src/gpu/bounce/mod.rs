@@ -17,6 +17,8 @@ mod night_tests;
 mod pipelines;
 #[cfg(test)]
 mod reflection_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(windows)]
 mod regeneration;
 mod sky;
@@ -115,7 +117,9 @@ impl Renderer {
         };
         let _scope = blackbox_trace::scope("Renderer CPU: bounce light");
         let size = surfaces.targets.size;
-        if self.sky.as_ref().is_some_and(|sky| sky.lighting_state().enhanced) {
+        // A single bounce shows the scene as it did before path tracing: no rendered sky on its misses.
+        let paths = self.experiments.diffuse_bounces > 1;
+        if paths && self.sky.as_ref().is_some_and(|sky| sky.lighting_state().enhanced) {
             let globals = self.scene_globals(frame, None, false, still);
             self.queue.write_buffer(&self.shared.bindings.globals, 0, bytemuck::bytes_of(&globals));
             let format = self.targets.color_format();
@@ -132,7 +136,7 @@ impl Renderer {
                 );
             }
         }
-        let sky_state = self.sky.as_ref().map(super::sky::Sky::lighting_state);
+        let sky_state = self.sky.as_ref().filter(|_| paths).map(super::sky::Sky::lighting_state);
         let cloud_view = self.sky.as_ref().and_then(super::sky::Sky::cloud_map_ready).cloned();
         let sky_uniforms = sky::uniforms(frame, sky_state, cloud_view.is_some());
         let sky_active = sky_uniforms.sky_flags[0] > 0.5;
