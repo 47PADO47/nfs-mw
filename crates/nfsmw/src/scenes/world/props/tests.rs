@@ -349,6 +349,7 @@ impl PropWorld {
         geometry: Option<BodyGeometryFrame<'_>>,
         impact: &mut Impact,
     ) {
-        self.collide_vehicle_admitted(vehicle, geometry, impact, 0, true, || true);
+        let sweep = geometry.map(|frame| VehicleSweep { frame, travel: vehicle.position() - frame.previous.0 });
+        self.collide_vehicle_admitted(vehicle, sweep, impact, 0, true, || true);
     }
 }

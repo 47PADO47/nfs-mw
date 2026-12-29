@@ -3,7 +3,7 @@
 use nfsmw_data::world::PropDynamics;
 
 const REST_DELAY: f32 = 0.125;
-const ATTACHED_CHECK_INTERVAL: f32 = 1.0 / 6.0;
+const REST_INTERVAL: f32 = 1.0 / 6.0;
 
 #[derive(Debug, Clone)]
 pub(super) struct Lifetime {
@@ -12,7 +12,9 @@ pub(super) struct Lifetime {
     offscreen: f32,
     part_offscreen: f32,
     rest: f32,
-    attached_elapsed: f32,
+    rest_elapsed: f32,
+    world_tick: u8,
+    has_motion: bool,
     sink: f32,
     off_world: f32,
 }
@@ -25,7 +27,9 @@ impl Default for Lifetime {
             offscreen: 0.0,
             part_offscreen: 0.0,
             rest: REST_DELAY,
-            attached_elapsed: 0.0,
+            rest_elapsed: 0.0,
+            world_tick: 0,
+            has_motion: false,
             sink: 0.0,
             off_world: 0.0,
         }
@@ -58,7 +62,27 @@ impl Lifetime {
         self.part_offscreen = 0.0;
         self.rest = REST_DELAY;
         self.off_world = 0.0;
-        self.attached_elapsed = 0.0;
+        self.rest_elapsed = 0.0;
+        self.world_tick = 0;
+        self.has_motion = false;
+    }
+
+    /// The world pass is less frequent for slow scenery, except on a new object contact.
+    pub fn check_world(&mut self, speed_squared: f32, object_contact: bool) -> bool {
+        // Fresh, motionless fragments can overlap before they have received any impulse.
+        self.has_motion |= speed_squared > 0.0;
+        if !self.has_motion {
+            return false;
+        }
+        if object_contact || speed_squared >= 225.0 {
+            return true;
+        }
+        let mask = if speed_squared < 4.0 { 3 } else { 1 };
+        self.world_tick & mask == 0
+    }
+
+    pub fn finish_world_step(&mut self) {
+        self.world_tick = self.world_tick.wrapping_add(1);
     }
 
     pub fn tick(&mut self, spec: &PropDynamics, view: Observation, dt: f32) -> Change {
@@ -97,43 +121,27 @@ impl Lifetime {
         if self.off_world >= 1.0 {
             return Change::Release;
         }
-        if view.attached {
-            // An untouched placement runs the rest task at its own cadence. It cannot sink.
-            self.attached_elapsed += dt;
-            while self.attached_elapsed >= ATTACHED_CHECK_INTERVAL {
-                self.attached_elapsed -= ATTACHED_CHECK_INTERVAL;
-                if !view.resting {
-                    self.rest = REST_DELAY;
-                    self.attached_elapsed %= ATTACHED_CHECK_INTERVAL;
-                    break;
-                }
-                if self.rest <= 0.0 {
-                    self.active = false;
-                    break;
-                }
-                self.rest -= ATTACHED_CHECK_INTERVAL;
+        self.rest_elapsed += dt;
+        while self.rest_elapsed >= REST_INTERVAL {
+            self.rest_elapsed -= REST_INTERVAL;
+            if !view.resting {
+                self.rest = REST_DELAY;
+                self.rest_elapsed %= REST_INTERVAL;
+                break;
             }
-            return Change::Keep;
-        }
-        if !view.resting {
-            self.rest = REST_DELAY;
-            return Change::Keep;
-        }
-        if self.rest > 0.0 {
-            self.rest -= dt;
-            return Change::Keep;
-        }
-        // A rewrite choice: a visible prop stays where it came to rest, so the sink and placement restore wait for it to leave the view.
-        if spec.dropout[0] > 0.0 {
-            if view.visible {
+            if self.rest > 0.0 {
+                self.rest -= REST_INTERVAL;
+                continue;
+            }
+            if view.attached || spec.dropout[0] <= 0.0 {
+                self.active = view.vehicle_part;
                 return Change::Keep;
             }
-            self.sinking = true;
-            self.sink = spec.dropout[0];
-            return Change::Keep;
-        }
-        if !view.vehicle_part {
-            self.active = false;
+            if !view.visible {
+                self.sinking = true;
+                self.sink = spec.dropout[0];
+                break;
+            }
         }
         Change::Keep
     }

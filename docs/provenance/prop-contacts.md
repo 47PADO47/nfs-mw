@@ -37,3 +37,25 @@ Starting inside the trigger can change the result at 3 m/s as the rest task chan
 phase. In three additional free rolls the slowest stopped before the physical pane.
 The other two opened the right end. These tests cover the opening and the sequence
 of events, not the exact trajectories of all loose pieces.
+
+### Activation timing
+
+An inspection of the vehicle prediction and box preparation paths, checked
+at the input of the box test during controlled approaches, separates the
+activation pose from the subsequent rigid contact pose. The former retains
+the starting axes. A vertical stop sign approached at 15 m/s activated on
+step 11 (first commanded step numbered zero). Using the integrated car tilt
+instead gave a physical impact on step 4. A side glass trigger had zero depth.
+
+Inspection of the scenery constructor, bounds child lookup and signed
+millimetre conversion identified an explicit centre marker. At the PC
+contact solver a narrow sign used a centre offset of (-0.071, 1.218, 0.030)
+metres, matching the marker position in its bounds. Its only physical
+primitive was centred at zero. The test uses synthetic bounds.
+
+The PC simulation loop, interval update and sorted traversal were checked
+against the live input order of the object solver. On the first tick of
+a broken bench the car started first on Z and three vehicle contacts came
+before two debris contacts. A tall light assembly started first on X and
+contacted another piece before the car. Ordering every fragment pair ahead
+of every vehicle misses the former case.

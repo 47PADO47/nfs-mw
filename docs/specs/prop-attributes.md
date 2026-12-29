@@ -87,8 +87,8 @@ preserve those world contacts and the spawner-driven prop path. A bounds record'
 existence alone does not establish that every matching visual placement has
 collision. See [collision sources](../formats/collision.md#collision-objects-co-decomp).
 
-The rewrite's standalone `TrackOBB` collision integration remains a baseline
-gap. Scenery-name fallback boxes are not a substitute for that authored list.
+The rigid-body world pass uses the [track boxes](../formats/collision.md#fixed-boxes-in-the-track-metadata)
+before barriers. Scenery-name fallback boxes are not a substitute for that authored list.
 This bounded registration audit does not establish the original collision of
 every individual scenery placement.
 
@@ -158,3 +158,34 @@ sources; a sphere with ground flags must not be treated as a box. Keep at most
 All support queries and impulse resolution run on the shared fixed clock.
 This fixes missing support geometry; it does not certify the existing plane
 solver or query tolerances against the original.
+
+### Vehicle prediction for placement triggers
+
+Before integrating the car, advance its centre by its current velocity times
+the simulation step. Use that displacement and the current orientation for
+the activation test. Keep the unpadded root extents, including zero on a
+planar trigger. Physical contact still uses integrated primitive poses and
+the displacement of each primitive since the start of the step.
+
+### Authored centre of gravity
+
+For each placement or fragment, search only the selected bounds node's
+immediate children, in file order. The first child named `0x28b0bb8d`
+provides its local position as the centre of gravity, even when internal.
+The marker does not change the root inertia dimensions. Without one, use
+the volume calculation above.
+
+### Ordering simultaneous contacts
+
+The original sweeps body intervals on one horizontal axis and checks overlap
+on the other. The keys are the two lower endpoints, in ascending order.
+The extent includes the primitive offset plus its radius. When counting the
+previous overlaps, a start followed immediately by its own end contributes
+zero. Fewer interleaved X intervals selects X, otherwise Z. A car can thus
+reach a group of fragments before they contact one another.
+
+The host retains its spatial cells. When loose bodies are active it merges their pairs with
+the first participating vehicle's list and orders these together. Its axis
+choice covers this local set. With no loose pairs it retains placement order.
+Other vehicles still dispatch independently,
+so this does not establish a global pair order across a fleet.

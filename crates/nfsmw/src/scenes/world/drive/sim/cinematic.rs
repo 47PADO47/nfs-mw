@@ -75,7 +75,14 @@ impl super::CarSim {
         let frame = geometry.as_ref().map(|g| BodyGeometryFrame { geometry: &g.body, previous });
         let mut impact = Impact::default();
         let player = self.collision_role.player;
-        props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut impact, self.sound_identity, player, || true);
+        props.collide_vehicle_admitted(
+            &mut self.vehicle,
+            frame.map(|frame| crate::scenes::world::props::VehicleSweep { frame, travel: glam::Vec3::ZERO }),
+            &mut impact,
+            self.sound_identity,
+            player,
+            || true,
+        );
         self.queue_body_effects(&impact);
     }
 

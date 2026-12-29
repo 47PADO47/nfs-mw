@@ -4,10 +4,32 @@ use blackbox_collision::{Shape, bounds_flags};
 use blackbox_vehicle::rigid_body::{
     BodyContact, BodyHit, BodyReaction, Obb, ObbContact, RigidBody, Separation, box_contact, resolve_bodies,
 };
-use glam::Vec3;
+use glam::{Mat3, Vec3};
 use nfsmw_data::world::PropDynamics;
 
 use crate::scenes::world::object_geometry::{BodyGeometryFrame, ObjectGeometry, primitive_at};
+
+/// Placement triggers predict translation before the vehicle integrates or resolves other pairs.
+#[derive(Clone, Copy)]
+pub struct VehicleSweep<'a> {
+    pub frame: BodyGeometryFrame<'a>,
+    pub travel: Vec3,
+}
+
+pub(super) fn vehicle_bounds(car: &RigidBody, sweep: Option<VehicleSweep<'_>>) -> blackbox_scene::Aabb {
+    let centre = super::space::to_render(car.position.to_array());
+    let Some(s) = sweep else {
+        return blackbox_scene::Aabb::new(centre - car.radius(), centre + car.radius());
+    };
+    let radius =
+        s.frame.geometry.primitives.iter().map(|p| p.centre.length() + p.half.length()).fold(car.radius(), f32::max);
+    let previous = super::space::to_render(s.frame.previous.0.to_array());
+    let predicted = super::space::to_render((s.frame.previous.0 + s.travel).to_array());
+    blackbox_scene::Aabb::new(
+        centre.min(previous).min(predicted) - radius,
+        centre.max(previous).max(predicted) + radius,
+    )
+}
 
 pub(super) fn shape_count(frame: Option<BodyGeometryFrame<'_>>) -> usize {
     frame.map_or(1, |f| f.geometry.primitives.iter().filter(|p| p.collides(bounds_flags::PRIM_VS_OBJECTS)).count())
@@ -18,28 +40,31 @@ pub(super) fn include_trigger(bounds: &mut blackbox_scene::Aabb, prop: &super::P
     if prop.moved {
         return;
     }
-    let b = trigger_box(&prop.rigid);
+    let b = trigger_box(prop);
     let extent = b.axes.x_axis.abs() * b.half.x + b.axes.y_axis * b.half.y + b.axes.z_axis.abs() * b.half.z;
     bounds.extend(super::space::to_render((b.centre - extent).to_array()));
     bounds.extend(super::space::to_render((b.centre + extent).to_array()));
 }
 
-fn trigger_box(prop: &RigidBody) -> Obb {
-    let mut axes = prop.rotation();
+fn trigger_box(prop: &super::PropBody) -> Obb {
+    let mut axes = prop.rigid.rotation();
     axes.y_axis = Vec3::Y;
-    Obb { centre: prop.position, axes, half: prop.dimension() }
+    Obb { centre: prop.rigid.position, axes, half: prop.trigger_half }
 }
 
 /// A placed model's activation box has world up, even on a tipped object. Its physical box keeps
 /// all three rotated axes once activated. See docs/specs/prop-attributes.md.
-pub(super) fn enters_trigger(car: &RigidBody, frame: Option<BodyGeometryFrame<'_>>, prop: &RigidBody) -> bool {
-    let travel = frame.map_or(Vec3::ZERO, |g| car.position - g.previous.0);
-    let delta = car.position - prop.position;
-    let radius = car.radius() + prop.radius() + travel.length();
+pub(super) fn enters_trigger(car: &RigidBody, sweep: Option<super::VehicleSweep<'_>>, prop: &super::PropBody) -> bool {
+    let (centre, axes, travel) = match sweep {
+        Some(s) => (s.frame.previous.0 + s.travel, Mat3::from_quat(s.frame.previous.1), s.travel),
+        None => (car.position, car.rotation(), Vec3::ZERO),
+    };
+    let delta = centre - prop.rigid.position;
+    let radius = car.radius() + prop.rigid.radius() + travel.length();
     if delta.x * delta.x + delta.z * delta.z > radius * radius {
         return false;
     }
-    let vehicle = Obb { centre: car.position, axes: car.rotation(), half: car.dimension() };
+    let vehicle = Obb { centre, axes, half: car.dimension() };
     let trigger = trigger_box(prop);
     box_contact(&vehicle, &trigger, travel, Vec3::ZERO).is_some()
 }
@@ -51,7 +76,7 @@ impl super::PropWorld {
         &mut self,
         id: u32,
         car: &RigidBody,
-        frame: Option<BodyGeometryFrame<'_>>,
+        sweep: Option<super::VehicleSweep<'_>>,
     ) -> Option<&super::PropBody> {
         let c = self.colliders.get_mut(&id)?;
         let prop = c.body.as_mut()?;
@@ -59,7 +84,7 @@ impl super::PropWorld {
         if prop.moved || prop.lifetime.active || spec.no_trigger {
             return Some(prop);
         }
-        if !enters_trigger(car, frame, &prop.rigid) {
+        if !enters_trigger(car, sweep, prop) {
             return None;
         }
         prop.lifetime.activate(spec);

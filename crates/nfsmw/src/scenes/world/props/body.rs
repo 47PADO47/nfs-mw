@@ -15,6 +15,7 @@ use crate::scenes::world::{
 pub(super) struct PropBody {
     pub rigid: RigidBody,
     pub geometry: BodyGeometry,
+    pub trigger_half: Vec3,
     pub attached: bool,
     pub moved: bool,
     pub previous: (Vec3, Quat),
@@ -26,6 +27,16 @@ pub(super) struct PropBody {
     /// Original visual matrix, including any model scale/quantization.
     visual: Mat4,
     inverse_initial: Mat4,
+}
+
+/// A centre marker may be internal and therefore absent from the physical primitives.
+fn centre_of_gravity(bounds: &BoundsSet, root: usize, geometry: &BodyGeometry) -> Vec3 {
+    const CENTRE_MARKER: u32 = 0x28b0_bb8d;
+    bounds
+        .children(&bounds.nodes[root])
+        .iter()
+        .find(|child| child.name_hash == CENTRE_MARKER)
+        .map_or_else(|| geometry.centre_of_gravity(), |child| Vec3::from_array(child.position))
 }
 
 impl PropBody {
@@ -50,13 +61,14 @@ impl PropBody {
         )?;
         let mut rigid = RigidBody::new(spec.mass, half, spec.tensor_scale, spec.body);
         rigid.place(pose.0, pose.1);
-        rigid.set_cog(geometry.centre_of_gravity());
+        rigid.set_cog(centre_of_gravity(bounds, root, &geometry));
         let pose = (rigid.position, rigid.orientation);
         Some(Self {
             terrain: None,
             initial: rigid.clone(),
             rigid,
             geometry,
+            trigger_half: half,
             attached: false,
             moved: true,
             previous: pose,
@@ -90,8 +102,7 @@ impl PropBody {
         let offset = pivot + orientation.w * cross + axis.cross(cross);
         let orientation = orientation.normalize();
         rigid.place(position + offset, orientation);
-        // The original uses volume-weighted object primitives unless a centre marker is present.
-        rigid.set_cog(geometry.centre_of_gravity());
+        rigid.set_cog(centre_of_gravity(bounds, 0, &geometry));
         rigid.state = BodyState::Asleep;
         let previous = (rigid.position, rigid.orientation);
         let inverse_initial = pose_matrix(previous).inverse();
@@ -100,6 +111,7 @@ impl PropBody {
             initial: rigid.clone(),
             rigid,
             geometry,
+            trigger_half: Vec3::from_array(root.half_dimensions),
             attached: spec.detach_impulse != 0.0,
             moved: false,
             previous,

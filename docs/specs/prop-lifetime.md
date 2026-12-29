@@ -24,7 +24,10 @@ The attachment prevents dropout. A subsequent trigger entry can start the simula
 This matters when crossing a large trigger slowly, before touching an offset shape.
 
 For a sleeping, unattached scenery body without a new object contact, the
-original waits 0.125 seconds before ending simulation. A positive `DROPOUT[0]`
+same 6 Hz task checks the 0.125 second delay. At a check it resets the
+delay for motion or contact, subtracts the interval for a positive delay
+at rest, or ends simulation if the delay has already elapsed. Live PC checks
+on loose cans and cones occurred ten simulation steps apart at 60 Hz. A positive `DROPOUT[0]`
 starts a sinking phase only while the body is off-screen (a rewrite gate: a visible
 prop that comes to rest keeps its pose, so a displaced prop never snaps back in view): disable modeling/triggering, move the body downward by
 `dt * DROPOUT[1]` per update, then kill the simulation when its remaining time is

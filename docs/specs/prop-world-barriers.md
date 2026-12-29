@@ -1,7 +1,6 @@
 # Loose props against world barriers
 
-After object contacts, apply drag, then world collisions, then ground support and
-sleep. An awake detached prop that has moved can collide with the world unless
+After object contacts, resolve world collisions, ground support, drag and sleep, in that order. An awake detached prop that has moved can collide with the world unless
 its linked rigid-body record sets `NO_WORLD_COLLISIONS`. Preserve the separate
 `NO_OBJ_COLLISIONS` gate for object pairs.
 
@@ -29,13 +28,27 @@ elasticity. Use the existing sixteen-iteration plane reaction. Positional
 correction still applies when separating and no impulse is produced.
 
 This closes the missing barrier path for loose props, including parked cars.
-Full instance triangle collisions, free-standing world OBBs, world-contact
-effects and collision coverage outside resident packs remain separate gaps.
-The installed PC world contains no free-standing world OBB records; this does
-not establish parity for custom packs that supply them.
+Full instance triangle collisions and collision coverage outside resident packs remain separate gaps.
+The original track has one fixed box in its metadata even though its collision packs contain none.
 
 The original box intersection can also reject an axis-aligned zero-depth barrier
 when its incident point lies outside the small body's vertical span, despite
 apparent volume overlap. Controlled original-machine-code checks reproduce this
 rejection. Preserve it in the OG path; do not disguise an enhanced intersection
 fallback as an original behavior correction.
+
+## World contact schedule and fixed boxes
+
+[exe, verified] A scenery body starts its own step counter at zero on activation. Before testing
+the world it must have moved, be awake and be free of its attachment. An object contact in
+the current step takes precedence over the speed test. Otherwise, test every fourth step below
+2 m/s, every second step from 2 to below 15 m/s, and every step from 15 m/s up. Use the squared
+three-dimensional speed before world response. Check on multiples of the interval, including
+zero. An untouched, stationary new fragment has yet to move. Advance the counter even when
+the query is skipped. Do not thin out ground support, drag or the sleep decision.
+
+[exe] Visit the track's fixed boxes before the barrier list. Each box tests all enabled
+world primitives on the moving body. Resolve the overlap and apply the wall reaction before
+visiting the next primitive. A fixed box can support a falling piece on its top, including
+where there is no horizontal ground face. It does not contribute to the ground-point count.
+The same box geometry is used by vehicles. See [track boxes](../formats/collision.md#fixed-boxes-in-the-track-metadata).

@@ -442,3 +442,14 @@ trees, point cloud sizes, key hashes and the 86/405 counts; surface hashes again
 Not verified: the rotation convention of tilted instances (none exist in the data), the 0x02 / 0x04
 flags, the names of eight surface hashes, the prop bounds keys, and the original game's results in a
 side-by-side run.
+
+## Fixed boxes in the track metadata
+
+[exe, install] The TrackOBB list has chunk ID 0x00034191. Align the payload to 16 bytes.
+Each 96-byte record has a 16-byte header, a 4x4 float transform in scenery coordinates at
+byte 16 and the three half extents at byte 80. The last four bytes are padding. Register
+in reverse record order. Convert vectors by mapping (x, y, z) to (-y, z, x) and change
+the local basis as well, taking the negative second axis, third axis and first axis in
+that order. Use the absolute converted half extents. Registration subtracts half height
+along world up. Building the contact box adds half height along its own up axis.
+These fixed volumes have surface zero and exist independently of streamed section packs.
