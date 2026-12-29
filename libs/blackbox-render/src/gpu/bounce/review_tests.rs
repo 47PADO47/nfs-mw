@@ -180,3 +180,29 @@ fn single_bounce_takes_no_path_tracing_sky_or_emission() {
     assert!((lit - dark).abs().max_element() < 0.01, "car lens: {lit} against {dark}");
 }
 
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn bounce_tag_keeps_the_skylight_when_bounce_light_has_no_strength() {
+    if !rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let white = texture(&mut r, [255; 4]);
+    r.create_sky_material(&SkyMaterialDesc { kind: SkyLayerKind::Base, diffuse: white, miscellaneous: white })
+        .expect("base sky material");
+    let ground = floor(&mut r, Shading::World);
+    let view = frame(Vec3::new(0.0, -6.0, 3.0), Vec3::new(0.99, 0.0, 0.14), 0.0);
+    r.set_sky_state(SkyState { enhanced: true, ..Default::default() });
+    r.set_render_experiments(RenderExperiments {
+        bounce_light: true,
+        diffuse_bounces: 2,
+        diffuse_cache: false,
+        bounce_light_strength: 0.0,
+        ..Default::default()
+    });
+    r.capture(SIZE.0, SIZE.1, &view, &[ground]).expect("no strength");
+    let none = centre_bounce(&r);
+    assert!((none.w - 1.0).abs() < 0.05, "a factor of one must not replace the skylight: {none}");
+}
+

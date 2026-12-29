@@ -68,6 +68,8 @@ pub(super) struct Scene {
     pending: bool,
     /// Meshes taken out for a detail swap, which come back this frame whatever the budget.
     refresh: std::collections::HashSet<usize>,
+    /// Whether the last TLAS build held every mesh.
+    pub complete: bool,
     /// New meshes waiting for a later frame. They are left out of the TLAS and mark it incomplete.
     deferred: std::collections::HashSet<usize>,
     /// How much waiting work the next frame does: a frame's budget, or all of it for a one-off capture.
@@ -113,6 +115,7 @@ impl Scene {
             dirty: true,
             pending: false,
             refresh: Default::default(),
+            complete: false,
             deferred: Default::default(),
             limits: staging::Limits::FRAME,
             preparing: Default::default(),
@@ -365,6 +368,7 @@ impl Scene {
                 ("texture_MiB", (self.atlas.bytes() + self.detail.bytes()) as f64 / 1048576.0),
             ],
         );
+        self.complete = complete;
         queue.write_buffer(
             &self.bindings.control,
             0,

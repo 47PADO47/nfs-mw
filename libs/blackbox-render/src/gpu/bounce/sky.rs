@@ -13,7 +13,7 @@ pub(super) struct SkyUniforms {
     pub sky_fog: [f32; 4],
     /// Cloud coverage (`x`), sunset warmth (`y`), sky brightness (`z`), night blend (`w`).
     pub sky_params: [f32; 4],
-    /// Directional sky active (`x`), cloud map ready (`y`), weather fog glow (`z`), unused (`w`).
+    /// Directional sky active (`x`), cloud map ready (`y`), weather fog glow (`z`), the factor holds the traced sky (`w`).
     pub sky_flags: [f32; 4],
 }
 

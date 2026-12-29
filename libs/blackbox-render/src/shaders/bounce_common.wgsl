@@ -22,7 +22,7 @@ struct Bounce {
     // ray lengths (4), directional sky on miss (8).
     path: vec4<u32>,
     // Directional enhanced sky for miss rays (`gpu/bounce/sky.rs`): sun direction + celestial flag, fog sRGB + ground
-    // fog, cloud coverage / sunset warmth / sky brightness / night amount, active / cloud_map ready / fog glow / 0.
+    // fog, cloud coverage / sunset warmth / sky brightness / night amount, active / cloud_map ready / fog glow / the factor holds the sky.
     sky_sun: vec4<f32>,
     sky_fog: vec4<f32>,
     sky_params: vec4<f32>,

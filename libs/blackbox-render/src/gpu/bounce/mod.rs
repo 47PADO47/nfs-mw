@@ -138,7 +138,7 @@ impl Renderer {
         }
         let sky_state = self.sky.as_ref().filter(|_| paths).map(super::sky::Sky::lighting_state);
         let cloud_view = self.sky.as_ref().and_then(super::sky::Sky::cloud_map_ready).cloned();
-        let sky_uniforms = sky::uniforms(frame, sky_state, cloud_view.is_some());
+        let mut sky_uniforms = sky::uniforms(frame, sky_state, cloud_view.is_some());
         let sky_active = sky_uniforms.sky_flags[0] > 0.5;
         let targets = &self.surfaces.as_ref().expect("active surfaces").targets;
         let cache = self.pipeline_cache.as_ref();
@@ -207,6 +207,12 @@ impl Renderer {
         let direct = light.map_or(Vec3::splat(0.65), |l| Vec3::from_array(l.diffuse));
         let night_blend = self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night));
         let night = Vec3::ONE.lerp(Vec3::new(0.30, 0.35, 0.45), night_blend);
+        // The materials drop their own skylight only where the factor holds the traced one: not while the ray scene
+        // loads, and not at no strength.
+        let traced_sky = sky_active
+            && self.experiments.bounce_light_strength > 0.0
+            && self.ray_reflections.as_ref().is_some_and(|rt| rt.complete);
+        sky_uniforms.sky_flags[3] = f32::from(u8::from(traced_sky));
         match (caches, still) {
             (true, false) => {
                 let cache = pass.cache.get_or_insert_with(|| LightCache::new(&self.device));

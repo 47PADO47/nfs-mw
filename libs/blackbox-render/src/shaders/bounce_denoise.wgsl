@@ -142,6 +142,6 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
     let bounded = clamp(ratio, vec3<f32>(bounce.direct.w), vec3<f32>(6.0));
     // Alpha 2 marks that the bounce rays already sampled the directional rendered sky so materials skip the unoccluded
     // spherical-harmonic skylight (`shadow_receiver.wgsl`).
-    let tag = select(1.0, 2.0, bounce.sky_flags.x > 0.5);
+    let tag = select(1.0, 2.0, bounce.sky_flags.w > 0.5);
     textureStore(out_light, pixel, vec4<f32>(mix(vec3<f32>(1.0), bounded, bounce.ambient.w), tag));
 }
