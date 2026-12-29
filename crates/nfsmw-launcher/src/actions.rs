@@ -5,6 +5,7 @@ use std::process::Command;
 
 use eframe::egui::Context;
 use nfsmw_config::modding::other_games::{self, KNOWN};
+use nfsmw_config::settings::card;
 use nfsmw_config::settings::setting::{Choice, Setting};
 
 use crate::app::{App, Done, Pick};
@@ -200,7 +201,7 @@ impl App {
     }
 
     pub fn set(&mut self, ctx: &Context, setting: &Setting, choice: &Choice) {
-        let saved = choices::save(&self.paths.config, setting, choice);
+        let saved = choices::save(&self.paths.config, setting, choice, self.graphics_files.card());
         self.say(saved, "");
         self.reload(ctx);
     }
@@ -351,6 +352,10 @@ impl App {
             return;
         }
         self.failure = None;
+        // FSR 4 with the API on automatic would start under Vulkan, without it.
+        if !self.is_shot() && card::wants_directx(&self.config, self.graphics_files.card()) {
+            self.change(ctx, card::take_directx);
+        }
         let started = play::start(&self.paths, &self.own, self.game_dir(), self.is_shot());
         if let Some(running) = self.say(started, "") {
             self.running = Some(running);

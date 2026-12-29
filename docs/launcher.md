@@ -36,6 +36,13 @@ RTX systems. Direct3D 12 files are available by **Graphics system** in Advanced 
 Read the licence terms before choosing whether to download. You can play without either
 download. See [optional graphics files](windows-releases.md#optional-graphics-files).
 
+On a detected Radeon, Advanced graphics offers AMD Anti-Lag 2 in place of Reflex. Anti-Lag 2 is
+part of AMD's driver and needs no files. FSR 4 needs AMD's DLLs, which the launcher offers to
+[download](windows-releases.md#optional-graphics-files). Choosing FSR 4
+or enabling Anti-Lag 2 selects DirectX 12. Selecting Vulkan afterwards returns FSR 4 to Auto and
+leaves Anti-Lag 2 inactive. Ray tracing works with either API on a compatible card. Enabling it
+from OpenGL switches the graphics API to Auto.
+
 ## Reporting a bug
 
 Choose **Report a bug** below the menu or beside **Try again** after a crash. Check the preview

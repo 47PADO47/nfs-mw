@@ -32,6 +32,10 @@ impl Github {
         ))
     }
     pub fn new() -> Self {
+        Self::within(Duration::from_secs(180))
+    }
+    /// `total` bounds one whole request. A connection that stops sending still fails after ten seconds.
+    pub fn within(total: Duration) -> Self {
         let config = Agent::config_builder()
             .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
             .https_only(true)
@@ -40,7 +44,7 @@ impl Github {
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(Duration::from_secs(15)))
             .timeout_per_read(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(180)))
+            .timeout_global(Some(total))
             .user_agent("nfsmw-launcher")
             .build();
         Self(Agent::new_with_config(config))

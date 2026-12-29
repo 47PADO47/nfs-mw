@@ -90,6 +90,7 @@ impl App {
             self.interface_row(ui);
             if short {
                 self.vendor_row(ui, crate::vendor::Kit::Nvidia);
+                self.vendor_row(ui, crate::vendor::Kit::Amd);
             }
         }
         for (group, _, keys) in GROUPS.iter().filter(|group| group.1 == column) {
@@ -110,6 +111,7 @@ impl App {
         }
         if column == 0 && !short {
             self.vendor_row(ui, crate::vendor::Kit::Nvidia);
+            self.vendor_row(ui, crate::vendor::Kit::Amd);
         }
         if all && column == 0 {
             self.exchange_rows(ui);
@@ -148,14 +150,14 @@ impl App {
         if let Some(at) = pressed {
             self.set(&ui.ctx().clone(), setting, &setting.choices[at]);
         }
-        self.set_elsewhere(ui, setting);
+        self.set_elsewhere(ui, setting, chosen);
         widgets::quiet(ui, setting.help);
         ui.add_space(8.0);
     }
 
-    /// What the setting is when none of the choices is on.
-    pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting) {
-        if setting.chosen(&self.config).is_none() {
+    /// What the setting is when none of the choices that are shown is on.
+    pub fn set_elsewhere(&self, ui: &mut Ui, setting: &Setting, chosen: Option<usize>) {
+        if chosen.is_none() {
             let now = setting.read(&self.config).unwrap_or_default();
             widgets::quiet(ui, format!("Now {now}, set in the game."));
         }

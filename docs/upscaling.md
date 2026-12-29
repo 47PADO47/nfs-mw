@@ -17,6 +17,17 @@ upscale at the window's own resolution, so they stay sharp. Nothing changes at t
 - **Solari** (ray tracing, not an upscaler): works on an RTX card with colour stand-ins for the materials, so
   its look is not final. [status.md](plans/gfx-renderers/status.md), section 3d.
 
+## FSR 4
+
+The native renderer runs AMD's FSR 4 under DirectX 12 on a Radeon. Put `amd_fidelityfx_loader_dx12.dll` and
+`amd_fidelityfx_upscaler_dx12.dll` from the [FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)
+(`Kits/FidelityFX/signedbin`, tag v2.4.0) next to the game, with `dxcompiler.dll` and `dxil.dll`, and start with
+`--backend dx12 --upscaler fsr4` (or Auto). Without them the game falls back to FSR 3.
+
+The launcher can fetch all four for a Radeon player: **AMD FSR 4** under Settings, see
+[optional graphics files](windows-releases.md#optional-graphics-files). A game started by the launcher looks for AMD's
+DLLs next to itself and then in the folder named by `FIDELITYFX_PLUGIN_DIR`.
+
 ## Controls
 
 Settings resolve independently: CLI, environment, per-user TOML, then defaults, like every other
@@ -31,10 +42,10 @@ setting.
 
 - **Render scale** is the scene's width and height as a percent of the window's, 50 to 200. `67`,
   `67%` and `0.67` all mean the same.
-- **Upscaler** is `auto`, `fsr1`, `bilinear`, `off` or `fsr3` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
-  storage limits it needs: 4 storage textures and 8 storage buffers per stage; not OpenGL). The Bevy renderer has
-  `fsr3` in the default build (the `fsr3` feature) and `dlss` with the `dlss` or `dlss-mock` feature. `fsr4` is not
-  built yet. A renderer without the one asked for runs the next best along the fallback chain at the render size of
+- **Upscaler** is `auto`, `fsr1`, `bilinear`, `off`, `fsr3` or `fsr4` on the native renderer (`fsr3` on a Vulkan or DX12 device with the
+  storage limits it needs: 4 storage textures and 8 storage buffers per stage; not OpenGL. `fsr4` on a Radeon under DX12, see [FSR 4](#fsr-4)). The Bevy renderer has
+  `fsr3` in the default build (the `fsr3` feature) and `dlss` with the `dlss` or `dlss-mock` feature. It does not have
+  `fsr4`. A renderer without the one asked for runs the next best along the fallback chain at the render size of
   its quality mode, and logs the downgrade (`dlss` on the native renderer is `fsr3`, or `fsr1` without the limits). See
   [renderers.md](renderers.md).
 - **Upscale quality** is `auto`, `native`, `quality`, `balanced`, `performance` or `ultra_performance`. It only
@@ -54,7 +65,7 @@ same settings for the run. `--screenshot` captures the final, upscaled image.
 
 ## Auto
 
-The upscaler on Auto takes DLSS where the renderer has it, else FSR 3, else none, with the normal anti-aliasing (`post_aa`)
+The upscaler on Auto takes DLSS where the renderer has it, else FSR 4, else FSR 3, else none, with the normal anti-aliasing (`post_aa`)
 in its place. It never takes FSR 1. The quality on Auto goes by the number of pixels of the picture, and follows a new
 resolution, window size or monitor at once:
 
@@ -165,8 +176,7 @@ below. Both renderers have them now for FSR 3; DLSS runs on the Bevy renderer's.
 
 FSR 2 needs the same inputs and is not planned: FSR 3.1 is built instead. Optional native Streamline
 supports DLSS frame generation, separate UI recomposition and Reflex; see [native-dlss.md](native-dlss.md).
-FSR frame generation is not included. FSR 4 is not built: it needs DX12 and a Radeon RX 7000 or 9000 to test, and there is
-no tester yet ([status.md](plans/gfx-renderers/status.md), PR 14).
+FSR frame generation is not included. FSR 4 is AMD's own DLL and not a port; it has been tried on a Radeon RX 9070 XT only.
 
 ### FSR 3.1 temporal upscaler (`libs/fsr3-wgpu`)
 

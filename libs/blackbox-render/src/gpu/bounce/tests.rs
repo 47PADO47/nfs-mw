@@ -43,7 +43,7 @@ fn level(size: f32, height: f32) -> [Vec3; 4] {
 }
 
 fn vulkan_rt_enabled() -> bool {
-    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::test_api() == crate::Backend::Vulkan
+    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::api_has_rays()
 }
 
 #[test]

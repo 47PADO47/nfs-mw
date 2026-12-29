@@ -1,7 +1,7 @@
-# Vulkan RT sun shadows
+# RT sun shadows
 
 Start with `BLACKBOX_RT_SHADOWS=1` (or the existing `BLACKBOX_RT_REFLECTIONS=1`)
-and select Vulkan. F8 Lighting exposes **Hardware RT sun shadows**. It is off by
+and select Vulkan or DX12 (tried on a Radeon RX 9070 XT only). F8 Lighting exposes **Hardware RT sun shadows**. It is off by
 default and requires Sun shadows and Custom cascades. Unsupported backends keep
 cascaded shadows. The reconstructed Original PC projection stays independent.
 

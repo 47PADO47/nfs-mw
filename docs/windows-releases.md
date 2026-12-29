@@ -35,10 +35,16 @@ the game playable on Vulkan. Remove the files on the same Settings page.
   a discrete GPU on a laptop. A complete copy alongside the game takes precedence.
 - **Direct3D 12 files** appears by Graphics system under Advanced graphics. The player's
   selection of graphics API stays unchanged.
-- The launcher first requests the compressed ranges for the pinned files, checks the returned
+- **AMD FSR 4** appears on Your screen, in Settings and by Upscaler under Advanced graphics for a
+  Radeon. It fetches AMD's two signed DLLs and licence from the FidelityFX SDK, at a fixed commit,
+  and the Direct3D 12 files with them when those are missing. AMD publishes these as single files,
+  so each is downloaded whole and checked by size and SHA-256. Play sets `FIDELITYFX_PLUGIN_DIR`
+  for the game. The settings stay as they are; the player chooses FSR 4 or Auto as the upscaler.
+- For the NVIDIA and Microsoft sets the launcher first requests the compressed ranges for the pinned files, checks the returned
   offsets and decoded sizes and verifies each file's SHA-256. A server without range support
   requires the full ZIP. In that case the launcher checks its exact size and SHA-256 before
-  extracting the same files. DLLs must also pass Windows Authenticode and the publisher check.
+  extracting the same files. All downloaded DLLs must also pass Windows Authenticode and the
+  publisher check.
   Only HTTPS from GitHub with at most one redirect to its release asset host is allowed.
 - Verified files are installed together under a version-specific `.nfsmw-graphics` subfolder.
   Play checks the file list and hashes and sets `STREAMLINE_PLUGIN_DIR` and the DLL search
