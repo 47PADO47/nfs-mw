@@ -6,10 +6,13 @@ use crate::gpu::surface::targets::Targets;
 
 const COMMON: &str = include_str!("../../shaders/bounce_common.wgsl");
 const OPEN: &str = include_str!("../../shaders/bounce_open.wgsl");
+const SKY: &str = include_str!("../../shaders/bounce_sky.wgsl");
+const SKY_MEAN: &str = include_str!("../../shaders/bounce_sky_mean.wgsl");
 const CACHE_KEY: &str = include_str!("../../shaders/light_cache_key.wgsl");
 const CACHE: &str = include_str!("../../shaders/light_cache.wgsl");
 
 pub(super) struct Pipelines {
+    sky_mean: wgpu::ComputePipeline,
     trace: wgpu::ComputePipeline,
     settle: wgpu::ComputePipeline,
     accumulate: wgpu::ComputePipeline,
@@ -28,6 +31,13 @@ pub(super) struct Sources<'a> {
     pub cells: &'a wgpu::Buffer,
     /// Whether the frame brings light to the cache.
     pub settles: bool,
+    /// Shared linear cloud radiance/transmittance map, or a 1x1 clear-sky placeholder.
+    pub sky_clouds: &'a wgpu::TextureView,
+    pub sky_sampler: &'a wgpu::Sampler,
+    /// Per-frame sky normalisation buffer written by `sky_mean` and read by `trace`.
+    pub sky_scale: &'a wgpu::Buffer,
+    /// Whether directional sky sampling on miss rays is active this frame.
+    pub sky_active: bool,
 }
 
 /// One compute pass over `size` pixels in tiles of eight.
@@ -83,8 +93,9 @@ impl Pipelines {
         let (enable, trace) = trace.split_once('\n').expect("directive line");
         let receiver = crate::shadow_receiver_source("2");
         let path = include_str!("../../shaders/diffuse_path.wgsl");
-        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{CACHE_KEY}\n{CACHE}\n{receiver}\n{trace}\n{path}");
+        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{SKY}\n{CACHE_KEY}\n{CACHE}\n{receiver}\n{trace}\n{path}");
         let tracing = module("bounce light rays", source);
+        let sky_scale = module("bounce sky scale", format!("{COMMON}\n{OPEN}\n{SKY}\n{SKY_MEAN}"));
         let denoise = include_str!("../../shaders/bounce_denoise.wgsl");
         let denoising = module("bounce light smoothing", format!("{COMMON}\n{OPEN}\n{denoise}"));
         let settle = include_str!("../../shaders/light_cache_settle.wgsl");
@@ -110,7 +121,14 @@ impl Pipelines {
             bind_group_layouts: &[Some(&own), Some(&rays), Some(&lamps), Some(&uniforms)],
             immediate_size: 0,
         });
+        let sky_group = sky_mean_layout(device);
+        let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("bounce sky scale"),
+            bind_group_layouts: &[Some(&sky_group)],
+            immediate_size: 0,
+        });
         Self {
+            sky_mean: pipeline(&sky_scale, "compute_sky_scale", Some(&sky_layout), &[]),
             trace: pipeline(&tracing, "trace_bounce", Some(&layout), &[]),
             settle: pipeline(&settling, "settle", None, &[]),
             accumulate: pipeline(&denoising, "accumulate", None, &[]),
@@ -128,7 +146,38 @@ impl Pipelines {
         rt: &Scene,
         noisy: &wgpu::TextureView,
     ) {
-        let Sources { params, surfaces, images, shadows, cells, settles, .. } = *sources;
+        let Sources {
+            params,
+            surfaces,
+            images,
+            shadows,
+            cells,
+            settles,
+            sky_clouds,
+            sky_sampler,
+            sky_scale,
+            sky_active,
+            ..
+        } = *sources;
+        if sky_active {
+            let group = own(
+                device,
+                &self.sky_mean,
+                params,
+                &[
+                    texture(6, sky_clouds),
+                    wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::Sampler(sky_sampler) },
+                    wgpu::BindGroupEntry { binding: 8, resource: sky_scale.as_entire_binding() },
+                ],
+            );
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("bounce sky scale"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.sky_mean);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
         let [rays, uniforms] = &rt.groups;
         let groups = [
             own(
@@ -141,6 +190,9 @@ impl Pipelines {
                     texture(3, noisy),
                     texture(4, images.surface()),
                     wgpu::BindGroupEntry { binding: 5, resource: cells.as_entire_binding() },
+                    texture(6, sky_clouds),
+                    wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::Sampler(sky_sampler) },
+                    wgpu::BindGroupEntry { binding: 8, resource: sky_scale.as_entire_binding() },
                 ],
             ),
             rays.clone(),
@@ -230,7 +282,7 @@ fn sampled(sample_type: wgpu::TextureSampleType, view_dimension: wgpu::TextureVi
     wgpu::BindingType::Texture { sample_type, view_dimension, multisampled: false }
 }
 
-/// Group 0 of the trace: parameters, depth, normals, the two images it writes, and the light cache.
+/// Group 0 of the trace: parameters, depth, normals, the two images it writes, the light cache and the sky inputs.
 fn own_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let flat = wgpu::TextureViewDimension::D2;
     let stored = wgpu::BindingType::StorageTexture {
@@ -248,6 +300,37 @@ fn own_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             entry(4, stored),
             entry(
                 5,
+                wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+            ),
+            entry(6, sampled(wgpu::TextureSampleType::Float { filterable: true }, flat)),
+            entry(7, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+            entry(
+                8,
+                wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+            ),
+        ],
+    })
+}
+
+/// Group 0 of `compute_sky_scale`: parameters, shared cloud map, sampler and the output normalisation buffer.
+fn sky_mean_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let flat = wgpu::TextureViewDimension::D2;
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("bounce sky scale"),
+        entries: &[
+            entry(0, UNIFORM),
+            entry(6, sampled(wgpu::TextureSampleType::Float { filterable: true }, flat)),
+            entry(7, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+            entry(
+                8,
                 wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage { read_only: false },
                     has_dynamic_offset: false,

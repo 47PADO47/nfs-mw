@@ -18,8 +18,15 @@ struct Bounce {
     view: vec4<f32>,
     // Jitter change in uv; frame number; rays per pixel.
     sampling: vec4<f32>,
-    // Surfaces light is followed over; painted shade kept (1); paths per cell; light cache read (1), written (2).
+    // Surfaces light is followed over; painted shade kept (1); paths per cell; light cache read (1), written (2),
+    // ray lengths (4), directional sky on miss (8).
     path: vec4<u32>,
+    // Directional enhanced sky for miss rays (`gpu/bounce/sky.rs`): sun direction + celestial flag, fog sRGB + ground
+    // fog, cloud coverage / sunset warmth / sky brightness / night amount, active / cloud_map ready / fog glow / 0.
+    sky_sun: vec4<f32>,
+    sky_fog: vec4<f32>,
+    sky_params: vec4<f32>,
+    sky_flags: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> bounce: Bounce;
 

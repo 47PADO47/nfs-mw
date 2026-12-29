@@ -17,6 +17,9 @@ mod pipelines;
 mod reflection_tests;
 #[cfg(windows)]
 mod regeneration;
+mod sky;
+#[cfg(test)]
+mod sky_tests;
 #[cfg(test)]
 mod tests;
 
@@ -54,6 +57,7 @@ pub(super) struct Params {
     view: [f32; 4],
     sampling: [f32; 4],
     path: [u32; 4],
+    sky: sky::SkyUniforms,
 }
 
 /// The frame before, for reprojection.
@@ -67,11 +71,14 @@ struct Previous {
 
 /// Set in `path.w`: the trace writes the length of its rays for Ray Regeneration.
 const RAY_LENGTHS: u32 = 4;
+/// Set in `path.w`: miss rays sample the rendered directional sky (`sky.rs`).
+const SKY_MISS: u32 = 8;
 
 pub(super) struct BounceLight {
     pipelines: Pipelines,
     params: wgpu::Buffer,
     images: Images,
+    sky: sky::SkyResources,
     previous: Option<Previous>,
     turn: u32,
     /// Made when paths first use it, let go when they no longer do.
@@ -101,10 +108,31 @@ impl Renderer {
             return;
         };
         let _scope = blackbox_trace::scope("Renderer CPU: bounce light");
-        let targets = &surfaces.targets;
-        let size = targets.size;
+        let size = surfaces.targets.size;
+        if self.sky.as_ref().is_some_and(|sky| sky.lighting_state().enhanced) {
+            let globals = self.scene_globals(frame, None, false, still);
+            self.queue.write_buffer(&self.shared.bindings.globals, 0, bytemuck::bytes_of(&globals));
+            let format = self.targets.color_format();
+            if let Some(sky) = &mut self.sky {
+                sky.prepare(&self.device, &self.queue, format, self.pipeline_cache.as_ref());
+                sky.prepare_clouds(
+                    &self.device,
+                    encoder,
+                    &self.shared.bindings.globals_layout,
+                    &self.shared.bindings.globals_bind_group,
+                    // Rebuild immediately after jumps or on the first frame; regular wind bands still march once in `prepare_view`.
+                    (&globals, false),
+                    self.timing.as_mut(),
+                );
+            }
+        }
+        let sky_state = self.sky.as_ref().map(super::sky::Sky::lighting_state);
+        let cloud_view = self.sky.as_ref().and_then(super::sky::Sky::cloud_map_ready).cloned();
+        let sky_uniforms = sky::uniforms(frame, sky_state, cloud_view.is_some());
+        let sky_active = sky_uniforms.sky_flags[0] > 0.5;
+        let targets = &self.surfaces.as_ref().expect("active surfaces").targets;
         let cache = self.pipeline_cache.as_ref();
-        let mut pass = self.bounce.take().unwrap_or_else(|| BounceLight::new(&self.device, size, cache));
+        let mut pass = self.bounce.take().unwrap_or_else(|| BounceLight::new(&self.device, &self.queue, size, cache));
         if pass.images.size != size {
             pass.images = Images::new(&self.device, size);
             pass.previous = None;
@@ -152,7 +180,8 @@ impl Renderer {
         let lengths = if regeneration.is_some() { RAY_LENGTHS } else { 0 };
         #[cfg(not(windows))]
         let lengths = 0;
-        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use | lengths];
+        let sky_flag = if sky_active { SKY_MISS } else { 0 };
+        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use | lengths | sky_flag];
         let previous = pass.previous.filter(|p| motion.is_some() && p.path == path);
         let jitter = motion.map_or(glam::Vec2::ZERO, |m| m.jitter_delta);
         let clip_to_world = self.world_to_clip(frame).inverse();
@@ -165,7 +194,8 @@ impl Renderer {
         match (caches, still) {
             (true, false) => {
                 let cache = pass.cache.get_or_insert_with(|| LightCache::new(&self.device));
-                cache.follow(encoder, [direct * night, ambient * night]);
+                let [sky_a, sky_b] = sky::cache_key(&sky_uniforms);
+                cache.follow(encoder, [direct * night, ambient * night, sky_a, sky_b]);
             }
             (false, false) => pass.cache = None,
             _ => {}
@@ -193,6 +223,7 @@ impl Renderer {
             ],
             path,
             sampling: [jitter.x, jitter.y, pass.turn as f32, rays as f32],
+            sky: sky_uniforms,
         };
         self.queue.write_buffer(&pass.params, 0, bytemuck::bytes_of(&params));
         let rt = self.ray_reflections.as_ref().expect("active ray scene");
@@ -204,6 +235,10 @@ impl Renderer {
             shadows: &self.shared.shadows,
             cells: pass.cache.as_ref().map_or(&pass.no_cells, |cache| &cache.cells),
             settles,
+            sky_clouds: cloud_view.as_ref().unwrap_or(&pass.sky.placeholder),
+            sky_sampler: &pass.sky.sampler,
+            sky_scale: &pass.sky.scale,
+            sky_active,
         };
         let [first, second] = &pass.images.work;
         let noisy = if lengths == 0 { first } else { second };
@@ -278,7 +313,7 @@ impl Renderer {
 }
 
 impl BounceLight {
-    fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
         Self {
             pipelines: Pipelines::new(device, cache),
             params: device.create_buffer(&wgpu::BufferDescriptor {
@@ -288,6 +323,7 @@ impl BounceLight {
                 mapped_at_creation: false,
             }),
             images: Images::new(device, size),
+            sky: sky::SkyResources::new(device, queue),
             previous: None,
             turn: 0,
             cache: None,

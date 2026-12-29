@@ -11,8 +11,8 @@ const JUMP: f32 = 0.06;
 
 pub(super) struct LightCache {
     pub cells: wgpu::Buffer,
-    /// The sun's and the ambient light of the last frame.
-    light: Option<[Vec3; 2]>,
+    /// The sun, ambient and sky summary of the last frame.
+    light: Option<[Vec3; 4]>,
 }
 
 fn cells(device: &wgpu::Device, count: u64) -> wgpu::Buffer {
@@ -34,12 +34,9 @@ impl LightCache {
         Self { cells: cells(device, CELLS), light: None }
     }
 
-    /// Prepare for a frame with this light. After a jump of the light the cells start afresh.
-    pub fn follow(&mut self, encoder: &mut wgpu::CommandEncoder, light: [Vec3; 2]) {
-        let jumped = |last: [Vec3; 2]| {
-            let change = |i: usize| (light[i] - last[i]).abs().max_element();
-            change(0).max(change(1)) > JUMP
-        };
+    /// Prepare for a frame with this light and sky state. After a jump of either, the cells start afresh.
+    pub fn follow(&mut self, encoder: &mut wgpu::CommandEncoder, light: [Vec3; 4]) {
+        let jumped = |last: [Vec3; 4]| (0..4).any(|i| (light[i] - last[i]).abs().max_element() > JUMP);
         if self.light.replace(light).is_some_and(jumped) {
             encoder.clear_buffer(&self.cells, 0, None);
         }

@@ -23,6 +23,16 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(0) @binding(2) var normals: texture_2d<f32>;
 @group(0) @binding(3) var out_light: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var out_surface: texture_storage_2d<rgba16float, write>;
+// Per-frame normalisation scale written by `compute_sky_scale` (`bounce_sky_mean.wgsl`).
+@group(0) @binding(8) var<storage, read> sky_scale: vec4<f32>;
+
+// The light of open surroundings when a ray leaves the scene: rendered sky above (when enhanced sky is active),
+// neutral sunlit ground below.
+fn surroundings(ray: vec3<f32>) -> vec3<f32> {
+    if ray.z < 0.0 { return open_ground(); }
+    if bounce.sky_flags.x < 0.5 { return open_sky(); }
+    return raw_sky(ray) * sky_scale.rgb;
+}
 
 // Reflection and shadow instances alike.
 const EVERY_INSTANCE = 3u;
@@ -87,7 +97,7 @@ fn brings(light: vec3<f32>) -> Hit {
 fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     let hit = trace(origin, ray, bounce.camera.w, 0u);
     ray_length = select(hit.t, bounce.camera.w, hit.kind == 0u);
-    if hit.kind == 0u { return brings(surroundings(ray.z)); }
+    if hit.kind == 0u { return brings(surroundings(ray)); }
     let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
     let a = rt_vertices[t.x];
     let b = rt_vertices[t.y];
