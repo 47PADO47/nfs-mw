@@ -1,0 +1,24 @@
+[mod]
+id = "street.challengers"
+name = "Street Challengers"
+description = "Meet street racers in free roam. Take a sprint or pull 300 m ahead in an outrun."
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+[api]
+blackbox_modding = "0.1"
+
+[games]
+supported = ["nfsmw"]
+
+[requires.interfaces]
+"bb.commands" = "1.0"
+"bb.map" = "1.0"
+"bb.settings" = "1.0"
+"bb.hud" = "1.0"
+"nfsmw.races" = "0.2"
+
+[library]
+windows = "street_challengers.dll"
+linux = "libstreet_challengers.so"
+macos = "libstreet_challengers.dylib"

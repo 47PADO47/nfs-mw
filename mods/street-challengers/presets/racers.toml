@@ -1,0 +1,67 @@
+# Distances in meters. Hot runs raise heat on a win or loss.
+[[driver]]
+name = "Kit"
+car = "RX8"
+label = "RX-8"
+approach = "flash"
+skill = 0.62
+meters = 1400
+cash = 1200
+
+[[driver]]
+name = "Rae"
+car = "GTI"
+label = "Golf GTI"
+approach = "cruise"
+skill = 0.48
+meters = 1100
+cash = 900
+
+[[driver]]
+name = "Dom"
+car = "MUSTANGGT"
+label = "Mustang GT"
+approach = "pass"
+skill = 0.72
+outrun = true
+cash = 2200
+
+[[driver]]
+name = "June"
+car = "IS300"
+label = "IS 300"
+approach = "cruise"
+skill = 0.66
+meters = 2300
+cash = 1800
+
+[[driver]]
+name = "Wes"
+car = "LANCEREVO8"
+label = "Evo VIII"
+approach = "flash"
+skill = 0.81
+outrun = true
+cash = 4000
+hot = true
+
+[[driver]]
+name = "Val"
+car = "SUPRA"
+label = "Supra"
+approach = "pass"
+skill = 0.84
+meters = 2600
+cash = 3600
+hot = true
+
+[[driver]]
+name = "Ace"
+car = "CARRERAGT"
+label = "Carrera GT"
+approach = "flash"
+skill = 0.96
+meters = 3200
+cash = 6000
+hot = true
+rare = true

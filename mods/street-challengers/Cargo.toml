@@ -1,0 +1,21 @@
+[package]
+name = "street-challengers"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+blackbox-modding = { path = "../../libs/blackbox-modding", features = ["sdk"] }
+nfsmw-modding = { path = "../../crates/nfsmw-modding", features = ["sdk"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[workspace]
