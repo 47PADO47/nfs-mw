@@ -1,5 +1,4 @@
-//! `nfsmw.races` on the host side: the backend trait and the builder. The race runtime is not built yet, so every method has
-//! a default body that answers `BB_ERR_UNSUPPORTED`.
+//! The host can implement a subset of `nfsmw.races`. Each omitted method answers `BB_ERR_UNSUPPORTED`.
 
 mod table;
 
@@ -14,6 +13,12 @@ pub use table::{RacesTable, races_table};
 /// What the game implements for `nfsmw.races`. `owner` is the id of the mod that made the call.
 #[allow(unused_variables)] // The defaults ignore their arguments.
 pub trait RacesBackend {
+    fn road_state(&self, owner: &str) -> BackendResult<crate::abi::road::RoadState> {
+        Err(BB_ERR_UNSUPPORTED)
+    }
+    fn road_order(&self, owner: &str, order: crate::abi::road::RoadOrder) -> BackendResult<()> {
+        Err(BB_ERR_UNSUPPORTED)
+    }
     /// The number of races.
     fn race_count(&self, owner: &str) -> BackendResult<u32> {
         Err(BB_ERR_UNSUPPORTED)

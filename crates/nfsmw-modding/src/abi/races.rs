@@ -1,6 +1,6 @@
-//! `nfsmw.races` 0.1: the race list, starts, custom races and the results (catalogue: docs/modding/api-nfsmw.md, "Races").
+//! `nfsmw.races` 0.2: the race list, starts, custom races and the results (catalogue: docs/modding/api-nfsmw.md, "Races").
 //!
-//! The race runtime is not built yet, so every slot answers `BB_ERR_UNSUPPORTED` until it is. The list of race kinds
+//! See docs/modding/road-runs.md for the two slots added in 0.2. The list of race kinds
 //! ([`BbRaceInfo::kind`]) is [unconfirmed]: it is the `RaceType` of `nfsmw-data/src/gameplay/races.rs`.
 
 use core::ffi::c_void;
@@ -158,4 +158,8 @@ pub struct BbNfsmwRaces {
     pub race_set_reward: Option<BbRaceSetRewardFn>,
     /// Read a race's result.
     pub race_results: Option<BbRaceResultsFn>,
+    /// Read the last free-roam frame.
+    pub road_state: Option<super::road::RoadStateFn>,
+    /// Queue a change for the next world update.
+    pub road_order: Option<super::road::RoadOrderFn>,
 }

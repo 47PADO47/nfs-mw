@@ -17,6 +17,7 @@ pub mod events;
 pub mod ids;
 pub mod pursuit;
 pub mod races;
+pub mod road;
 pub mod shared;
 
 #[cfg(test)]

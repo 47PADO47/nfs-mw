@@ -123,6 +123,16 @@ impl Races {
         Races { fns }
     }
 
+    /// Driver, road progress and interaction from the last world update.
+    pub fn road_state(&self) -> ModResult<crate::abi::road::RoadState> {
+        host::road_state(&self.fns)
+    }
+
+    /// Change the calling mod's open-road driver on the next world update.
+    pub fn road_order(&self, order: &crate::abi::road::RoadOrder) -> ModResult<()> {
+        host::road_order(&self.fns, order)
+    }
+
     /// The race list.
     pub fn list(&self) -> ModResult<Vec<Race>> {
         let count = host::race_count(&self.fns)?;
