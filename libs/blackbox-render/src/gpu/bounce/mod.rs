@@ -11,6 +11,8 @@
 //! places remember what reached them (`cache.rs`). On a Radeon under Direct3D 12, AMD Ray Regeneration can take the
 //! place of the history and the blurs (`regeneration.rs`).
 mod cache;
+#[cfg(test)]
+mod glass_tests;
 mod images;
 #[cfg(test)]
 mod night_tests;

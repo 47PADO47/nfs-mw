@@ -46,6 +46,7 @@ fn sun_visibility_ray(origin:vec3<f32>,ray:vec3<f32>,bias:f32,flags:u32)->vec2<f
         let t=rt_triangles[candidate.instance_custom_data+candidate.primitive_index];
         let a=rt_vertices[t.x]; let b=rt_vertices[t.y]; let c=rt_vertices[t.z];
         let mode=a.surface>>28u;
+        if mode==6u { continue; }
         if mode!=0u && !(mode==4u && params.tuning.y>0.5) {
             let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
             let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;

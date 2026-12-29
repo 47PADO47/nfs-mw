@@ -186,15 +186,15 @@ fn miss_rays_take_directional_sunset_occlusion_and_clouds_from_the_rendered_sky(
         "full overcast must reduce directional sky tint: clear={clear_contrast:.2}, overcast={overcast_contrast:.2}, east_ov={east_overcast}, west_ov={west_overcast}"
     );
 
-    // 4. Authored (non-enhanced) sky falls back to flat ambient and marks alpha == 1.0.
+    // 4. Authored (non-enhanced) sky falls back to flat ambient and marks alpha == 1.25 (paths).
     r.set_sky_state(SkyState { enhanced: false, ..clear_sunset });
     r.capture(SIZE.0, SIZE.1, &east_frame, &[east_wall]).expect("east flat");
     let east_flat = centre_bounce(&r);
     r.capture(SIZE.0, SIZE.1, &west_frame, &[west_wall]).expect("west flat");
     let west_flat = centre_bounce(&r);
     assert!(
-        (east_flat.w - 1.0).abs() < 0.05 && (west_flat.w - 1.0).abs() < 0.05,
-        "non-enhanced sky keeps alpha=1: {east_flat}, {west_flat}"
+        (east_flat.w - 1.25).abs() < 0.05 && (west_flat.w - 1.25).abs() < 0.05,
+        "non-enhanced sky keeps the plain path tag: {east_flat}, {west_flat}"
     );
     assert!(
         (east_flat.x - east_flat.z).abs() < 0.05 && (west_flat.x - west_flat.z).abs() < 0.05,

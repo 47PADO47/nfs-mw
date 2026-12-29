@@ -18,7 +18,7 @@ mod triangles;
 mod vertex;
 
 use super::Renderer;
-use blackbox_gfx::{Instance, MeshDesc, Shading};
+use blackbox_gfx::{BlendMode, Instance, MeshDesc, Shading};
 use std::collections::HashMap;
 
 /// Looked up for every instance of every frame, with handles of our own as keys.
@@ -397,7 +397,10 @@ impl Renderer {
             .draws
             .iter()
             .map(|draw| {
-                if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_)) {
+                if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
+                    || (matches!(draw.blend, BlendMode::AlphaBlend | BlendMode::AlphaOverlay)
+                        && !matches!(draw.shading, Shading::Glossy(h) if self.glossy.as_ref().is_some_and(|g| g.is_glass(h))))
+                {
                     return None;
                 }
                 let texture = match draw.shading {

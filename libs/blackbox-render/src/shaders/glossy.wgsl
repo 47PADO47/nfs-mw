@@ -195,6 +195,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     visibility *= cloud_visibility(in.world);
     var ao = 1.0;
     if receive_ao && main_view { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
+    else if main_view { bounced = rt_transparent_bounce(in.world, n); }
     var indirect = rig.ambient.xyz;
     for (var k = 1; k < 3; k++) {
         indirect += saturate(dot(n, rig.to_light[k].xyz) + 0.1) * rig.color[k].xyz;

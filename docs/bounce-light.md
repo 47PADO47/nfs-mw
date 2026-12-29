@@ -90,5 +90,11 @@ Reflections and the sun's shadows are the ray-traced ones of the choices before 
 - smooth glossy/chrome car surfaces, architectural windows and rain-wet asphalt chain up to `diffuse_bounces` (2 or 3)
   specular bounces iteratively before falling back to the environment probe.
 
-Limits: surfaces beyond the ray scene count as open, additive glow cards stay out of the BLAS, and glass/blended
-surfaces on the main view still take the bounce factor of what lies behind them.
+**Glass and blended surfaces.** Windows that are part of the depth prepass take the bounce factor like the walls round them.
+Blended car glass lies in front of what the depth buffer holds, so it looks up the light cache itself, or traces one probe
+ray where the cache knows nothing. With path tracing car glass is also part of the ray scene: reflections show it with a
+share that grows at grazing angles, together with what lies behind it, and sun and bounce rays pass through it. Without path
+tracing the pictures are the same as before.
+
+Limits: surfaces beyond the ray scene count as open, additive glow cards stay out of the BLAS, and glass is the only
+blended surface rays can hit.

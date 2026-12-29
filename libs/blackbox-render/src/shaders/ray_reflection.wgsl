@@ -77,8 +77,8 @@ fn rt_open_light(normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<
     let ground=without+(rt_to_light(shaded+0.5*sun*night)-without)*(0.3*rt_control.bounce.z);
     return 0.75*mix(ground,sky,clamp(normal.z*0.5+0.5,0.0,1.0));
 }
-fn rt_cached_bounce(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<f32>,sun_z:f32)->vec3<f32> {
-    if (rt_control.scene.w&2u)==0u || rt_control.bounce.x<=0.0 { return vec3<f32>(1.0); }
+fn rt_cached_bounce_sample(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<f32>,sun_z:f32)->vec4<f32> {
+    if (rt_control.scene.w&2u)==0u || rt_control.bounce.x<=0.0 { return vec4<f32>(1.0,1.0,1.0,0.0); }
     let size=cell_size(point,globals.camera_pos.xyz);
     let addr=cell_address(point,normal,size);
     let last=arrayLength(&rt_light_cells)-1u;
@@ -87,9 +87,9 @@ fn rt_cached_bounce(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:ve
         let slot=(addr.x+i)&last;
         if rt_light_cells[slot].key==addr.y { at=slot; break; }
     }
-    if at==NO_CELL { return vec3<f32>(1.0); }
+    if at==NO_CELL { return vec4<f32>(1.0,1.0,1.0,0.0); }
     let count=unpack2x16float(rt_light_cells[at].settled_bc).y;
-    if count<=4.0 { return vec3<f32>(1.0); }
+    if count<=4.0 { return vec4<f32>(1.0,1.0,1.0,0.0); }
     let indirect=vec3<f32>(
         unpack2x16float(rt_light_cells[at].indirect_rg),
         unpack2x16float(rt_light_cells[at].indirect_b).x,
@@ -99,7 +99,10 @@ fn rt_cached_bounce(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:ve
     let ratio=rt_to_display((indirect+floor_light)/(open+floor_light));
     let bounded=clamp(ratio,vec3<f32>(rt_control.bounce.y),vec3<f32>(6.0));
     let confidence=clamp((count-4.0)/(SETTLED-4.0),0.0,1.0);
-    return mix(vec3<f32>(1.0),bounded,rt_control.bounce.x*confidence);
+    return vec4<f32>(mix(vec3<f32>(1.0),bounded,rt_control.bounce.x*confidence),1.0);
+}
+fn rt_cached_bounce(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<f32>,sun_z:f32)->vec3<f32> {
+    return rt_cached_bounce_sample(point,normal,ambient,direct,night,sun_z).rgb;
 }
 fn rt_shadow_hit(origin:vec3<f32>,ray:vec3<f32>,max_t:f32)->bool {
     var query:ray_query;
@@ -107,6 +110,7 @@ fn rt_shadow_hit(origin:vec3<f32>,ray:vec3<f32>,max_t:f32)->bool {
     while rayQueryProceed(&query) {
         let candidate=rayQueryGetCandidateIntersection(&query);
         let t=rt_triangles[rt_triangle_index(candidate.instance_custom_data,candidate.instance_index,candidate.geometry_index,candidate.primitive_index)];
+        if (rt_vertices[t.x].surface>>28u)==6u { continue; }
         let bary=vec3<f32>(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
         if rt_tex(t,bary,1.0).a<0.5 { continue; }
         rayQueryConfirmIntersection(&query);
@@ -143,8 +147,10 @@ struct RtSurface {
     roughness: f32,
     passive: bool,
     linear_mix: bool,
+    trans_tint: vec3<f32>,
+    trans_origin: vec3<f32>,
 };
-fn rt_glossy_surface(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,plane_n:vec3<f32>,v:vec3<f32>,position:vec3<f32>,can_bounce:bool)->RtSurface {
+fn rt_glossy_surface(m:RtHitMaterial,tex:vec4<f32>,colour:vec4<f32>,n:vec3<f32>,plane_n:vec3<f32>,v:vec3<f32>,position:vec3<f32>,cutout:bool,can_bounce:bool)->RtSurface {
     let facing=clamp(dot(n,v),0.0,1.0);
     let diffuse=max(m.diffuse_min+m.diffuse_range*facing,vec4(0.0));
     let occlusion=clamp(2.0*colour.r,0.0,1.0);
@@ -154,6 +160,8 @@ fn rt_glossy_surface(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,
     let refl_dir=reflect(-v,n);
     let refl_origin=position+plane_n*0.02;
     let passive=m.surface.w<11.5;
+    // With path tracing a pane of glass reflects by its angle and shows what is behind it.
+    let pane=kind==6u && (rt_control.scene.w&1u)!=0u;
     var fresnel=vec3(0.0);
     var spec_weight=vec3(0.0);
     var trace_next=false;
@@ -162,12 +170,13 @@ fn rt_glossy_surface(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,
     if kind!=10u {
         var f0=select(vec3(0.04),vec3(0.025),kind==9u);
         if kind==5u || kind==11u {
-            let albedo=select(tex*diffuse.rgb,tex,kind==11u);
+            let albedo=select(tex.rgb*diffuse.rgb,tex.rgb,kind==11u);
             f0=clamp(mix(vec3(0.65),rt_linear(albedo),select(0.35,0.60,kind==11u)),vec3(0.06),vec3(0.95));
         }
         fresnel=f0+(max(vec3(1.0-roughness),f0)-f0)*pow(1.0-facing,5.0);
+        if pane { fresnel=vec3<f32>(0.04+0.96*pow(1.0-facing,5.0)); }
         let intensity=select(1.0,m.surface.z,enhanced);
-        spec_weight=fresnel*intensity*occlusion*diffuse.a;
+        spec_weight=fresnel*intensity*occlusion*select(diffuse.a,1.0,pane);
         let peak=max(spec_weight.r,max(spec_weight.g,spec_weight.b));
         trace_next=can_bounce && enhanced && roughness<0.30 && peak>=0.03;
         if !trace_next {
@@ -177,21 +186,33 @@ fn rt_glossy_surface(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,
         // Conductors have no diffuse lobe, so do not waste shadow samples on one.
         if kind==5u || kind==11u {
             if trace_next {
-                return RtSurface(vec3(0.0),spec_weight,refl_origin,refl_dir,roughness,passive,true);
+                return RtSurface(vec3(0.0),spec_weight,refl_origin,refl_dir,roughness,passive,true,vec3(0.0),position);
             }
-            return RtSurface(reflected,vec3(0.0),refl_origin,refl_dir,roughness,passive,true);
+            return RtSurface(reflected,vec3(0.0),refl_origin,refl_dir,roughness,passive,true,vec3(0.0),position);
         }
     }
     let ambient=select(vec3(0.35),globals.surface_ambient.rgb*globals.fog_color.w,globals.surface_ambient.w>0.5);
     let sun_colour=select(vec3(0.65),globals.surface_diffuse.rgb,globals.surface_ambient.w>0.5);
     let sun=rt_sun_visibility(position,n,plane_n,false,sun_colour);
-    let base=rt_body_lit(tex*diffuse.rgb*(ambient+sun_colour*sun)*occlusion,tex*diffuse.rgb*occlusion,position,n,sun);
+    let base=rt_body_lit(tex.rgb*diffuse.rgb*(ambient+sun_colour*sun)*occlusion,tex.rgb*diffuse.rgb*occlusion,position,n,sun);
     var out:vec3<f32>;
     var tint=vec3<f32>(0.0);
     var linear_mix=true;
+    var trans_tint=vec3<f32>(0.0);
+    var trans_origin=position;
     if kind==10u { out=base; }
     else if kind==6u {
         out=base*0.25+select(reflected,vec3(0.0),trace_next);
+        // With path tracing a see-through pane also lets the light behind it through.
+        if pane && cutout {
+            let opacity=clamp(tex.a*diffuse.a,0.0,1.0);
+            let gf=fresnel.r;
+            let through=(1.0-gf)*(1.0-opacity);
+            let tint_rgb=mix(vec3<f32>(1.0),clamp(rt_linear(tex.rgb*diffuse.rgb)*1.5,vec3<f32>(0.25),vec3<f32>(1.0)),opacity*0.5);
+            trans_tint=tint_rgb*through;
+            trans_origin=position-plane_n*0.02;
+            out=base*(0.25*opacity*(1.0-gf))+select(reflected,vec3(0.0),trace_next);
+        }
         tint=select(vec3(0.0),spec_weight,trace_next);
     } else if enhanced {
         out=base*(1.0-max(fresnel.r,max(fresnel.g,fresnel.b)))+select(reflected,vec3(0.0),trace_next);
@@ -209,11 +230,11 @@ fn rt_glossy_surface(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,
         }
     }
     if (rt_control.scene.w&1u)!=0u && m.surface.w>11.5 && m.surface.w<=14.5 {
-        out+=rt_glossy_emission(m.surface.w,tex,saturate(rt_control.bounce.w));
+        out+=rt_glossy_emission(m.surface.w,tex.rgb,saturate(rt_control.bounce.w));
     }
-    return RtSurface(out,tint,refl_origin,refl_dir,roughness,passive,linear_mix);
+    return RtSurface(out,tint,refl_origin,refl_dir,roughness,passive,linear_mix,trans_tint,trans_origin);
 }
-fn rt_trace_geometry(origin:vec3<f32>,ray:vec3<f32>,range:f32)->RayIntersection {
+fn rt_trace_geometry(origin:vec3<f32>,ray:vec3<f32>,range:f32,skip_glass:bool)->RayIntersection {
     var query:ray_query;
     // Force no-opaque (2): every candidate, including the opaque geometry, takes the sidedness,
     // live-material and alpha tests below.
@@ -234,7 +255,11 @@ fn rt_trace_geometry(origin:vec3<f32>,ray:vec3<f32>,range:f32)->RayIntersection 
         let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
         if family>=5u && rt_materials[family-5u].live.x<0.5 { continue; }
         let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
-        if (triangle.w&(1u<<24u))!=0u && rt_tex(triangle,bary,0.0).a<0.5 { continue; }
+        if (triangle.w&(1u<<24u))!=0u {
+            if (rt_vertices[triangle.x].surface>>28u)==6u {
+                if skip_glass || (rt_control.scene.w&1u)==0u { continue; }
+            } else if rt_tex(triangle,bary,0.0).a<0.5 { continue; }
+        }
         rayQueryConfirmIntersection(&query);
     }
     return rayQueryGetCommittedIntersection(&query);
@@ -264,7 +289,8 @@ fn rt_shade_hit(hit:RayIntersection,origin:vec3<f32>,ray:vec3<f32>,can_bounce:bo
             }
         }
     }
-    let n=normalize(transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*local_n);
+    var n=normalize(transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*local_n);
+    if (rt_control.scene.w&1u)!=0u && (triangle.w&(1u<<25u))==0u && dot(n,ray)>0.0 { n=-n; }
     let plane=transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*cross(b.position-a.position,c.position-a.position);
     let plane_len=length(plane);
     var plane_n=select(n,plane/max(plane_len,1e-12),plane_len>1e-12);
@@ -273,7 +299,7 @@ fn rt_shade_hit(hit:RayIntersection,origin:vec3<f32>,ray:vec3<f32>,can_bounce:bo
     let kind=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
     if kind>=5u {
         let body=rt_materials[kind-5u];
-        return rt_glossy_surface(body,tex.rgb,colour,n,plane_n,-ray,position,can_bounce);
+        return rt_glossy_surface(body,tex,colour,n,plane_n,-ray,position,(triangle.w&(1u<<24u))!=0u,can_bounce);
     }
     let path_lit=(rt_control.scene.w&1u)!=0u;
     let night=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
@@ -342,7 +368,7 @@ fn rt_shade_hit(hit:RayIntersection,origin:vec3<f32>,ray:vec3<f32>,can_bounce:bo
             roughness=0.08;
         }
     }
-    return RtSurface(radiance,spec_tint,position+plane_n*0.02,next_ray,roughness,false,true);
+    return RtSurface(radiance,spec_tint,position+plane_n*0.02,next_ray,roughness,false,true,vec3(0.0),position);
 }
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 const MAX_SPEC_BOUNCES = 3u;
@@ -362,8 +388,14 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     var first_screen=vec4<f32>(0.0);
     var depth=0u;
     var tail=vec3<f32>(0.0);
+    var trans_pending=false;
+    var trans_slot=0u;
+    var trans_origin=world;
+    var trans_ray=ray;
+    var trans_range=range;
+    var trans_tint=vec3<f32>(0.0);
     for (var b=0u; b<max_bounces; b++) {
-        let hit=rt_trace_geometry(cur_origin,cur_ray,cur_range);
+        let hit=rt_trace_geometry(cur_origin,cur_ray,cur_range,false);
         if hit.kind==0u {
             if b==0u { return RtHit(vec3(0.0),world,0.0,false,false); }
             tail=rt_hit_environment(cur_origin,cur_ray,cur_roughness);
@@ -383,6 +415,14 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         base_stack[b]=surf.base;
         tint_stack[b]=surf.spec_tint;
         lin_stack[b]=surf.linear_mix;
+        if !trans_pending && any(surf.trans_tint>vec3<f32>(0.01)) {
+            trans_pending=true;
+            trans_slot=b;
+            trans_origin=surf.trans_origin;
+            trans_ray=cur_ray;
+            trans_range=max(cur_range-hit.t,4.0);
+            trans_tint=surf.trans_tint;
+        }
         depth=b+1u;
         if all(surf.spec_tint<=vec3<f32>(0.0)) {
             tail=vec3<f32>(0.0);
@@ -392,6 +432,14 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         cur_ray=surf.next_ray;
         cur_roughness=surf.roughness;
         cur_range=max(cur_range-hit.t,4.0);
+    }
+    if trans_pending {
+        let through_hit=rt_trace_geometry(trans_origin,trans_ray,trans_range,true);
+        var behind=rt_hit_environment(trans_origin,trans_ray,0.0);
+        if through_hit.kind!=0u {
+            behind=rt_shade_hit(through_hit,trans_origin,trans_ray,false).base;
+        }
+        base_stack[trans_slot]=rt_encoded(rt_linear(base_stack[trans_slot])+rt_linear(behind)*trans_tint);
     }
     for (var i=depth; i>0u; i--) {
         let k=i-1u;

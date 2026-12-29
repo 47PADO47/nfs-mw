@@ -36,6 +36,7 @@ fn tile_varies(code: f32) -> bool { return code > 0.0 && shadow_data.debug.y > 0
 fn layer_switches() -> f32 { return shadow_data.debug.w; }
 var<private> bounced: vec3<f32> = vec3<f32>(1.0);
 var<private> bounced_has_sky: bool = false;
+var<private> bounced_by_paths: bool = false;
 // What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
 // amount would darken corners twice; they miss only detail smaller than their pixels.
 const AO_BESIDE_BOUNCE = 0.4;
@@ -45,6 +46,7 @@ fn take_bounce_light(pixel: vec2<f32>, ao: f32) -> f32 {
     let factor = textureLoad(bounce_map, min(vec2<u32>(pixel), textureDimensions(bounce_map) - 1u), 0);
     if factor.a <= 0.5 { return ao; }
     bounced = factor.rgb;
+    bounced_by_paths = factor.a > 1.1;
     bounced_has_sky = factor.a > 1.5;
     return mix(1.0, ao, AO_BESIDE_BOUNCE);
 }
