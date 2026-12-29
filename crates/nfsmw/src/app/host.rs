@@ -39,7 +39,8 @@ pub struct Host {
     pub cpu_work_started: Instant,
     pub cpu_update_ms: f32,
     pub reflex_sleep_ms: f32,
-    pub title_timer: Instant,
+    pub title_clock: super::pacing::TitleClock,
+    /// Frames drawn since the start. Screenshot runs wait on it, so nothing sets it back.
     pub frames: u32,
     /// `--bench-seconds`: measures frame times and exits.
     pub bench: Option<super::bench::Bench>,
@@ -113,7 +114,7 @@ impl Host {
             cpu_work_started: Instant::now(),
             cpu_update_ms: 0.0,
             reflex_sleep_ms: 0.0,
-            title_timer: Instant::now(),
+            title_clock: super::pacing::TitleClock::new(Instant::now()),
             frames: 0,
             bench: None,
             cancel_handled: false,

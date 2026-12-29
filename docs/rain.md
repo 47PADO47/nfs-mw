@@ -48,19 +48,26 @@ renderer adds [wet materials](specs/enhanced-wet-surfaces.md) and optional
 
 ### Falling rain
 
-F8 > Rain and puddles > **Rain Style** picks the falling rain, as does `set rain_style original|current|new`. Rain amount
-sets how much of it falls.
+F8 > Rain and puddles > **Rain style** picks the falling rain, as does `set rain_style original|enhanced`. Rain amount
+sets how much of it falls. A settings file that still says `current` or `new` gets the enhanced rain.
 
 - **Original**: the original's 350 drops in the seven metres around the camera, also without the enhanced wet surfaces.
-- **Current**: the first enhanced model (`weather/shower.rs`), kept for comparison and described further below.
-- **New**, the default (`weather/downpour.rs`, `rainfall.wgsl`):
+- **Enhanced**, the default (`weather/downpour.rs`, `rainfall.wgsl`), with the numbers of [real rain](#how-real-rain-falls):
   - Every drop has a fixed place in the world. The camera only picks which part of the rain it sees, so neither turning nor
     driving moves a drop. A unit test covers this.
-  - Drops fall at 7.5 to 11 m/s by size, somewhat faster in a storm, and drift with the wind.
-  - A streak shows how its drop falls through the world: down, with one slant that all drops share. A storm's wind makes about
-    9 degrees of it. A fast car adds at most 10 more, eased in, so that streaks never fan out from the point it drives to.
-    The camera has no say in it, and streaks are as long at full speed as at rest. Speed shows in how the drops pass.
-    Perspective spreads plumb lines when the camera looks down; the picture keeps a third of that.
+  - Single drops are 2 to 3.5 mm wide and fall at 6.6 to 8.4 m/s by size. The air of a storm comes down too and adds up to
+    2.5 m/s. Finer drops are most of the rain, but too faint to see one by one: they make up the veils.
+  - The wind over the city (`weather/breeze.rs`) carries them along. It keeps its compass direction whatever the camera or the
+    car does, turns slowly and has mild gusts. Light rain slants about 11 degrees, a storm about 28. Slow drops slant more than
+    fast ones, and eddies push each group a little its own way.
+  - A streak is the path of its drop through the world in 1/20 of a second, about as long as an eye holds it: 0.36 m in light
+    rain and 0.5 m in a storm. Size, speed and length therefore agree.
+  - A fast car meets the rain from ahead. That slants the streaks up to 10 degrees more towards it, eased in, and no further:
+    the full amount makes a star around the point the car drives to. Only the car's velocity counts, never the camera's.
+    Streaks are as long at full speed as at rest. Speed shows in how the drops pass.
+    Perspective spreads parallel lines when the camera looks along them; the picture keeps a third of that.
+  - How fast rain looks depends on how near its drops are: one 3 m away crosses the picture five times as fast as one at 15 m.
+    Most of what shows is therefore close by, and light rain has few single drops far away, where they would seem to hang.
   - Single drops fall up to about 50 m away. The few nearest are wide, faint and out of focus, and stay farther away at speed.
     Drops finer than a pixel are as much fainter, and one that would be a speck because it comes straight at the camera is not
     drawn. At speed the farther ones are somewhat clearer, as they would drown in the ground that rushes past.
@@ -74,23 +81,23 @@ sets how much of it falls.
     come before it, because its streaks are blurred by motion already.
   - None falls under an authored tunnel, overpass or garage.
 
-The Current style works as follows. Its drops fall in three layers, up to 50 m away.
+#### How real rain falls
 
-- A streak is what a drop passes in the 1/21 to 1/15 of a second that an eye holds it, about half a metre as in the original.
-  Drops fall at 7 to 10.6 m/s by size, lean with the wind and, as seen from a moving car, with its speed.
-- Rain reads as snow when its streaks are short, wide, white or few. A streak is therefore long and as thin as the picture
-  can show, and what a drop does not fill of that width makes it fainter. Its light is that of the air, not white, its line is
-  even, and one that would be a dot, as it points at the camera or is too far away, is not drawn. Few fall close to the camera.
-  In a turn motion blur widens every streak, so only the longer ones are drawn.
-- At its real pace a car at 100 km/h would only meet rain from straight ahead. The rain is met at no more than 10 m/s; above
-  that, it is carried along with the camera. Streaks and their motion agree, tilt gradually and still come from above.
-- A look back or a cut to another camera does not change the streaks: the camera's speed only changes at a car's pace.
-- One wind (`weather/breeze.rs`) turns slowly and has gusts. It grows from a breeze in light rain to about 7 m/s in a storm
-  and also leans the splashes of a mod's rain splash variant.
-- Light rain is many fine drops, mostly far away. A storm has nearly twice as many, larger and longer ones.
-- Behind the drops hang soft sheets of rain, 20 to 85 m away: hardly there in light rain, plain in a storm.
-- By day, rain hardly shows against the sky. At night the street lamps and the player's headlights light it.
-- None fall under an authored tunnel, overpass or garage, but those beyond its mouth stay visible.
+| | Light (amount 0.3) | Heavy (0.7) | Storm (1) |
+| --- | --- | --- | --- |
+| Rain rate, mm/h (50 x amount squared, our choice) | 4.5 | 25 | 50 |
+| Marshall-Palmer slope, 1/mm | 3.0 | 2.1 | 1.8 |
+| Single drops, mm | 2.0 to 2.9 | 2.0 to 3.3 | 2.0 to 3.5 |
+| Their fall speed in still air, m/s | 6.6 to 7.9 | 6.6 to 8.3 | 6.6 to 8.4 |
+| Air that comes down with them, m/s (our choice) | 0.2 | 1.2 | 2.5 |
+
+- Fall speed by diameter D in mm: `9.65 - 10.3 exp(-0.6 D)` m/s (Atlas, Srivastava and Sekhon 1973), a fit to the measurements
+  of Gunn and Kinzer (1949). No drop falls much faster than 9 m/s in still air. Before, ours fell at 7.5 to 13 m/s.
+- Number of drops by diameter: proportional to `exp(-4.1 R^-0.21 D)` for a rain rate of R mm/h (Marshall and Palmer 1948).
+  Harder rain has larger, and so faster, drops. We draw the part from 2 mm on.
+- A drop drifts with the wind around it, so its slant is `atan(wind / fall speed)`. We take 0.8 of the wind over the city.
+- Garg and Nayar, "Vision and Rain" (2007): a camera sees a drop as a streak, as long as its path while the shutter is open, and
+  rain beyond the distance where drops are finer than a pixel looks like fog.
 
 ### Water on the lens
 

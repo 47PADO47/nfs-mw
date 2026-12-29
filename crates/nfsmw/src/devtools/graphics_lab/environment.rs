@@ -169,13 +169,12 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
     let styles = RainStyle::ALL.map(|(style, _)| style);
     let name = |style: &RainStyle| match style {
         RainStyle::Original => "Original".to_owned(),
-        RainStyle::Current => "Current".to_owned(),
-        RainStyle::New => "New".to_owned(),
+        RainStyle::Enhanced => "Enhanced".to_owned(),
     };
-    let help = "The falling rain, to compare while driving. Original: the 2005 game's. Current: that of build v16. New: \
-                every drop at its own place in the world.";
+    let help = "The falling rain. Original: the 2005 game's. Enhanced: every drop at its own place in the world, slanted by \
+                the wind.";
     let style = &mut settings.enhanced_weather.rain_style;
-    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::New, name, help);
+    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::Enhanced, name, help);
     let help = "Water drops on the camera. Off by default.";
     kit::toggle(ui, "Lens droplets", &mut settings.enhanced_weather.lens_drops, false, help);
 }

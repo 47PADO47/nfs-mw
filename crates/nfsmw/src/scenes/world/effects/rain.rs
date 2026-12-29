@@ -3,10 +3,7 @@ use super::super::WorldScene;
 use super::body_rain::WaterLight;
 use crate::settings::RainStyle;
 use crate::weather::lens_water::LensDrop;
-use crate::weather::shower::Kind;
-use blackbox_gfx::{
-    BlendMode, DistortionRegion, EffectLayer, EffectVertex, Rainfall, ScreenDistortion, TexturedEffect, WaterDrop,
-};
+use blackbox_gfx::{BlendMode, DistortionRegion, EffectLayer, Rainfall, ScreenDistortion, TexturedEffect, WaterDrop};
 use blackbox_hash::bstring_hash;
 use glam::Vec3;
 use std::cell::RefCell;
@@ -14,26 +11,14 @@ use std::cell::RefCell;
 thread_local! {
     /// The falling drops' quads of the frame being built; the vertices go to the renderer, the quads do not.
     static QUADS: RefCell<Vec<([Vec3; 4], usize)>> = const { RefCell::new(Vec::new()) };
-    /// The enhanced rain of the frame being built.
-    static SHOWER: RefCell<Vec<EffectVertex>> = const { RefCell::new(Vec::new()) };
 }
-/// These mark a falling streak and a sheet of rain for `body_rain.wgsl`. Each is inside the range the shader takes: a number on
-/// its edge falls out of it at every other pixel, by the rounding between the corners.
-const FALLING_SEED: f32 = 2000.5;
-const SHEET_SEED: f32 = 3000.0;
-/// What a sheet covers where its drops are, by day and at night, when there is little behind it to hide it.
-const SHEET_COVER: [f32; 2] = [0.8, 0.6];
-/// What a single drop's streak covers: whole streaks show more than the number of them would suggest.
-const DROP_COVER: f32 = 0.55;
 
 /// What the falling rain is drawn for.
 pub(super) struct RainView<'a> {
     pub camera: Vec3,
     pub night: f32,
-    /// The enhanced rain and its light, or the original's drops without it.
+    /// The light on the enhanced rain, or the original's drops without it.
     pub enhanced: Option<&'a WaterLight<'a>>,
-    /// The width of a pixel one metre away, in the picture before it is upscaled.
-    pub pixel: f32,
 }
 
 pub(super) struct RainEffects {
@@ -47,7 +32,6 @@ impl RainEffects {
         if let Some(batch) = self.falling {
             layer.textured.push(batch);
         }
-        SHOWER.with_borrow_mut(|shower| layer.particles.append(shower));
         layer.rainfall = self.rainfall;
         layer.distortion = self.lens;
     }
@@ -55,12 +39,8 @@ impl RainEffects {
 impl WorldScene {
     pub(super) fn rain_effects(&self, view: &RainView<'_>) -> RainEffects {
         let (camera, night) = (view.camera, view.night);
-        SHOWER.with_borrow_mut(Vec::clear);
         let style = view.enhanced.map_or(RainStyle::Original, |_| self.tuning.weather.rain_style);
-        if let Some(light) = view.enhanced.filter(|_| style == RainStyle::Current) {
-            self.shower(light, view);
-        }
-        let rainfall = view.enhanced.filter(|_| style == RainStyle::New).map(|light| {
+        let rainfall = view.enhanced.filter(|_| style == RainStyle::Enhanced).map(|light| {
             let ground = self.players.lead().map_or(camera.z - 1.5, |drive| drive.position().z);
             self.rain.rainfall([light.air(), light.haze], light.night, ground)
         });
@@ -111,31 +91,6 @@ impl WorldScene {
             })
             .filter(|effect| !effect.regions.is_empty());
         RainEffects { falling, rainfall, lens }
-    }
-
-    fn shower(&self, light: &WaterLight<'_>, view: &RainView<'_>) {
-        let car = self.players.lead().map(|drive| drive.render_pose().transform());
-        let sheet_cover = SHEET_COVER[0] + (SHEET_COVER[1] - SHEET_COVER[0]) * light.night;
-        let amount = self.rain.visible_intensity();
-        SHOWER.with_borrow_mut(|out| {
-            self.rain.streaks(view.camera, view.pixel, |streak| {
-                let (colour, gain) = light.falling(streak.middle, car, amount);
-                let (cover, detail) = match streak.kind {
-                    // Rain is hardly seen against a bright sky, but it is against a night's: the shader takes the
-                    // whole number for that. One drop after another changes over at dusk.
-                    Kind::Drop(own) => {
-                        (gain * DROP_COVER, [own + f32::from(u8::from(own < light.night)), -FALLING_SEED])
-                    }
-                    // The whole number is the sheet's own, the rest how far its lines have run together.
-                    Kind::Sheet { fallen, seed, blur } => {
-                        (gain * sheet_cover, [fallen, -SHEET_SEED - seed - 0.25 - 0.5 * blur])
-                    }
-                };
-                let colour = colour.min(Vec3::ONE).extend((streak.opacity * cover).min(1.0));
-                let colour = (colour * 255.0).to_array().map(|channel| channel as u8);
-                EffectLayer::particle_quad_uv(out, streak.corners, colour, detail, [[-1.0; 2], [1.0; 2]]);
-            });
-        });
     }
 }
 

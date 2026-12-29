@@ -406,7 +406,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "car_shading" => "<simple|glossy|original|original-unshadowed>",
         "smoke_quality" => "<standard|high>",
         "weather" => "<original|continuous|clear|cloudy|overcast|light_rain|heavy_rain|storm|fog>",
-        "rain_style" => "<original|current|new>",
+        "rain_style" => "<original|enhanced>",
         "smoke_color_mode" => "<off|solid|rainbow|speed|slip>",
         "smoke_color" => "<red|orange|yellow|green|cyan|blue|purple|pink|#rrggbb>",
         "spark_style" => "<original-pc|restored-experimental|enhanced>",

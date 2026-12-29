@@ -101,7 +101,7 @@ impl WorldScene {
         let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
         let drops = rain > 0.0
             && options.enhanced_wet_surfaces
-            && self.tuning.weather.rain_style == crate::settings::RainStyle::New;
+            && self.tuning.weather.rain_style == crate::settings::RainStyle::Enhanced;
         let shelters = match (fog_strength > 0.0 && weather > 0.0) || drops {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -150,7 +150,6 @@ impl WorldScene {
             camera: position,
             night: night_optics * glow_strength.min(1.0),
             enhanced: options.enhanced_wet_surfaces.then_some(&water_light),
-            pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.render_size()[1].max(1) as f32,
         });
         let rider_visibility = self.bike_rider_visibility();
         let show_route = !self.extra.hide_ui && !self.split_on() && self.drive_camera_shown();
