@@ -192,6 +192,8 @@ bevy_input = { version = "=0.20.0", features = ["serialize"] }
 bevy_time = "=0.20.0"
 bevy_window = { version = "=0.20.0", features = ["custom_cursor"] }
 bevy_winit = { version = "=0.20.0", features = ["custom_cursor"] }
+# The window icon; the version `bevy_winit` uses.
+winit = { version = "0.30", default-features = false }
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 clap = { version = "4", features = ["derive"] }
