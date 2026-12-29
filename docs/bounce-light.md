@@ -77,10 +77,18 @@ Without it, on other cards and after an error the history and the blurs stay. In
 further from the settled picture than theirs, so it is off.
 
 Reflections and the sun's shadows are the ray-traced ones of the choices before it ([vulkan-ray-reflections.md](vulkan-ray-reflections.md),
-[vulkan-ray-shadows.md](vulkan-ray-shadows.md)). While path tracing (`diffuse_bounces > 1`) is active, reflection hits on
-roads and cars (`ray_reflection.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`) and evaluate ray-traced
-sun visibility against the TLAS, local lamp lighting (day and night) and the cached indirect light beside the authored
-ambient, keeping reflections consistent with the direct view.
+[vulkan-ray-shadows.md](vulkan-ray-shadows.md)). While path tracing (`diffuse_bounces > 1`) is active:
 
-Limits: surfaces beyond the ray scene count as open, local lamps inside paths still use their shadow maps rather than
-ray-traced lamp shadows, and glass and other blended surfaces take the light of what lies behind them.
+- reflection hits on roads and cars (`ray_reflection.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`)
+  and evaluate hardware ray-traced sun visibility, ray-traced shadows for all 256 local lamps and headlights
+  (`rt_local_lights.wgsl`, using a 256-bit `local_shadow_mask`), and the cached indirect light beside the authored
+  ambient;
+- diffuse paths (`bounce_trace.wgsl`) also trace hardware shadow rays for all shadow-casting local lamps/headlights
+  and pick up display-scaled self-emission from neon/lit signs (`WorldEmissive`), night-lit architectural windows
+  (`WorldWindow`, matching `window.wgsl`'s room selection analytically), and emissive vehicle lenses (`Glossy`
+  headlamps and brake/tail lamps);
+- smooth glossy/chrome car surfaces, architectural windows and rain-wet asphalt chain up to `diffuse_bounces` (2 or 3)
+  specular bounces iteratively before falling back to the environment probe.
+
+Limits: surfaces beyond the ray scene count as open, additive glow cards stay out of the BLAS, and glass/blended
+surfaces on the main view still take the bounce factor of what lies behind them.
