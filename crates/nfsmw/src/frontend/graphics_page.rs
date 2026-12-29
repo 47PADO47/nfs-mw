@@ -375,6 +375,7 @@ fn rays(s: &Settings, session: RaySession) -> Data {
         Some(RayMode::Reflections) => message("options-rays-reflections"),
         Some(RayMode::Shadows) => message("options-rays-shadows"),
         Some(RayMode::Everything) => message("options-rays-everything"),
+        Some(RayMode::Paths) => message("options-rays-paths"),
         None => message("options-custom"),
     };
     match (running, mode) {

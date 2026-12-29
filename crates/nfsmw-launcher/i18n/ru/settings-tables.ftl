@@ -94,6 +94,7 @@ table-rays-off = Выкл.
 table-rays-reflections = Отражения
 table-rays-reflections-and-shadows = Отражения и тени
 table-rays-everything = Всё
+table-rays-path-tracing = Трассировка пути
 table-quality-shadows-label = Качество теней
 table-quality-shadows-help = Чёткость и дальность теней. Сильнее всего влияет на частоту кадров.
 table-quality-reflections-label = Качество отражений

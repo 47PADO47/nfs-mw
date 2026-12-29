@@ -196,10 +196,15 @@ pub enum RayMode {
     Shadows,
     /// Those and the light that bounces off the street.
     Everything,
+    /// The same, with that light followed from surface to surface.
+    Paths,
 }
 
+/// How many surfaces a path may visit in [`RayMode::Paths`].
+pub const PATH_BOUNCES: u32 = 3;
+
 impl RayMode {
-    pub const ALL: [Self; 4] = [Self::Off, Self::Reflections, Self::Shadows, Self::Everything];
+    pub const ALL: [Self; 5] = [Self::Off, Self::Reflections, Self::Shadows, Self::Everything, Self::Paths];
 }
 
 impl Settings {
@@ -211,11 +216,14 @@ impl Settings {
         }
         let light = &self.appearance.lighting;
         let reflections = (light.ray_car_reflections, light.ray_road_reflections);
-        match (reflections, light.ray_sun_shadows, light.bounce_light) {
-            ((false, false), false, false) => Some(RayMode::Off),
-            ((true, true), false, false) => Some(RayMode::Reflections),
-            ((true, true), true, false) => Some(RayMode::Shadows),
-            ((true, true), true, true) => Some(RayMode::Everything),
+        // The number of surfaces means nothing while that light is off.
+        let bounces = light.bounce_light.then_some(light.diffuse_bounces);
+        match (reflections, light.ray_sun_shadows, bounces) {
+            ((false, false), false, None) => Some(RayMode::Off),
+            ((true, true), false, None) => Some(RayMode::Reflections),
+            ((true, true), true, None) => Some(RayMode::Shadows),
+            ((true, true), true, Some(1)) => Some(RayMode::Everything),
+            ((true, true), true, Some(PATH_BOUNCES)) => Some(RayMode::Paths),
             _ => None,
         }
     }
@@ -228,8 +236,9 @@ impl Settings {
         let light = &mut self.appearance.lighting;
         light.ray_car_reflections = mode != RayMode::Off;
         light.ray_road_reflections = mode != RayMode::Off;
-        light.ray_sun_shadows = matches!(mode, RayMode::Shadows | RayMode::Everything);
-        light.bounce_light = mode == RayMode::Everything;
+        light.ray_sun_shadows = matches!(mode, RayMode::Shadows | RayMode::Everything | RayMode::Paths);
+        light.bounce_light = matches!(mode, RayMode::Everything | RayMode::Paths);
+        light.diffuse_bounces = if mode == RayMode::Paths { PATH_BOUNCES } else { 1 };
     }
 
     /// Whether the quality choices of this file apply: the native renderer with the Enhanced look or a mix of one's own.

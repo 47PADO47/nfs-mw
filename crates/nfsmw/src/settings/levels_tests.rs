@@ -95,7 +95,25 @@ fn ray_tracing_is_what_is_traced_and_a_session_with_rays_counts_as_asked() {
     }
     // A launcher that asks for rays, with a setting that says nothing of it.
     s.ray_tracing = RayTracingLevel::Off;
-    assert_eq!((s.ray_mode(true), s.ray_mode(false)), (Some(RayMode::Everything), Some(RayMode::Off)));
+    assert_eq!((s.ray_mode(true), s.ray_mode(false)), (Some(RayMode::Paths), Some(RayMode::Off)));
     s.appearance.lighting.ray_car_reflections = false;
     assert_eq!(s.ray_mode(true), None);
+}
+
+#[test]
+fn paths_are_a_mode_of_their_own_and_no_part_of_the_quality() {
+    let mut s = enhanced();
+    s.select_overall_quality(Quality::VeryHigh);
+    s.select_rays(RayMode::Everything);
+    assert_eq!(s.appearance.lighting.diffuse_bounces, 1, "a profile without the setting reads the same");
+    s.select_rays(RayMode::Paths);
+    assert_eq!(s.overall_quality(), Some(Quality::VeryHigh));
+    for quality in Quality::ALL {
+        s.select_overall_quality(quality);
+        assert_eq!(s.ray_mode(true), Some(RayMode::Paths));
+    }
+    s.appearance.lighting.diffuse_bounces = 2;
+    assert_eq!(s.ray_mode(true), None);
+    s.appearance.lighting.bounce_light = false;
+    assert_eq!(s.ray_mode(true), Some(RayMode::Shadows));
 }

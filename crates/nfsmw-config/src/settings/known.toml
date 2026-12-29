@@ -127,11 +127,12 @@ texture_filtering = ["anisotropic-16x", "anisotropic-16x", "anisotropic-16x", "a
 "detail.world" = ["medium", "high", "maximum", "maximum"]
 
 [rays]
-"appearance.lighting.bounce_light" = [false, false, false, true]
-"appearance.lighting.ray_car_reflections" = [false, true, true, true]
-"appearance.lighting.ray_road_reflections" = [false, true, true, true]
-"appearance.lighting.ray_sun_shadows" = [false, false, true, true]
-ray_tracing = ["off", "high", "high", "high"]
+"appearance.lighting.bounce_light" = [false, false, false, true, true]
+"appearance.lighting.diffuse_bounces" = [1, 1, 1, 1, 3]
+"appearance.lighting.ray_car_reflections" = [false, true, true, true, true]
+"appearance.lighting.ray_road_reflections" = [false, true, true, true, true]
+"appearance.lighting.ray_sun_shadows" = [false, false, true, true, true]
+ray_tracing = ["off", "high", "high", "high", "high"]
 
 [usual]
 ao = "off"
@@ -139,6 +140,7 @@ ao = "off"
 "appearance.lighting.bounce_light" = false
 "appearance.lighting.contact_shadows" = false
 "appearance.lighting.dense_shadow_filter" = false
+"appearance.lighting.diffuse_bounces" = 1
 "appearance.lighting.far_shadow_scale" = 3.0
 "appearance.lighting.far_shadows" = false
 "appearance.lighting.local_light_distance" = 160.0

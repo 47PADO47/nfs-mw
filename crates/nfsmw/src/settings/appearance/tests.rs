@@ -420,6 +420,10 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
     s.appearance.lighting.bounce_light_strength = 0.5;
     s.appearance.lighting.bounce_light_sun = 1.5;
     s.appearance.lighting.bounce_light_floor = 0.2;
+    s.appearance.lighting.diffuse_bounces = 3;
+    s.appearance.lighting.diffuse_paths = 8;
+    s.appearance.lighting.diffuse_artistic = true;
+    s.appearance.lighting.diffuse_cache = false;
     s.appearance.lighting.ray_shadow_samples = 16;
     s.appearance.lighting.ray_shadow_resolution = 100;
     s.appearance.lighting.cascade_temporal = true;

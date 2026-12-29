@@ -1,6 +1,6 @@
 # Bounce light
 
-F8 > Lighting > **RT global illumination** (`bounce_light`, off by default). Needs the native renderer on Vulkan or DX12, started with
+F8 > Lighting > **RT global illumination** (`bounce_light`, off by default). Needs the native renderer on Vulkan or DX12, started with ray tracing enabled in the game or with
 `BLACKBOX_RT_REFLECTIONS=1` or `BLACKBOX_RT_SHADOWS=1`. It uses the scene's own geometry, textures and lamps and no
 extra assets.
 
@@ -31,5 +31,27 @@ is one.
 | `bounce_light_sun` | 3.0 | Gain on reflected sun and lamp light |
 | `bounce_light_floor` | 0.5 | Darkest factor: original artwork already has shade painted in |
 
-Limits: one bounce, surfaces beyond the ray scene count as open, and glass and other blended surfaces take the light of
+## Diffuse path tracing
+
+Choose **Diffuse path bounces** under RT global illumination. The one-segment option runs the original gather above.
+Ultra selects three segments for enabled GI. The other budgets select one. Lowering the ray tracing mode or switching
+off GI still disables the pass. Changing the number of paths, segment count or artistic mode invalidates the history.
+
+At two or three segments the rasterized first surface starts a path. Each subsequent triangle can return sun, lamp and
+emitted light and scatter a new direction on the incident side. Contributions travel back through the product of
+diffuse reflectances in linear light. The cosine sampling distribution cancels the Lambertian cosine and pi terms.
+A miss returns the environment estimate, unlit artwork terminates a path and no ambient term is added at a depth cutoff.
+The filtered result still modulates the existing ambient term, leaving direct shading and specular reflections to their
+own passes. This is hybrid diffuse GI. The existing temporal and spatial filters run on both DX12 and Vulkan.
+
+| Setting in appearance.lighting | Meaning |
+| --- | --- |
+| diffuse_bounces | 1 for the original gather, 2 or 3 for diffuse path tracing |
+| diffuse_paths | 1, 2, 4 or 8 independent paths per half-resolution cell per live frame. Start at 1. Still captures keep their own sampling budget. |
+| diffuse_artistic | Keep more baked vertex colour and use the direct light gain on secondary surfaces. Off uses unit gain. |
+
+The reference for a path is the surface seen by the camera. A three-segment path can hit a canopy, then the road,
+then reach the sky. The GPU test in gpu/bounce/tests.rs isolates this case without direct sunlight.
+
+Limits: surfaces beyond the ray scene count as open, and glass and other blended surfaces take the light of
 what lies behind them.

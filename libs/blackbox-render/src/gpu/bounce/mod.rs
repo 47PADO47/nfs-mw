@@ -6,6 +6,10 @@
 //! at full resolution as a factor on the authored ambient light (`bounce_denoise.wgsl`): one in open surroundings,
 //! below one where they block the sky, tinted and above one beside sunlit or lamp-lit surfaces. The materials read it
 //! with `bounce_light` in `shadow_receiver.wgsl`.
+//!
+//! With more than one bounce ("Path tracing") the light is followed from surface to surface (`diffuse_path.wgsl`), and
+//! places remember what reached them (`cache.rs`).
+mod cache;
 mod images;
 mod pipelines;
 #[cfg(test)]
@@ -15,6 +19,7 @@ use blackbox_gfx::{FrameParams, Projection};
 use glam::{Mat4, Vec3};
 
 use super::Renderer;
+use cache::LightCache;
 use images::Images;
 pub(super) use images::placeholder;
 use pipelines::Pipelines;
@@ -42,6 +47,7 @@ pub(super) struct Params {
     size: [f32; 4],
     view: [f32; 4],
     sampling: [f32; 4],
+    path: [u32; 4],
 }
 
 /// The frame before, for reprojection.
@@ -49,6 +55,7 @@ pub(super) struct Params {
 struct Previous {
     to_world: Mat4,
     near: f32,
+    path: [u32; 4],
 }
 
 pub(super) struct BounceLight {
@@ -57,6 +64,9 @@ pub(super) struct BounceLight {
     images: Images,
     previous: Option<Previous>,
     turn: u32,
+    /// Made when paths first use it, let go when they no longer do.
+    cache: Option<LightCache>,
+    no_cells: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -87,7 +97,17 @@ impl Renderer {
             pass.previous = None;
         }
         let motion = self.effect_motion.as_ref().filter(|m| m.can_reproject && !still);
-        let previous = pass.previous.filter(|_| motion.is_some());
+        let bounces = self.experiments.diffuse_bounces.clamp(1, 3);
+        let samples = match bounces {
+            1 => 1,
+            _ => self.experiments.diffuse_paths.clamp(1, 8),
+        };
+        // A picture between the frames may use what the places remember, but adds nothing to it.
+        let caches = bounces > 1 && self.experiments.diffuse_cache;
+        let settles = caches && !still;
+        let cache_use = u32::from(caches) | u32::from(settles) << 1;
+        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use];
+        let previous = pass.previous.filter(|p| motion.is_some() && p.path == path);
         let jitter = motion.map_or(glam::Vec2::ZERO, |m| m.jitter_delta);
         let clip_to_world = self.world_to_clip(frame).inverse();
         let sun = (-frame.light_dir).normalize_or_zero();
@@ -98,10 +118,18 @@ impl Renderer {
             Vec3::new(0.30, 0.35, 0.45),
             self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night)),
         );
+        match (caches, still) {
+            (true, false) => {
+                let cache = pass.cache.get_or_insert_with(|| LightCache::new(&self.device));
+                cache.follow(encoder, [direct * night, ambient * night]);
+            }
+            (false, false) => pass.cache = None,
+            _ => {}
+        }
         let half = Images::half(size);
         let rays = match still {
             true => STILL_RAYS,
-            false => 1,
+            false => samples,
         };
         pass.turn = pass.turn.wrapping_add(1) & 4095;
         let params = Params {
@@ -119,6 +147,7 @@ impl Renderer {
                 2.0 * (fov_y * 0.5).tan() / size.1 as f32,
                 f32::from(u8::from(previous.is_some())),
             ],
+            path,
             sampling: [jitter.x, jitter.y, pass.turn as f32, rays as f32],
         };
         self.queue.write_buffer(&pass.params, 0, bytemuck::bytes_of(&params));
@@ -129,11 +158,13 @@ impl Renderer {
             motion: self.effect_motion.as_ref().map(|m| &m.view),
             images: &pass.images,
             shadows: &self.shared.shadows,
+            cells: pass.cache.as_ref().map_or(&pass.no_cells, |cache| &cache.cells),
+            settles,
         };
         pass.pipelines.encode(&self.device, encoder, &sources, rt);
         if !still {
             pass.images.swap();
-            pass.previous = Some(Previous { to_world: clip_to_world, near });
+            pass.previous = Some(Previous { to_world: clip_to_world, near, path });
         }
         let output = pass.images.output.clone();
         self.bounce = Some(pass);
@@ -171,6 +202,8 @@ impl BounceLight {
             images: Images::new(device, size),
             previous: None,
             turn: 0,
+            cache: None,
+            no_cells: cache::placeholder(device),
         }
     }
 }

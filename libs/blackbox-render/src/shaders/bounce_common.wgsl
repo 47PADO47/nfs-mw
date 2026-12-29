@@ -18,6 +18,8 @@ struct Bounce {
     view: vec4<f32>,
     // Jitter change in uv; frame number; rays per pixel.
     sampling: vec4<f32>,
+    // Surfaces light is followed over; painted shade kept (1); paths per cell; light cache read (1), written (2).
+    path: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> bounce: Bounce;
 

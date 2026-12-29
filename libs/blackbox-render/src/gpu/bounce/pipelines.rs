@@ -1,14 +1,16 @@
 //! The compute passes of the bounce light.
-use super::{BLURS, images::Images};
+use super::{BLURS, cache::LightCache, images::Images};
 use crate::gpu::ray_reflections::{self, Scene};
 use crate::gpu::shadows::maps::Maps;
 use crate::gpu::surface::targets::Targets;
 
 const COMMON: &str = include_str!("../../shaders/bounce_common.wgsl");
 const OPEN: &str = include_str!("../../shaders/bounce_open.wgsl");
+const CACHE: &str = include_str!("../../shaders/light_cache.wgsl");
 
 pub(super) struct Pipelines {
     trace: wgpu::ComputePipeline,
+    settle: wgpu::ComputePipeline,
     accumulate: wgpu::ComputePipeline,
     blurs: [wgpu::ComputePipeline; BLURS],
     resolve: wgpu::ComputePipeline,
@@ -21,6 +23,10 @@ pub(super) struct Sources<'a> {
     pub motion: Option<&'a wgpu::TextureView>,
     pub images: &'a Images,
     pub shadows: &'a Maps,
+    /// The light cache, or a stand-in for one.
+    pub cells: &'a wgpu::Buffer,
+    /// Whether the frame brings light to the cache.
+    pub settles: bool,
 }
 
 fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
@@ -38,9 +44,13 @@ impl Pipelines {
         let trace = include_str!("../../shaders/bounce_trace.wgsl");
         let (enable, trace) = trace.split_once('\n').expect("directive line");
         let receiver = crate::shadow_receiver_source("2");
-        let tracing = module("bounce light rays", format!("{enable}\n{COMMON}\n{OPEN}\n{receiver}\n{trace}"));
+        let path = include_str!("../../shaders/diffuse_path.wgsl");
+        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{CACHE}\n{receiver}\n{trace}\n{path}");
+        let tracing = module("bounce light rays", source);
         let denoise = include_str!("../../shaders/bounce_denoise.wgsl");
         let denoising = module("bounce light smoothing", format!("{COMMON}\n{OPEN}\n{denoise}"));
+        let settle = include_str!("../../shaders/light_cache_settle.wgsl");
+        let settling = module("light cache", format!("{CACHE}\n{settle}"));
         let pipeline = |module, entry, layout: Option<&wgpu::PipelineLayout>, constants: &[(&str, f64)]| {
             blackbox_gpu_passes::compile::compute(
                 device,
@@ -64,6 +74,7 @@ impl Pipelines {
         });
         Self {
             trace: pipeline(&tracing, "trace_bounce", Some(&layout), &[]),
+            settle: pipeline(&settling, "settle", None, &[]),
             accumulate: pipeline(&denoising, "accumulate", None, &[]),
             blurs: std::array::from_fn(|i| pipeline(&denoising, "blur", None, &[("SPACING", f64::from(1 << i))])),
             resolve: pipeline(&denoising, "resolve", None, &[]),
@@ -71,7 +82,7 @@ impl Pipelines {
     }
 
     pub fn encode(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, sources: &Sources<'_>, rt: &Scene) {
-        let Sources { params, surfaces, motion, images, shadows } = *sources;
+        let Sources { params, surfaces, motion, images, shadows, cells, settles } = *sources;
         let mut run = |label, pipeline: &wgpu::ComputePipeline, groups: &[wgpu::BindGroup], size: (u32, u32)| {
             let mut pass =
                 encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(label), timestamp_writes: None });
@@ -96,7 +107,13 @@ impl Pipelines {
         let groups = [
             own(
                 &self.trace,
-                &[texture(1, &surfaces.depth), texture(2, &surfaces.normals), texture(3, first), texture(4, surface)],
+                &[
+                    texture(1, &surfaces.depth),
+                    texture(2, &surfaces.normals),
+                    texture(3, first),
+                    texture(4, surface),
+                    wgpu::BindGroupEntry { binding: 5, resource: cells.as_entire_binding() },
+                ],
             ),
             rays.clone(),
             bind(
@@ -110,6 +127,12 @@ impl Pipelines {
             uniforms.clone(),
         ];
         run("bounce light rays", &self.trace, &groups, half);
+        if settles {
+            let cells = [wgpu::BindGroupEntry { binding: 5, resource: cells.as_entire_binding() }];
+            let group = bind(&self.settle.get_bind_group_layout(0), &cells);
+            // `run` counts in tiles of eight.
+            run("light cache", &self.settle, &[group], (LightCache::groups() * 8, 8));
+        }
         // Without motion there is no usable history either; any image does for the binding.
         let group = own(
             &self.accumulate,
@@ -155,7 +178,7 @@ fn sampled(sample_type: wgpu::TextureSampleType, view_dimension: wgpu::TextureVi
     wgpu::BindingType::Texture { sample_type, view_dimension, multisampled: false }
 }
 
-/// Group 0 of the trace: parameters, depth, normals, and the two images it writes.
+/// Group 0 of the trace: parameters, depth, normals, the two images it writes, and the light cache.
 fn own_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let flat = wgpu::TextureViewDimension::D2;
     let stored = wgpu::BindingType::StorageTexture {
@@ -171,6 +194,14 @@ fn own_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             entry(2, sampled(wgpu::TextureSampleType::Float { filterable: false }, flat)),
             entry(3, stored),
             entry(4, stored),
+            entry(
+                5,
+                wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+            ),
         ],
     })
 }

@@ -57,10 +57,33 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
     return rayQueryGetCommittedIntersection(&query);
 }
 
-// What a ray brings back, in light amounts.
-fn gather(origin: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
+// The surface a ray came to, or the light it brings when there is none that reflects any.
+struct Hit {
+    ends: bool,
+    light: vec3<f32>,
+    distance: f32,
+    // Off the surface, on the side the ray came from.
+    point: vec3<f32>,
+    normal: vec3<f32>,
+    // Where a ray to the sun starts, and how much the surface faces it.
+    lit_from: vec3<f32>,
+    facing: f32,
+    family: u32,
+    texel: vec4<f32>,
+    // The art's vertex colour; white on glossy surfaces, which have their own diffuse colour in `albedo`.
+    shade: vec3<f32>,
+    albedo: vec3<f32>,
+    glow: f32,
+};
+fn brings(light: vec3<f32>) -> Hit {
+    var hit: Hit;
+    hit.ends = true;
+    hit.light = light;
+    return hit;
+}
+fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     let hit = trace(origin, ray, bounce.camera.w, 0u);
-    if hit.kind == 0u { return vec4<f32>(surroundings(ray.z), bounce.camera.w); }
+    if hit.kind == 0u { return brings(surroundings(ray.z)); }
     let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
     let a = rt_vertices[t.x];
     let b = rt_vertices[t.y];
@@ -71,31 +94,64 @@ fn gather(origin: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
     let texel = hit_texture(t.w & 65535u, a.uv * bary.x + b.uv * bary.y + c.uv * bary.z, 3.0);
     let family = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
     // Artwork with its light painted in shows just that.
-    if family == 0u { return vec4<f32>(to_light(2.0 * texel.rgb * colour * bounce.night.rgb), hit.t); }
+    if family == 0u { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
     let plane = transpose(mat3x3<f32>(hit.world_to_object[0], hit.world_to_object[1], hit.world_to_object[2]))
         * cross(b.position - a.position, c.position - a.position);
+    if dot(plane, plane) < 1e-24 { return brings(vec3<f32>(0.0)); }
     var normal = normalize(plane);
     normal = select(normal, -normal, dot(normal, ray) > 0.0);
-    var facing = dot(normal, bounce.sun.xyz);
+    let towards = dot(normal, bounce.sun.xyz);
     // Leaves, the alpha-tested triangles, pass on part of the sun on their far side.
-    let through = (t.w & (1u << 24u)) != 0u && facing < 0.0;
-    let position = origin + ray * hit.t + select(normal, -normal, through) * bounce.sun.w;
-    facing *= select(1.0, -LEAF_LIGHT, through);
-    var albedo = 2.0 * texel.rgb;
-    var shade = colour;
+    let through = (t.w & (1u << 24u)) != 0u && towards < 0.0;
+    var found: Hit;
+    found.distance = hit.t;
+    found.normal = normal;
+    found.point = origin + ray * hit.t + normal * bounce.sun.w;
+    found.lit_from = origin + ray * hit.t + select(normal, -normal, through) * bounce.sun.w;
+    found.facing = towards * select(1.0, -LEAF_LIGHT, through);
+    found.family = family;
+    found.texel = texel;
+    found.shade = colour;
+    found.albedo = 2.0 * texel.rgb;
     if family >= 4u {
         let material = rt_materials[family - 4u];
-        albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
-        shade = vec3<f32>(1.0);
+        found.albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
+        found.shade = vec3<f32>(1.0);
     }
-    var direct = vec3<f32>(0.0);
-    if facing > 0.0 && any(bounce.direct.rgb > vec3<f32>(0.0)) {
-        if trace(position, bounce.sun.xyz, 300.0, FIRST_HIT).kind == 0u { direct = bounce.direct.rgb * facing; }
-    }
-    let shaded = min(albedo * bounce.ambient.rgb * shade * bounce.night.rgb, vec3<f32>(2.0));
-    var shown = shaded + albedo * direct * bounce.night.rgb + texel.rgb * local_lighting(position, normal);
-    if family == 3u { shown += texel.rgb * texel.a * bitcast<f32>(rt_instance[hit.instance_index].y); }
-    return vec4<f32>(bright_side(shaded, min(shown, vec3<f32>(2.0)), 1.0), hit.t);
+    found.glow = select(0.0, bitcast<f32>(rt_instance[hit.instance_index].y), family == 3u);
+    return found;
+}
+// The part of the sun's light a surface gets.
+fn sun_share(hit: Hit) -> f32 {
+    if hit.facing <= 0.0 || all(bounce.direct.rgb <= vec3<f32>(0.0)) { return 0.0; }
+    return select(0.0, hit.facing, trace(hit.lit_from, bounce.sun.xyz, 300.0, FIRST_HIT).kind == 0u);
+}
+
+// The light a surface shows on screen, for a single bounce.
+fn shown_light(hit: Hit) -> vec3<f32> {
+    if hit.ends { return hit.light; }
+    let direct = bounce.direct.rgb * sun_share(hit);
+    let lamps = local_lighting(hit.lit_from, hit.normal);
+    let shaded = min(hit.albedo * bounce.ambient.rgb * hit.shade * bounce.night.rgb, vec3<f32>(2.0));
+    var shown = shaded + hit.albedo * direct * bounce.night.rgb + hit.texel.rgb * lamps;
+    shown += hit.texel.rgb * hit.texel.a * hit.glow;
+    return bright_side(shaded, min(shown, vec3<f32>(2.0)), 1.0);
+}
+
+// The same surface to a path (`diffuse_path.wgsl`), in amounts of light: what it glows with by itself,
+fn path_emission(hit: Hit) -> vec3<f32> {
+    return to_light(min(hit.texel.rgb * hit.texel.a * hit.glow, vec3<f32>(2.0)));
+}
+// how much it passes on (a vertex colour of a half changes nothing, and much of the art's shade is what paths find),
+fn path_reflectance(hit: Hit) -> vec3<f32> {
+    let painted = select(0.1, 0.45, bounce.path.y != 0u);
+    let world = hit.texel.rgb * mix(vec3<f32>(1.0), 2.0 * hit.shade, painted);
+    return min(to_light(select(world, hit.albedo, hit.family >= 4u)), vec3<f32>(0.95));
+}
+// and what sun and lamps give it, with the gain that the light of open surroundings has too.
+fn path_direct(hit: Hit) -> vec3<f32> {
+    let sun = to_light(bounce.direct.rgb * bounce.night.rgb) * sun_share(hit);
+    return (sun + to_light(local_lighting(hit.lit_from, hit.normal))) * bounce.night.w;
 }
 
 fn hash(v: vec3<u32>) -> vec3<u32> {
@@ -143,7 +199,11 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
         let radius = sqrt(r.x);
         let angle = 6.28318531 * r.y;
         let ray = tangent * (radius * cos(angle)) + bitangent * (radius * sin(angle)) + normal * sqrt(max(1.0 - r.x, 0.0));
-        sum += gather(origin, normalize(ray)).rgb;
+        if bounce.path.x == 1u {
+            sum += shown_light(find(origin, normalize(ray)));
+            continue;
+        }
+        sum += path_light(origin, normalize(ray), vec3<u32>(id.xy, u32(bounce.sampling.z) * count + i));
     }
     textureStore(out_light, cell, vec4<f32>(sum / f32(count), 1.0));
 }

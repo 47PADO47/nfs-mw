@@ -46,6 +46,30 @@ fn vulkan_rt_enabled() -> bool {
     std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::api_has_rays()
 }
 
+fn painted(r: &mut Renderer, corners: [Vec3; 4]) -> Instance {
+    let mut mesh = MeshBuilder::new();
+    mesh.state(None, BlendMode::Opaque, Shading::World);
+    mesh.flat_quad(corners, prelit([0.8; 3], 1.0));
+    Instance::new(mesh.finish().upload(r, "diffuse reflector"), Mat4::IDENTITY)
+}
+
+/// From a height straight down on the origin, with the sun below the ground.
+fn looking_down(height: f32) -> FrameParams {
+    let eye = Vec3::Z * height;
+    FrameParams {
+        view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y),
+        projection: Projection::PerspectiveInfiniteReverse { fov_y: 0.7, aspect: 4.0 / 3.0, near: 0.1 },
+        camera_position: eye,
+        light_dir: Vec3::X,
+        clear_color: [0.0; 3],
+        fog: None,
+        scattering: None,
+        surface_light: None,
+        camera_cut: false,
+        shadow_tuning: None,
+    }
+}
+
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
@@ -142,4 +166,99 @@ fn zoom_keeps_bounce_on_moving_surfaces_but_not_on_the_ground_they_uncover() {
     assert_eq!(row[mid], 1.0, "newly visible ground inherited the moving surface");
     r.render(&frame(0.99, true), &[ground, moving]).unwrap();
     assert_eq!(history_row(&r)[mid + 35], 1.0, "a camera cut must discard history");
+}
+
+// Looking under a finite canopy. A path can leave through the sides only after
+// returning to the floor. With the sun disabled that energy must come from the sky.
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn diffuse_paths_reach_the_sky_after_two_surface_hits() {
+    assert!(vulkan_rt_enabled());
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let scene = [painted(&mut r, level(40.0, 0.0)), painted(&mut r, level(3.5, 2.5))];
+    let frame = looking_down(1.8);
+    let measure = |r: &mut Renderer, diffuse_bounces, diffuse_artistic| {
+        r.set_render_experiments(RenderExperiments {
+            bounce_light: true,
+            diffuse_bounces,
+            diffuse_artistic,
+            bounce_light_floor: 0.0,
+            ..Default::default()
+        });
+        r.capture(SIZE.0, SIZE.1, &frame, &scene).expect("capture");
+        centre(r)
+    };
+    let two = measure(&mut r, 2, false);
+    let three = measure(&mut r, 3, false);
+    let artistic = measure(&mut r, 3, true);
+    assert!(three.is_finite() && three.max_element() < 2.0);
+    assert!(three.x > two.x + 0.02, "the third segment must reach more sky");
+    assert!(artistic.x < three.x, "the painted shade attenuates reflected light");
+    for _ in 0..4 {
+        r.render(&frame, &scene).unwrap();
+    }
+    let mid = SIZE.0 as usize / 4;
+    assert!(history_row(&r)[mid] > 1.0);
+    r.set_render_experiments(RenderExperiments {
+        bounce_light: true,
+        diffuse_bounces: 3,
+        diffuse_artistic: true,
+        diffuse_paths: 8,
+        ..Default::default()
+    });
+    r.render(&frame, &scene).unwrap();
+    assert_eq!(history_row(&r)[mid], 1.0);
+    assert!(centre(&r).is_finite());
+    r.render(&frame, &scene).unwrap();
+    assert!(history_row(&r)[mid] > 1.0);
+    r.set_render_experiments(RenderExperiments { bounce_light: true, diffuse_bounces: 2, ..Default::default() });
+    r.render(&frame, &scene).unwrap();
+    assert_eq!(history_row(&r)[mid], 1.0);
+}
+
+/// The bounce factor below the middle of the picture after `frames` live frames.
+fn after(r: &mut Renderer, frame: &FrameParams, scene: &[Instance], options: RenderExperiments, frames: usize) -> f32 {
+    r.set_render_experiments(RenderExperiments { bounce_light: true, bounce_light_floor: 0.0, ..options });
+    for _ in 0..frames {
+        r.render(frame, scene).unwrap();
+    }
+    centre(r).x
+}
+
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn places_that_remember_their_light_give_what_long_paths_find() {
+    assert!(vulkan_rt_enabled());
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let scene = [painted(&mut r, level(40.0, 0.0)), painted(&mut r, level(3.5, 2.5))];
+    let frame = looking_down(1.8);
+    let paths = RenderExperiments { diffuse_bounces: 3, diffuse_cache: false, ..Default::default() };
+    let long = after(&mut r, &frame, &scene, paths, 60);
+    let kept = after(&mut r, &frame, &scene, RenderExperiments { diffuse_cache: true, ..paths }, 120);
+    // The light goes on after the third surface, so there is a little more of it.
+    assert!(kept > long * 0.98 && kept < long * 1.2, "{long} by paths, {kept} with the cache");
+}
+
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn no_light_comes_through_the_walls_of_a_closed_room() {
+    assert!(vulkan_rt_enabled());
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let mut scene = vec![painted(&mut r, level(4.0, 0.0)), painted(&mut r, level(4.0, 3.0))];
+    // Bright ground just outside, less than a cell away from the floor inside.
+    scene.push(painted(&mut r, level(40.0, -0.1)));
+    for (a, b) in
+        [((-4.0, -4.0), (4.0, -4.0)), ((4.0, -4.0), (4.0, 4.0)), ((4.0, 4.0), (-4.0, 4.0)), ((-4.0, 4.0), (-4.0, -4.0))]
+    {
+        let corner = |(x, y): (f32, f32), z| Vec3::new(x, y, z);
+        scene.push(painted(&mut r, [corner(a, -0.1), corner(b, -0.1), corner(b, 3.0), corner(a, 3.0)]));
+    }
+    let frame = looking_down(1.8);
+    let kept = RenderExperiments { diffuse_bounces: 3, diffuse_cache: true, ..Default::default() };
+    let dark = after(&mut r, &frame, &scene, RenderExperiments { diffuse_cache: false, ..kept }, 60);
+    let cached = after(&mut r, &frame, &scene, kept, 120);
+    assert!(cached < dark + 0.03, "{dark} by paths, {cached} with the cache");
 }
