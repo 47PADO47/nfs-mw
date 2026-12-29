@@ -40,8 +40,8 @@ pub fn lens(frame: &FrameParams) -> Projection {
 }
 
 /// The clear colour: the frame's gamma-space values, which the sRGB target encodes back to the same bytes.
-pub fn clear(frame: &FrameParams, settings: &CameraSettings) -> ClearColorConfig {
-    let [r, g, b] = crate::material::color::scene_rgb(frame.clear_color, settings.post.tonemap);
+pub fn clear(frame: &FrameParams) -> ClearColorConfig {
+    let [r, g, b] = crate::material::color::linear_rgb(frame.clear_color);
     ClearColorConfig::Custom(Color::linear_rgb(r, g, b))
 }
 
@@ -63,7 +63,7 @@ pub fn bundle(frame: &FrameParams, target: RenderTarget, settings: &CameraSettin
             ),
             ..Camera3d::default()
         },
-        Camera { clear_color: clear(frame, settings), ..Default::default() },
+        Camera { clear_color: clear(frame), ..Default::default() },
         target,
         lens(frame),
         pose(frame),
@@ -83,7 +83,7 @@ pub fn follow(commands: &mut Commands, camera: Entity, frame: &FrameParams, sett
     let mut entity = commands.entity(camera);
     entity.insert((lens(frame), pose(frame), MipBias(settings.mip_bias)));
     entity.entry::<Camera>().and_modify({
-        let clear = clear(frame, settings);
+        let clear = clear(frame);
         move |mut camera| camera.clear_color = clear
     });
     crate::post::taa::reset_on_cut(
@@ -94,7 +94,7 @@ pub fn follow(commands: &mut Commands, camera: Entity, frame: &FrameParams, sett
     );
 }
 
-/// Bring every post-process component (bloom, tone mapping, FXAA, SMAA, TAA, `Hdr`) up to `settings`.
+/// Bring every post-process component (bloom, FXAA, SMAA, TAA, `Hdr`) up to `settings`.
 /// Called once right after a camera is spawned (so its very first frame already draws with the effective
 /// settings, not a frame late) and again whenever the settings change.
 ///

@@ -1,7 +1,7 @@
 //! The picture as a whole: exposure, bloom, and the colour look.
 use super::kit::{self, Fmt};
 use super::*;
-use crate::settings::appearance::colour::{Look, NewLook};
+use crate::settings::appearance::colour::Look;
 use crate::settings::appearance::film::Film;
 
 /// The strength an effect starts with when it is switched on.
@@ -12,12 +12,6 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings
     kit::heading(ui, "Colors");
     colours(ui, settings, &d);
     kit::heading(ui, "Exposure and bloom");
-    let own_curve = settings.appearance.colour.modern_look != NewLook::None;
-    kit::needs(ui, !own_curve, "The visual treatment has a curve of its own.", |ui| {
-        let tones = [PostTonemap::Off, PostTonemap::Aces];
-        let help = "Fits bright light into the picture. HDR output uses its own.";
-        kit::pick(ui, "Tone mapping", &mut settings.post_tonemap, &tones, d.post_tonemap, help);
-    });
     let value = &mut settings.appearance.auto_exposure;
     kit::toggle(ui, "Auto exposure", value, d.appearance.auto_exposure, "Adapts to dark and bright places.");
     rule(ui, lab.missing_page(settings, PageSetting::Bloom), |ui| {

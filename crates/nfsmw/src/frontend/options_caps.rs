@@ -96,7 +96,6 @@ impl Setting {
             Setting::Graphics(GraphicsSetting::AmbientOcclusion) => Some("ao"),
             Setting::Upscaler => Some("upscaler"),
             Setting::Post(PostSetting::Aa) => Some("post_aa"),
-            Setting::Post(PostSetting::Tonemap) => Some("post_tonemap"),
             Setting::Renderer(RendererSetting::RayTracing) => Some("ray_tracing"),
             _ => None,
         }

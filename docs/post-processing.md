@@ -1,13 +1,12 @@
 # Post-processing
 
-Three optional effects run on the finished 3D scene: tone mapping, bloom and spatial anti-aliasing.
+Two optional effects run on the finished 3D scene: bloom and spatial anti-aliasing.
 They are separate switches, **all off by default**, so the default image is exactly the one the game
 drew before they existed. The HUD and the menus are drawn afterwards and are never affected.
 The design is in [the spec](specs/post-processing.md).
 
 | Effect | Config key | Environment | Command line | Values (default first) |
 |---|---|---|---|---|
-| Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` |
 | Anti-aliasing | `post_aa` | `NFSMW_POST_AA` | `--post-aa` | `off`, `fxaa`, `smaa`, `taa` |
 | Colour grading strength (of a mod's grading, below) | `grading_strength` | `NFSMW_GRADING_STRENGTH` | `--grading-strength` | `0` to `1` (default `1`) |
 
@@ -15,11 +14,12 @@ Bloom has a strength, `physical_bloom` in the `[appearance.optics]` table: see [
 
 Settings resolve like every other setting: command line, then environment, then the per-user config
 file, then the default. A value that does not parse is ignored (with a warning) and the next layer
-decides. Values are lower case; `ACES`, `on` or `ultra` are rejected.
+decides. Values are lower case; `FXAA`, `on` or `ultra` are rejected. The key `post_tonemap` of older files is ignored: the ACES
+tone mapping it chose is gone, and the picture is as with `off`.
 
 The Video options have Anti-Aliasing on the first page and Bloom on the Advanced page. The change shows at once and is
 saved when you leave the settings screen. In the F12 console, `get post_aa`, `set post_aa fxaa` and the shorthand
-`post_aa fxaa` (likewise `post_tonemap`, and `physical_bloom 30` in percent) read and change the same settings for the run; they are not saved.
+`post_aa fxaa` (likewise `physical_bloom 30`, in percent) read and change the same settings for the run; they are not saved.
 
 `smaa` runs spatial SMAA 1x on native Vulkan/DX12 and on Bevy. `taa` remains Bevy-only
 ([renderers.md](renderers.md)); native logs a downgrade to FXAA for a stored TAA request.
@@ -28,11 +28,6 @@ The Anti-Aliasing menu row cycles only the values the renderer can run. The sepa
 
 ## What each effect does
 
-- **Tone mapping (`aces`).** Applies a filmic ACES curve. The game's colours were authored for a plain
-  clamp, so the curve changes the look on purpose: it adds contrast, desaturates the brightest colours
-  and maps white (1.0) to about 80% grey, so the picture is darker and flatter in the highlights. That
-  is why it is off by default. Exposure is fixed at 1.0 in the game (the renderer API takes any value
-  from 0.1 to 8).
 - **Bloom.** Bright lights glow softly: part of their light is spread over several half-size images and blended back,
   so an even area keeps its brightness. It is native only and not in the Original PC style.
 - **Anti-aliasing (`fxaa`).** Smooths jagged edges and shimmering thin lines of the 3D scene with a
@@ -42,11 +37,11 @@ The Anti-Aliasing menu row cycles only the values the renderer can run. The sepa
 - **Anti-aliasing (`smaa`).** Native SMAA 1x detects edges and computes spatial blending weights
   on the display image after upscaling. It has no jitter or frame history. The UI is drawn afterwards.
 
-The effects run in a fixed order: bloom, tone mapping, anti-aliasing. Anti-aliasing comes last so it
+The effects run in a fixed order: bloom, the [colour look](colour-looks.md), anti-aliasing. Anti-aliasing comes last so it
 sees the final colours. The speed and pursuit radial blur is not a setting: the game drives it each frame,
 and it runs after these effects, before the speedbreaker vignette and the HUD. It is in the chain only
 while the blur is on, so it costs nothing otherwise (see [speed effects](specs/speed-effects.md), section 4a). Each effect that is off costs nothing: no pass is created for it. With all
-three off the scene is drawn straight into the window; bloom and tone mapping draw it in a 16-bit float
+of them off the scene is drawn straight into the window; bloom draws it in a 16-bit float
 image (twice the memory and bandwidth), FXAA alone in the window's own format.
 
 The native F8 Look tab also offers a separate vignette intensity slider. It
@@ -72,7 +67,6 @@ Screenshots go through the same chain (`--screenshot`), so effects can be compar
 
 ```sh
 nfsmw view-world --drive --drive-script "2" --screenshot base.png
-nfsmw view-world --drive --drive-script "2" --post-tonemap aces --screenshot aces.png
 nfsmw view-world --drive --drive-script "2" --exec "set physical_bloom 30" --screenshot bloom.png
 nfsmw view-world --drive --drive-script "2" --post-aa fxaa --screenshot fxaa.png
 nfsmw view-world --drive --drive-script "2" --exec "set post_aa smaa" --screenshot console.png
@@ -80,13 +74,12 @@ nfsmw view-world --drive --drive-script "2" --exec "set post_aa smaa" --screensh
 
 The renderer's own checks are `cargo test -p blackbox-render` (shader validation, parameter layouts,
 chain planning) and, on a machine with a GPU,
-`cargo test -p blackbox-render -- --ignored post_effects` (flat colours through the curve, light
+`cargo test -p blackbox-render -- --ignored post_effects` (light
 spilling from a bright square, a slanted edge before and after FXAA, the order of the chain).
 
 ## Licences and credits
 
-The tone curve is Krzysztof Narkowicz's published rational fit of the ACES curve. The bloom filters are
-the 13-tap downsample and 3x3 tent upsample described in public conference talks. FXAA is an independent
+The bloom filters are the 13-tap downsample and 3x3 tent upsample described in public conference talks. FXAA is an independent
 implementation of Timothy Lottes' published algorithm; no code of the NVIDIA reference header was
 copied. All shader code is the project's own (MIT OR Apache-2.0).
 

@@ -15,7 +15,7 @@ pub mod reconstruction;
 pub mod render_scale;
 pub mod upscale;
 
-pub use post::{Antialiasing, MAX_EXPOSURE, MIN_EXPOSURE, PostEffect, PostSettings, Tonemap};
+pub use post::{Antialiasing, PostEffect, PostSettings};
 pub use ray_tracing::RayTracing;
 pub use reconstruction::RayReconstruction;
 pub use render_scale::{DEFAULT_RENDER_SCALE, MAX_RENDER_SCALE, MIN_RENDER_SCALE, clamp_render_scale, scaled_size};
@@ -122,14 +122,14 @@ mod tests {
     #[test]
     fn sanitizing_clamps_every_numeric_field() {
         let wild = GraphicsSettings {
-            post: PostSettings { exposure: 100.0, ..PostSettings::default() },
+            post: PostSettings { physical_bloom: 100.0, ..PostSettings::default() },
             render_scale: 9.0,
             upscale_sharpness: f32::NAN,
             vehicle_reflection_brightness: crate::reflection::brightness::VehicleBrightness(9.0),
             ..GraphicsSettings::default()
         };
         let clean = wild.sanitized();
-        assert_eq!(clean.post.exposure, MAX_EXPOSURE);
+        assert_eq!(clean.post.physical_bloom, 1.0);
         assert_eq!(clean.render_scale, MAX_RENDER_SCALE);
         assert_eq!(clean.upscale_sharpness, DEFAULT_UPSCALE_SHARPNESS);
         assert_eq!(clean.vehicle_reflection_brightness.0, 3.0);

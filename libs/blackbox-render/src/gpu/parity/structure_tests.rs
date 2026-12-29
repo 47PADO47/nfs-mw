@@ -3,7 +3,7 @@
 
 use std::sync::MutexGuard;
 
-use blackbox_gfx::{Antialiasing, GraphicsSettings, PostSettings, RenderBackend, RgbaImage, Tonemap, Upscaler};
+use blackbox_gfx::{Antialiasing, GraphicsSettings, PostSettings, RenderBackend, RgbaImage, Upscaler};
 use blackbox_gfx_testkit::scenes::depth_probe::{DISTANCES, ROW_BEHIND, ROW_CROSSING, column_x};
 use blackbox_gfx_testkit::{Mask, SceneId, compare};
 use glam::Vec3;
@@ -205,12 +205,7 @@ fn the_ui_layer_is_never_post_processed_or_scaled() {
     };
     let direct = panel(&mut renderer);
     let heavy = GraphicsSettings {
-        post: PostSettings {
-            tonemap: Tonemap::Aces,
-            physical_bloom: 1.0,
-            antialiasing: Antialiasing::Fxaa,
-            ..PostSettings::default()
-        },
+        post: PostSettings { physical_bloom: 1.0, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() },
         upscaler: Upscaler::Fsr1,
         render_scale: 0.5,
         ..GraphicsSettings::default()

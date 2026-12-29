@@ -19,7 +19,6 @@ mirror_tint = "off"
 motion_blur = true
 motion_blur_strength = 0.2
 post_aa = "smaa"
-post_tonemap = "off"
 rain_droplet_scale = 0.5
 ray_tracing = "high"
 reflection_content = "restored"

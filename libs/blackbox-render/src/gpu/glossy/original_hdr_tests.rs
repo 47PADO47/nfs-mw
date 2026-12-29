@@ -1,5 +1,5 @@
 //! Read the actual HDR scene alpha before the intentionally opaque presentation/capture boundary.
-use blackbox_gfx::{BlendMode, GlossyModel, GraphicsSettings, PostSettings, RenderBackend, Tonemap};
+use blackbox_gfx::{BlendMode, GlossyModel, GraphicsSettings, PostSettings, RenderBackend};
 
 use super::{Fixture, Scene, data, renderer};
 use crate::{Renderer, gpu::test_support};
@@ -144,7 +144,7 @@ fn original_material_alpha_survives_hdr_intermediate_while_presentation_stays_op
     let _gpu = test_support::serial();
     let mut renderer = renderer();
     let resolved = renderer.apply_graphics(&GraphicsSettings {
-        post: PostSettings { tonemap: Tonemap::Aces, ..Default::default() },
+        post: PostSettings { physical_bloom: 0.1, ..Default::default() },
         ..Default::default()
     });
     assert!(resolved.is_exact(), "HDR fixture settings must be supported");

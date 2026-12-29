@@ -7,7 +7,6 @@ fn native() -> Capabilities {
         max_texture_anisotropy: 16,
         antialiasing: AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa]),
         upscalers: UpscalerSet::of(&[Upscaler::Off, Upscaler::Bilinear, Upscaler::Fsr1]),
-        tonemaps: TonemapSet::all(),
         bloom: true,
         local_reflections: true,
         ambient_occlusion: true,
@@ -73,12 +72,7 @@ fn with_aa(aa: Antialiasing, upscaler: Upscaler) -> GraphicsSettings {
 #[test]
 fn a_supported_request_comes_back_unchanged() {
     let request = GraphicsSettings {
-        post: PostSettings {
-            tonemap: Tonemap::Aces,
-            physical_bloom: 0.5,
-            antialiasing: Antialiasing::Fxaa,
-            ..PostSettings::default()
-        },
+        post: PostSettings { physical_bloom: 0.5, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() },
         upscaler: Upscaler::Fsr1,
         render_scale: 0.67,
         ..GraphicsSettings::default()
@@ -282,14 +276,14 @@ fn upscaler_off_draws_at_the_output_size() {
 }
 
 #[test]
-fn missing_tone_mapping_and_bloom_are_turned_off() {
+fn missing_bloom_is_turned_off() {
     let request = GraphicsSettings {
-        post: PostSettings { tonemap: Tonemap::Aces, physical_bloom: 0.5, ..PostSettings::default() },
+        post: PostSettings { physical_bloom: 0.5, ..PostSettings::default() },
         ..GraphicsSettings::default()
     };
     let r = resolve(&request, &Capabilities::baseline("minimal", GraphicsApi::Gl));
-    assert_eq!((r.effective.post.tonemap, r.effective.post.physical_bloom), (Tonemap::Off, 0.0));
-    assert!(r.downgrade_of(Setting::Tonemap).is_some() && r.downgrade_of(Setting::Bloom).is_some());
+    assert_eq!(r.effective.post.physical_bloom, 0.0);
+    assert!(r.downgrade_of(Setting::Bloom).is_some());
 }
 
 #[test]

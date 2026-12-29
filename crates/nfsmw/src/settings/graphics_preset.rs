@@ -7,8 +7,7 @@
 //! tracing it asks for fall back with a logged downgrade (docs/renderers.md).
 
 use super::{
-    Appearance, CarShading, Partial, PostAa, PostTonemap, RayTracingLevel, RenderScale, Settings, SmokeQuality,
-    UpscaleMode,
+    Appearance, CarShading, Partial, PostAa, RayTracingLevel, RenderScale, Settings, SmokeQuality, UpscaleMode,
 };
 
 /// The bloom of the presets that have it: that of the standard look.
@@ -51,7 +50,6 @@ impl GraphicsPreset {
     pub fn layer(self) -> Partial {
         let medium = Partial {
             car_shading: Some(CarShading::Glossy),
-            post_tonemap: Some(PostTonemap::Off),
             post_aa: Some(PostAa::Fxaa),
             render_scale: RenderScale::new(100),
             upscaler: Some(UpscaleMode::Fsr1),
@@ -108,7 +106,6 @@ impl Settings {
     pub(super) fn preset_keys(&self) -> Partial {
         Partial {
             car_shading: Some(self.car_shading),
-            post_tonemap: Some(self.post_tonemap),
             post_aa: Some(self.post_aa),
             render_scale: Some(self.render_scale),
             upscaler: Some(self.upscaler),
@@ -132,7 +129,6 @@ impl Settings {
             *bloom = BLOOM;
         }
         self.car_shading = l.car_shading.unwrap_or(self.car_shading);
-        self.post_tonemap = l.post_tonemap.unwrap_or(self.post_tonemap);
         self.post_aa = l.post_aa.unwrap_or(self.post_aa);
         self.render_scale = l.render_scale.unwrap_or(self.render_scale);
         if !(self.upscaler == UpscaleMode::Auto && l.is_full_size()) {

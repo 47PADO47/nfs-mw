@@ -1,28 +1,5 @@
 //! Which post-process effects run and how strong they are. Pure data: the passes themselves belong to the renderer.
 
-/// How the HDR scene image is mapped to the displayable range.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum Tonemap {
-    /// No curve: the resolve pass clamps to the output range, as before tone mapping existed.
-    #[default]
-    Off,
-    /// A filmic ACES fit (Krzysztof Narkowicz's rational approximation of the ACES RRT+ODT curve). It
-    /// compresses highlights, adds contrast and maps 1.0 to about 0.80, so it visibly darkens an image
-    /// authored for a clamped pipeline.
-    Aces,
-}
-
-impl Tonemap {
-    pub const ALL: [Tonemap; 2] = [Tonemap::Off, Tonemap::Aces];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Aces => "aces",
-        }
-    }
-}
-
 /// Anti-aliasing applied to the render-size image, before any upscaling.
 ///
 /// Which methods exist depends on the renderer (its `Capabilities::antialiasing`): the native
@@ -58,13 +35,9 @@ impl Antialiasing {
 pub enum PostEffect {
     Bloom,
     SceneTreatment,
-    Tonemap,
     Vignette,
     Fxaa,
 }
-
-pub const MIN_EXPOSURE: f32 = 0.1;
-pub const MAX_EXPOSURE: f32 = 8.0;
 
 /// Histogram correction in stops relative to the authored scene.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,7 +69,7 @@ impl AutoExposure {
 
 /// The post-process effects. [`Default`] runs none of them, so the frame is the plain clamped scene.
 ///
-/// The chain order is fixed: bloom, scene treatment, tone mapping, then anti-aliasing (which needs the final,
+/// The chain order is fixed: bloom, scene treatment, then anti-aliasing (which needs the final,
 /// display-range colours), then the renderer's own resolve (and later upscaling) pass.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PostSettings {
@@ -109,11 +82,8 @@ pub struct PostSettings {
     pub vignette: f32,
     /// Grain, lens bend and colour fringes, after upscaling.
     pub film: crate::FilmEffects,
-    /// The look of the finished picture, after the scene treatment and before the tone mapping.
+    /// The look of the finished picture, after the scene treatment.
     pub picture: crate::PictureGrade,
-    pub tonemap: Tonemap,
-    /// Linear scale applied before the tone-mapping curve ([`MIN_EXPOSURE`]..=[`MAX_EXPOSURE`]; 1.0 is neutral).
-    pub exposure: f32,
     /// Procedural solar veil, as a fraction of maximum strength.
     pub sun_glare: f32,
     /// Bloom, as a fraction of its maximum energy-conserving scatter. Zero is off.
@@ -130,8 +100,6 @@ impl Default for PostSettings {
             vignette: 0.0,
             film: crate::FilmEffects::default(),
             picture: crate::PictureGrade::default(),
-            tonemap: Tonemap::Off,
-            exposure: 1.0,
             sun_glare: 0.0,
             physical_bloom: 0.0,
             antialiasing: Antialiasing::Off,
@@ -142,7 +110,6 @@ impl Default for PostSettings {
 impl PostSettings {
     /// The values clamped into their ranges; non-finite values fall back to the defaults.
     pub fn sanitized(self) -> Self {
-        let defaults = Self::default();
         let pick = |v: f32, default: f32, lo: f32, hi: f32| match v.is_finite() {
             true => v.clamp(lo, hi),
             false => default,
@@ -156,18 +123,17 @@ impl PostSettings {
             vignette: pick(self.vignette, 0.0, 0.0, 1.0),
             film: self.film.sanitized(),
             picture: self.picture.sanitized(),
-            exposure: pick(self.exposure, defaults.exposure, MIN_EXPOSURE, MAX_EXPOSURE),
             ..self
         }
     }
 
-    /// Whether an enabled effect needs the scene in HDR (bloom and tone mapping). Anti-aliasing works
+    /// Whether an enabled effect needs the scene in HDR (such as bloom). Anti-aliasing works
     /// on display-range colours, so the scene can be drawn in the surface's own format without it.
     pub fn needs_hdr(&self) -> bool {
         self.auto_exposure.is_some()
             || self.picture.any()
             || self.sun_glare > 0.0
-            || self.effects().iter().any(|e| matches!(e, PostEffect::Bloom | PostEffect::Tonemap))
+            || self.effects().contains(&PostEffect::Bloom)
     }
 
     /// The enabled effects in the order they run.
@@ -179,9 +145,6 @@ impl PostSettings {
         }
         if self.colour_treatment > 0.0 {
             effects.push(PostEffect::SceneTreatment);
-        }
-        if self.tonemap != Tonemap::Off {
-            effects.push(PostEffect::Tonemap);
         }
         if self.vignette > 0.0 {
             effects.push(PostEffect::Vignette);
@@ -206,14 +169,14 @@ mod tests {
     #[test]
     fn effects_run_in_the_documented_order_and_toggle_independently() {
         let all = PostSettings {
-            tonemap: Tonemap::Aces,
+            colour_treatment: 1.0,
             physical_bloom: 0.5,
             antialiasing: Antialiasing::Fxaa,
             ..PostSettings::default()
         };
-        assert_eq!(all.effects(), [PostEffect::Bloom, PostEffect::Tonemap, PostEffect::Fxaa]);
+        assert_eq!(all.effects(), [PostEffect::Bloom, PostEffect::SceneTreatment, PostEffect::Fxaa]);
         let no_bloom = PostSettings { physical_bloom: 0.0, ..all };
-        assert_eq!(no_bloom.effects(), [PostEffect::Tonemap, PostEffect::Fxaa]);
+        assert_eq!(no_bloom.effects(), [PostEffect::SceneTreatment, PostEffect::Fxaa]);
         let only_aa = PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
         assert_eq!(only_aa.effects(), [PostEffect::Fxaa]);
         let only_bloom = PostSettings { physical_bloom: 0.1, ..PostSettings::default() };
@@ -230,26 +193,21 @@ mod tests {
     #[test]
     fn names_are_lower_case_and_in_order() {
         assert_eq!(Antialiasing::ALL.map(Antialiasing::name), ["off", "fxaa", "smaa", "taa"]);
-        assert_eq!(Tonemap::ALL.map(Tonemap::name), ["off", "aces"]);
     }
 
     #[test]
-    fn only_bloom_and_tone_mapping_need_hdr() {
+    fn anti_aliasing_needs_no_hdr_and_bloom_does() {
         assert!(!PostSettings::default().needs_hdr());
         let fxaa = PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
         assert!(!fxaa.needs_hdr());
         assert!(PostSettings { physical_bloom: 0.1, ..fxaa }.needs_hdr());
-        assert!(PostSettings { tonemap: Tonemap::Aces, ..fxaa }.needs_hdr());
     }
 
     #[test]
     fn sanitizing_clamps_and_replaces_non_finite_values() {
         let wild =
-            PostSettings { exposure: 100.0, physical_bloom: -3.0, sun_glare: f32::NAN, ..PostSettings::default() };
+            PostSettings { vignette: 100.0, physical_bloom: -3.0, sun_glare: f32::NAN, ..PostSettings::default() };
         let clean = wild.sanitized();
-        assert_eq!(clean.exposure, MAX_EXPOSURE);
-        assert_eq!((clean.physical_bloom, clean.sun_glare), (0.0, 0.0));
-        assert_eq!(PostSettings { exposure: 0.0, ..PostSettings::default() }.sanitized().exposure, MIN_EXPOSURE);
-        assert_eq!(PostSettings { exposure: f32::INFINITY, ..PostSettings::default() }.sanitized().exposure, 1.0);
+        assert_eq!((clean.vignette, clean.physical_bloom, clean.sun_glare), (1.0, 0.0, 0.0));
     }
 }

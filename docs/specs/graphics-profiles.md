@@ -27,15 +27,15 @@ Custom and existing lighting defaults, with no automatic art change.
 Styles: Original PC (incomplete), Enhanced and Custom. Original selects the
 available original midday treatment, authored shadow overlays and original-style
 car reflections; custom dynamic shadows/AO/clearcoat/ambient additions and
-modern tone mapping/bloom are disabled. Missing original effects remain gaps,
-not inventions. Enhanced retains the current art baseline: ACES, subtle Visual
+modern bloom are disabled. Missing original effects remain gaps,
+not inventions. Enhanced retains the current art baseline: subtle Visual
 Treatment, glossy cars and modern lighting. Custom preserves manual choices.
 A modified baseline displays Custom while retaining its base for quality changes.
 
 Quality Low/Balanced/High/Very High owns map size/range, filtering cost, reflection budget
 and AO budget. Black Box High/Very High select XeGTAO at 80% with depth prefiltering
 when AO is enabled, and preserve deliberately disabled AO. Every level selects
-16x anisotropic filtering. Quality does not change tint, treatment strength, AA or tone mapping.
+16x anisotropic filtering. Quality does not change tint, treatment strength or AA.
 Style selection is explicit. Environment time/rain, audio, camera, frame cap,
 resolution and controls are outside style/quality ownership.
 

@@ -5,7 +5,7 @@
 use blackbox_gfx::{ColourTreatmentOverride, PictureGrade, PictureLook};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{PostTonemap, Settings, VisualTreatment};
+use crate::settings::{Settings, VisualTreatment};
 
 /// How much of the reference treatment the subtle look starts with. Players who like it sit between a fifth and a half.
 const SUBTLE: f32 = 0.34;
@@ -87,7 +87,6 @@ impl Default for Colour {
 pub(in crate::settings) struct Steps {
     pub treatment: f32,
     pub replacement: Option<ColourTreatmentOverride>,
-    pub tonemap: PostTonemap,
     pub picture: PictureGrade,
 }
 
@@ -189,7 +188,6 @@ impl Settings {
                 return Steps {
                     treatment: own.clamp(0.0, 1.0),
                     replacement: self.visual_treatment.parameter_override(),
-                    tonemap: self.post_tonemap,
                     picture: PictureGrade { brighter_nights, ..Default::default() },
                 };
             }
@@ -197,14 +195,9 @@ impl Settings {
             NewLook::Modern => PictureLook::Modern,
             NewLook::Film => PictureLook::Film,
         };
-        // A modern look has a tone curve of its own, so it takes the place of the treatment and the tone mapping.
+        // A modern look has a tone curve of its own, so it takes the place of the treatment.
         let strength = self.colour_strength().unwrap_or_default();
-        Steps {
-            treatment: 0.0,
-            replacement: None,
-            tonemap: PostTonemap::Off,
-            picture: PictureGrade { look, strength, brighter_nights },
-        }
+        Steps { treatment: 0.0, replacement: None, picture: PictureGrade { look, strength, brighter_nights } }
     }
 }
 

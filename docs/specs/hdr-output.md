@@ -28,7 +28,7 @@ After scene effects, FXAA and spatial upscaling, decode extended sRGB,
 apply the pinned PsychoV mapper in linear BT.709 with a BT.2020 target gamut,
 then scale reference white to scRGB nits. SMAA runs on the resulting display image
 before UI, as on the SDR path. Preserve signed BT.709 components and
-values above 1.0 through the final copy. Do not apply the legacy ACES pass too.
+values above 1.0 through the final copy.
 See [PsychoV provenance](../provenance/psychov.md).
 
 The UI is composited last in linear light. Unpremultiply display-encoded UI RGB,

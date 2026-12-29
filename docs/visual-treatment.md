@@ -12,7 +12,7 @@ The default is off and graphics presets leave this experimental preference alone
 Bloom remains an independent setting. No Over Bright glow pass is included.
 
 Local scene luminance is downsampled to quarter resolution and blurred before
-the curves are applied, then composited before bloom, tone mapping and AA.
+the curves are applied, then composited before AA.
 The HUD and menus are unaffected. No temporal history or animated noise is used.
 Missing or invalid look data skips grading and preserves HDR for later effects.
 Luminance targets use the renderer's validated format fallback on non-HDR adapters.

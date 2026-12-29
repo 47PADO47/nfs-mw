@@ -15,7 +15,7 @@ License: MIT OR Apache-2.0.
 |---|---|
 | `api` | `GraphicsApi { Auto, Vulkan, Dx12, Gl }`: which GPU API to draw with (the old `Backend`, still available as an alias) |
 | `backend` | the `RenderBackend` trait every renderer implements |
-| `caps` | `Capabilities`, small enum bitsets (`AaSet`, `UpscalerSet`, `TonemapSet`, `RestartSet`), and the pure `resolve(requested, caps)` |
+| `caps` | `Capabilities`, small enum bitsets (`AaSet`, `UpscalerSet`, `RestartSet`), and the pure `resolve(requested, caps)` |
 | `settings` | `GraphicsSettings`, `PostSettings`, `Antialiasing`, `Upscaler`, `UpscaleQuality`, `RayTracing`, render-scale and upscale helpers |
 | `mesh`, `texture`, `material`, `frame` | the 36-byte `Vertex`, `MeshDesc`, `DrawRange`, `BlendMode`, `Shading`, `TextureDesc`, glossy materials and the lighting rig, `FrameParams`, `Instance`, `FrameStatus` |
 | `effects`, `ui` | the world `EffectLayer` and the 2D `UiLayer` (textured, clipped, premultiplied-alpha triangles, plus persistent GPU mask-composition commands) |

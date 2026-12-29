@@ -24,7 +24,6 @@ fn enhanced_high_keeps_quality_controls_and_calibrated_indirect_balance() {
     assert_eq!(settings.ao, AoQuality::High);
     assert_eq!(settings.ao_intensity, Percent(90));
     assert!(!settings.ao_compare);
-    assert_eq!(settings.post_tonemap, PostTonemap::Off);
     assert_eq!(settings.appearance.optics.physical_bloom, 0.3);
     assert_eq!(settings.post_aa, PostAa::Smaa);
     assert_eq!(settings.visual_treatment, VisualTreatment::Reference);
@@ -44,7 +43,6 @@ fn high_to_low_and_balanced_replaces_all_profile_fields_without_altering_driving
         assert_eq!(actual, expected);
         assert_eq!(after.reflections, direct.reflections);
         assert_eq!(after.ao, direct.ao);
-        assert_eq!(after.post_tonemap, direct.post_tonemap);
         assert!(after.ao_compare, "cost selection preserves the active comparison");
         assert_eq!(after.camera_mode, baseline.camera_mode);
         assert_eq!(after.transmission, baseline.transmission);
@@ -69,9 +67,9 @@ fn startup_request_uses_the_same_profile_as_live_selection_and_runs_once() {
     assert_eq!(app.world().resource::<Settings>().reflections, expected.reflections);
     assert_eq!(app.world().resource::<Settings>().appearance, expected.appearance);
     assert_eq!(app.world().resource::<Settings>().visual_treatment, VisualTreatment::Reference);
-    app.world_mut().resource_mut::<Settings>().post_tonemap = PostTonemap::Off;
+    app.world_mut().resource_mut::<Settings>().reflections = ReflectionQuality::Off;
     app.update();
-    assert_eq!(app.world().resource::<Settings>().post_tonemap, PostTonemap::Off);
+    assert_eq!(app.world().resource::<Settings>().reflections, ReflectionQuality::Off);
 }
 
 #[test]

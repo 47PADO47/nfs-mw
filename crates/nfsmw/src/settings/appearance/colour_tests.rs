@@ -2,13 +2,12 @@ use super::*;
 use crate::settings::appearance::Appearance;
 use crate::settings::post::post_effects;
 use crate::settings::{Partial, VisualStyle};
-use blackbox_gfx::{PostSettings, Tonemap};
+use blackbox_gfx::PostSettings;
 
 fn settings(treatment: VisualTreatment, strength: Option<f32>) -> Settings {
     let mut settings = Settings::from(Partial::default());
     settings.visual_treatment = treatment;
     settings.appearance.treatment_strength = strength;
-    settings.post_tonemap = PostTonemap::Aces;
     settings
 }
 
@@ -28,7 +27,7 @@ fn every_older_choice_is_a_look_with_the_picture_it_had() {
         let post = post_effects(&settings);
         assert_eq!(post.colour_treatment, saved.unwrap_or_else(|| treatment.strength()), "{treatment}");
         assert_eq!(post.colour_treatment_override, treatment.parameter_override(), "{treatment}");
-        assert_eq!((post.tonemap, post.picture), (Tonemap::Aces, PictureGrade::default()), "{treatment}");
+        assert_eq!(post.picture, PictureGrade::default(), "{treatment}");
     }
 }
 
@@ -55,7 +54,7 @@ fn a_modern_look_starts_from_the_untreated_picture_and_has_one_curve() {
         settings.select_colour_look(look);
         settings.set_colour_strength(0.6);
         let post = post_effects(&settings);
-        assert_eq!((post.colour_treatment, post.tonemap), (0.0, Tonemap::Off), "{look}");
+        assert_eq!(post.colour_treatment, 0.0, "{look}");
         assert_eq!((post.picture.look, post.picture.strength), (drawn, 0.6), "{look}");
         // An older build reads only these.
         assert_eq!(settings.visual_treatment, VisualTreatment::Reference);

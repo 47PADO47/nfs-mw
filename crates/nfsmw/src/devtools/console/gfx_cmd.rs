@@ -63,7 +63,6 @@ fn capability_lines(caps: &Capabilities) -> Vec<String> {
     vec![
         format!("  anti-aliasing: {}", names(caps.antialiasing.iter().map(|a| a.name()))),
         format!("  upscalers:     {}", names(caps.upscalers.iter().map(|u| u.name()))),
-        format!("  tone mapping:  {}", names(caps.tonemaps.iter().map(|t| t.name()))),
         format!("  bloom:         {}", yes_no(caps.bloom)),
         format!("  soft shadows:  {}", yes_no(caps.soft_shadows)),
         format!("  ambient AO:    {}", yes_no(caps.ambient_occlusion)),
@@ -82,7 +81,6 @@ fn value_of(setting: Setting, g: &GraphicsSettings) -> String {
         Setting::Upscaler => g.upscaler.name().to_owned(),
         Setting::UpscaleQuality => g.upscale_quality.name().to_owned(),
         Setting::RenderScale => format!("{:.2}", g.render_scale),
-        Setting::Tonemap => g.post.tonemap.name().to_owned(),
         Setting::Bloom if g.post.physical_bloom > 0.0 => format!("{:.2}", g.post.physical_bloom),
         Setting::Bloom => "off".to_owned(),
         Setting::RayTracing => g.ray_tracing.name().to_owned(),

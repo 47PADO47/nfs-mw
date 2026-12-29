@@ -13,7 +13,7 @@ search finds those controls either way.
 | **Overview** | the style, the preset, ray tracing, motion blur, night brightness, your presets, the graphics this session began with |
 | **Video** | upscaling, frame rate, frame generation, window and resolution, HDR |
 | **Advanced** | the quality choices one by one, distances, ray tracing, shadows, wet roads, picture and effects ([graphics-menu.md](graphics-menu.md)) |
-| **Look** | tone mapping, bloom, exposure, visual treatment ([colour-looks.md](colour-looks.md)), vignette, the film camera ([film-effects.md](film-effects.md)) |
+| **Look** | bloom, exposure, visual treatment ([colour-looks.md](colour-looks.md)), vignette, the film camera ([film-effects.md](film-effects.md)) |
 | **Lighting** | the light on cars and world, bounce light, ambient occlusion, every kind of lamp, haze and glow |
 | **Shadows** | the sun's shadows, contact shadows, ray-traced shadows |
 | **Materials** | texture filtering and variation, relief, windows, highlights |
@@ -34,7 +34,7 @@ one page back to the defaults of the style and quality, **Store A** and **Swap A
 ## Style, quality and what is saved
 
 Choose **Original PC (incomplete)** or **Enhanced** as the style. **Performance**, **Balanced**, **High** and **Ultra** (keys 1 to 4) change what
-the quality choices may cost without resetting the colour grade, tone mapping, anti-aliasing or gameplay
+the quality choices may cost without resetting the colour grade, anti-aliasing or gameplay
 preferences; key 0 goes back to what the session began with. Original PC selects the available original midday treatment, single-map projected
 shadows, authored overlays, the original collision sparks and unvaried walls and ground; it does not claim complete original materials, lighting, shadows or weather. Enhanced uses the same authored
 world materials with optional modern lighting. Manual edits show Custom and keep the base style for later quality changes.
@@ -312,8 +312,7 @@ Video offers Auto / On / Off display output and independent peak, scene-white an
 UI-white calibration in nits. Auto requires positive OS HDR confirmation and a
 supported native scRGB surface; other outputs retain SDR with an explanation.
 HDR uses pinned PsychoV and preserves extended highlights through material and
-treatment output. The SDR tone-mapping choice is stored separately and restored
-when HDR is disabled. Save for startup, A/B and startup restores include calibration.
+treatment output. Save for startup, A/B and startup restores include calibration.
 PNG screenshots are SDR previews. See [the HDR contract](specs/hdr-output.md) and
 [PsychoV provenance](provenance/psychov.md). This is a remake enhancement.
 

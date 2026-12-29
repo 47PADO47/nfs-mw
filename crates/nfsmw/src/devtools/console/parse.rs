@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 85] = [
+pub const BUILT_IN: [(&str, &str); 84] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -85,7 +85,6 @@ pub const BUILT_IN: [(&str, &str); 85] = [
         "the color of the tire smoke: red, orange, yellow, green, cyan, blue, purple, pink or hex",
     ),
     ("hud-layout <pc|classic|xbox360>", "change HUD placement and scale"),
-    ("post_tonemap <off|aces>", "filmic tone mapping (darkens the image)"),
     ("auto_exposure <on|off>", "adapt exposure in dark scenes"),
     ("physical_bloom <0..100>", "bloom strength"),
     ("sun_glare <0..100>", "enhanced sun glare strength"),
@@ -148,7 +147,7 @@ pub const BUILT_IN: [(&str, &str); 85] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-pub(super) const SET_SHORTHANDS: [&str; 57] = [
+pub(super) const SET_SHORTHANDS: [&str; 56] = [
     "fps",
     "renderer",
     "vsync",
@@ -186,7 +185,6 @@ pub(super) const SET_SHORTHANDS: [&str; 57] = [
     "bike-steering",
     "radio_hud",
     "radio-hud",
-    "post_tonemap",
     "auto_exposure",
     "physical_bloom",
     "sun_glare",

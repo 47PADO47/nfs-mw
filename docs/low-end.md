@@ -18,7 +18,6 @@ case you want to change one:
 
 ```toml
 car_shading = "simple"      # one light on cars instead of the glossy three-light rig with reflections
-post_tonemap = "off"
 post_aa = "off"
 render_scale = 75           # percent of the window, per axis
 upscaler = "bilinear"       # see "Render scale" below before choosing fsr1
@@ -76,7 +75,6 @@ stands for these settings:
 | Setting | `low` | `medium` | `high` | `ultra` | default (`custom`) |
 |---|---|---|---|---|---|
 | `car_shading` | `simple` | `glossy` | `glossy` | `glossy` | `glossy` |
-| `post_tonemap` | `off` | `off` | `off` | `off` | `off` |
 | bloom, unless one is set | - | - | 30% | 30% | off |
 | `post_aa` | `off` | `fxaa` | `fxaa` | `taa` | `off` |
 | `render_scale` | `75` | `100` | `100` | `100` | `100` |
@@ -125,7 +123,6 @@ at map position 2151,1399 with the car standing still, 900 frames after 300 warm
 | the stack before the direct path, defaults | 2.27 ms | The scene always went through a 16-bit float image and a copy. |
 | `car_shading = simple` | 1.63 ms | About 0.15 ms less here, and no glossy shader, environment cube map, bind groups or pipelines exist. Cars lose the sun highlight and reflections. |
 | `post_aa = fxaa` | 2.80 ms | About +1.0 ms: one full-screen pass, and the scene goes through an offscreen 8-bit image. |
-| `post_tonemap = aces` | 3.30 ms | About +1.5 ms: a full-screen pass and a 16-bit float scene image (twice the memory and bandwidth of 8-bit). |
 | the older bloom, since replaced | 4.17 / 4.2 ms | About +2.4 ms: the 16-bit float image plus a prefilter, five down-samples, five up-samples and a composite. |
 | `render_scale = 75`, `upscaler = bilinear` | 1.83 ms | No change here: this scene is limited by the CPU and the driver, not by pixels (see below). |
 | `render_scale = 50`, `upscaler = bilinear` | 1.58 ms | About 0.2 ms less. |
@@ -157,7 +154,7 @@ What the numbers say, and what they do not:
 ### Memory
 
 A scene drawn into an offscreen image needs a colour image the size of the render area: 4 bytes a pixel in
-the window's format, 8 in 16-bit float (bloom, tone mapping). At 2560x1440 that is 14 MiB or 28 MiB. Post
+the window's format, 8 in 16-bit float (bloom). At 2560x1440 that is 14 MiB or 28 MiB. Post
 effects need up to two more such images; bloom adds about a third of one for its half-size levels. With
 every effect off, no such image exists: only the depth buffer (4 bytes a pixel) is allocated next to the
 window. Images are freed when the setting that needed them is turned off.

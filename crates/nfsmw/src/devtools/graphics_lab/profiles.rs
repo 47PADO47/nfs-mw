@@ -69,7 +69,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
     match lab.tab {
         Tab::Video => super::video::reset(settings),
         Tab::Look => {
-            copy!(d => settings; post_tonemap, visual_treatment);
+            copy!(d => settings; visual_treatment);
             copy!(d.appearance => settings.appearance; auto_exposure, optics, vignette, film, colour);
             settings.appearance.treatment_strength = d.appearance.treatment_strength;
         }

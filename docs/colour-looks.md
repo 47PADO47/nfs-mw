@@ -37,10 +37,9 @@ still shows the treatment.
 | 4 | Bloom | linear | the same |
 | 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before and after | not cut |
 | 6 | **Picture step**: brighter nights, then the look, then its tone curve | linear | no tone curve |
-| 7 | ACES tone mapping, when chosen and no modern look is on | encoded | left out |
-| 8 | Vignette, FXAA, a mod's colour cube, radial blur, spatial upscaling, drops on the lens, film effects | encoded | the same |
-| 9 | Display mapping | clamp | PsychoV in linear light, then the screen's own peak |
-| 10 | SMAA, then the HUD and the menus | display | display |
+| 7 | Vignette, FXAA, a mod's colour cube, radial blur, spatial upscaling, drops on the lens, film effects | encoded | the same |
+| 8 | Display mapping | clamp | PsychoV in linear light, then the screen's own peak |
+| 9 | SMAA, then the HUD and the menus | display | display |
 
 The interface is drawn after all of this, so no look changes its colours.
 

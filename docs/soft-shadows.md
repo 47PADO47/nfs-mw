@@ -47,7 +47,7 @@ Prelit scenery stores baked lighting with no separate direct-sun term. Its shado
 an explicit approximation: retain 35% of baked radiance and attenuate the remaining 65% in
 linear light before fog.
 Applying that attenuation to gamma bytes would darken the already baked scene much too strongly.
-Shadows off with tone mapping off preserves the previous shading, including its brightness cap.
+Shadows off preserves the previous shading, including its brightness cap.
 Recovering original lighting inputs or splitting authored direct and indirect lighting is separate work; the shadow
 visibility calculation can be reused when those inputs are available.
 
@@ -63,24 +63,8 @@ No upstream shader code is copied into the custom material.
 `cargo test --release -p blackbox-bevy-render shadow_tests -- --include-ignored --test-threads=1`.
 It covers Vulkan and DX12 dynamics, runtime quality changes, caster removal, off restoration,
 alpha cutouts, off-camera casters, glossy indirect light, final-cascade fading, deterministic
-spatial PCF with AA off, SMAA/FSR 1 and calibrated ACES midtones/clear/fog, exposure and above-white
-detail. CPU tests cover settings layering, unsupported backends, off-camera caster rejection
+spatial PCF with AA off, and SMAA/FSR 1. CPU tests cover settings layering, unsupported backends, off-camera caster rejection
 and spatial caster selection.
-
-## Display-authored colour and ACES
-
-The original shaders shade in display gamma space; applying scene-referred ACES directly to their
-sRGB decode applies contrast a second time and crushes shadow detail. Only when ACES is selected,
-`material/color.rs` and the material shader calibrate the decoded neutral axis to Bevy's fitted
-RRT/ODT. Reference white maps to 90% display-linear output, leaving room for brighter lighting.
-Above-white prelit values are retained in HDR, and glossy highlights retain their extra range.
-Clear and fog colours use the same calibration, including changes made while running.
-Tone mapping off keeps native byte parity. This is an artistic bridge for SDR-authored assets;
-it does not turn the legacy gamma-space lighting into physically based scene-linear shading.
-Saturated colours still receive ACES's colour mixing and highlight desaturation.
-
-The neutral fit is documented by [Bevy's tone mapping shader](https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_core_pipeline/src/tonemapping.wesl).
-The inverse calibration is derived algebraically; no upstream shader is copied.
 
 ## Vehicle identities
 

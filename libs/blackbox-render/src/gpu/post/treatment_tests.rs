@@ -91,13 +91,6 @@ fn check(backend: wgpu::Backends) {
     chain.set_effects(&gpu.device, settings(true));
     assert!(chain.names().is_empty(), "missing profile adds no colour pass");
     assert!(gpu.run(&mut chain, (16, 16), flat).iter().all(|&p| near(p, [153, 102, 51, 255], 1)));
-    chain.set_effects(&gpu.device, PostSettings { tonemap: Tonemap::Aces, ..settings(true) });
-    let hdr = gpu.run(&mut chain, (16, 16), "return vec4<f32>(1.5,1.5,1.5,1.0);");
-    let expected = byte(aces(1.5));
-    assert!(
-        hdr.iter().all(|&p| near(p, [expected, expected, expected, 255], 2)),
-        "missing look preserves HDR for later effects"
-    );
     chain.set_effects(&gpu.device, PostSettings::default());
     let gain = RgbaImage::new(1, 2, vec![0, 0, 64, 255, 0, 0, 192, 255]).unwrap();
     let identity = ColourTreatment { desaturation: 1.0, black_intensity: 0.0, colour_intensity: 0.0, ..profile() };

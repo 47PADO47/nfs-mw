@@ -12,8 +12,8 @@ use super::{
     Transmission, UiStyle,
 };
 use super::{
-    Monitor, PostAa, PostTonemap, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode,
-    UpscaleQuality, WindowMode,
+    Monitor, PostAa, RayTracingLevel, RenderScale, RendererKind, Resolution, SmokeQuality, UpscaleMode, UpscaleQuality,
+    WindowMode,
 };
 use crate::app::pacing::MaxFps;
 use crate::devtools::{ShowMetrics, ShowReadout};
@@ -79,7 +79,6 @@ pub const LANGUAGE: &str = "NFSMW_LANGUAGE";
 pub const WORLD: &str = "NFSMW_WORLD";
 /// The legacy radio switch. Read only when `NFSMW_UI_STYLE` is unset or invalid.
 pub const RADIO_HUD: &str = "NFSMW_RADIO_HUD";
-pub const POST_TONEMAP: &str = "NFSMW_POST_TONEMAP";
 pub const REFLECTIONS: &str = "NFSMW_REFLECTIONS";
 pub const REFLECTION_CUBE_SIZE: &str = "NFSMW_REFLECTION_CUBE_SIZE";
 pub const REFLECTION_MIRROR_SIZE: &str = "NFSMW_REFLECTION_MIRROR_SIZE";
@@ -222,7 +221,6 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         bike_steering: value(&get, BIKE_STEERING, super::BikeSteering::from_str),
         language: value(&get, LANGUAGE, super::LanguageTag::from_str),
         world: value(&get, WORLD, super::world_id::WorldId::from_str),
-        post_tonemap: value(&get, POST_TONEMAP, PostTonemap::from_str),
         visual_treatment: value(&get, "NFSMW_VISUAL_TREATMENT", super::VisualTreatment::from_str),
         post_aa: value(&get, POST_AA, PostAa::from_str),
         texture_filtering: value(&get, TEXTURE_FILTERING, super::TextureFiltering::from_str),

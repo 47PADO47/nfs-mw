@@ -47,7 +47,6 @@ mod radial_blur_tests;
 pub(in crate::gpu) mod resolve;
 #[cfg(test)]
 mod tests;
-mod tonemap;
 mod treatment;
 mod treatment_composite;
 mod vignette;
@@ -158,14 +157,6 @@ pub(super) trait PostPass {
         false
     }
     fn absorb_vignette(&mut self, _intensity: f32) -> bool {
-        false
-    }
-    fn tonemap_exposure(&self) -> Option<f32> {
-        None
-    }
-
-    /// A true result lets the chain drop the following tone map.
-    fn absorb_tonemap(&mut self, _exposure: Option<f32>) -> bool {
         false
     }
 
@@ -439,7 +430,6 @@ impl PostChain {
             rain.draw(encoder, &scene.color_view, scene.color_format);
         }
         let scene_last = chain.len() == rain_after && (ctx.rain.is_some() || reconstructed && rain_after == 1);
-        fusion::fuse_tonemap(&mut chain, *fuse);
         fusion::fuse_edges(&mut chain, ctx, *fuse, self.settings.vignette);
         extents.clear();
         extents.extend(chain.iter().map(|pass| pass.extent()));

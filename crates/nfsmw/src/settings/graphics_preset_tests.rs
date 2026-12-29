@@ -42,7 +42,7 @@ fn low_is_the_cheap_set_and_high_the_pretty_one() {
     assert_eq!(low.graphics_preset, GraphicsPreset::Low);
     assert_eq!(low.car_shading, CarShading::Simple);
     let bloom = |s: &Settings| s.appearance.optics.physical_bloom;
-    assert_eq!((low.post_tonemap, bloom(&low), low.post_aa), (PostTonemap::Off, 0.0, PostAa::Off));
+    assert_eq!((bloom(&low), low.post_aa), (0.0, PostAa::Off));
     assert_eq!((low.render_scale.percent(), low.upscaler), (75, UpscaleMode::Bilinear));
     assert_eq!(low.smoke_quality, SmokeQuality::Standard);
     assert!(!low.collision_sparks && !low.speed_trails);
@@ -59,7 +59,6 @@ fn every_preset_sets_the_same_keys() {
         let l = p.layer();
         [
             l.car_shading.is_some(),
-            l.post_tonemap.is_some(),
             l.post_aa.is_some(),
             l.render_scale.is_some(),
             l.upscaler.is_some(),
@@ -175,7 +174,7 @@ fn ultra_is_high_plus_temporal_anti_aliasing_and_ray_tracing() {
     assert_eq!(ultra.graphics_preset, GraphicsPreset::Ultra);
     assert_eq!((ultra.post_aa, ultra.ray_tracing), (PostAa::Taa, RayTracingLevel::Medium));
     assert_eq!((high.post_aa, high.ray_tracing), (PostAa::Fxaa, RayTracingLevel::Off));
-    let same = |s: &Settings| (s.car_shading, s.appearance.optics, s.post_tonemap, s.smoke_quality, s.collision_sparks);
+    let same = |s: &Settings| (s.car_shading, s.appearance.optics, s.smoke_quality, s.collision_sparks);
     assert_eq!(same(&high), same(&ultra));
     assert_eq!((ultra.upscaler, ultra.render_scale.percent()), (UpscaleMode::Fsr1, 100), "no temporal upscaler");
 }

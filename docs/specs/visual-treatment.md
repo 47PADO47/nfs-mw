@@ -8,7 +8,7 @@ Sources read: original PC 1.3 shader bytecode and runtime inspection (private),
 ## Inputs and order
 
 The source is the scene before the HUD. Work in the original display-range colour
-space, with scene values clamped to [0, 1]. Visual Treatment precedes optional modern bloom, tone mapping and anti-aliasing.
+space, with scene values clamped to [0, 1]. Visual Treatment follows optional modern bloom and precedes anti-aliasing.
 
 ## Local luminance
 

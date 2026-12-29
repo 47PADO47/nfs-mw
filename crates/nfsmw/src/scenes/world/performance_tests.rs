@@ -33,7 +33,6 @@ fn world_gpu_timings() {
         graphics.post.antialiasing = Antialiasing::Smaa;
         if max_quality {
             graphics.reflections = ReflectionQuality::High;
-            graphics.post.tonemap = blackbox_gfx::Tonemap::Aces;
             graphics.post.colour_treatment = crate::settings::VisualTreatment::Low.strength();
         }
         renderer.apply_graphics(&graphics);

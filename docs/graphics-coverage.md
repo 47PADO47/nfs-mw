@@ -14,7 +14,7 @@ in `settings/appearance/registry.rs` supplies F8 Diagnostics.
 | Authored overlays | Original SHD scenery meshes | These are not complete dynamic shadows |
 | Dynamic/contact shadows | Recovered single-map perspective fit and sun/cloud strength; separate custom cascades, PCSS and contact | Original caster selection, classification, draw strength and vendor filtering/bias |
 | Visual Treatment | Original midday profile; optional custom strength and Reference (mod) parameters | Tunnel exposure, pursuit/cinematic look selection/transitions |
-| Bloom / ACES | Custom enhancements | Original Over Bright |
+| Bloom | Custom enhancement | Original Over Bright |
 | Car reflections | Original-style cubemap, custom budgets | Exact capture policy; separate water path |
 | Wet-road reflections | Authored projected scenery/sky, attached vehicles and optional original blur on native; elapsed-time dampness | Complete original eligibility/LOD/effects, sampler state and live reference routes; Bevy unsupported |
 | Ambient / coat / AO | Custom probe, clearcoat and GTAO | Not original-lighting parity |

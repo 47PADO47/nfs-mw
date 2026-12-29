@@ -21,12 +21,11 @@
 // Bloom: bright light is blurred through a chain of half-size images and spread over the picture. What a pixel gives
 // away is taken from it, so the picture as a whole gets no brighter.
 //
-// params.a = (strength, share of one level, exposure of the fused tone mapping, 0).
+// params.a = (strength, share of one level, 0, 0).
 //   fs_prefilter  scene -> mip 0: the light of bright pixels, 13-tap downsample
 //   fs_down       mip i -> mip i+1: 13-tap downsample (the "dual filter" of the 2014 Call of Duty talk)
 //   fs_up         mip i+1 -> mip i, blended additively: 3x3 tent upsample
 //   fs_composite  scene and mip 0 -> output
-//   fs_composite_tonemap  the same, then the tone mapping of tonemap.wgsl: the two passes fused into one
 
 fn tap(tex: texture_2d<f32>, uv: vec2<f32>) -> vec3<f32> {
     return min(textureSampleLevel(tex, samp, uv, 0.0).rgb, vec3<f32>(8192.0));
@@ -127,18 +126,4 @@ fn fs_composite(in: VsOut) -> @location(0) vec4<f32> {
     let base = textureLoad(src, vec2<i32>(in.clip.xy), 0);
     let glow = textureSampleLevel(src2, samp, in.uv, 0.0).rgb;
     return vec4<f32>(composite_bloom(base.rgb, glow), 1.0);
-}
-
-// The ACES fit of tonemap.wgsl, kept identical to it (a test compares the two texts).
-fn aces(x: vec3<f32>) -> vec3<f32> {
-    let mapped = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
-    return clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-@fragment
-fn fs_composite_tonemap(in: VsOut) -> @location(0) vec4<f32> {
-    let base = textureLoad(src, vec2<i32>(in.clip.xy), 0);
-    let glow = textureSampleLevel(src2, samp, in.uv, 0.0).rgb;
-    let lit = composite_bloom(base.rgb, glow);
-    return vec4<f32>(aces(max(lit, vec3<f32>(0.0)) * params.a.z), 1.0);
 }

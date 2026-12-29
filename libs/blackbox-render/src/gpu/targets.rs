@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn only_bloom_and_tone_mapping_ask_for_hdr() {
+    fn an_effect_that_needs_hdr_gets_it() {
         let hdr = plan_scene(&SceneInputs { passes: true, hdr: true, ..inputs() });
         assert_eq!(hdr.format, HDR_FORMAT);
         let fallback = plan_scene(&SceneInputs { passes: true, hdr: true, hdr_format: BGRA, ..inputs() });

@@ -3,7 +3,7 @@ use crate::{Renderer, gpu::test_support};
 use blackbox_gfx::{
     AoQuality, AoSettings, BlendMode, DrawRange, FrameParams, GraphicsSettings, Instance, MeshDesc, NormalMaterialDesc,
     NormalModel, PixelFormat, PostSettings, Projection, RenderBackend, RenderExperiments, Shading, SurfaceLight,
-    TextureDesc, TextureHandle, Tonemap, Vertex, WindowMaterialDesc,
+    TextureDesc, TextureHandle, Vertex, WindowMaterialDesc,
 };
 use glam::{Mat4, Vec3, Vec4};
 
@@ -281,7 +281,7 @@ fn original_surface_sdr_saturation_precedes_source_blending_in_hdr_intermediate(
     let _gpu = test_support::serial();
     let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
     let resolved = renderer.apply_graphics(&GraphicsSettings {
-        post: PostSettings { tonemap: Tonemap::Aces, ..Default::default() },
+        post: PostSettings { physical_bloom: 0.1, ..Default::default() },
         ..Default::default()
     });
     assert!(resolved.is_exact() && renderer.is_hdr(), "HDR fixture must be supported");

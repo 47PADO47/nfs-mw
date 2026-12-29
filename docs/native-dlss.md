@@ -60,7 +60,7 @@ and supports DLSS normally.
 Select the BlackBox renderer and Vulkan or DX12, then choose DLSS in graphics options.
 Quality modes use the SDK's optimal dimensions. Native selects DLAA. Auto uses
 the SDK's default preset for each mode; the NVIDIA App may override it. The UI is drawn at output
-resolution after DLSS, bloom, tone mapping and other post effects. Captures and
+resolution after DLSS, bloom and other post effects. Captures and
 rear-view mirrors use their existing independent, non-temporal paths.
 Offscreen-only renderers do not advertise DLSS: Streamline needs presentation
 hooks on every frame, so its tests use a real window and swapchain.

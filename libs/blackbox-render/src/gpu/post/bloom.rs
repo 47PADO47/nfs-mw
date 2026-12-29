@@ -29,9 +29,9 @@ pub(super) fn mip_sizes(size: (u32, u32)) -> Vec<(u32, u32)> {
     sizes
 }
 
-/// The parameter block: `a` = (strength, share of one level, exposure of the fused tone mapping, 0).
-pub(super) fn params(strength: f32, levels: usize, exposure: Option<f32>) -> Params {
-    Params { a: [strength, 1.0 / levels.max(1) as f32, exposure.unwrap_or(0.0), 0.0], b: [0.0; 4] }
+/// The parameter block: `a` = (strength, share of one level, 0, 0).
+pub(super) fn params(strength: f32, levels: usize) -> Params {
+    Params { a: [strength, 1.0 / levels.max(1) as f32, 0.0, 0.0], b: [0.0; 4] }
 }
 
 struct Level {
@@ -70,8 +70,6 @@ impl Chain {
 pub(super) struct BloomPass {
     filter: Filter,
     strength: f32,
-    /// The exposure of the tone mapping run as part of the composite draw, when the next pass was fused in.
-    tonemap: Option<f32>,
     /// One chain per scene size and format, so a frame at each view size keeps its own.
     chain: SizedPair<((u32, u32), wgpu::TextureFormat), Chain>,
 }
@@ -79,7 +77,7 @@ pub(super) struct BloomPass {
 impl BloomPass {
     pub(super) fn new(device: &wgpu::Device, settings: &PostSettings, cache: Option<&wgpu::PipelineCache>) -> Self {
         let filter = Filter::new(device, "bloom", &bloom_wgsl()).with_pipeline_cache(cache.cloned());
-        Self { filter, strength: settings.physical_bloom, tonemap: None, chain: SizedPair::new() }
+        Self { filter, strength: settings.physical_bloom, chain: SizedPair::new() }
     }
 }
 
@@ -92,16 +90,11 @@ impl PostPass for BloomPass {
         self.strength = settings.physical_bloom;
     }
 
-    fn absorb_tonemap(&mut self, exposure: Option<f32>) -> bool {
-        self.tonemap = exposure;
-        true
-    }
-
     fn encode(&mut self, ctx: &PassContext<'_>, io: &PassIo<'_>, encoder: &mut wgpu::CommandEncoder) {
         let format = ctx.scene.color_format;
-        let Self { filter, strength, tonemap, chain } = self;
+        let Self { filter, strength, chain } = self;
         let chain = chain.get_or_make((io.input_size, format), || Chain::new(ctx.device, io.input_size, format));
-        filter.set_params(ctx.queue, &params(*strength, chain.levels.len(), *tonemap));
+        filter.set_params(ctx.queue, &params(*strength, chain.levels.len()));
         let levels = &chain.levels;
         let mut draw = |entry, src, target: &wgpu::TextureView, blend| {
             let draw = Draw { entry, src, src2: src, target, format, blend };
@@ -118,10 +111,7 @@ impl PostPass for BloomPass {
             draw("fs_up", &pair[1].view, &pair[0].view, Blend::Add);
         }
         let composite = Draw {
-            entry: match tonemap {
-                Some(_) => "fs_composite_tonemap",
-                None => "fs_composite",
-            },
+            entry: "fs_composite",
             src: io.input,
             src2: &levels[0].view,
             target: io.output,
