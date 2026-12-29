@@ -27,6 +27,7 @@ bevy_tasks.workspace = true
 bevy_time.workspace = true
 bevy_window.workspace = true
 bevy_winit.workspace = true
+winit.workspace = true
 blackbox-aems.workspace = true
 blackbox-bevy-render = { workspace = true, optional = true }
 blackbox-anim.workspace = true
@@ -104,7 +105,7 @@ epaint_default_fonts = "0.36.2"
 
 [build-dependencies]
 # The executable's icon resource (build.rs), Windows only.
-winres = "0.1"
+winresource.workspace = true
 
 [features]
 flicker = ["blackbox-render/presented-frames"]
