@@ -12,10 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::git;
 
-const CATALOGUE: &str = "crates/nfsmw/i18n/";
-const CODE: &str = "crates/nfsmw/src/";
+const PROJECTS: &[(&str, bool)] = &[("crates/nfsmw", false), ("crates/nfsmw-launcher", true)];
 /// How the code asks for a message: the id follows one of these.
-const CALLS: &[&str] = &["t!(\"", "Text::key(\"", "Text::Key(\"", "Title::Key(\"", "i18n::text(\""];
+const CALLS: &[&str] = &["t!(", "Text::key(", "Text::Key(", "Title::Key(", "i18n::text("];
 
 /// A locale's messages: id to the variables its text uses.
 type Messages = BTreeMap<String, BTreeSet<String>>;
@@ -23,59 +22,92 @@ type Messages = BTreeMap<String, BTreeSet<String>>;
 /// Checks the working tree: every tracked file and every untracked one `git add .` could pick up.
 pub fn run() -> Result<bool, String> {
     let files = git::files_to_check(false)?;
+    let mut ok = true;
+    for &(project, launcher) in PROJECTS {
+        ok &= check(&files, project, launcher)?;
+    }
+    Ok(ok)
+}
+
+fn check(files: &[String], project: &str, launcher: bool) -> Result<bool, String> {
+    let catalog_root = format!("{project}/i18n/");
+    let code_root = format!("{project}/src/");
     let mut catalogue: BTreeMap<String, Messages> = BTreeMap::new();
     let mut code = String::new();
-    for path in &files {
-        let wanted = (path.starts_with(CATALOGUE) && path.ends_with(".ftl"))
-            || (path.starts_with(CODE) && path.ends_with(".rs"));
+    for path in files {
+        let wanted = (path.starts_with(&catalog_root) && path.ends_with(".ftl"))
+            || (path.starts_with(&code_root) && path.ends_with(".rs"));
         if !wanted {
             continue;
         }
         let Some(bytes) = git::read(path, false)? else { continue };
         let text = String::from_utf8_lossy(&bytes);
-        if let Some(rest) = path.strip_prefix(CATALOGUE).filter(|_| path.ends_with(".ftl")) {
+        if let Some(rest) = path.strip_prefix(&catalog_root).filter(|_| path.ends_with(".ftl")) {
             let locale = rest.split('/').next().unwrap_or_default().to_owned();
             catalogue.entry(locale).or_default().extend(messages(&text));
             continue;
         }
-        if path.starts_with(CODE) && path.ends_with(".rs") {
+        if path.starts_with(&code_root) && path.ends_with(".rs") {
             code.push_str(&text);
             code.push('\n');
         }
     }
-    let problems = problems(&catalogue, &code);
+    let problems = problems(&catalogue, &code, launcher);
     for problem in &problems {
-        eprintln!("i18n-check: {problem}");
+        eprintln!("i18n-check ({project}): {problem}");
     }
     if problems.is_empty() {
         let count = catalogue.get("en").map_or(0, BTreeMap::len);
-        eprintln!("i18n-check: {count} English message(s) OK");
+        eprintln!("i18n-check ({project}): {count} English message(s) OK");
     }
     Ok(problems.is_empty())
 }
 
-fn problems(catalogue: &BTreeMap<String, Messages>, code: &str) -> Vec<String> {
+fn problems(catalogue: &BTreeMap<String, Messages>, code: &str, launcher: bool) -> Vec<String> {
     let empty = Messages::new();
     let english = catalogue.get("en").unwrap_or(&empty);
     let mut out = Vec::new();
+    let table = |id: &str| launcher && id.starts_with("table-");
     for id in asked(code) {
+        if table(&id) {
+            continue;
+        }
         if !english.contains_key(&id) {
-            out.push(format!("the code asks for `{id}`, which crates/nfsmw/i18n/en/ does not have"));
+            out.push(format!("the code asks for `{id}`, which i18n/en/ does not have"));
         }
     }
     for id in english.keys() {
+        if table(id) {
+            out.push(format!("en: `{id}` belongs only in the Russian catalogue"));
+            continue;
+        }
         if !code.contains(&format!("\"{id}\"")) {
             out.push(format!("en: `{id}` is not used by the code"));
         }
     }
     for (locale, messages) in catalogue.iter().filter(|(locale, _)| locale.as_str() != "en") {
         for (id, variables) in messages {
+            if table(id) && locale == "ru" {
+                continue;
+            }
             let Some(known) = english.get(id) else {
                 out.push(format!("{locale}: `{id}` is not an English message"));
                 continue;
             };
             for variable in variables.difference(known) {
                 out.push(format!("{locale}: `{id}` uses ${variable}, which the English message does not have"));
+            }
+        }
+    }
+    if launcher {
+        let russian = catalogue.get("ru").unwrap_or(&empty);
+        for (id, vars) in english.iter().filter(|(id, _)| !table(id)) {
+            let Some(translated) = russian.get(id) else {
+                out.push(format!("ru: missing `{id}`"));
+                continue;
+            };
+            for variable in vars.difference(translated) {
+                out.push(format!("ru: `{id}` is missing ${variable}"));
             }
         }
     }
@@ -92,7 +124,7 @@ fn asked(code: &str) -> BTreeSet<String> {
             if joined {
                 continue;
             }
-            let rest = &code[at + call.len()..];
+            let Some(rest) = code[at + call.len()..].trim_start().strip_prefix('"') else { continue };
             let Some(end) = rest.find('"') else { continue };
             // An empty key is a placeholder that is never shown (the Mods rows' titles are the mods' own labels).
             if end == 0 {
@@ -162,7 +194,8 @@ mod tests {
 
     #[test]
     fn finds_what_the_code_asks_for() {
-        let code = r#"t!("back"); Text::key("votes"); t!("lan-votes", n = 3); let x = "other"; format!("{x}");"#;
+        let code = r#"t!("back"); Text::key("votes"); t!(
+"lan-votes", n = 3); let x = "other"; format!("{x}");"#;
         assert_eq!(asked(code).into_iter().collect::<Vec<_>>(), ["back", "lan-votes", "votes"]);
     }
 
@@ -171,11 +204,40 @@ mod tests {
         let found = problems(
             &catalogue(&[("en", EN), ("de", "back = Zurück\nvotes = { $count }\nextra = x")]),
             r#"t!("back"); t!("missing"); match k { _ => "votes" }"#,
+            false,
         );
         assert!(found.iter().any(|p| p.contains("`missing`")));
         assert!(found.iter().any(|p| p.contains("de: `extra`")));
         assert!(found.iter().any(|p| p.contains("$count")));
         assert!(!found.iter().any(|p| p.contains("en: `votes` is not used")));
         assert_eq!(found.len(), 3, "{found:?}");
+    }
+
+    #[test]
+    fn launcher_catalogue_has_russian_equivalents_with_the_same_variables() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/nfsmw-launcher/i18n");
+        let read_locale = |locale: &str| {
+            let mut all = Messages::new();
+            for entry in std::fs::read_dir(root.join(locale)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_some_and(|ext| ext == "ftl") {
+                    all.extend(messages(&std::fs::read_to_string(path).unwrap()));
+                }
+            }
+            all
+        };
+        let ru = read_locale("ru");
+        for (id, english) in read_locale("en") {
+            assert_eq!(ru.get(&id), Some(&english), "Russian message {id}");
+        }
+    }
+
+    #[test]
+    fn launcher_requires_every_russian_message_and_its_variables() {
+        let code = r#"t!("back"); t!("votes", n = 3); t!("table-dynamic");"#;
+        let found = problems(&catalogue(&[("en", EN), ("ru", "votes = Голоса\ntable-dynamic = Строка")]), code, true);
+        assert_eq!(found, ["ru: missing `back`", "ru: `votes` is missing $n"]);
+        let complete = "back = Назад\nvotes = { $n }\ntable-dynamic = Строка";
+        assert!(problems(&catalogue(&[("en", EN), ("ru", complete)]), code, true).is_empty());
     }
 }

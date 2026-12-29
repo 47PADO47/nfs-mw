@@ -1,5 +1,6 @@
 //! Game files → Xbox 360 imports. Each pack is an independent, removable mod.
 
+use crate::i18n::t;
 use eframe::egui::{self, Context, ScrollArea, Ui, ViewportCommand};
 use std::path::PathBuf;
 
@@ -34,7 +35,7 @@ impl App {
         if let Some(result) = take(&mut self.xbox.checking) {
             match result {
                 Ok(path) => self.xbox.image = Some(path),
-                Err(message) => self.message = Some((Mark::Bad, message)),
+                Err(message) => self.message = Some((Mark::Bad, t!("xbox-disc-error", error = message))),
             }
         }
         if self.xbox.installing.is_none() {
@@ -64,16 +65,16 @@ impl App {
         self.adding = Some(Job::start(ctx, move |p| match xbox::install(&image, &pc, &mods, part, p) {
             Ok(()) => Ok(crate::app::Done::Added(part.id().into())),
             Err(_) if p.stopped() => Ok(crate::app::Done::Cancelled),
-            Err(error) => Err(format!("{error:#}")),
+            Err(error) => Err(t!("xbox-import-error", error = format!("{error:#}"))),
         }));
     }
 
     pub fn show_xbox(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            widgets::title(ui, "Xbox 360 imports");
+            widgets::title(ui, t!("xbox-imports"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(self.xbox.installing.is_none(), |ui| {
-                    if widgets::button_sized(ui, Tone::Plain, "Back to game files", 15.).clicked() {
+                    if widgets::button_sized(ui, Tone::Plain, t!("xbox-back"), 15.).clicked() {
                         self.xbox.open = false;
                         self.message = None;
                     }
@@ -83,16 +84,16 @@ impl App {
         ScrollArea::vertical().id_salt("xbox").auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(760.);
             self.show_message(ui);
-            widgets::section(ui, "Your disc");
-            widgets::text(ui, "Choose or drop the ISO of your own Most Wanted (2005) Xbox 360 USA disc.");
-            widgets::quiet(ui, "The PC game is still required. Your disc image and PC files stay unchanged.");
+            widgets::section(ui, t!("xbox-disc"));
+            widgets::text(ui, t!("xbox-pick-disc"));
+            widgets::quiet(ui, t!("xbox-disc-help"));
             ui.add_space(6.);
             ui.horizontal(|ui| {
                 let busy = self.adding.is_some() || self.xbox.checking.is_some();
                 ui.add_enabled_ui(!busy, |ui| {
                     let (tone, label) = match self.xbox.image.is_some() {
-                        true => (Tone::Plain, "Change ISO"),
-                        false => (Tone::Main, "Choose ISO"),
+                        true => (Tone::Plain, t!("xbox-change-iso")),
+                        false => (Tone::Main, t!("xbox-choose-iso")),
                     };
                     if widgets::button(ui, tone, label).clicked() {
                         self.pick(ui.ctx(), Pick::Xbox);
@@ -100,43 +101,34 @@ impl App {
                 });
                 if let Some(path) = &self.xbox.image {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    widgets::marked(ui, Mark::Good, &format!("USA edition verified  ·  {name}"));
+                    widgets::marked(ui, Mark::Good, t!("xbox-disc-verified", name = name.as_ref()));
                 }
                 if self.xbox.checking.is_some() {
-                    widgets::quiet(ui, "Checking the disc…");
+                    widgets::quiet(ui, t!("xbox-check-disc"));
                 }
             });
             ui.add_space(10.);
-            widgets::section(ui, "Local mods");
+            widgets::section(ui, t!("xbox-local-mods"));
             if !self.is_ready() {
-                widgets::marked(ui, Mark::Caution, "Choose your PC game folder in Game files first.");
+                widgets::marked(ui, Mark::Caution, t!("xbox-pc-first"));
             }
             if self.running.is_some() {
-                widgets::marked(ui, Mark::Caution, "Close the game before changing mods.");
+                widgets::marked(ui, Mark::Caution, t!("close-game-for-mods"));
             }
             for part in [Part::Vinyls, Part::World, Part::Movies] {
                 ui.push_id(part.id(), |ui| widgets::card(ui, |ui| self.art_card(ui, part)));
                 ui.add_space(6.);
             }
-            widgets::quiet(
-                ui,
-                "Higher-priority artwork and custom PC movies keep their place. Manage these imports under Mods.",
-            );
-            widgets::quiet(ui, "These files are for your own use. The mod packager excludes them.");
+            widgets::quiet(ui, t!("xbox-priority"));
+            widgets::quiet(ui, t!("xbox-own-use"));
         });
     }
 
     fn art_card(&mut self, ui: &mut Ui, part: Part) {
         let (label, detail, cost) = match part {
-            Part::Vinyls => {
-                ("Car vinyls", "1,024 × 1,024 vinyls and masks for 43 cars", "1.15 GB  ·  About 1–3 minutes")
-            }
-            Part::World => ("World and sky", "72 scenery textures and 8 sky images", "41 MB  ·  A few seconds"),
-            Part::Movies => (
-                "Movies",
-                "27 films in 720p and 5 tutorials in 576p on Windows",
-                "1.17 GB  ·  A few seconds on SSD  ·  26 movies with optional 5.1 audio",
-            ),
+            Part::Vinyls => (t!("xbox-vinyls"), t!("xbox-vinyls-info"), t!("xbox-vinyls-size")),
+            Part::World => (t!("xbox-world"), t!("xbox-world-info"), t!("xbox-world-size")),
+            Part::Movies => (t!("xbox-movies"), t!("xbox-movies-info"), t!("xbox-movies-size")),
         };
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -154,11 +146,11 @@ impl App {
                 if let Some(item) = self.library.items.iter().find(|m| m.row.id == part.id()) {
                     ui.vertical(|ui| {
                         let state = match item.row.loaded {
-                            true => "Installed",
-                            false => "Installed · Off",
+                            true => t!("installed"),
+                            false => t!("xbox-installed-off"),
                         };
                         widgets::marked(ui, Mark::of(item.row.loaded), state);
-                        if widgets::button_sized(ui, Tone::Plain, "Remove", 15.).clicked() {
+                        if widgets::button_sized(ui, Tone::Plain, t!("remove"), 15.).clicked() {
                             self.dialog = Some(Dialog::Remove {
                                 name: item.row.title.clone(),
                                 dir: item.dir.clone(),
@@ -169,7 +161,7 @@ impl App {
                     return;
                 }
                 ui.add_enabled_ui(self.is_ready() && self.xbox.image.is_some(), |ui| {
-                    if widgets::button(ui, Tone::Main, "Import").clicked() {
+                    if widgets::button(ui, Tone::Main, t!("import")).clicked() {
                         self.import_art(ui.ctx(), part);
                     }
                 });
@@ -182,12 +174,12 @@ impl App {
             widgets::progress(ui, fraction);
             ui.horizontal(|ui| {
                 if job.progress.stopped() {
-                    widgets::quiet(ui, "Cancelling…");
+                    widgets::quiet(ui, t!("cancelling"));
                     return;
                 }
                 let done = fraction.unwrap_or_default() * 100.;
-                widgets::strong(ui, format!("Importing  {done:.0}%"));
-                if widgets::button_sized(ui, Tone::Plain, "Cancel", 15.).clicked() {
+                widgets::strong(ui, t!("xbox-importing", percent = format!("{done:.0}")));
+                if widgets::button_sized(ui, Tone::Plain, t!("cancel"), 15.).clicked() {
                     job.progress.stop();
                 }
             });

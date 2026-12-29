@@ -1,6 +1,7 @@
 //! Partial reads address only pinned DEFLATE payloads. Validate decoded sizes
 //! and SHA-256 independently. Never extract a name supplied by the archive.
 use super::{Entry, Pack};
+use crate::i18n::t;
 use crate::{
     job::Progress,
     sources::net::{Fetch, Github},
@@ -62,7 +63,7 @@ fn save(dir: &Path, file: &Entry, input: impl Read, p: &Progress) -> Result<()> 
         out.write_all(&buf[..n])?;
     }
     drop(out);
-    ensure!(file.valid(dir), "Downloaded file did not match the release.");
+    ensure!(file.valid(dir), t!("download-mismatch"));
     Ok(())
 }
 
@@ -107,7 +108,7 @@ fn download(pack: &Pack, dir: &Path, p: &Progress, source: &dyn Source) -> Resul
     p.set_total(pack.size);
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     copy(source.full(pack)?, tmp.as_file_mut(), pack.size, p)?;
-    ensure!(hash(tmp.path())? == pack.sha256, "The archive checksum did not match.");
+    ensure!(hash(tmp.path())? == pack.sha256, t!("download-checksum"));
     p.set_total(0);
     let mut zip = ZipArchive::new(tmp.reopen()?)?;
     for entry in &pack.files {

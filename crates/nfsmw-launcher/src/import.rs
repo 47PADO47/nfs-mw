@@ -2,6 +2,7 @@
 //! or in ordinary zip archives, as on the retail discs. Another installer is not opened: the player then installs the game as usual and
 //! picks the folder.
 
+use crate::i18n::t;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -37,22 +38,18 @@ enum Source {
 /// Copy the game out of `images` to a new folder in `into`, and return that folder. Nothing is left behind when it fails.
 pub fn run(images: &[PathBuf], into: &Path, progress: &Progress) -> Result<PathBuf> {
     let target = into.join(FOLDER);
-    ensure!(
-        !target.exists(),
-        "{} is already there. Pick another place, or pick that folder as the game.",
-        target.display()
-    );
+    ensure!(!target.exists(), t!("copy-exists", path = target.display().to_string()));
     let discs: Vec<Image> =
         images.iter().map(|path| Image::open(path).with_context(|| file_name(path))).collect::<Result<_>>()?;
     refuse_consoles(&discs)?;
     let mut archives = open_archives(&discs)?;
     let items = plan(&discs, &mut archives)?;
     let total: u64 = items.iter().map(|item| item.size).sum();
-    ensure!(total <= MOST_BYTES, "these discs hold more than the game ever did, so they are not copied");
+    ensure!(total <= MOST_BYTES, t!("copy-size-limit"));
     progress.set_total(total);
 
     let partial = into.join(format!("{FOLDER}.partial"));
-    ensure!(!partial.exists(), "{} is left from an earlier try. Delete it and try again.", partial.display());
+    ensure!(!partial.exists(), t!("copy-leftover", path = partial.display().to_string()));
     let copied = copy(&discs, &mut archives, &items, &partial, progress)
         .and_then(|()| std::fs::rename(&partial, &target).context("putting the copied folder in place"));
     if let Err(error) = copied {
@@ -71,12 +68,12 @@ fn refuse_consoles(discs: &[Image]) -> Result<()> {
     for disc in discs {
         let has = |name: &str| disc.files().iter().any(|entry| entry.path.eq_ignore_ascii_case(name));
         let console = match disc.volume().to_ascii_uppercase() {
-            volume if volume.contains("XBOX") => Some("the Xbox"),
-            _ if has("SYSTEM.CNF") => Some("the PlayStation 2"),
+            volume if volume.contains("XBOX") => Some("xbox"),
+            _ if has("SYSTEM.CNF") => Some("ps2"),
             _ => None,
         };
         if let Some(console) = console {
-            bail!("{} is a disc for {console}. The game needs the files of the PC version.", file_name(disc.path()));
+            bail!(t!("copy-console-disc", file = file_name(disc.path()), console = console));
         }
     }
     Ok(())
@@ -126,10 +123,7 @@ fn plan(discs: &[Image], archives: &mut [ZipArchive<Section>]) -> Result<Vec<Ite
         folder = folder.or_else(|| game_folder(names.iter().map(String::as_str)));
     }
     let Some(folder) = folder else {
-        bail!(
-            "the game's files are not on this disc in a form the launcher can copy. If the game came on more discs, pick all \
-             images together. Otherwise install the game from the disc first, then pick the folder it was installed to."
-        );
+        bail!(t!("copy-disc-install-first"));
     };
     for (number, archive) in archives.iter_mut().enumerate() {
         for index in 0..archive.len() {
@@ -137,10 +131,7 @@ fn plan(discs: &[Image], archives: &mut [ZipArchive<Section>]) -> Result<Vec<Ite
             if file.is_dir() {
                 continue;
             }
-            ensure!(
-                !file.encrypted(),
-                "the files on this disc are locked with a password. Install the game from the disc first."
-            );
+            ensure!(!file.encrypted(), t!("copy-disc-password"));
             let name = file.name()?.replace('\\', "/");
             let Some(rest) = name.strip_prefix(&folder) else { continue };
             add(&mut items, &mut taken, Source::Zipped { archive: number, index }, rest, file.size())?;
@@ -151,8 +142,7 @@ fn plan(discs: &[Image], archives: &mut [ZipArchive<Section>]) -> Result<Vec<Ite
 
 /// Add a file, unless an earlier disc had it already.
 fn add(items: &mut Vec<Item>, taken: &mut BTreeSet<String>, from: Source, name: &str, size: u64) -> Result<()> {
-    let to =
-        safe_path::relative(name).with_context(|| format!("the name {name:?} on the disc is not a plain file name"))?;
+    let to = safe_path::relative(name).with_context(|| t!("copy-bad-name", name = format!("{name:?}")))?;
     if taken.insert(to.to_string_lossy().to_ascii_lowercase().replace('\\', "/")) {
         items.push(Item { from, to, size });
     }
@@ -162,11 +152,7 @@ fn add(items: &mut Vec<Item>, taken: &mut BTreeSet<String>, from: Source, name: 
 fn checked(items: Vec<Item>, taken: &BTreeSet<String>) -> Result<Vec<Item>> {
     let missing: Vec<&str> =
         SPEC.required_files.iter().copied().filter(|file| !taken.contains(&file.to_ascii_lowercase())).collect();
-    ensure!(
-        missing.is_empty(),
-        "not all of the game is on the picked discs; missing: {}. If the game came on more discs, pick all images together.",
-        missing.join(", ")
-    );
+    ensure!(missing.is_empty(), t!("copy-missing-files", files = missing.join(", ")));
     Ok(items)
 }
 
@@ -201,11 +187,11 @@ pub fn pour(mut from: impl Read, to: &Path, size: u64, progress: &Progress) -> R
         if read == 0 {
             break;
         }
-        left = left.checked_sub(read as u64).context("the file is larger than the disc says")?;
+        left = left.checked_sub(read as u64).with_context(|| t!("copy-file-larger"))?;
         file.write_all(&buffer[..read])?;
         progress.add(read as u64);
     }
-    ensure!(left == 0, "the file is cut short");
+    ensure!(left == 0, t!("copy-file-short"));
     Ok(())
 }
 

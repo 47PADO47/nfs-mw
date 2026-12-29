@@ -2,6 +2,7 @@
 //! file and is never taken from one (`nfsmw_config::settings::shared`). An import is checked as a whole first, and the settings from
 //! before it stay beside the config file.
 
+use crate::i18n::t;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -42,7 +43,7 @@ pub struct Undo {
 pub fn export(config: &Path, ray_tracing: bool, to: &Path) -> Result<()> {
     let mine = config::read(config)?;
     let mut settings = shared::split(&mine).0;
-    ensure!(!settings.is_empty(), "there are no settings to export yet");
+    ensure!(!settings.is_empty(), t!("export-no-settings"));
     if look::has_look(&mine) {
         look::mark(&mut settings);
     }
@@ -62,24 +63,24 @@ pub fn look(config: &Path, ray_tracing: bool, from: &Path) -> Result<Incoming> {
     let mut bytes = Vec::new();
     let file = File::open(from).with_context(|| format!("opening {}", from.display()))?;
     file.take(MOST_BYTES + 1).read_to_end(&mut bytes).with_context(|| format!("reading {}", from.display()))?;
-    ensure!(bytes.len() as u64 <= MOST_BYTES, "the file is far too big for one with settings");
-    let not_ours = "this is not a file with settings from this launcher";
-    let text = String::from_utf8(bytes).ok().context(not_ours)?;
-    let mut file: Table = text.trim_start_matches('\u{feff}').parse::<Table>().ok().context(not_ours)?;
-    ensure!(config::text(&file, "format") == Some(FORMAT), not_ours);
+    ensure!(bytes.len() as u64 <= MOST_BYTES, t!("import-too-big"));
+    let not_ours = || t!("import-wrong-file");
+    let text = String::from_utf8(bytes).ok().with_context(not_ours)?;
+    let mut file: Table = text.trim_start_matches('\u{feff}').parse::<Table>().ok().with_context(not_ours)?;
+    ensure!(config::text(&file, "format") == Some(FORMAT), not_ours());
     match file.get("version").and_then(Value::as_integer) {
         Some(VERSION) => {}
-        Some(newer) if newer > VERSION => bail!("the file comes from a newer version of the launcher"),
-        _ => bail!(not_ours),
+        Some(newer) if newer > VERSION => bail!(t!("import-newer-launcher")),
+        _ => bail!(not_ours()),
     }
-    let Some(Value::Table(settings)) = file.remove("settings") else { bail!(not_ours) };
+    let Some(Value::Table(settings)) = file.remove("settings") else { bail!(not_ours()) };
     let settings = shared::split(&settings).0;
-    ensure!(!settings.is_empty(), "the file holds no settings");
+    ensure!(!settings.is_empty(), t!("import-empty"));
     let mine = config::read(config)?;
     let known = basics::SETTINGS.iter().chain(advanced::settings());
     let odd = known.filter(|setting| setting.is_odd(&settings)).map(|setting| setting.key.to_owned());
     if let Some(key) = odd.chain(shared::clash(&mine, &settings)).next() {
-        bail!("the file is damaged: {key} has a value that cannot be right");
+        bail!(t!("import-invalid-key", key = key));
     }
     let tracing = file.get("launcher").and_then(|own| own.get("ray_tracing")).and_then(Value::as_bool);
     let changes =
@@ -99,7 +100,7 @@ pub fn import(config: &Path, ray_tracing: bool, incoming: &Incoming) -> Result<U
 pub fn undo(config: &Path, undo: &Undo) -> Result<()> {
     let before = match &undo.before {
         Some(path) => {
-            ensure!(path.is_file(), "{} is gone", path.display());
+            ensure!(path.is_file(), t!("settings-copy-gone", path = path.display().to_string()));
             config::read(path)?
         }
         None => Table::new(),
@@ -124,7 +125,7 @@ fn keep(path: &Path) -> Result<Option<PathBuf>> {
         file.write_all(&bytes).and_then(|()| file.sync_all()).with_context(|| format!("writing {}", copy.display()))?;
         return Ok(Some(copy));
     }
-    bail!("there are too many copies of old settings beside {}", path.display())
+    bail!(t!("settings-copies-many", path = path.display().to_string()))
 }
 
 #[cfg(test)]

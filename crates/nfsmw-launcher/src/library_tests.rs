@@ -20,7 +20,7 @@ impl Place {
     }
 
     pub fn read(&self) -> Library {
-        Library::read(&self.config(), &[self.mods()], Some(&self.0.join("game")))
+        Library::read(&self.config(), &[self.mods()], Some(&self.0.join("game")), Language::En)
     }
 }
 
@@ -109,6 +109,36 @@ fn a_setting_is_kept_where_the_game_looks_and_its_label_is_translated() {
     assert_eq!((shown.setting.label.as_str(), shown.value), ("Glow strength", 1.0));
     save_setting(&place.config(), "a.mod", &shown.setting, 1.6).unwrap();
     assert_eq!(place.read().items[0].settings[0].value, 1.5, "it is on the slider's step");
+}
+
+#[test]
+fn a_mods_russian_messages_overlay_its_english_labels() {
+    let place = Place::new("setting-ru");
+    let dir = place.mods().join("a.mod");
+    write_mod(
+        &dir,
+        "a.mod",
+        r#"[[setting]]
+id = "glow"
+label = "glow-label"
+help = "glow-help"
+kind = "slider"
+min = 0
+max = 2
+step = 0.5
+default = 1
+"#,
+    );
+    std::fs::create_dir_all(dir.join("lang/en")).unwrap();
+    std::fs::create_dir_all(dir.join("lang/ru")).unwrap();
+    std::fs::write(dir.join("lang/en/settings.ftl"), "glow-label = Glow strength\nglow-help = Changes the glow\n")
+        .unwrap();
+    std::fs::write(dir.join("lang/ru/settings.ftl"), "glow-label = Яркость свечения\n").unwrap();
+    let library = Library::read(&place.config(), &[place.mods()], None, Language::Ru);
+    let setting = &library.items[0].settings[0].setting;
+    assert_eq!(setting.label, "Яркость свечения");
+    assert_eq!(setting.help, "Changes the glow");
+    assert_eq!(place.read().items[0].settings[0].setting.label, "Glow strength");
 }
 
 #[test]

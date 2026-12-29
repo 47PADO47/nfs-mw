@@ -1,6 +1,7 @@
 //! Browse one immutable listing. The review and the worker share the same ordered requests.
 mod list;
 use super::pictures::{self, Gallery, Picture};
+use crate::i18n::t;
 mod repositories;
 mod review;
 
@@ -79,7 +80,7 @@ impl Previews {
         }
         if let Some((_, cached)) = self.cache.iter().find(|(index, _)| *index == n) {
             let Some(tex) = cached else {
-                widgets::quiet(ui, "Preview unavailable.");
+                widgets::quiet(ui, t!("picture-unavailable"));
                 return;
             };
             if pictures::thumbnail(ui, tex) {
@@ -90,7 +91,7 @@ impl Previews {
             }
             return;
         }
-        widgets::quiet(ui, "Loading preview…");
+        widgets::quiet(ui, t!("picture-loading"));
         if self.loading.is_some() {
             return;
         }
@@ -104,6 +105,11 @@ impl Previews {
 }
 
 impl Browser {
+    /// Drop the reasons told in the language before.
+    pub fn forget_skipped(&mut self) {
+        self.skipped.clear();
+    }
+
     pub fn busy(&self) -> bool {
         self.work.is_some()
             || self.installing()
@@ -201,9 +207,9 @@ impl App {
             return;
         }
         ui.horizontal(|ui| {
-            widgets::title(ui, "Mod sources");
+            widgets::title(ui, t!("mod-sources"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::button_sized(ui, Tone::Plain, "Installed mods", 16.).clicked() {
+                if widgets::button_sized(ui, Tone::Plain, t!("installed-mods"), 16.).clicked() {
                     self.browser.back();
                     self.message = None;
                 }
@@ -218,27 +224,25 @@ impl App {
         let busy = self.browser.work.is_some() || self.adding.is_some();
         if let Some(job) = &self.browser.work {
             widgets::progress(ui, job.progress.part());
-            if widgets::button_sized(ui, Tone::Plain, "Cancel", 15.).clicked() {
+            if widgets::button_sized(ui, Tone::Plain, t!("cancel"), 15.).clicked() {
                 self.browser.stop_loading();
             }
             return;
         }
         let Some(listing) = self.browser.listing.clone() else {
             let text = match self.browser.setup {
-                true => "The mod list is unavailable. You can play now and try again later.",
-                false => {
-                    self.browser.notice.as_deref().unwrap_or("Paste a public GitHub repository link to add a source.")
-                }
+                true => t!("sources-unavailable"),
+                false => self.browser.notice.as_deref().map_or_else(|| t!("sources-github-prompt"), source_error),
             };
             widgets::quiet(ui, text);
             return;
         };
         if listing.mods.is_empty() {
-            widgets::quiet(ui, "No mods listed.");
+            widgets::quiet(ui, t!("sources-empty"));
             return;
         }
         if let Some(report) = &self.browser.report {
-            widgets::marked(ui, Mark::of(report.failed.is_empty() && report.remaining == 0), &report.summary());
+            widgets::marked(ui, Mark::of(report.failed.is_empty() && report.remaining == 0), report.summary());
         }
         ui.add_enabled_ui(!busy && self.reading.is_none() && self.looking.is_none(), |ui| {
             let library = Rc::clone(&self.library);
@@ -289,12 +293,8 @@ impl App {
         if count == 0 {
             return None;
         }
-        let noun = match count {
-            1 => "mod",
-            _ => "mods",
-        };
         let total = marked.iter().map(|&n| list.mods[n].size).sum();
-        Some(format!("Install and play   /   {count} {noun} ({})", size(total)))
+        Some(t!("sources-install-play", count = count, size = size(total)))
     }
 
     pub(crate) fn review_marked(&mut self) {
@@ -329,38 +329,38 @@ impl App {
         let library = Rc::clone(&self.library);
         let n = self.browser.selected;
         widgets::strong(ui, &item.name);
-        widgets::quiet(ui, format!("{}   /   v{}   /   {}", item.category_name(), item.version, size(item.size)));
+        widgets::quiet(ui, format!("{}   /   v{}   /   {}", category_name(item), item.version, size(item.size)));
         if let Some(reason) =
             self.browser.report.as_ref().and_then(|r| r.failed.get(&item.id)).or_else(|| self.browser.skipped.get(&n))
         {
-            widgets::marked(ui, Mark::Caution, reason);
+            widgets::marked(ui, Mark::Caution, t!("sources-package-detail", error = reason));
         }
         if let Some(&parent) = self.browser.marks.needed_by.get(&n) {
-            widgets::quiet(ui, format!("Needed by {}", list.mods[parent].name));
+            widgets::quiet(ui, t!("sources-needed-by", name = &list.mods[parent].name));
         }
         self.browser.previews.show(ui, list, n, &mut self.gallery);
         widgets::text(ui, &item.description);
         if item.blocked() {
-            widgets::marked(ui, Mark::Caution, "Contains code. Install by hand.");
+            widgets::marked(ui, Mark::Caution, t!("sources-code-manual"));
         }
         let installed = item.installed(&library);
         let alternative = installed.is_none().then(|| item.alternative(&library)).flatten();
         if let Some(old) = installed.or(alternative) {
-            let from = old.source.as_deref().unwrap_or("a local folder or ZIP");
-            widgets::quiet(ui, format!("Installed v{} from {from}", old.row.version));
+            let from = origin(old.source.as_deref());
+            widgets::quiet(ui, t!("sources-installed-version", version = &old.row.version, from = from));
         }
         for other in &library.items {
             if !item.conflict(other) || alternative.is_some_and(|a| a.row.id == other.row.id) {
                 continue;
             }
             let row = &other.row;
-            widgets::marked(ui, Mark::Caution, &format!("Conflicts with {}.", row.title));
-            if widgets::button_sized(ui, Tone::Plain, &format!("Turn off {}", row.title), 15.).clicked() {
+            widgets::marked(ui, Mark::Caution, t!("sources-conflict", name = &row.title));
+            if widgets::button_sized(ui, Tone::Plain, t!("sources-turn-off", name = &row.title), 15.).clicked() {
                 self.toggle_mod(ui.ctx(), &row.id);
             }
         }
         if let Some(min) = &item.min_game {
-            widgets::quiet(ui, format!("Needs game {min} or newer"));
+            widgets::quiet(ui, t!("sources-min-game", version = min.to_string()));
         }
         for (id, version) in &item.dependencies {
             let name = list
@@ -374,32 +374,59 @@ impl App {
                 "*" => String::new(),
                 _ => format!(" {version}"),
             };
-            widgets::quiet(ui, format!("Needs {name}{version}"));
+            widgets::quiet(ui, t!("sources-dependency", name = name, version = version));
         }
         for id in item.installs.keys() {
             let game =
                 nfsmw_config::modding::other_games::KNOWN.iter().find(|g| g.id == id).map_or(id.as_str(), |g| g.name);
-            widgets::quiet(ui, format!("Uses files from {game}"));
+            widgets::quiet(ui, t!("sources-game-files", game = game));
         }
         for feature in item.features() {
             widgets::quiet(ui, feature_requirement(feature));
         }
-        widgets::quiet(ui, format!("By {}   /   {}", item.authors.join(", "), item.license));
+        widgets::quiet(ui, t!("sources-authors-license", authors = item.authors.join(", "), license = &item.license));
     }
+}
+
+fn source_error(error: &str) -> String {
+    match error {
+        "Use https://github.com/owner/repository" => t!("sources-repo-link"),
+        "Use the repository link without a branch or file name" => t!("sources-repo-root"),
+        "Could not find the required mods. Some sources are unavailable." => t!("sources-required-missing"),
+        "No saved source offers all the required versions." => t!("sources-versions-missing"),
+        error => t!("sources-error", error = error),
+    }
+}
+
+fn category_name(item: &Entry) -> String {
+    crate::i18n::tables::category(Category::parse(&item.category).unwrap_or_default())
+}
+
+fn origin(source: Option<&str>) -> String {
+    source.map_or_else(|| t!("sources-local"), str::to_owned)
 }
 
 fn size(n: u64) -> String {
     match n {
-        0..=1023 => format!("{n} B"),
-        1024..=1048575 => format!("{:.1} KiB", n as f64 / 1024.),
-        _ => format!("{:.1} MiB", n as f64 / 1048576.),
+        0..=1023 => t!("size-bytes", size = n),
+        1024..=1048575 => t!("size-kib", size = decimal(n as f64 / 1024.)),
+        _ => t!("size-mib", size = decimal(n as f64 / 1048576.)),
+    }
+}
+
+/// One decimal place, after a comma in Russian.
+fn decimal(value: f64) -> String {
+    let text = format!("{value:.1}");
+    match crate::i18n::current() {
+        crate::i18n::Language::En => text,
+        crate::i18n::Language::Ru => text.replace('.', ","),
     }
 }
 
 fn feature_requirement(feature: &str) -> String {
     match feature {
-        "palmont" => "Needs Palmont on the map. Turn it on under Game files.".into(),
-        id => format!("Needs the {} feature.", id.replace(['-', '_'], " ")),
+        "palmont" => t!("sources-needs-palmont"),
+        id => t!("sources-feature", name = id.replace(['-', '_'], " ")),
     }
 }
 

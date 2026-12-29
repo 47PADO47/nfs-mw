@@ -6,6 +6,7 @@ mod tests;
 #[cfg(windows)]
 mod windows;
 
+use crate::i18n::t;
 use crate::{
     job::Progress,
     updater::package::{hash, plain},
@@ -185,7 +186,7 @@ impl Kit {
             let name = path.file_name().unwrap_or_default();
             ensure!(
                 name == OWNER || self.pack().files.iter().any(|f| name == f.name.as_str()),
-                "Unexpected files in the graphics folder."
+                t!("graphics-unexpected-files")
             );
         }
         Ok(dir)
@@ -215,7 +216,7 @@ impl Kit {
         download::terms(self.pack(), progress)
     }
     pub fn install(self, root: &Path, progress: &Progress) -> Result<()> {
-        ensure!(self.state(root) == State::Missing, "Files already present.");
+        ensure!(self.state(root) == State::Missing, t!("graphics-files-present"));
         let parent = root.join(ROOT);
         if !parent.exists() {
             fs::create_dir(&parent)?

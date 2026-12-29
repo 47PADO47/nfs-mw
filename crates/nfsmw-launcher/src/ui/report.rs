@@ -3,6 +3,7 @@ use super::{
     frame, theme,
     widgets::{self, Mark, Tone},
 };
+use crate::i18n::t;
 use crate::{
     app::App,
     job::Job,
@@ -16,21 +17,21 @@ pub struct View {
     loading: Option<Job<Report>>,
     ready: Option<Report>,
     failed: bool,
-    saving: Option<Job<(Mark, &'static str)>>,
-    message: Option<(Mark, &'static str)>,
+    saving: Option<Job<(Mark, String)>>,
+    message: Option<(Mark, String)>,
 }
 
 pub fn guide(ui: &mut Ui) {
     frame::name(ui);
     ui.add_space(18.);
     ui.set_max_width(264.);
-    widgets::section(ui, "Before you share");
-    widgets::text(ui, "Check the report for personal details. Nothing is sent automatically.");
+    widgets::section(ui, t!("report-before"));
+    widgets::text(ui, t!("report-check"));
     ui.add_space(8.);
-    widgets::quiet(ui, "Open GitHub sends the first two lines to GitHub and copies the full report to your clipboard.");
-    widgets::quiet(ui, "Paste it under Diagnostics. Add what happened and the steps to repeat it.");
+    widgets::quiet(ui, t!("report-github-sends"));
+    widgets::quiet(ui, t!("report-paste"));
     ui.add_space(8.);
-    widgets::quiet(ui, "GitHub issues are public. Keep game files, saves and raw logs private.");
+    widgets::quiet(ui, t!("report-public"));
 }
 
 impl App {
@@ -50,7 +51,7 @@ impl App {
         }
         if let Some(result) = view.saving.as_ref().and_then(Job::poll) {
             view.saving = None;
-            view.message = result.or(Some((Mark::Bad, "Could not save the report.")));
+            view.message = result.or(Some((Mark::Bad, t!("report-save-failed"))));
         }
     }
 
@@ -71,16 +72,16 @@ impl View {
     }
 
     fn show(&mut self, ui: &mut Ui, shot: bool, pick: Option<PathBuf>) -> bool {
-        widgets::title(ui, "Report a bug");
+        widgets::title(ui, t!("report-bug"));
         ui.set_max_width(ui.available_width().min(820.));
         let Some(report) = &self.ready else {
             match self.failed {
-                true => widgets::marked(ui, Mark::Bad, "Could not prepare the report. Try again."),
-                false => widgets::quiet(ui, "Reading system details…"),
+                true => widgets::marked(ui, Mark::Bad, t!("report-prepare-failed")),
+                false => widgets::quiet(ui, t!("report-reading")),
             }
-            return widgets::button(ui, Tone::Plain, "Back").clicked();
+            return widgets::button(ui, Tone::Plain, t!("back").as_str()).clicked();
         };
-        widgets::section(ui, "Report preview");
+        widgets::section(ui, t!("report-preview"));
         let height = (ui.available_height() - 136.).max(96.);
         widgets::card(ui, |ui| {
             ScrollArea::vertical().id_salt("report").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
@@ -98,10 +99,10 @@ impl View {
         match action {
             Some(Action::Copy | Action::GitHub) if !shot => {
                 ui.ctx().copy_text(report.text.clone());
-                self.message = Some((Mark::Good, "Report copied."));
+                self.message = Some((Mark::Good, t!("report-copied")));
                 if action == Some(Action::GitHub) {
                     crate::actions::open(&report.url());
-                    self.message = Some((Mark::Good, "Report copied. Paste it under Diagnostics on GitHub."));
+                    self.message = Some((Mark::Good, t!("report-copied-github")));
                 }
             }
             Some(Action::Save) if self.saving.is_none() => {
@@ -111,27 +112,27 @@ impl View {
             Some(Action::Back) => return true,
             _ => {}
         }
-        if let Some((mark, text)) = self.message {
-            widgets::marked(ui, mark, text);
+        if let Some((mark, text)) = &self.message {
+            widgets::marked(ui, *mark, text);
         }
-        widgets::quiet(ui, "Scroll with the mouse, Page Up and Page Down, or the shoulder buttons.");
+        widgets::quiet(ui, t!("report-scroll"));
         false
     }
 }
 
-fn save(shot: bool, pick: Option<PathBuf>, text: &str) -> (Mark, &'static str) {
+fn save(shot: bool, pick: Option<PathBuf>, text: &str) -> (Mark, String) {
     let path = match shot {
         true => pick,
         false => rfd::FileDialog::new()
-            .set_title("Save bug report")
-            .add_filter("Text", &["txt"])
+            .set_title(t!("report-save-title"))
+            .add_filter(t!("report-file-kind"), &["txt"])
             .set_file_name("nfsmw-report.txt")
             .save_file(),
     };
-    let Some(path) = path else { return (Mark::Caution, "Save canceled.") };
+    let Some(path) = path else { return (Mark::Caution, t!("report-save-canceled")) };
     match std::fs::write(path, text) {
-        Ok(()) => (Mark::Good, "Report saved."),
-        Err(_) => (Mark::Bad, "Could not save the report. Choose a different location."),
+        Ok(()) => (Mark::Good, t!("report-saved")),
+        Err(_) => (Mark::Bad, t!("report-save-elsewhere")),
     }
 }
 
@@ -145,13 +146,13 @@ enum Action {
 
 fn actions(ui: &mut Ui) -> Option<Action> {
     ui.horizontal_wrapped(|ui| {
-        let copy = widgets::button(ui, Tone::Plain, "Copy");
+        let copy = widgets::button(ui, Tone::Plain, t!("copy").as_str());
         if ui.ctx().memory(|m| m.focused().is_none()) {
             copy.request_focus();
         }
-        let save = widgets::button(ui, Tone::Plain, "Save to file");
-        let github = widgets::button(ui, Tone::Main, "Open GitHub");
-        let back = widgets::button(ui, Tone::Plain, "Back");
+        let save = widgets::button(ui, Tone::Plain, t!("report-save-button"));
+        let github = widgets::button(ui, Tone::Main, t!("report-open-github"));
+        let back = widgets::button(ui, Tone::Plain, t!("back").as_str());
         [(copy, Action::Copy), (save, Action::Save), (github, Action::GitHub), (back, Action::Back)]
             .into_iter()
             .find_map(|(button, action)| button.clicked().then_some(action))

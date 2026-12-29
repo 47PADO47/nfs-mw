@@ -3,6 +3,7 @@ use super::{
     theme,
     widgets::{self, Mark, Tone},
 };
+use crate::i18n::t;
 use nfsmw_config::settings::card::Card;
 
 use crate::{
@@ -68,6 +69,10 @@ impl GraphicsFiles {
         }
     }
 
+    pub fn clear_message(&mut self) {
+        self.message = None;
+    }
+
     pub fn busy(&self) -> bool {
         self.checking.is_some() || self.work.is_some()
     }
@@ -97,7 +102,7 @@ impl GraphicsFiles {
             return;
         }
         let Some(done) = result else {
-            self.message = Some((kit, Mark::Caution, "Could not finish. Please try again.".into()));
+            self.message = Some((kit, Mark::Caution, t!("vendor-try-again")));
             return;
         };
         self.directx = done.directx;
@@ -111,18 +116,18 @@ impl GraphicsFiles {
                 self.terms = Some((kit, terms));
                 return;
             }
-            Ok(None) if matches!(action, Action::Remove) => (Mark::Good, "Optional files removed."),
-            Ok(None) if kit == Kit::Amd => (Mark::Good, "Ready. Choose FSR 4 under Advanced graphics, Upscaler."),
-            Ok(None) => (Mark::Good, "Ready for the next game start."),
-            Err(_) if job.progress.stopped() => (Mark::Off, "Cancelled. Nothing was installed."),
+            Ok(None) if matches!(action, Action::Remove) => (Mark::Good, t!("vendor-removed")),
+            Ok(None) if kit == Kit::Amd => (Mark::Good, t!("vendor-amd-done")),
+            Ok(None) => (Mark::Good, t!("vendor-ready")),
+            Err(_) if job.progress.stopped() => (Mark::Off, t!("vendor-cancelled")),
             Err(e) => {
                 log::warn!("{}: {e:#}", kit.label());
                 let message = match action {
-                    Action::Read => "Could not load the terms. Read the license files on the vendor’s release page.",
+                    Action::Read => t!("vendor-terms-error"),
                     Action::Install => {
-                        "Could not download or verify the files. You can play without them and try again later."
+                        t!("vendor-download-error")
                     }
-                    Action::Remove => "Could not remove the files. Close the game and check the folder.",
+                    Action::Remove => t!("vendor-remove-error"),
                 };
                 (Mark::Caution, message)
             }
@@ -163,31 +168,31 @@ impl GraphicsFiles {
 
     pub fn overlay(&mut self, ui: &mut Ui) {
         if let Some((kit, action, job)) = &self.work {
-            widgets::title(ui, kit.label());
+            widgets::title(ui, kit_title(*kit));
             if matches!(action, Action::Remove) {
-                widgets::quiet(ui, "Removing files…");
+                widgets::quiet(ui, t!("vendor-removing"));
                 return;
             }
             let text = match job.progress.part() {
-                Some(part) => format!("Downloading   /   {:.0}%", part * 100.),
-                None if job.progress.phase() > 0 => "Checking files and signatures…".into(),
-                None => "Preparing…".into(),
+                Some(part) => t!("download-percent", percent = format!("{:.0}", part * 100.)),
+                None if job.progress.phase() > 0 => t!("vendor-checking"),
+                None => t!("preparing"),
             };
             widgets::strong(ui, text);
             widgets::progress(ui, job.progress.part());
             if job.progress.stopped() {
-                widgets::quiet(ui, "Cancelling…");
+                widgets::quiet(ui, t!("cancelling"));
                 return;
             }
-            if widgets::button(ui, Tone::Plain, "Cancel").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("cancel")).clicked() {
                 self.close();
             }
             return;
         }
         if let Some((kit, text)) = &self.terms {
-            widgets::title(ui, "License terms");
-            widgets::strong(ui, kit.label());
-            if widgets::button(ui, Tone::Plain, "Back").clicked() {
+            widgets::title(ui, t!("vendor-terms"));
+            widgets::strong(ui, kit_title(*kit));
+            if widgets::button(ui, Tone::Plain, t!("back")).clicked() {
                 self.close();
                 return;
             }
@@ -199,8 +204,20 @@ impl GraphicsFiles {
     }
 }
 
+fn kit_title(kit: Kit) -> String {
+    match kit {
+        Kit::Nvidia => t!("vendor-nvidia"),
+        Kit::DirectX => t!("vendor-directx"),
+        Kit::Amd => t!("vendor-amd"),
+    }
+}
+
 fn download_size(kits: &[Kit]) -> String {
-    format!("{:.1} MB", kits.iter().map(|kit| kit.bytes()).sum::<u64>() as f64 / 1e6)
+    let text = format!("{:.1} MB", kits.iter().map(|kit| kit.bytes()).sum::<u64>() as f64 / 1e6);
+    match crate::i18n::current() {
+        crate::i18n::Language::En => text,
+        crate::i18n::Language::Ru => text.replace(" MB", " МБ").replace('.', ","),
+    }
 }
 
 impl App {
@@ -218,56 +235,55 @@ impl App {
             && *what == kit
         {
             let ready = match kit {
-                Kit::Amd => "AMD FSR 4 files are installed.",
-                _ => "NVIDIA DLSS and NVIDIA Reflex are installed.",
+                Kit::Amd => t!("vendor-amd-ready"),
+                _ => t!("vendor-nvidia-ready"),
             };
             widgets::marked(ui, Mark::Good, ready);
         }
         if files.checking.is_some() || !kit.offered(state, files.adapter, setup) {
             return;
         }
-        widgets::section(ui, kit.label());
+        widgets::section(ui, kit_title(kit));
         if let Some((what, mark, message)) = &files.message
             && *what == kit
         {
             widgets::marked(ui, *mark, message);
         }
         if self.running.is_some() {
-            widgets::quiet(ui, "Close the game to change these files.");
+            widgets::quiet(ui, t!("vendor-close-game"));
             return;
         }
         let mut action = None;
         match state {
             State::Installed | State::Damaged => {
                 match state {
-                    State::Installed => widgets::quiet(ui, "Installed for this copy of the game."),
-                    _ => widgets::marked(ui, Mark::Caution, "The files are incomplete. Remove them to download again."),
+                    State::Installed => widgets::quiet(ui, t!("vendor-installed")),
+                    _ => widgets::marked(ui, Mark::Caution, t!("vendor-incomplete")),
                 }
-                if widgets::button_sized(ui, Tone::Plain, "Remove files", 15.).clicked() {
+                if widgets::button_sized(ui, Tone::Plain, t!("vendor-remove"), 15.).clicked() {
                     action = Some(Action::Remove);
                 }
             }
             State::Missing => {
                 if kit == Kit::Nvidia && files.adapter == Adapter::Unknown {
-                    widgets::quiet(ui, "Requires an NVIDIA RTX card. We couldn’t check your graphics card.");
+                    widgets::quiet(ui, t!("vendor-gpu-unknown"));
                 }
                 let kits = kit.with_needed(files.directx);
                 let vendors = kits.iter().map(|kit| kit.vendor()).collect::<Vec<_>>().join(", ");
-                let size = download_size(&kits);
-                widgets::quiet(ui, format!("Optional   /   {size}   /   Downloaded from {vendors} on GitHub"));
+                widgets::quiet(ui, t!("vendor-download-details", size = download_size(&kits), vendor = vendors));
                 if kit == Kit::Amd {
-                    widgets::quiet(ui, "For Radeon cards that support FSR 4. Without these files the game uses FSR 3.");
+                    widgets::quiet(ui, t!("vendor-amd-note"));
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if widgets::button_sized(ui, Tone::Main, "Accept licenses and download", 15.).clicked() {
+                    if widgets::button_sized(ui, Tone::Main, t!("vendor-accept"), 15.).clicked() {
                         action = Some(Action::Install);
                     }
-                    if ui.link(RichText::new("Read license terms").font(theme::strong(15.))).clicked() {
+                    if ui.link(RichText::new(t!("vendor-read")).font(theme::strong(15.))).clicked() {
                         action = Some(Action::Read);
                     }
                 });
                 if files.message.as_ref().is_some_and(|(k, mark, _)| *k == kit && matches!(mark, Mark::Caution)) {
-                    ui.hyperlink_to("Vendor release and license files", kit.page());
+                    ui.hyperlink_to(t!("vendor-release"), kit.page());
                 }
             }
             State::Supplied => return,

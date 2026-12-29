@@ -1,5 +1,6 @@
 //! The same zoomable preview for the installed list, source browser and setup.
 use super::{theme, widgets};
+use crate::i18n::t;
 use crate::{
     job::{Job, Progress},
     sources::{self, Snapshot},
@@ -81,7 +82,7 @@ pub fn thumbnail(ui: &mut Ui, tex: &TextureHandle) -> bool {
         ui.painter().rect_stroke(response.rect, 0., egui::Stroke::new(2., theme::SIGNAL), egui::StrokeKind::Inside);
     }
     let clicked = response.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked();
-    widgets::quiet(ui, "Click or press Enter / A to enlarge");
+    widgets::quiet(ui, t!("picture-enlarge"));
     clicked
 }
 
@@ -138,14 +139,14 @@ impl Gallery {
         }
         if self.texture.is_none() {
             let text = match self.busy() {
-                true => "Loading preview…",
-                false => "Preview unavailable.",
+                true => t!("picture-loading"),
+                false => t!("picture-unavailable"),
             };
             painter.text(area.center(), egui::Align2::CENTER_CENTER, text, theme::strong(20.), theme::TEXT);
         }
-        let mut hint = "Click, Esc or B to close".to_owned();
+        let mut hint = t!("picture-close");
         if self.pictures.len() > 1 {
-            hint = format!("Left / Right    {} of {}        {hint}", self.current + 1, self.pictures.len());
+            hint = t!("picture-nav", index = self.current + 1, count = self.pictures.len(), hint = hint);
         }
         painter.text(
             whole.center_bottom() - vec2(0., 20.),

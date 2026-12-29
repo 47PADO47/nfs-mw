@@ -1,5 +1,6 @@
 //! Replace selected streaming records while keeping the PC material and the rest of the pack.
 
+use crate::i18n::t;
 use anyhow::{Context, Result, ensure};
 use blackbox_chunk::{Chunk, ids};
 use rayon::prelude::*;
@@ -89,7 +90,7 @@ fn convert(old: &Record<'_>, new: &Record<'_>) -> Result<(Vec<u8>, usize)> {
 }
 
 pub fn rebuild(pc: &[u8], xbox: &[u8], part: Part, progress: &Progress) -> Result<Vec<u8>> {
-    let old = Pack::parse(pc).context("Use an unmodified PC texture pack")?;
+    let old = Pack::parse(pc).with_context(|| t!("xbox-pack-modified"))?;
     let new = Pack::parse(xbox)?;
     let data = old.root.child(ids::TEXTURE_PACK_DATA).context("Missing texture data")?;
     let array = data.child(ids::TEXTURE_PACK_DATA_ARRAY).context("Missing PC texture array")?;
@@ -102,7 +103,7 @@ pub fn rebuild(pc: &[u8], xbox: &[u8], part: Part, progress: &Progress) -> Resul
         Part::World => usa::SKY.len(),
         Part::Movies => anyhow::bail!("Movies have no texture pack"),
     };
-    ensure!(count == expected, "The PC textures differ. Choose an unmodified copy of the PC game.");
+    ensure!(count == expected, t!("xbox-textures-differ"));
     let records = old
         .records
         .par_iter()

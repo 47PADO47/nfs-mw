@@ -1,5 +1,6 @@
 //! Only the USA retail edition. All paths come from the importer, never the disc.
 
+use crate::i18n::t;
 use anyhow::{Context, Result, ensure};
 use disc_image::{Entry, Image, Section};
 use sha2::{Digest, Sha256};
@@ -7,8 +8,6 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 const USA: &str = "aebdf3c14d1e4e4ed2c130d94bc1a0e97bd6d5bf39bdfdef33c3909c9cc4ba4c";
-const EDITION: &str = "Choose a Most Wanted (2005) Xbox 360 USA disc image. Other editions are not supported.";
-
 pub(super) struct Disc {
     image: Image,
     index: Vec<u8>,
@@ -32,11 +31,11 @@ fn check(data: &[u8], digest: &str) -> bool {
 
 impl Disc {
     pub fn open(path: &Path) -> Result<Self> {
-        let image = Image::open_xbox(path).context(EDITION)?;
-        let exe = read(&image, "default.xex", 32 << 20).context(EDITION)?;
-        ensure!(check(&exe, USA), EDITION);
+        let image = Image::open_xbox(path).with_context(|| t!("xbox-edition"))?;
+        let exe = read(&image, "default.xex", 32 << 20).with_context(|| t!("xbox-edition"))?;
+        ensure!(check(&exe, USA), t!("xbox-edition"));
         let index = read(&image, "nfs/zdir.bin", 1 << 20)?;
-        ensure!(index.len() == 33360, "The disc index is damaged.");
+        ensure!(index.len() == 33360, t!("xbox-index-damaged"));
         Ok(Self { image, index })
     }
 
@@ -64,7 +63,7 @@ impl Disc {
         file.seek(SeekFrom::Start(start + offset))?;
         let mut bytes = vec![0; size];
         file.read_exact(&mut bytes)?;
-        ensure!(check(&bytes, digest), "The disc data for {name} is damaged or from a different edition.");
+        ensure!(check(&bytes, digest), t!("xbox-data-damaged", name = name.to_string()));
         Ok(bytes)
     }
 

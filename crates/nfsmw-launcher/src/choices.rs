@@ -10,6 +10,7 @@ use nfsmw_config::settings::setting::{Choice, Setting};
 use toml::{Table, Value};
 
 use crate::config;
+use crate::i18n::Language;
 use crate::updates::Build;
 
 /// Save one of the settings the launcher shows.
@@ -79,6 +80,8 @@ impl SetupGames {
 /// The launcher's own choices, kept in `launcher.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own {
+    /// Explicit override of the system language.
+    pub language: Option<Language>,
     /// A mods folder besides the one next to the config file.
     pub mods_dir: Option<PathBuf>,
     /// Ask for ray tracing at each start: for a settings file from before the standard look. See [`Own::asks_for_rays`].
@@ -92,11 +95,16 @@ pub struct Own {
 }
 
 impl Own {
+    pub fn language_from(table: &Table) -> Option<Language> {
+        table.get("language").and_then(|value| value.clone().try_into().ok())
+    }
+
     /// The player's choices, and where there is none those of the build.
     pub fn read(table: &Table, build: &Build) -> Self {
         let text = |key| config::text(table, key).map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
         let on = |key| table.get(key).and_then(Value::as_bool);
         Self {
+            language: Self::language_from(table),
             mods_dir: text("mods_dir").map(PathBuf::from).or_else(|| build.mods_dir.clone()),
             ray_tracing: on("ray_tracing").unwrap_or(build.ray_tracing),
             check_updates: on("check_updates").unwrap_or(false),
@@ -128,6 +136,7 @@ impl Own {
                     .map(|dir| Value::String(dir.display().to_string())),
             );
             put("ray_tracing", (self.ray_tracing != build.ray_tracing).then_some(Value::Boolean(self.ray_tracing)));
+            put("language", self.language.map(|language| Value::try_from(language).expect("language tag")));
             put("check_updates", Some(Value::Boolean(self.check_updates)));
             put("update_repository", self.repository.clone().map(Value::String));
             put("update_follow", self.follow.clone().map(Value::String));
@@ -140,6 +149,25 @@ mod tests {
     use nfsmw_config::settings::basics::SETTINGS;
 
     use super::*;
+
+    #[test]
+    fn language_round_trips_in_launcher_settings() {
+        let build = Build::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher.toml");
+        let old: Table = "check_updates = true".parse().unwrap();
+        let mut own = Own::read(&old, &build);
+        assert_eq!(own.language, None);
+        for language in Language::ALL {
+            own.language = Some(language);
+            own.save(&path, &build).unwrap();
+            let saved = config::read(&path).unwrap();
+            assert_eq!(saved["language"].as_str(), Some(language.tag()));
+            assert_eq!(Own::read(&saved, &build), own);
+        }
+        let invalid: Table = "language = 'de'".parse().unwrap();
+        assert_eq!(Own::read(&invalid, &build).language, None);
+    }
 
     #[test]
     fn a_setting_reads_what_it_wrote() {

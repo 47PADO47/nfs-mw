@@ -1,6 +1,7 @@
 //! Public GitHub reads only. URLs are built from validated components. Never follow a redirect automatically.
 
 use super::Repo;
+use crate::i18n::t;
 use crate::job::Progress;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -76,7 +77,7 @@ impl Fetch for Folder {
         let path = url
             .strip_prefix("https://raw.githubusercontent.com/")
             .and_then(|rest| rest.splitn(4, '/').nth(3))
-            .context("The local list has no releases")?;
+            .with_context(|| t!("source-no-releases"))?;
         ensure!(super::relative(path), "Invalid file name in the local list");
         Ok(Box::new(File::open(self.0.join(path)).with_context(|| format!("Missing in the local list: {path}"))?))
     }
@@ -85,10 +86,10 @@ impl Fetch for Folder {
 fn status(code: u16) -> Result<()> {
     match code {
         200 => Ok(()),
-        403 | 429 => bail!("GitHub rate limit or access restriction. Try again later."),
-        404 => bail!("This source or file is private or unavailable."),
-        300..=399 => bail!("Unexpected redirect. Use the repository's current address."),
-        n => bail!("GitHub returned HTTP {n}."),
+        403 | 429 => bail!(t!("source-rate-limit")),
+        404 => bail!(t!("source-private")),
+        300..=399 => bail!(t!("source-redirect")),
+        n => bail!(t!("source-http", status = n)),
     }
 }
 
@@ -112,7 +113,7 @@ impl Github {
             if let Some((start, end, _)) = range {
                 request = request.header("Range", format!("bytes={start}-{end}")).header("Accept-Encoding", "identity");
             }
-            request.call().map_err(|_| anyhow::anyhow!("Cannot reach GitHub. Check your connection and try again."))
+            request.call().map_err(|_| anyhow::anyhow!(t!("source-offline")))
         };
         let mut response = request(url)?;
         if release && matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {

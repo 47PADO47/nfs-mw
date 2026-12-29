@@ -4,6 +4,7 @@
 //! mod is unpacked beside the mods folder and moved in only when it is whole. A mod whose folder is a link (a junction) loses only the
 //! link; what it leads to is never touched. A real folder goes to the recycle bin.
 
+use crate::i18n::t;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -38,7 +39,7 @@ pub struct Found {
 
 impl Found {
     fn new(from: &Path, inner: &str, manifest: Manifest) -> Result<Self> {
-        ensure!(manifest.games.supports(GAME_ID), "{} is a mod for another game", manifest.name);
+        ensure!(manifest.games.supports(GAME_ID), t!("mod-other-game", name = manifest.name.as_str()));
         Ok(Self {
             from: from.to_path_buf(),
             inner: inner.to_owned(),
@@ -60,8 +61,7 @@ pub fn look(picked: &Path) -> Result<Vec<Found>> {
     };
     ensure!(
         !found.is_empty(),
-        "there is no mod for this game in {}: a mod has a file mod.toml. Mods made for the original game do not work as they are.",
-        picked.file_name().unwrap_or_default().to_string_lossy()
+        t!("mod-none-here", name = picked.file_name().unwrap_or_default().to_string_lossy().into_owned())
     );
     Ok(found)
 }
@@ -72,7 +72,8 @@ fn look_in_folder(picked: &Path) -> Result<Vec<Found>> {
     for dir in dirs.filter(|dir| dir.join(MANIFEST_FILE).is_file()) {
         ensure!(dir.join(MANIFEST_FILE).metadata()?.len() <= MOST_MANIFEST_BYTES, "the manifest is too large");
         let text = std::fs::read_to_string(dir.join(MANIFEST_FILE))?;
-        let manifest = parse(&text).with_context(|| format!("{} is not right", dir.join(MANIFEST_FILE).display()))?;
+        let manifest =
+            parse(&text).with_context(|| t!("mod-file-wrong", path = dir.join(MANIFEST_FILE).display().to_string()))?;
         found.push(Found::new(&dir, "", manifest)?);
     }
     Ok(found)
@@ -81,10 +82,10 @@ fn look_in_folder(picked: &Path) -> Result<Vec<Found>> {
 fn look_in_archive(picked: &Path) -> Result<Vec<Found>> {
     let extension = picked.extension().unwrap_or_default().to_ascii_lowercase();
     if extension == "7z" || extension == "rar" {
-        bail!("only zip archives open here. Unpack this one first, then add the folder.");
+        bail!(t!("mod-only-zip"));
     }
-    let mut archive = ZipArchive::new(File::open(picked)?).context("this file is not a zip archive")?;
-    ensure!(archive.len() <= MOST_FILES, "the archive has too many files for a mod");
+    let mut archive = ZipArchive::new(File::open(picked)?).with_context(|| t!("mod-not-zip"))?;
+    ensure!(archive.len() <= MOST_FILES, t!("mod-archive-many"));
     let mut found = Vec::new();
     for index in 0..archive.len() {
         let file = archive.by_index_raw(index)?;
@@ -93,8 +94,8 @@ fn look_in_archive(picked: &Path) -> Result<Vec<Found>> {
         else {
             continue;
         };
-        ensure!(!file.encrypted(), "the archive is locked with a password. Unpack it first, then add the folder.");
-        ensure!(file.size() <= MOST_MANIFEST_BYTES, "its mod.toml is too large to be one");
+        ensure!(!file.encrypted(), t!("mod-archive-locked"));
+        ensure!(file.size() <= MOST_MANIFEST_BYTES, t!("mod-manifest-huge"));
         drop(file);
         let mut text = String::new();
         std::io::Read::read_to_string(
@@ -103,17 +104,14 @@ fn look_in_archive(picked: &Path) -> Result<Vec<Found>> {
         )?;
         file_is_first_level(inner)?;
         ensure!(safe_path::relative(&name).is_some(), "unsafe manifest path");
-        found.push(Found::new(picked, inner, parse(&text).context("its mod.toml is not right")?)?);
+        found.push(Found::new(picked, inner, parse(&text).with_context(|| t!("mod-manifest-wrong"))?)?);
     }
     Ok(found)
 }
 
 /// A mod inside a mod's own files is not one to add.
 fn file_is_first_level(inner: &str) -> Result<()> {
-    ensure!(
-        inner.matches('/').count() <= 2,
-        "the mod is too deep in the archive. Unpack it first, then add the folder."
-    );
+    ensure!(inner.matches('/').count() <= 2, t!("mod-too-deep"));
     Ok(())
 }
 
@@ -130,10 +128,10 @@ pub fn add_reviewed(
 ) -> Result<PathBuf> {
     std::fs::create_dir_all(mods).with_context(|| format!("making {}", mods.display()))?;
     let own = std::fs::canonicalize(mods)?;
-    ensure!(!std::fs::canonicalize(&found.from)?.starts_with(&own), "this mod is already in the mods folder");
+    ensure!(!std::fs::canonicalize(&found.from)?.starts_with(&own), t!("mod-already-there"));
     // The id is checked by the manifest reader: lower-case letters, digits, dots and dashes. It must be a folder name too.
-    safe_path::relative(&found.id).context("the mod's id cannot be the name of a folder")?;
-    ensure!(!own.starts_with(std::fs::canonicalize(&found.from)?), "choose a folder outside the mods folder");
+    safe_path::relative(&found.id).with_context(|| t!("mod-bad-id"))?;
+    ensure!(!own.starts_with(std::fs::canonicalize(&found.from)?), t!("mod-pick-outside"));
     let name = own.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let arriving = own.with_file_name(format!("{name}.arriving-{}", std::process::id()));
     std::fs::create_dir(&arriving).with_context(|| format!("making {}", arriving.display()))?;
@@ -164,17 +162,17 @@ pub(crate) fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result
             let entry = entry?;
             let (kind, name) = (entry.file_type()?, folder.join(entry.file_name()));
             ensure!(!kind.is_symlink(), "{} is a link; a mod to add must hold its own files", name.display());
-            ensure!(kind.is_file() || kind.is_dir(), "the folder contains a special file");
+            ensure!(kind.is_file() || kind.is_dir(), t!("mod-folder-special"));
             match kind.is_dir() {
                 true => folders.push(name),
                 false => files.push((name, entry.metadata()?.len())),
             }
             entries += 1;
-            ensure!(entries <= MOST_FILES, "the folder has too many files for a mod");
+            ensure!(entries <= MOST_FILES, t!("mod-folder-many"));
         }
     }
     let total = files.iter().fold(0u64, |sum, (_, size)| sum.saturating_add(*size));
-    ensure!(total <= MOST_BYTES, "the folder is too large for a mod");
+    ensure!(total <= MOST_BYTES, t!("mod-folder-large"));
     progress.set_total(total);
     for (name, size) in files {
         let target = to.join(&name);
@@ -186,25 +184,24 @@ pub(crate) fn copy_folder(from: &Path, to: &Path, progress: &Progress) -> Result
 
 fn copy_archive(found: &Found, to: &Path, progress: &Progress) -> Result<()> {
     let mut archive = ZipArchive::new(File::open(&found.from)?)?;
-    ensure!(archive.len() <= MOST_FILES, "too many entries");
+    ensure!(archive.len() <= MOST_FILES, t!("mod-many-entries"));
     let mut files = Vec::new();
     let mut total = 0u64;
     for index in 0..archive.len() {
         let file = archive.by_index_raw(index)?;
         let name = file.name()?.replace('\\', "/");
-        ensure!(!file.is_symlink() && !file.encrypted(), "the archive holds a link or encrypted file");
-        ensure!(safe_path::relative(&name).is_some(), "unsafe archive path {name:?}");
+        ensure!(!file.is_symlink() && !file.encrypted(), t!("mod-archive-link"));
+        ensure!(safe_path::relative(&name).is_some(), t!("mod-archive-path", name = format!("{name:?}")));
         let Some(rest) = name.strip_prefix(&found.inner).filter(|rest| !rest.is_empty()) else { continue };
         if file.is_dir() {
             continue;
         }
 
-        let path =
-            safe_path::relative(rest).with_context(|| format!("the archive holds an unsafe file name: {name:?}"))?;
+        let path = safe_path::relative(rest).with_context(|| t!("mod-archive-name", name = format!("{name:?}")))?;
         total = total.saturating_add(file.size());
         files.push((index, path, file.size()));
     }
-    ensure!(total <= MOST_BYTES, "the archive is too large for a mod");
+    ensure!(total <= MOST_BYTES, t!("mod-archive-large"));
     progress.set_total(total);
     for (index, path, size) in files {
         let target = to.join(&path);
@@ -220,7 +217,7 @@ pub fn remove(dir: &Path) -> Result<()> {
         // Removes the link itself and fails on a folder that has files.
         return unlink(dir).with_context(|| format!("removing the link {}", dir.display()));
     }
-    ensure!(dir.join(MANIFEST_FILE).is_file(), "{} is not the folder of a mod", dir.display());
+    ensure!(dir.join(MANIFEST_FILE).is_file(), t!("mod-not-a-folder", path = dir.display().to_string()));
     recycle(dir)
 }
 
@@ -245,11 +242,7 @@ fn recycle(dir: &Path) -> Result<()> {
     command.args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT]).env("NFSMW_REMOVE", plain);
     let done =
         crate::play::without_terminal(&mut command).output().context("starting PowerShell for the recycle bin")?;
-    ensure!(
-        !dir.exists(),
-        "the folder could not go to the recycle bin: {}",
-        String::from_utf8_lossy(&done.stderr).trim()
-    );
+    ensure!(!dir.exists(), t!("mod-recycle-failed", error = String::from_utf8_lossy(&done.stderr).trim().to_owned()));
     Ok(())
 }
 
