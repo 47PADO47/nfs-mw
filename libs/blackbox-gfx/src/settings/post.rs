@@ -78,6 +78,9 @@ pub struct PostSettings {
     pub colour_treatment: f32,
     /// Optional parameter replacements; authored profile curves and gain are retained.
     pub colour_treatment_override: Option<crate::ColourTreatmentOverride>,
+    /// How far the treatment bends its highlights into the display range and keeps light in the deepest shadows (0 = cut
+    /// off at white, 1 = full). HDR output takes only the shadows from it.
+    pub treatment_roll_off: f32,
     /// Separate screen-edge darkening, zero disables it.
     pub vignette: f32,
     /// Grain, lens bend and colour fringes, after upscaling.
@@ -97,6 +100,7 @@ impl Default for PostSettings {
             auto_exposure: None,
             colour_treatment: 0.0,
             colour_treatment_override: None,
+            treatment_roll_off: 0.0,
             vignette: 0.0,
             film: crate::FilmEffects::default(),
             picture: crate::PictureGrade::default(),
@@ -118,6 +122,7 @@ impl PostSettings {
             auto_exposure: self.auto_exposure.filter(|tuning| tuning.valid()),
             colour_treatment: pick(self.colour_treatment, 0.0, 0.0, 1.0),
             colour_treatment_override: self.colour_treatment_override.filter(|value| value.is_valid()),
+            treatment_roll_off: pick(self.treatment_roll_off, 0.0, 0.0, 1.0),
             sun_glare: pick(self.sun_glare, 0.0, 0.0, 1.0),
             physical_bloom: pick(self.physical_bloom, 0.0, 0.0, 1.0),
             vignette: pick(self.vignette, 0.0, 0.0, 1.0),

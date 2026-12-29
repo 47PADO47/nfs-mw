@@ -5,7 +5,7 @@ struct Parameters {
     strengths: vec4<f32>, // source-colour coefficient, black, colour, treatment blend
     black_curve: vec4<f32>,
     colour_curve: vec4<f32>,
-    finish: vec4<f32>, // y: brightness, z: vignette
+    finish: vec4<f32>, // x: highlight roll-off, y: brightness, z: vignette
 }
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var luma: texture_2d<f32>;
@@ -26,6 +26,21 @@ fn curve(c: vec4<f32>, x: f32) -> f32 {
     let u = 1.0 - t;
     return dot(c, vec4<f32>(u*u*u, 3.0*u*u*t, 3.0*u*t*t, t*t*t));
 }
+// Where the roll-off starts, how much of it keeps the hue, and the light it leaves in the deepest shadows.
+const KNEE: f32 = 0.55;
+const HUE: f32 = 0.65;
+const SHADOW_LIFT: f32 = 0.22;
+// Light above the knee bends so that `white` arrives at 1. The slope at the knee is 1; a white of 1 bends nothing.
+fn bend(x: vec3<f32>, white: f32) -> vec3<f32> {
+    let above = max(x - vec3(KNEE), vec3(0.0)) / (1.0 - KNEE);
+    let top = (white - KNEE) / (1.0 - KNEE);
+    return min(x, vec3(KNEE)) + (1.0 - KNEE) * above / (1.0 + above * (1.0 - 1.0 / top));
+}
+// All channels together keep the hue of a lamp or of paint, each channel alone keeps light tints bright.
+fn roll_off(c: vec3<f32>, white: f32) -> vec3<f32> {
+    let peak = max(max(c.r, c.g), max(c.b, 1e-5));
+    return mix(bend(c, white), c * (bend(vec3(peak), white).x / peak), HUE);
+}
 // The graded colour before the final clamp.
 fn treated_colour(uv: vec2<f32>) -> vec3<f32> {
     let raw = textureSampleLevel(scene, samp, uv, 0.0).rgb;
@@ -36,10 +51,18 @@ fn treated_colour(uv: vec2<f32>) -> vec3<f32> {
         let local_luma = textureSampleLevel(luma, samp, uv, 0.0).r;
         // The historical Desaturation field weights source colour, not grayscale.
         let base = mix(vec3<f32>(dot(c, p.luminance.xyz)), c, p.strengths.x);
-        let black = mix(1.0, curve(p.black_curve, local_luma), p.strengths.y);
+        var black = mix(1.0, curve(p.black_curve, local_luma), p.strengths.y);
+        black += p.finish.x * SHADOW_LIFT * (1.0 - black) * (1.0 - black);
         let colour = curve(p.colour_curve, local_luma) * p.strengths.z;
         // The legacy screen gain embeds a vignette. The separate vignette setting owns edge darkening.
         treated = mix(c, base * black + c * p.tint.xyz * colour, p.strengths.w);
+        // The tint adds light to a picture that is already full. HDR output has its own mapping for that.
+        if p.finish.x > 0.0 && p.tint.w <= 0.5 {
+            // What this grade makes of white here, the brightest it can be.
+            let full = mix(dot(vec3(1.0), p.luminance.xyz), 1.0, p.strengths.x) * black + p.tint.xyz * colour;
+            let white = max(1.0, mix(1.0, max(full.r, max(full.g, full.b)), p.strengths.w));
+            treated = mix(treated, roll_off(max(treated, vec3(0.0)), white), p.finish.x);
+        }
     }
     // The scene's brightness (the pursuit look's flash) multiplies the graded colour.
     return treated * p.finish.y;

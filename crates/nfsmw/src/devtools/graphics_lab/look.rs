@@ -86,6 +86,12 @@ pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) 
     if let Some(mut strength) = settings.colour_strength() {
         let mut usual = *d;
         usual.select_colour_look(look);
+        let help = match look {
+            Look::Original => {
+                "1 is exactly the original, which cuts off bright and dark parts. Up to 0.9 they keep their detail."
+            }
+            _ => "",
+        };
         if kit::slider(
             ui,
             "Visual treatment strength",
@@ -93,7 +99,7 @@ pub(super) fn colours(ui: &mut egui::Ui, settings: &mut Settings, d: &Settings) 
             0.0..=1.0,
             usual.colour_strength(),
             Fmt::NUMBER,
-            "",
+            help,
         ) {
             settings.set_colour_strength(strength);
         }

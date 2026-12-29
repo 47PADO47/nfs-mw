@@ -44,6 +44,12 @@ values per frame and multiply the graded colour by a brightness, without rebuild
 the pass ([pursuit-look](pursuit-look.md)); time-of-day blending is not included.
 No temporal history or frame-rate-dependent state is introduced.
 
+## Roll-off (port addition)
+
+The equations above end in a clamp at white. That is what the full stock profile (High at strength 1) does. Lower strengths and
+the Reference mode bend their highlights into the range instead and lift the lowest black factors by `0.22 * (1 - black)^2`; see
+[colour looks](../colour-looks.md#highlights-of-the-treatment). This is no behaviour of the original.
+
 ## Failure and lifetime
 
 Missing or malformed look data disables grading with a log message. Missing gain map uses unit gain. Scene replacement clears the profile.

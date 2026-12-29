@@ -32,6 +32,30 @@ fn every_older_choice_is_a_look_with_the_picture_it_had() {
 }
 
 #[test]
+fn only_the_original_at_full_strength_cuts_off_at_white() {
+    use VisualTreatment::{High, Low, Reference};
+    for (treatment, saved, roll_off) in [
+        (High, None, 0.0),
+        (High, Some(1.0), 0.0),
+        (High, Some(0.95), 0.5),
+        (High, Some(0.9), 1.0),
+        (Low, None, 1.0),
+        (Reference, None, 1.0),
+        (Reference, Some(0.34), 1.0),
+    ] {
+        let post = post_effects(&settings(treatment, saved));
+        assert!(
+            (post.treatment_roll_off - roll_off).abs() < 1e-5,
+            "{treatment} {saved:?}: {}",
+            post.treatment_roll_off
+        );
+    }
+    let mut original = settings(VisualTreatment::Off, None);
+    original.select_visual_style(VisualStyle::OriginalPc);
+    assert_eq!(post_effects(&original).treatment_roll_off, 0.0, "the Original PC style is the original");
+}
+
+#[test]
 fn going_through_the_list_brings_back_the_same_picture() {
     for (treatment, strength) in [(VisualTreatment::Reference, 0.42), (VisualTreatment::High, 0.7)] {
         let mut settings = settings(treatment, Some(strength));

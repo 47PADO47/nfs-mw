@@ -50,6 +50,7 @@ options-about-frame-generation = Adds frames between the drawn ones. Smoother, w
 options-about-ray-tracing = Light, shadow and reflections as they fall in the real world. Needs a strong graphics card.
 options-about-dlss-model = The version of DLSS that rebuilds the picture. Auto suits most players; the frame rate hardly changes.
 options-about-bloom = Bright lights glow softly. Not in the Original PC style.
+options-about-treatment-strength = Original at 100% is exactly the original, which cuts off bright and dark parts. Up to 90% they keep their detail.
 options-about-vignette = Darkens the corners of the picture.
 options-about-reflex = Shortens the time from a press to the picture on NVIDIA cards. Always on with frame generation.
 options-about-ray-reconstruction = DLSS cleans up the traced shadows itself. Needs DLSS and RT Shadows. High frame rate cost.

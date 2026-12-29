@@ -20,9 +20,9 @@ The Bevy renderer hides this unsupported option and retains its saved preference
 
 This is a midday proof of concept, not complete original rendering parity:
 authored tunnel exposure, time-of-day interpolation and pursuit/cinematic look
-selection remain open. Enhanced has optional [histogram exposure](auto-exposure.md). Existing lighting differences, including the port's
-bright sky, can still cause highlight clipping at full strength. Subtle offers
-a gentler comparison while those systems are implemented.
+selection remain open. Enhanced has optional [histogram exposure](auto-exposure.md). At full strength it cuts off
+highlights as the original does; below that, and in Subtle, they
+[roll off](colour-looks.md#highlights-of-the-treatment).
 
 See [the spec](specs/visual-treatment.md) and
 [provenance](provenance/visual-treatment.md) for sources and the colour equations.

@@ -119,6 +119,42 @@ fn check(backend: wgpu::Backends) {
     );
     check_original_coefficients(&gpu, &mut chain);
     check_look(&gpu, &mut chain);
+    check_roll_off(&gpu, &mut chain);
+}
+
+/// With the roll-off no light is cut at white, brighter stays brighter, a hue holds better, and the deepest shadows keep
+/// more light. Without it the picture is the hard-cut one.
+fn check_roll_off(gpu: &Gpu, chain: &mut PostChain) {
+    let bright = ColourTreatment {
+        black_curve: [0.05, 0.2, 1.1, 1.0],
+        black_intensity: 0.9,
+        colour_curve: [0.8; 4],
+        ..profile()
+    };
+    chain.set_treatment(
+        &gpu.device,
+        Some(treatment::Profile {
+            settings: bright,
+            gain: treatment::gain_texture(&gpu.device, &gpu.queue, None),
+            luma_format: HDR_FORMAT,
+        }),
+    );
+    let mut shown = |roll_off: f32, colour: [f32; 3]| {
+        chain.set_effects(&gpu.device, PostSettings { treatment_roll_off: roll_off, ..settings(true) });
+        let [r, g, b] = colour;
+        gpu.run(chain, (16, 16), &format!("return vec4<f32>({r:?}, {g:?}, {b:?}, 1.0);"))[0]
+    };
+    assert_eq!(shown(0.0, [0.8; 3])[0], 255, "the plain treatment cuts off");
+    let greys = [0.02, 0.2, 0.5, 0.7, 0.8, 0.9].map(|v| shown(1.0, [v; 3]));
+    assert!(greys.windows(2).all(|w| (0..3).all(|c| w[0][c] < w[1][c])), "brighter stays brighter: {greys:?}");
+    assert!(greys[5][0] < 255, "only white reaches white: {greys:?}");
+    assert!(shown(1.0, [1.0; 3])[0] >= 254, "white is still white");
+    assert!(shown(1.0, [0.1; 3])[1] > shown(0.0, [0.1; 3])[1], "shadows keep more light");
+    let red = [0.9, 0.45, 0.2];
+    let ratio = |p: [u8; 4]| f32::from(p[1]) / f32::from(p[0]);
+    let (soft, hard) = (shown(1.0, red), shown(0.0, red));
+    assert!(soft[0] < 255 && hard[0] == 255, "{soft:?} {hard:?}");
+    assert!(ratio(soft) < ratio(hard), "red stays red: {soft:?} {hard:?}");
 }
 
 /// A look set per frame replaces the profile's values in place, its brightness multiplies the graded colour, a pass

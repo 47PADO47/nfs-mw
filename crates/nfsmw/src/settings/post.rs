@@ -41,6 +41,7 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         picture: colours.picture,
         colour_treatment_override: colours.replacement,
         colour_treatment: colours.treatment,
+        treatment_roll_off: colours.roll_off,
         antialiasing: match settings.post_aa {
             PostAa::Off => Antialiasing::Off,
             PostAa::Fxaa => Antialiasing::Fxaa,

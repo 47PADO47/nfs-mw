@@ -35,7 +35,7 @@ still shows the treatment.
 | 2 | DLSS or FSR 3 | encoded, 16-bit float | the same |
 | 3 | Auto exposure | encoded; meters the light, multiplies the picture | the same |
 | 4 | Bloom | linear | the same |
-| 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before and after | not cut |
+| 5 | Visual treatment (Original, MW subtle) | encoded, cut to 0..1 before; its highlights [roll off](#highlights-of-the-treatment) | not cut, no roll-off |
 | 6 | **Picture step**: brighter nights, then the look, then its tone curve | linear | no tone curve |
 | 7 | Vignette, FXAA, a mod's colour cube, radial blur, spatial upscaling, drops on the lens, film effects | encoded | the same |
 | 8 | Display mapping | clamp | PsychoV in linear light, then the screen's own peak |
@@ -54,6 +54,23 @@ same extension the HDR output uses (`PostChain::keeps_highlights`). The other lo
 
 What the original arithmetic clamps halfway (its ambient and sun light, the lamps' own glow) stays clamped, and textures that were
 painted bright or yellow stay so. A look recovers the light on them, not detail that was never stored.
+
+## Highlights of the treatment
+
+The treatment of the original adds tinted light to a picture that can already be full, up to 1.8 times white in red, and then cuts it off
+at white. Skies, light sidewalks and yellow leaves lose their detail that way, and their hue shifts, because red is cut first. Its black
+curve takes nine tenths of the light from the darkest places.
+
+| Look | Highlights and shadows |
+|---|---|
+| Original at 100% | exactly the original: cut off |
+| Original from 90% to 100% | from the soft form to the original |
+| Original up to 90%, MW subtle | highlights roll off, the deepest shadows keep a little more light |
+
+The roll-off (`treatment_composite.wgsl`) starts at 0.55 and bends the light above it so that the brightest value this treatment can make
+of white, which it works out per pixel, arrives at white. Nothing is cut and a treatment that adds no light is not changed. As in the tone curve
+below, it mixes bending all channels together (65%, keeps the hue) with bending each alone. HDR output takes only the shadows
+from it: PsychoV maps the highlights.
 
 ## Tone curve and look
 

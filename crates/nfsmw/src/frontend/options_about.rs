@@ -143,6 +143,7 @@ fn about_page(page: PageSetting) -> String {
         PageSetting::NightBrightness => t!("options-about-night-brightness"),
         PageSetting::Bloom => t!("options-about-bloom"),
         PageSetting::Vignette => t!("options-about-vignette"),
+        PageSetting::ColourStrength => t!("options-about-treatment-strength"),
         PageSetting::Reflex => t!("options-about-reflex"),
         PageSetting::DlssModel => t!("options-about-dlss-model"),
         PageSetting::HdrBrightness => t!("options-about-hdr-brightness"),
