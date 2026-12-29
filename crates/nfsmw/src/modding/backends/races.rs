@@ -34,6 +34,13 @@ fn known(id: u32) -> BackendResult<()> {
 }
 
 impl RacesBackend for RacesPort {
+    fn road_state(&self, owner: &str) -> BackendResult<nfsmw_modding::abi::road::RoadState> {
+        Ok(crate::modding::road_feed::state(owner))
+    }
+    fn road_order(&self, owner: &str, cmd: nfsmw_modding::abi::road::RoadOrder) -> BackendResult<()> {
+        crate::modding::road_feed::queue(owner, cmd)
+    }
+
     fn race_count(&self, _owner: &str) -> BackendResult<u32> {
         Ok(races_feed::with_snapshot(|s| s.rows.len() as u32))
     }

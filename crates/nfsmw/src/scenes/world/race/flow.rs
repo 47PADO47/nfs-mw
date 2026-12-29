@@ -32,6 +32,7 @@ impl WorldScene {
         frame_dt: f32,
     ) {
         self.update_race_mods();
+        self.step_road(frame_dt);
         self.queue_run_race();
         self.start_queued_race(renderer);
         self.check_run_race_started();

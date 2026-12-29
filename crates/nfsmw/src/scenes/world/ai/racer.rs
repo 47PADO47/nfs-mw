@@ -163,7 +163,7 @@ impl RacerState {
     }
 
     /// A temporary player autopilot preserves the speed supplied by its ownership handoff.
-    pub(super) fn set_cruise_speed(&mut self, speed: f32) {
+    pub(in crate::scenes::world) fn set_cruise_speed(&mut self, speed: f32) {
         self.cruise = speed.max(0.0);
     }
 

@@ -30,6 +30,7 @@ pub mod outbox;
 mod plugin;
 pub mod pursuit_feed;
 pub mod races_feed;
+pub mod road_feed;
 mod runtime;
 pub(crate) mod textures;
 

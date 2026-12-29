@@ -19,6 +19,7 @@ const GATE_SIZES: [f32; 3] = [4.0, 30.0, 20.0];
 /// What the mods set and the world remembers of the races.
 #[derive(Default)]
 pub(in crate::scenes::world) struct RaceMods {
+    pub(super) run: Option<Box<super::road_run::Run>>,
     /// The races the mods registered, in order.
     customs: Vec<Custom>,
     /// The opponents' skill and the win's cash a mod set, by race id.
