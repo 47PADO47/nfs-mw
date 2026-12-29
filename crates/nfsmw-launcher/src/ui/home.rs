@@ -68,6 +68,7 @@ impl App {
             ScrollArea::vertical().id_salt("news").auto_shrink([false, false]).show(ui, |ui| {
                 self.show_message(ui);
                 self.show_state(ui);
+                self.show_mw2012(ui);
                 self.update_card(ui, true);
             });
         });

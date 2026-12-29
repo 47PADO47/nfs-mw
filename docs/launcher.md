@@ -27,6 +27,11 @@ text, file names, and technical error details are shown as supplied by their sou
 - **Settings**: window, resolution, interface style, graphics preset, ray tracing, frame rate limit, vsync and where
   the game starts. The rest stays in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
+- **Most Wanted 2012 mode**, on the Play page for a player who has the 2012 game or its mods: one switch that chooses the
+  2012 value of the gameplay options of [nfsmw-2012-content](../mods/nfsmw-2012-content/README.md) and, on a second switch,
+  [Fairhaven](../mods/fairhaven/README.md) as the free roam world. It only writes choices the game already has, and puts
+  the content mod above the others in `[mods_priority]`, so that its trees and roads are the ones seen. What they were is kept as `mw2012_before` in `launcher.toml` and comes back when the mode is switched off. Both mods contain code,
+  so the launcher asks for them and does not download them.
 - **Mods**, **Author's preset**: opens the source the launcher comes with and marks every mod that is not installed yet.
 - **Mods**, by category: the switch beside a category's name turns all its mods off at once. Pressed again it turns on those
   that were on before (`mods_category_off` in `launcher.toml`), or all of them if they were switched off one by one.

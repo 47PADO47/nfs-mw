@@ -23,7 +23,7 @@ use crate::{exchange, import, library, mod_files, play};
 
 impl App {
     /// Tell the player how something went.
-    fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: impl AsRef<str>) -> Option<T> {
+    pub fn say<T, E: std::fmt::Display>(&mut self, result: Result<T, E>, good: impl AsRef<str>) -> Option<T> {
         let good = good.as_ref();
         match result {
             Ok(value) => {

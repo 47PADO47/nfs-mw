@@ -25,7 +25,7 @@ use crate::shot::Shot;
 use crate::ui::widgets::Mark;
 use crate::ui::{self, dialog::Dialog};
 use crate::updates::{Answer, Build};
-use crate::{config, front, updates};
+use crate::{config, front, mw2012, updates};
 
 mod page;
 pub use page::Page;
@@ -101,6 +101,8 @@ pub struct App {
     pub found: Vec<Install>,
     pub searching: Option<Job<Vec<Install>>>,
     pub places: Vec<Place>,
+    /// Whether the Most Wanted 2012 mode is on.
+    pub mw2012: bool,
     pub setup_games: crate::choices::SetupGames,
     pub picking: Option<(Pick, Job<Vec<PathBuf>>)>,
     pub discs: Vec<PathBuf>,
@@ -155,6 +157,7 @@ impl App {
             found: Vec::new(),
             searching: Some(Job::start(ctx, |_| game_files::search())),
             places: Vec::new(),
+            mw2012: false,
             setup_games: crate::choices::SetupGames::read(settings),
             picking: None,
             discs: Vec::new(),
@@ -231,6 +234,7 @@ impl App {
             Ok(table) => (self.config, self.config_error) = (table, None),
             Err(error) => self.config_error = Some(format!("{error:#}")),
         }
+        self.mw2012 = mw2012::is_on(&config::read(&self.paths.launcher).unwrap_or_default(), &self.config);
         self.game = game_files::current(&self.config);
         let env = |name: &str| std::env::var(name).ok();
         self.places = other_games::find(&self.config, &env, self.game_dir().unwrap_or(Path::new("")));

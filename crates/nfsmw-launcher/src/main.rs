@@ -17,6 +17,7 @@ mod import;
 mod job;
 mod library;
 mod mod_files;
+mod mw2012;
 mod order;
 mod pad;
 mod paths;
