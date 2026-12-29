@@ -32,6 +32,8 @@ text, file names, and technical error details are shown as supplied by their sou
   [Fairhaven](../mods/fairhaven/README.md) as the free roam world. It only writes choices the game already has, and puts
   the content mod above the others in `[mods_priority]`, so that its trees and roads are the ones seen. What they were is kept as `mw2012_before` in `launcher.toml` and comes back when the mode is switched off. Both mods contain code,
   so the launcher asks for them and does not download them.
+- **Palmont from Carbon**, on the Play page: a folder picker while Carbon is not known, then the switch for its city that
+  **Game files** has too.
 - **Mods**, **Author's preset**: opens the source the launcher comes with and marks every mod that is not installed yet.
 - **Mods**, by category: the switch beside a category's name turns all its mods off at once. Pressed again it turns on those
   that were on before (`mods_category_off` in `launcher.toml`), or all of them if they were switched off one by one.

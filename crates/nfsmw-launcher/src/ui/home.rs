@@ -69,6 +69,7 @@ impl App {
                 self.show_message(ui);
                 self.show_state(ui);
                 self.show_mw2012(ui);
+                self.show_carbon(ui);
                 self.update_card(ui, true);
             });
         });

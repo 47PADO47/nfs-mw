@@ -3,6 +3,7 @@
 pub mod about;
 pub mod advanced;
 pub mod art;
+mod carbon;
 pub mod dialog;
 pub mod files;
 pub mod frame;
