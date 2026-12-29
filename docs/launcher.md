@@ -24,9 +24,10 @@ text, file names, and technical error details are shown as supplied by their sou
   end of its log, with buttons to copy it or open the folder.
 - **Game files**: the copies of Most Wanted found on this PC and what each one lacks, a folder picker, and a copy from
   the player's own PC disc images. Below it the other games, which are optional; Carbon adds its city.
-- **Settings**: window, resolution, interface style, graphics preset, ray tracing, frame rate limit, vsync and where
-  the game starts. The rest stays in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
-  second page, and Export and Import keep or share the settings (both below).
+- **Settings**: split into three tabs beside the title: **General** (window, resolution, interface style, graphics
+  preset, ray tracing, frame rate limit, vsync and where the game starts; a value set in the game that is not one of
+  the choices is shown and kept), **Advanced graphics** (below), and **Profile & files** (Export, Import and the mods
+  folder). The rest stays in the game.
 - **Most Wanted 2012 mode**, on the Play page for a player who has the 2012 game or its mods: one switch that chooses the
   2012 value of the gameplay options of [nfsmw-2012-content](../mods/nfsmw-2012-content/README.md) and, on a second switch,
   [Fairhaven](../mods/fairhaven/README.md) as the free roam world. It only writes choices the game already has, and puts
@@ -63,8 +64,9 @@ download. See [optional graphics files](windows-releases.md#optional-graphics-fi
 On a detected Radeon, Advanced graphics offers AMD Anti-Lag 2 in place of Reflex. Anti-Lag 2 is
 part of AMD's driver and needs no files. FSR 4 needs AMD's DLLs, which the launcher offers to
 [download](windows-releases.md#optional-graphics-files). Choosing FSR 4
-or enabling Anti-Lag 2 selects DirectX 12. Selecting Vulkan afterwards returns FSR 4 to Auto and
-leaves Anti-Lag 2 inactive. Ray tracing works with either API on a compatible card. Enabling it
+or enabling Anti-Lag 2 keeps **Automatic** and launches the game under DirectX 12; from an explicit
+Vulkan choice it switches the API to DirectX 12. Selecting Vulkan afterwards returns FSR 4 to Auto
+and leaves Anti-Lag 2 inactive. Ray tracing works with either API on a compatible card. Enabling it
 from OpenGL switches the graphics API to Auto.
 
 ## Reporting a bug
@@ -83,7 +85,7 @@ automatically. Issues are public. Keep game files, saves, crash dumps and raw lo
 
 ## Advanced graphics
 
-The page shows the settings that cost the most speed or depend on the screen and the graphics card, and the quality
+The tab shows the settings that cost the most speed or depend on the screen and the graphics card, and the quality
 choices of the game's own menu ([graphics-menu.md](graphics-menu.md)). All of it is in `crates/nfsmw-config/src/settings`:
 
 - `advanced.rs` lists the single settings. An entry names the key in the config file (with a dot for a key inside a

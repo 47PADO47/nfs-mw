@@ -1,5 +1,7 @@
 settings = Настройки
+settings-tab-general = Основные
 advanced-graphics = Расширенная графика
+settings-tab-files = Профиль и файлы
 settings-interface = Интерфейс
 settings-mod-theme = Выбрана тема из мода. Изменить её можно в разделе «Моды» в игре.
 settings-share = Сохранение и перенос настроек

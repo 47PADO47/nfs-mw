@@ -59,7 +59,7 @@ impl App {
                 }
                 match step {
                     0 => self.game_choice(ui),
-                    1 => self.settings_rows(ui, false),
+                    1 => self.settings_rows(ui),
                     _ => self.other_games(ui),
                 }
             });

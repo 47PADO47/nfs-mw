@@ -1,31 +1,18 @@
-//! The second page of settings: advanced graphics. What is on it comes from `nfsmw_config::settings::advanced` and `quality`.
+//! The advanced graphics tab of Settings. What is on it comes from `nfsmw_config::settings::advanced` and `quality`.
 
-use crate::i18n::t;
 use crate::i18n::tables;
-use eframe::egui::{Align, Layout, ScrollArea, Ui};
+use eframe::egui::Ui;
 use nfsmw_config::settings::advanced::GROUPS;
 use nfsmw_config::settings::card;
 use nfsmw_config::settings::setting::Setting;
 
 use super::settings::columns;
-use super::widgets::{self, Tone};
+use super::widgets;
 use crate::app::App;
 
 impl App {
-    pub fn show_advanced(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            widgets::title(ui, t!("advanced-graphics"));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::button_sized(ui, Tone::Plain, t!("back"), 16.0).clicked() {
-                    self.advanced = false;
-                }
-            });
-        });
-        ScrollArea::vertical().id_salt("advanced").auto_shrink([false, false]).show(ui, |ui| {
-            self.show_message(ui);
-            columns(ui, |ui, column| self.advanced_column(ui, column));
-            widgets::quiet(ui, t!("settings-advanced-help"));
-        });
+    pub(super) fn show_advanced_body(&mut self, ui: &mut Ui) {
+        columns(ui, |ui, column| self.advanced_column(ui, column));
     }
 
     fn advanced_column(&mut self, ui: &mut Ui, column: usize) {

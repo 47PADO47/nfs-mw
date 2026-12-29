@@ -60,10 +60,15 @@ impl App {
         widgets::title(ui, if self.is_ready() { t!("ready-to-race") } else { t!("almost-there") });
         ui.add_space(6.0);
         ui.set_max_width(620.0);
-        // The start button is the page's foot, big and always in the same place.
+        // The start button is the page's foot, prominent and always in the same place with breathing room below.
         let whole = ui.available_rect_before_wrap();
-        let foot = Rect::from_min_max(pos2(whole.left(), whole.bottom() - 100.0), whole.max);
-        let body = Rect::from_min_max(whole.min, pos2(whole.right(), foot.top() - 12.));
+        let bottom_pad = 16.0;
+        let foot_h = 68.0;
+        let foot = Rect::from_min_max(
+            pos2(whole.left(), whole.bottom() - bottom_pad - foot_h),
+            pos2(whole.right(), whole.bottom() - bottom_pad),
+        );
+        let body = Rect::from_min_max(whole.min, pos2(whole.right(), foot.top() - 16.0));
         ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ScrollArea::vertical().id_salt("news").auto_shrink([false, false]).show(ui, |ui| {
                 self.show_message(ui);
@@ -88,7 +93,7 @@ impl App {
             return;
         }
         let ready = self.is_ready();
-        let main = widgets::button_sized(ui, Tone::Main, if ready { t!("play") } else { t!("choose-the-game") }, 54.0);
+        let main = widgets::button_sized(ui, Tone::Main, if ready { t!("play") } else { t!("choose-the-game") }, 34.0);
         // The first thing the arrow keys and Enter act on.
         if ctx.memory(|memory| memory.focused().is_none()) {
             main.request_focus();

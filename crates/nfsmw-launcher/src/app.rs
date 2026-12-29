@@ -28,7 +28,7 @@ use crate::updates::{Answer, Build};
 use crate::{config, front, mw2012, updates};
 
 mod page;
-pub use page::Page;
+pub use page::{Page, SettingsTab};
 
 /// What a file dialog was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,8 +91,8 @@ pub struct App {
     pub took: Table,
     pub config_error: Option<String>,
     pub page: Page,
-    /// The Settings page shows its second part.
-    pub advanced: bool,
+    /// Which tab of the Settings page is open.
+    pub settings_tab: SettingsTab,
     /// The way back from the last import.
     pub undo: Option<Undo>,
     /// The step of the first start, while that is going on.
@@ -150,7 +150,7 @@ impl App {
             took: Table::new(),
             config_error: None,
             page: Page::Play,
-            advanced: false,
+            settings_tab: SettingsTab::General,
             undo: None,
             setup: None,
             game: None,
@@ -356,8 +356,8 @@ impl App {
             self.page = self.page.beside(-1);
         }
         if pressed(Key::Escape) {
-            let inside = self.page == Page::Settings && self.advanced;
-            self.advanced = false;
+            let inside = self.page == Page::Settings && self.settings_tab != SettingsTab::General;
+            self.settings_tab = SettingsTab::General;
             self.page = if inside { Page::Settings } else { Page::Play };
         }
     }
@@ -461,7 +461,6 @@ impl eframe::App for App {
                 Page::Play => self.show_home(ui),
                 Page::Files if self.xbox.open => self.show_xbox(ui),
                 Page::Files => self.show_files(ui),
-                Page::Settings if self.advanced => self.show_advanced(ui),
                 Page::Settings => self.show_settings(ui),
                 Page::Mods => self.show_mods(ui),
                 Page::Updates => self.show_updates(ui),
