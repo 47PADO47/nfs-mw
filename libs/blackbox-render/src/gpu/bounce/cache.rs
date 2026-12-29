@@ -4,8 +4,8 @@ use glam::Vec3;
 
 /// A power of two: the shader masks with it.
 const CELLS: u64 = 1 << 18;
-/// `LightCell` in the shader.
-const CELL: u64 = 32;
+/// `LightCell` in the shader (13 u32 fields).
+const CELL: u64 = 52;
 /// A frame whose sun or ambient light differs this much from the last one's is another time or weather, not a moment later.
 const JUMP: f32 = 0.06;
 
@@ -25,7 +25,7 @@ fn cells(device: &wgpu::Device, count: u64) -> wgpu::Buffer {
 }
 
 /// One free cell, for the binding while nothing uses the cache.
-pub(super) fn placeholder(device: &wgpu::Device) -> wgpu::Buffer {
+pub(in crate::gpu) fn placeholder(device: &wgpu::Device) -> wgpu::Buffer {
     cells(device, 1)
 }
 

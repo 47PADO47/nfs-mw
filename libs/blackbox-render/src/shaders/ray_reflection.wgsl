@@ -5,8 +5,25 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(0) @binding(5) var rt_sampler: sampler;
-struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
+struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(4) @binding(1) var<uniform> rt_control: RtControl;
+// Read-only mirror of `LightCell` in `light_cache.wgsl` (13 u32 words = 52 bytes).
+struct RtLightCell {
+    key: u32,
+    red: u32,
+    green: u32,
+    blue: u32,
+    samples: u32,
+    indirect_red: u32,
+    indirect_green: u32,
+    indirect_blue: u32,
+    idle: u32,
+    settled_rg: u32,
+    settled_bc: u32,
+    indirect_rg: u32,
+    indirect_b: u32,
+};
+@group(4) @binding(2) var<storage, read> rt_light_cells: array<RtLightCell>;
 // Per TLAS instance: bit 0 baked winding flip, bits 1.. the triangle index where the mesh's second
 // (opaque) BLAS geometry starts.
 @group(0) @binding(6) var<storage,read> rt_instance: array<vec2<u32>>;
@@ -48,7 +65,70 @@ fn rt_linear(c:vec3<f32>)->vec3<f32> {
 fn rt_encoded(c:vec3<f32>)->vec3<f32> {
     let v=max(c,vec3(0.0)); return select(1.055*pow(v,vec3(1.0/2.4))-0.055,12.92*v,v<=vec3(0.0031308));
 }
-fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,v:vec3<f32>,position:vec3<f32>)->vec3<f32> {
+fn rt_to_light(c:vec3<f32>)->vec3<f32> { return pow(max(c,vec3<f32>(0.0)),vec3<f32>(2.2)); }
+fn rt_to_display(c:vec3<f32>)->vec3<f32> { return pow(max(c,vec3<f32>(0.0)),vec3<f32>(1.0/2.2)); }
+// Matches `open_light` in `bounce_open.wgsl` so cached indirect light converts to the same ambient factor as the
+// main screen pass (`bounce_denoise.wgsl`).
+fn rt_open_light(normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<f32>,sun_z:f32)->vec3<f32> {
+    let sky=rt_to_light(ambient*night);
+    let sun=direct*max(sun_z,0.0);
+    let shaded=0.5*ambient*night;
+    let without=rt_to_light(shaded);
+    let ground=without+(rt_to_light(shaded+0.5*sun*night)-without)*(0.3*rt_control.bounce.z);
+    return 0.75*mix(ground,sky,clamp(normal.z*0.5+0.5,0.0,1.0));
+}
+fn rt_cached_bounce(point:vec3<f32>,normal:vec3<f32>,ambient:vec3<f32>,direct:vec3<f32>,night:vec3<f32>,sun_z:f32)->vec3<f32> {
+    if (rt_control.scene.w&2u)==0u || rt_control.bounce.x<=0.0 { return vec3<f32>(1.0); }
+    let size=cell_size(point,globals.camera_pos.xyz);
+    let addr=cell_address(point,normal,size);
+    let last=arrayLength(&rt_light_cells)-1u;
+    var at=NO_CELL;
+    for (var i=0u; i<CACHE_PROBES; i++) {
+        let slot=(addr.x+i)&last;
+        if rt_light_cells[slot].key==addr.y { at=slot; break; }
+    }
+    if at==NO_CELL { return vec3<f32>(1.0); }
+    let count=unpack2x16float(rt_light_cells[at].settled_bc).y;
+    if count<=4.0 { return vec3<f32>(1.0); }
+    let indirect=vec3<f32>(
+        unpack2x16float(rt_light_cells[at].indirect_rg),
+        unpack2x16float(rt_light_cells[at].indirect_b).x,
+    );
+    let floor_light=rt_to_light(vec3<f32>(0.14));
+    let open=rt_open_light(normal,ambient,direct,night,sun_z);
+    let ratio=rt_to_display((indirect+floor_light)/(open+floor_light));
+    let bounded=clamp(ratio,vec3<f32>(rt_control.bounce.y),vec3<f32>(6.0));
+    let confidence=clamp((count-4.0)/(SETTLED-4.0),0.0,1.0);
+    return mix(vec3<f32>(1.0),bounded,rt_control.bounce.x*confidence);
+}
+// Sun visibility at a reflection hit: hardware shadow ray when path tracing is active and the TLAS is complete,
+// otherwise the shadow-map capture path.
+fn rt_sun_visibility(position:vec3<f32>,n:vec3<f32>,plane_n:vec3<f32>,cutout:bool,sun_colour:vec3<f32>)->f32 {
+    let sun_raw=-globals.light_dir.xyz;
+    let sun_len=length(sun_raw);
+    if sun_len<=1e-6 { return 0.0; }
+    let sun=sun_raw/sun_len;
+    if (rt_control.scene.w&1u)==0u || rt_control.scene.y==0u {
+        return max(dot(n,sun),0.0)*capture_sun_visibility(position,n);
+    }
+    let towards=dot(n,sun);
+    let through=cutout && towards<0.0;
+    let facing=towards*select(1.0,-0.6,through);
+    if facing<=0.0 || all(sun_colour<=vec3<f32>(0.0)) { return 0.0; }
+    let origin=position+select(plane_n,-plane_n,through)*0.015;
+    var query:ray_query;
+    rayQueryInitialize(&query,rt_scene,RayDesc(4u,3u,0.01,300.0,origin,sun));
+    while rayQueryProceed(&query) {
+        let candidate=rayQueryGetCandidateIntersection(&query);
+        let t=rt_triangles[rt_triangle_index(candidate.instance_custom_data,candidate.instance_index,candidate.geometry_index,candidate.primitive_index)];
+        let bary=vec3<f32>(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
+        if rt_tex(t,bary,1.0).a<0.5 { continue; }
+        rayQueryConfirmIntersection(&query);
+    }
+    let hit=rayQueryGetCommittedIntersection(&query);
+    return select(0.0,facing,hit.kind==0u);
+}
+fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,plane_n:vec3<f32>,v:vec3<f32>,position:vec3<f32>)->vec3<f32> {
     let facing=clamp(dot(n,v),0.0,1.0);
     let diffuse=max(m.diffuse_min+m.diffuse_range*facing,vec4(0.0));
     let occlusion=clamp(2.0*colour.r,0.0,1.0);
@@ -71,7 +151,7 @@ fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,v:ve
     }
     let ambient=select(vec3(0.35),globals.surface_ambient.rgb*globals.fog_color.w,globals.surface_ambient.w>0.5);
     let sun_colour=select(vec3(0.65),globals.surface_diffuse.rgb,globals.surface_ambient.w>0.5);
-    let sun=max(dot(n,-globals.light_dir.xyz),0.0)*capture_sun_visibility(position,n);
+    let sun=rt_sun_visibility(position,n,plane_n,false,sun_colour);
     let base=rt_body_lit(tex*diffuse.rgb*(ambient+sun_colour*sun)*occlusion,tex*diffuse.rgb*occlusion,position,n,sun);
     if kind==10u { return base; }
     if kind==6u { return base*0.25+reflected; }
@@ -136,16 +216,39 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         }
     }
     let n=normalize(transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*local_n);
+    let plane=transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*cross(b.position-a.position,c.position-a.position);
+    let plane_len=length(plane);
+    var plane_n=select(n,plane/max(plane_len,1e-12),plane_len>1e-12);
+    plane_n=select(plane_n,-plane_n,dot(plane_n,ray)>0.0);
     let tex=rt_tex(triangle,bary,lod);
+    let path_lit=(rt_control.scene.w&1u)!=0u;
+    let night=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
+    let lit_pos=position+plane_n*0.015;
     let kind=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
     var radiance=2.0*tex.rgb*colour.rgb;
     if kind!=0u && kind<4u {
         let ambient=select(vec3(0.35),globals.surface_ambient.rgb*globals.fog_color.w,globals.surface_ambient.w>0.5);
         let diffuse=select(vec3(0.65),globals.surface_diffuse.rgb,globals.surface_ambient.w>0.5);
-        let visible=capture_sun_visibility(position,n);
-        radiance=2.0*tex.rgb*(ambient*colour.rgb+diffuse*max(dot(n,-globals.light_dir.xyz),0.0)*visible);
+        let sun_amount=rt_sun_visibility(position,n,plane_n,(triangle.w&(1u<<24u))!=0u,diffuse);
+        if path_lit {
+            let base_ambient=select(vec3(0.35),globals.surface_ambient.rgb,globals.surface_ambient.w>0.5);
+            let sun_raw=-globals.light_dir.xyz;
+            let sun_len=length(sun_raw);
+            let sun_z=select(0.0,sun_raw.z/max(sun_len,1e-6),sun_len>1e-6);
+            let bounce_factor=rt_cached_bounce(lit_pos,plane_n,base_ambient,diffuse,night,sun_z);
+            radiance=2.0*tex.rgb*(ambient*colour.rgb*bounce_factor+diffuse*sun_amount)*night
+                +tex.rgb*local_lighting(lit_pos,n);
+        } else {
+            radiance=2.0*tex.rgb*(ambient*colour.rgb+diffuse*sun_amount);
+            radiance=rt_hit_lit(radiance,tex.rgb,position,n);
+        }
+    } else if kind==0u {
+        if path_lit {
+            radiance=radiance*night+tex.rgb*local_lighting(lit_pos,n);
+        } else {
+            radiance=rt_hit_lit(radiance,tex.rgb,position,n);
+        }
     }
-    if kind<4u { radiance=rt_hit_lit(radiance,tex.rgb,position,n); }
     if kind==3u {
         let power=bitcast<f32>(rt_instance[hit.instance_index].y);
         let distance=length(position-globals.camera_pos.xyz);
@@ -155,7 +258,7 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     var passive=false;
     if kind>=4u {
         let body=rt_materials[kind-4u];
-        radiance=rt_glossy_hit(body,tex.rgb,colour,n,-ray,position);
+        radiance=rt_glossy_hit(body,tex.rgb,colour,n,plane_n,-ray,position);
         passive=body.surface.w<11.5;
     }
     return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive);

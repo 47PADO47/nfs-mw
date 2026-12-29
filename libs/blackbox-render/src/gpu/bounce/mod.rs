@@ -13,6 +13,8 @@
 mod cache;
 mod images;
 mod pipelines;
+#[cfg(test)]
+mod reflection_tests;
 #[cfg(windows)]
 mod regeneration;
 #[cfg(test)]
@@ -23,6 +25,7 @@ use glam::{Mat4, Vec3};
 
 use super::Renderer;
 use cache::LightCache;
+pub(super) use cache::placeholder as cache_placeholder;
 use images::Images;
 pub(super) use images::placeholder;
 use pipelines::Pipelines;
@@ -94,6 +97,7 @@ impl Renderer {
                 false => self.bounce.iter_mut().for_each(|pass| pass.previous = None),
             }
             self.bind_bounce_light(None);
+            self.sync_reflection_light_cache(None, 0, [0.0; 4]);
             return;
         };
         let _scope = blackbox_trace::scope("Renderer CPU: bounce light");
@@ -156,10 +160,8 @@ impl Renderer {
         let light = frame.surface_light;
         let ambient = light.map_or(Vec3::splat(0.35), |l| Vec3::from_array(l.ambient));
         let direct = light.map_or(Vec3::splat(0.65), |l| Vec3::from_array(l.diffuse));
-        let night = Vec3::ONE.lerp(
-            Vec3::new(0.30, 0.35, 0.45),
-            self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night)),
-        );
+        let night_blend = self.night_blend.unwrap_or(f32::from(self.experiments.experimental_night));
+        let night = Vec3::ONE.lerp(Vec3::new(0.30, 0.35, 0.45), night_blend);
         match (caches, still) {
             (true, false) => {
                 let cache = pass.cache.get_or_insert_with(|| LightCache::new(&self.device));
@@ -244,8 +246,17 @@ impl Renderer {
             pass.previous = Some(Previous { to_world: clip_to_world, near, camera, path });
         }
         let output = pass.images.output.clone();
+        let reflection_cells = pass.cache.as_ref().filter(|_| caches).map(|c| c.cells.clone());
+        let reflection_flags = u32::from(bounces > 1) | u32::from(reflection_cells.is_some()) << 1;
+        let reflection_bounce = [
+            self.experiments.bounce_light_strength,
+            self.experiments.bounce_light_floor,
+            self.experiments.bounce_light_sun,
+            night_blend,
+        ];
         self.bounce = Some(pass);
         self.bind_bounce_light(Some(output));
+        self.sync_reflection_light_cache(reflection_cells.as_ref(), reflection_flags, reflection_bounce);
     }
 
     /// Give the materials `output`, or the placeholder that changes nothing.

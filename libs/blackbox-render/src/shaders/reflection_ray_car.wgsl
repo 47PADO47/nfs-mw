@@ -32,7 +32,13 @@ fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->ve
 // Use the vehicle rig rather than the road's daylight ambient on secondary body hits.
 fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> {
     let night=saturate(shadow_data.local_options.w);
-    if night<=0.0 || shadow_data.car_night.z<0.5 { return lit; }
+    if night<=0.0 || shadow_data.car_night.z<0.5 {
+        if (rt_control.scene.w&1u)!=0u {
+            let tint=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
+            return lit*tint+albedo*local_lighting(position+n*0.015,n);
+        }
+        return lit;
+    }
     var fill=rig.ambient.xyz;
     if shadow_data.environment.x>0.5 {
         fill+=environment_light(n);

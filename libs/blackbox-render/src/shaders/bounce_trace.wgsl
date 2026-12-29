@@ -8,7 +8,7 @@ struct RtMaterial {
     diffuse_min: vec4<f32>, diffuse_range: vec4<f32>, specular_min: vec4<f32>,
     specular_range: vec4<f32>, params: vec4<f32>, surface: vec4<f32>, live: vec4<f32>
 };
-struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
+struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(1) @binding(1) var rt_scene: acceleration_structure;
 @group(1) @binding(2) var<storage, read> rt_vertices: array<RtVertex>;
 @group(1) @binding(3) var<storage, read> rt_triangles: array<vec4<u32>>;
@@ -161,14 +161,7 @@ fn path_direct(hit: Hit) -> vec3<f32> {
     return (to_light(lit) - to_light(ambient)) * bounce.night.w;
 }
 
-fn hash(v: vec3<u32>) -> vec3<u32> {
-    // A 3-in 3-out integer hash of the PCG family (Jarzynski and Olano, 2020).
-    var p = v * 1664525u + 1013904223u;
-    p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y;
-    p ^= p >> vec3<u32>(16u);
-    p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y;
-    return p;
-}
+fn hash(v: vec3<u32>) -> vec3<u32> { return cache_hash(v); }
 
 @compute @workgroup_size(8, 8)
 fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {

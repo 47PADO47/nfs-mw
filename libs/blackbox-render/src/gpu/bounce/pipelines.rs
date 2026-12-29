@@ -6,6 +6,7 @@ use crate::gpu::surface::targets::Targets;
 
 const COMMON: &str = include_str!("../../shaders/bounce_common.wgsl");
 const OPEN: &str = include_str!("../../shaders/bounce_open.wgsl");
+const CACHE_KEY: &str = include_str!("../../shaders/light_cache_key.wgsl");
 const CACHE: &str = include_str!("../../shaders/light_cache.wgsl");
 
 pub(super) struct Pipelines {
@@ -82,7 +83,7 @@ impl Pipelines {
         let (enable, trace) = trace.split_once('\n').expect("directive line");
         let receiver = crate::shadow_receiver_source("2");
         let path = include_str!("../../shaders/diffuse_path.wgsl");
-        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{CACHE}\n{receiver}\n{trace}\n{path}");
+        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{CACHE_KEY}\n{CACHE}\n{receiver}\n{trace}\n{path}");
         let tracing = module("bounce light rays", source);
         let denoise = include_str!("../../shaders/bounce_denoise.wgsl");
         let denoising = module("bounce light smoothing", format!("{COMMON}\n{OPEN}\n{denoise}"));

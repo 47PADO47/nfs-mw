@@ -384,7 +384,7 @@ impl Renderer {
         if normal.ray.as_ref().is_some_and(|ray| ray.groups.is_none())
             && let Some(rt) = &self.ray_reflections
         {
-            normal.set_ray_scene(&rt.groups);
+            normal.set_ray_scene(&rt.reflection_groups);
         }
         normal.set_projected(&self.device, self.projected.as_ref().map(|p| p.output()));
         let reflection = match desc.reflection {

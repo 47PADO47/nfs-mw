@@ -1,10 +1,6 @@
 // Light followed from surface to surface, up to `bounce.path.x` of them.
 // `bounce.path.w`: 1 the light cache may be read, 2 it may be written.
 const MOST_SURFACES = 3u;
-const CACHE_PROBES = 8u;
-const NO_CELL = 0xffffffffu;
-// Samples before a cell's light is taken.
-const SETTLED = 12.0;
 // Of so many paths one passes the cell at its first surface by and brings it new light.
 const FEEDERS = 4u;
 
@@ -17,41 +13,32 @@ fn scatter_diffuse(n: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
     return disk * sqrt(u.x) + n * sqrt(1.0 - u.x);
 }
 
-// Half a metre near the camera, twice that with each doubling of the distance.
-fn cell_size(point: vec3<f32>) -> f32 {
-    return 0.5 * exp2(floor(log2(1.0 + distance(point, bounce.camera.xyz) / 24.0)));
-}
-
 // The cell of a surface point that faces `normal`, or NO_CELL. `claim` takes a free one for a place without any.
 fn light_cell(point: vec3<f32>, normal: vec3<f32>, size: f32, claim: bool) -> u32 {
-    let along = abs(normal);
-    var side = vec2<f32>(0.0, normal.x);
-    if along.y > along.x { side = vec2<f32>(1.0, normal.y); }
-    if along.z > max(along.x, along.y) { side = vec2<f32>(2.0, normal.z); }
-    let facing = u32(side.x) * 2u + u32(side.y < 0.0);
-    // The quarter keeps level ground at a whole height off the border of two cells.
-    let place = bitcast<vec3<u32>>(vec3<i32>(floor(point / size + 0.25)));
-    let mixed = hash(place + vec3<u32>(facing * 0x1f123bb5u, bitcast<u32>(size), facing));
-    let key = max(mixed.y, 1u);
+    let addr = cell_address(point, normal, size);
     let last = arrayLength(&light_cells) - 1u;
     for (var i = 0u; i < CACHE_PROBES; i++) {
-        let at = (mixed.x + i) & last;
-        if atomicLoad(&light_cells[at].key) == key { return at; }
+        let at = (addr.x + i) & last;
+        if atomicLoad(&light_cells[at].key) == addr.y { return at; }
     }
     if !claim { return NO_CELL; }
     for (var i = 0u; i < CACHE_PROBES; i++) {
-        let at = (mixed.x + i) & last;
-        let taken = atomicCompareExchangeWeak(&light_cells[at].key, 0u, key);
-        if taken.exchanged || taken.old_value == key { return at; }
+        let at = (addr.x + i) & last;
+        let taken = atomicCompareExchangeWeak(&light_cells[at].key, 0u, addr.y);
+        if taken.exchanged || taken.old_value == addr.y { return at; }
     }
     return NO_CELL;
 }
 
-fn bring(at: u32, light: vec3<f32>) {
+fn bring(at: u32, light: vec3<f32>, indirect: vec3<f32>) {
     let steps = vec3<u32>(light * LIGHT_STEPS + 0.5);
+    let isteps = vec3<u32>(indirect * LIGHT_STEPS + 0.5);
     atomicAdd(&light_cells[at].red, steps.r);
     atomicAdd(&light_cells[at].green, steps.g);
     atomicAdd(&light_cells[at].blue, steps.b);
+    atomicAdd(&light_cells[at].indirect_red, isteps.r);
+    atomicAdd(&light_cells[at].indirect_green, isteps.g);
+    atomicAdd(&light_cells[at].indirect_blue, isteps.b);
     atomicAdd(&light_cells[at].samples, 1u);
 }
 
@@ -86,14 +73,13 @@ fn path_light(start: vec3<f32>, direction: vec3<f32>, seed: vec3<u32>) -> vec3<f
         surfaces = k + 1u;
         // Cars move, so the light on them belongs to no place. Their paint is all that is glossy.
         if reads && hit.family < 4u {
-            let size = cell_size(hit.point);
+            let size = cell_size(hit.point, bounce.camera.xyz);
             let at = light_cell(hit.point, hit.normal, size, writes);
             if at != NO_CELL {
-                let kept = light_cells[at].settled;
-                let last = unpack2x16float(kept.y);
+                let last = unpack2x16float(light_cells[at].settled_bc);
                 // A cell as near as its own size may reach round the corner.
                 if last.y >= SETTLED && hit.distance > 1.5 * size && !(feeds && k == 0u) {
-                    arrives[k] = vec3<f32>(unpack2x16float(kept.x), last.x);
+                    arrives[k] = vec3<f32>(unpack2x16float(light_cells[at].settled_rg), last.x);
                     known = true;
                     break;
                 }
@@ -108,8 +94,9 @@ fn path_light(start: vec3<f32>, direction: vec3<f32>, seed: vec3<u32>) -> vec3<f
     // Back to the start. The light at the last surface of a path that was cut short is no sample: some of it is missing.
     for (var i = surfaces; i > 0u; i--) {
         let k = i - 1u;
+        let indirect = min(beyond, vec3<f32>(LIGHT_MOST));
         let light = min(arrives[k] + beyond, vec3<f32>(LIGHT_MOST));
-        if cells[k] != NO_CELL && (known || i < surfaces) { bring(cells[k], light); }
+        if cells[k] != NO_CELL && (known || i < surfaces) { bring(cells[k], light, indirect); }
         beyond = emitted[k] + reflected[k] * light;
     }
     return beyond;

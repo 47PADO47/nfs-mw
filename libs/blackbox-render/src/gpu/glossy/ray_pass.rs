@@ -24,7 +24,7 @@ impl RayPass {
         layouts: &Layouts,
         groups: &[wgpu::BindGroup; 2],
     ) -> Self {
-        let [scene, uniforms] = crate::gpu::ray_reflections::layouts(device);
+        let [scene, uniforms] = crate::gpu::ray_reflections::reflection_layouts(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("car RT pipeline"),
             bind_group_layouts: &[
@@ -41,10 +41,11 @@ impl RayPass {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}",
                     source,
                     blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     crate::shadow_receiver_source("3"),
+                    include_str!("../../shaders/light_cache_key.wgsl"),
                     include_str!("../../shaders/ray_reflection.wgsl")
                 )
                 .into(),
@@ -154,8 +155,9 @@ impl Renderer {
     pub(in crate::gpu) fn prepare_ray_cars(&mut self, format: wgpu::TextureFormat) {
         let Some(rt) = &self.ray_reflections else { return };
         let Some(glossy) = &mut self.glossy else { return };
-        let ray =
-            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.groups));
+        let ray = glossy
+            .ray
+            .get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.reflection_groups));
         ray.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
     }
 }
