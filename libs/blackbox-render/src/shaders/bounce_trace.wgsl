@@ -148,10 +148,13 @@ fn path_reflectance(hit: Hit) -> vec3<f32> {
     let world = hit.texel.rgb * mix(vec3<f32>(1.0), 2.0 * hit.shade, painted);
     return min(to_light(select(world, hit.albedo, hit.family >= 4u)), vec3<f32>(0.95));
 }
-// and what sun and lamps give it, with the gain that the light of open surroundings has too.
+// and what sun and lamps give it. The art adds its lights up in the display domain, on top of the ambient light, and the
+// sun meets a world texture at twice its value. The gain is the one that the light of open surroundings has too.
 fn path_direct(hit: Hit) -> vec3<f32> {
-    let sun = to_light(bounce.direct.rgb * bounce.night.rgb) * sun_share(hit);
-    return (sun + to_light(local_lighting(hit.lit_from, hit.normal))) * bounce.night.w;
+    let ambient = bounce.ambient.rgb * bounce.night.rgb;
+    let sun = bounce.direct.rgb * bounce.night.rgb * sun_share(hit) * select(2.0, 1.0, hit.family >= 4u);
+    let lit = ambient + sun + local_lighting(hit.lit_from, hit.normal);
+    return (to_light(lit) - to_light(ambient)) * bounce.night.w;
 }
 
 fn hash(v: vec3<u32>) -> vec3<u32> {

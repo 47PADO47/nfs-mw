@@ -86,7 +86,7 @@ against a local install selected with `NFSMW_GAME_DIR`.
 | [HUD_DESIGN_SYSTEM.md](HUD_DESIGN_SYSTEM.md), [HUD_REFERENCE_BOARD.md](HUD_REFERENCE_BOARD.md) | The Custom HUD's visual source of truth (Rockport / Signal System: colour, type, layout, the map from the game's own picture and icons) and its reference images |
 | [upscaling.md](upscaling.md) | Render scale, bilinear and FSR 1 upscaling, the temporal upscalers and their quality modes, ReShade limits, seams for DLSS |
 | [native-dlss.md](native-dlss.md) | Optional Streamline DLSS SR/DLAA, Reflex, Frame Generation and Ray Reconstruction on native Windows Vulkan/DX12 |
-| [bounce-light.md](bounce-light.md) | Optional per-pixel ray-traced bounce light on native Vulkan |
+| [bounce-light.md](bounce-light.md) | Optional ray-traced bounce light on Vulkan and DX12: a single bounce, or path tracing with a light cache |
 | [reshade.md](reshade.md) | Using ReShade or vkBasalt: backends, the reverse-Z depth settings, render scale limits |
 | [reshade-shaders/](reshade-shaders/README.md) | Survey of a local ReShade effect pack (33 files): what each does, licence tiers, ideas worth taking and what the repo already has |
 | [tire-effects.md](tire-effects.md) | Tire smoke, ground-following marks, runtime controls and reproducible driving checks |

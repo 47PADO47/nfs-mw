@@ -1,6 +1,6 @@
 # Bounce light
 
-F8 > Lighting > **RT global illumination** (`bounce_light`, off by default). Needs the native renderer on Vulkan or DX12, started with ray tracing enabled in the game or with
+F8 > Lighting > **RT global illumination** (`bounce_light`, off by default). Needs the native renderer on Vulkan or DX12, started with *Ray Tracing* on or with
 `BLACKBOX_RT_REFLECTIONS=1` or `BLACKBOX_RT_SHADOWS=1`. It uses the scene's own geometry, textures and lamps and no
 extra assets.
 
@@ -31,27 +31,38 @@ is one.
 | `bounce_light_sun` | 3.0 | Gain on reflected sun and lamp light |
 | `bounce_light_floor` | 0.5 | Darkest factor: original artwork already has shade painted in |
 
-## Diffuse path tracing
+## Path tracing
 
-Choose **Diffuse path bounces** under RT global illumination. The one-segment option runs the original gather above.
-Ultra selects three segments for enabled GI. The other budgets select one. Lowering the ray tracing mode or switching
-off GI still disables the pass. Changing the number of paths, segment count or artistic mode invalidates the history.
+**Path tracing** is the fifth choice of *Ray Tracing* in the menu, the panel and the launcher: everything the fourth one has, with
+`diffuse_bounces = 3`. The quality presets leave it alone.
 
-At two or three segments the rasterized first surface starts a path. Each subsequent triangle can return sun, lamp and
-emitted light and scatter a new direction on the incident side. Contributions travel back through the product of
-diffuse reflectances in linear light. The cosine sampling distribution cancels the Lambertian cosine and pi terms.
-A miss returns the environment estimate, unlit artwork terminates a path and no ambient term is added at a depth cutoff.
-The filtered result still modulates the existing ambient term, leaving direct shading and specular reflections to their
-own passes. This is hybrid diffuse GI. The existing temporal and spatial filters run on both DX12 and Vulkan.
+The surface on screen starts a path (`diffuse_path.wgsl`). Each surface it comes to adds its lamps, its sun with a shadow
+ray and what it glows with by itself, and sends the path on, up to three surfaces far. The amounts are linear light, and a
+surface passes on what its diffuse colour reflects. A path that leaves the scene takes the light of open surroundings; art
+with painted light ends it. No ambient light is added at a surface, which is the difference to the single bounce: under a
+canopy light has to find its way in. History, blurs and the last step are the same as above.
 
-| Setting in appearance.lighting | Meaning |
-| --- | --- |
-| diffuse_bounces | 1 for the original gather, 2 or 3 for diffuse path tracing |
-| diffuse_paths | 1, 2, 4 or 8 independent paths per half-resolution cell per live frame. Start at 1. Still captures keep their own sampling budget. |
-| diffuse_artistic | Keep more baked vertex colour and use the direct light gain on secondary surfaces. Off uses unit gain. |
+**Light cache** (`light_cache.wgsl`, `gpu/bounce/cache.rs`): places remember the light that reached them, in a hash grid of
+262,144 cells (8 MB). A cell is half a metre wide near the camera, twice that with each doubling of the distance, and belongs to
+one of six directions a surface can face, so the two sides of a wall are two places. A path that comes to a cell with a
+dozen samples ends there and takes its light. As that light holds every bounce after it, it goes on without end, and most
+paths cost one ray. One path in four passes the cell at its first surface by and brings it new light. The rules:
 
-The reference for a path is the surface seen by the camera. A three-segment path can hit a canopy, then the road,
-then reach the sky. The GPU test in gpu/bounce/tests.rs isolates this case without direct sunlight.
+- nearer than one and a half cells a path goes on by itself, or light would reach round corners;
+- cars move, so nothing is kept for them;
+- a path that was cut off brings nothing for its last surface, whose light is not all known;
+- pictures drawn between the frames read the cache and add nothing;
+- a jump of the sun's or the ambient light, as from a chosen hour, empties it. A cell without samples is free after 180 frames.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `diffuse_bounces` | 1 | Surfaces light is followed over: 1 the single bounce above, 3 path tracing |
+| `diffuse_paths` | 1 | Paths per half-resolution pixel and frame: 1, 2, 4 or 8 |
+| `diffuse_artistic` | off | Bounced light keeps more of the shade that is painted into the art |
+| `diffuse_cache` | on | The light cache |
+
+Reflections and the sun's shadows are the ray-traced ones of the choices before it ([vulkan-ray-reflections.md](vulkan-ray-reflections.md),
+[vulkan-ray-shadows.md](vulkan-ray-shadows.md)); a reflected surface is still lit by the authored ambient light.
 
 Limits: surfaces beyond the ray scene count as open, and glass and other blended surfaces take the light of
 what lies behind them.
