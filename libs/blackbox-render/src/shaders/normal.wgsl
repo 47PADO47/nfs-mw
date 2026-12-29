@@ -237,7 +237,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,film.power,alpha2,0.0,vec2(film.streak,0.0)); }
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
         if film.wet > 0.0 {
-            surface = rain_shine(surface,film,film_normal(in,shading_normal,film),globals.camera_pos.xyz-in.world,
+            surface = rain_shine(surface,film,film_normal(in,shading_normal),globals.camera_pos.xyz-in.world,
                 RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));
         }
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
@@ -362,7 +362,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
         let polish = select(smoothstep(0.08,0.62,spec_tex.r),paving_film,paving);
         let finish = mix(0.63*sheen,sheen+sheen*(1.0-sheen)*(0.36+0.54*polish),saturation);
         sheen = mix(finish,sheen,pool);
-        if paving { sheen *= mix(0.12+1.05*paving_film,1.0,pool); }
+        if paving { sheen *= mix(paving_film,1.0,pool); }
     }
     let film = max(pool,0.45*sheen);
     // Water smooths the road micro-normal, but keeps its geometric slope.
@@ -379,7 +379,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     var water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool+0.46*film_cover);
     // The authored mask of paving is made for a faint dry gloss; its water is as clear as the road's.
     if paving { water_mask = max(water_mask,max(pool,saturation*0.9*paving_film)); }
-    let reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
+    var reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
+    // Slabs stay rough under their film: along the ground they pale a little, and never turn into a sheet of sky.
+    if paving { reflectance = min(reflectance,mix(0.16*paving_film,0.55,pool)); }
     // Receiver pixel size for the road march's origin bias. Derivatives must stay in uniform control flow.
     let world_footprint = ray_footprint;
     var filtered = vec3(0.0);
@@ -434,8 +436,8 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let glint_linear = local_glint*water_mask*light_boost*(1.0+0.42*film_cover*night_film);
     // A film darkens asphalt beyond the damp look: the water fills the pores that scatter light.
     var soak = mix(1.0,0.72-0.14*sheen,damp)*(1.0-0.14*film_cover);
-    // The scenery film already darkened the slabs a little.
-    if paving { soak = mix(1.0,soak,0.60+0.40*paving_film); }
+    // Bare concrete soaks up more than asphalt, evenly over the slab.
+    if paving { soak *= 1.0-0.20*damp; }
     // ... and barely darkens it.
     if road_paint > 0.0 { soak = mix(soak,mix(1.0,0.92,damp),road_paint); }
     let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);

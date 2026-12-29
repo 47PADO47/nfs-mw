@@ -28,31 +28,28 @@ fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
     // The thin margin breaks highlights up, deeper pools retain a clean reflection.
     return bank*(0.54+0.46*fill)*smoothstep(0.0,0.76,light.water.y);
 }
-// Sidewalks, plazas and lots: water stands in shallow, ragged patches, in cracks and in the pores of worn slabs, and the
-// film between them comes and goes. `colour` is the authored picture, whose dark lines are the cracks and joints.
+// Sidewalks, plazas and lots: evenly damp slabs with a dull film that follows the picture, and here and there a shallow
+// puddle in a worn spot. `colour` is the authored picture, whose dark lines are the cracks and joints.
 var<private> paving_film: f32;
 fn on_paving() -> bool { return light.wet_tuning.x > 1.5 && uv_offset.material.y <= 0.5; }
 fn paving_pool(world: vec2<f32>, footprint: f32, relief: f32, colour: vec3<f32>) -> f32 {
-    let p = world / max(light.wet_tuning.z * 0.55, 0.25);
-    let field = 0.7 * wet_noise(p) + 0.3 * wet_noise(p * 3.7 + vec2(19.0));
-    let grain = (road_noise(world, 0.55, 51.0) - 0.5) * road_octave(footprint, 0.55);
-    let flecks = (road_noise(world, 0.14, 52.0) - 0.5) * road_octave(footprint, 0.14);
+    let low = road_noise(world, max(light.wet_tuning.z * 0.45, 0.25), 51.0);
     let drying = road_drying();
     // Leaves and grass on the ground are no slab: they shed the water and keep their colour.
     let bright = max(colour.r, max(colour.g, colour.b));
     let litter = smoothstep(0.08, 0.20, (bright - min(colour.r, min(colour.g, colour.b))) / max(bright, 0.05));
-    let crack = 1.0 - smoothstep(0.08, 0.24, road_luma(colour));
-    let depth = field - light.wet_tuning.y + relief + 0.17 * grain + 0.045 * flecks + 0.06 * crack - 0.01 - 0.10 * drying;
-    // The film is thickest around the puddles and dries from the high spots first.
-    let film = 0.62 * road_noise(world, 1.7, 53.0) + 0.19 + 0.60 * grain + 0.25 * flecks;
-    paving_film = smoothstep(0.26 + 0.18 * drying, 0.68, film + 0.4 * smoothstep(-0.16, 0.0, depth)) * (1.0 - litter);
+    let luma = road_luma(colour);
+    paving_film = mix(0.30, 0.70, smoothstep(0.12, 0.45, luma)) * mix(1.0, smoothstep(0.30, 0.65, low), drying) * (1.0 - litter);
     if light.wet_tuning.y < 0.0 { return 0.0; }
-    let width = clamp(0.016 + 0.29 * footprint, 0.016, 0.15) + 0.03 * drying;
-    return smoothstep(-width, width, depth) * (0.6 + 0.4 * smoothstep(0.0, 0.10, depth)) * (1.0 - litter) * smoothstep(0.0, 0.76, light.water.y);
+    let grain = (road_noise(world, 0.30, 52.0) - 0.5) * road_octave(footprint, 0.30);
+    let crack = 1.0 - smoothstep(0.08, 0.24, luma);
+    // Fewer than on the road, and without a bank: the water thins out into the damp slab.
+    let depth = low - light.wet_tuning.y - 0.17 + relief + 0.22 * grain + 0.12 * crack - 0.10 * drying;
+    return 0.8 * smoothstep(0.0, 0.20 + min(footprint, 0.1), depth) * (1.0 - litter) * smoothstep(0.0, 0.76, light.water.y);
 }
 
-// The rain on scenery beside the road (`rain_film.wgsl`). Roads keep `wet_surface` alone. Sidewalks and plazas have its
-// puddles too, but soak up more of the water than asphalt.
+// The rain on scenery beside the road (`rain_film.wgsl`). Roads keep `wet_surface` alone. Sidewalks and plazas have it
+// too, but soak up more of the water than asphalt.
 fn scenery_film(in: Output, n: vec3<f32>, opaque: bool) -> RainFilm {
     var film = NO_FILM;
     if !opaque || uv_offset.material.y > 0.5 || !rain_falls(globals.fog_range.w) { return film; }
@@ -61,15 +58,12 @@ fn scenery_film(in: Output, n: vec3<f32>, opaque: bool) -> RainFilm {
     if uv_offset.value.z > 0.5 {
         let level = smoothstep(0.82,0.90,plane.z);
         film.wet *= 1.0-0.65*level;
-        film.pool *= 1.0-level;
         film.gloss *= 1.0-level;
     }
     return film;
 }
-// Water fills the relief of the normal map: partly as a film, all of it in a puddle.
-fn film_normal(in: Output, bumpy: vec3<f32>, film: RainFilm) -> vec3<f32> {
-    return mix(bumpy, unit(in.normal), max(0.4, film.pool));
-}
+// Water fills part of the relief of the normal map.
+fn film_normal(in: Output, bumpy: vec3<f32>) -> vec3<f32> { return mix(bumpy, unit(in.normal), 0.4); }
 
 // How much of the weather reaches the road: 1 in the open, 0 well inside a tunnel (`RenderBackend::set_sheltered_roads`).
 // `light.shelter` is how many pieces there are and the circle that holds them; each piece is its two ends with how far in

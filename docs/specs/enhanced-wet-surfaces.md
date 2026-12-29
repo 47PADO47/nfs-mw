@@ -57,20 +57,22 @@ everything dries together. In dry weather and in the original look each shader t
 What a texture shows decides how it takes water. `materials/rain_finish.rs` reads that from words in its name, and it
 travels in the fraction of `TextureVariation::layer_code`:
 
-- **Porous** (the rule: concrete, brick, rock, soil, bark): clearly darker, a little more saturated, an uneven sheen. Near-white
+- **Porous** (the rule: concrete, brick, rock, soil, bark): evenly darker, a little more saturated, a faint sheen. Near-white
   parts of level ground, mostly painted lines, have no pores and keep their brightness.
 - **Hard** (metal, paint, plastic, tiles, signs): hardly darker, with a tighter reflection of lamps, sun and sky.
 - **Plant** (grass and all leaf materials): slightly darker, a very faint sheen, no lamp highlights. Crowns darken by one factor
   and lighten a little where one looks along them, without looking for a roof: they overlap over much of the screen.
 - **Never**: water, neon, lamps and backdrops.
 
-Upward faces take the full dampness and undersides none. On walls the water runs in tracks of world-anchored noise, stretched
-along the height: wet and dark in a track, almost dry between two. A track and the narrow tops of walls and kerbs reflect the
-sky from any angle, the edges of a track most, because running water is not flat. After the rain level ground dries in
-patches. Level porous ground also gets thin puddles: the road's threshold raised by 0.13, so there are fewer.
+The look is deliberately plain: even, without tracks, patches or puddles, so that a wet wall reads as damp and not as painted.
+Upward faces take the full dampness, walls about three quarters of it and undersides none. After the rain level ground dries in
+patches.
 
 The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. Colourful
-ground is leaves, grass or soil and takes a quarter of it, or it would turn grey. It
+ground is leaves, grass or soil and takes less than half of it, or it would turn pale and look dry beside a wet road. Along the
+surface the reflectance stops at about a third of the finish's gloss: a rough film is no mirror. Dark, colourless
+level ground is asphalt and shines up to twice as much: a road's mesh ends at its edge line, and the shoulder beyond it is part
+of the grass strip's picture, so the gloss eases off there towards the soil. The film
 reflects a smooth sky of the horizon colour, which is darker near the horizon where buildings and trees stand; it is no
 picture of the surroundings, so neon signs do not show in it. Normal variance inside a pixel widens the highlights, and nothing
 moves with time, so they do not sparkle. Normal-mapped scenery stretches lamps towards the eye on level ground as the road
@@ -79,11 +81,12 @@ does; the plain world material shows a simple, broad highlight, because the long
 ### Paving
 
 Sidewalks, plazas and lots of the reflective family take the road's own path (`wet_surface`): its film, its lamp streaks and its
-traced puddles. Only where the water lies differs (`paving_pool` in `wet_ground.wgsl`). Paving has no lanes to drain, so ragged
-patches a little over half the size of the road's stand in the noise field, in visible hollows and in the dark lines of the picture,
-which are cracks and joints. The film between them is uneven, thickest around the puddles, and after the rain it goes first
-where it is thin. Its strength does not follow the authored reflection mask, which is made for a faint dry gloss. Colourful
-texels are leaves or grass on the ground and take little of it. It needs `road_drainage` like the road's drainage; without that option paving keeps the plain patches.
+traced puddles. Their slabs darken evenly, more than asphalt, under a dull film that follows the brightness of the picture. That
+film's reflectance is capped low: it is not traced, so near grazing angles it would mirror the open sky and turn the slabs white
+between puddles that show the darker street. `paving_pool` in `wet_ground.wgsl` adds a few small, shallow puddles, in worn low
+spots and rather in the dark lines of the picture, which are cracks and joints. They have no bank but thin out into the slab, and
+reflect at most about half. After the rain the film dries from the high spots first. Colourful texels are leaves or grass on the
+ground and take neither. It needs `road_drainage` like the road's drainage; without that option paving keeps the plain patches.
 
 The tunnel, garage and overpass zones of the region data are the roofs (`RenderBackend::set_rain_roofs`, the 16
 nearest within 250 m): scenery below the ceiling is dry from five metres inside the outline, and above it wet. Awnings, canopies and porches are not
