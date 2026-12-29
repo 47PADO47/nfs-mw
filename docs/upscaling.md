@@ -17,6 +17,13 @@ upscale at the window's own resolution, so they stay sharp. Nothing changes at t
 - **Solari** (ray tracing, not an upscaler): works on an RTX card with colour stand-ins for the materials, so
   its look is not final. [status.md](plans/gfx-renderers/status.md), section 3d.
 
+## FSR 4
+
+The native renderer runs AMD's FSR 4 under DirectX 12 on a Radeon. Put `amd_fidelityfx_loader_dx12.dll` and
+`amd_fidelityfx_upscaler_dx12.dll` from the [FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)
+(`Kits/FidelityFX/signedbin`, tag v2.4.0) next to the game, with `dxcompiler.dll` and `dxil.dll`, and start with
+`--backend dx12 --upscaler fsr4` (or Auto). Without them the game falls back to FSR 3.
+
 ## Controls
 
 Settings resolve independently: CLI, environment, per-user TOML, then defaults, like every other
@@ -54,7 +61,7 @@ same settings for the run. `--screenshot` captures the final, upscaled image.
 
 ## Auto
 
-The upscaler on Auto takes DLSS where the renderer has it, else FSR 3, else none, with the normal anti-aliasing (`post_aa`)
+The upscaler on Auto takes DLSS where the renderer has it, else FSR 4, else FSR 3, else none, with the normal anti-aliasing (`post_aa`)
 in its place. It never takes FSR 1. The quality on Auto goes by the number of pixels of the picture, and follows a new
 resolution, window size or monitor at once:
 
@@ -165,8 +172,7 @@ below. Both renderers have them now for FSR 3; DLSS runs on the Bevy renderer's.
 
 FSR 2 needs the same inputs and is not planned: FSR 3.1 is built instead. Optional native Streamline
 supports DLSS frame generation, separate UI recomposition and Reflex; see [native-dlss.md](native-dlss.md).
-FSR frame generation is not included. FSR 4 is not built: it needs DX12 and a Radeon RX 7000 or 9000 to test, and there is
-no tester yet ([status.md](plans/gfx-renderers/status.md), PR 14).
+FSR frame generation is not included. FSR 4 is AMD's own DLL and not a port; it has been tried on a Radeon RX 9070 XT only.
 
 ### FSR 3.1 temporal upscaler (`libs/fsr3-wgpu`)
 

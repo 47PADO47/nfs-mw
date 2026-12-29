@@ -24,7 +24,8 @@ pub struct ViewArgs {
     /// Disable vsync [env NFSMW_VSYNC=off; config `vsync = false`].
     #[arg(long)]
     pub no_vsync: bool,
-    /// NVIDIA Reflex: off, on or boost; available with native Streamline Vulkan.
+    /// NVIDIA Reflex: off, on or boost; available with native Streamline. On a Radeon under DirectX 12 it switches AMD
+    /// Anti-Lag 2, which has no boost.
     #[arg(long)]
     pub reflex: Option<crate::settings::ReflexMode>,
     /// DLSS frame generation: off, 2x, 3x, 4x, 5x or 6x (hardware-dependent).
@@ -186,8 +187,8 @@ pub struct ViewArgs {
     /// config `render_scale`; default 100]. Below 100 the scene is scaled up with --upscaler; the HUD stays sharp.
     #[arg(long, value_name = "50-200")]
     pub render_scale: Option<crate::settings::RenderScale>,
-    /// How the scene is scaled up: auto (dlss, else fsr3, else off; what a new profile has), fsr1 (FidelityFX Super Resolution 1), bilinear, or off (the render scale is
-    /// ignored); fsr3 is temporal and runs on both renderers, fsr4 and dlss only on the bevy renderer; a renderer
+    /// How the scene is scaled up: auto (dlss, else fsr4, else fsr3, else off; what a new profile has), fsr1 (FidelityFX Super Resolution 1), bilinear, or off (the render scale is
+    /// ignored); fsr3 is temporal and runs on both renderers, fsr4 needs a Radeon, DirectX 12 and AMD's FidelityFX DLLs, dlss an RTX card; a renderer
     /// without the one asked for runs the next best [env NFSMW_UPSCALER; config `upscaler`; default fsr1].
     #[arg(long, value_name = "auto|off|bilinear|fsr1|fsr3|fsr4|dlss")]
     pub upscaler: Option<crate::settings::UpscaleMode>,

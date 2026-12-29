@@ -186,6 +186,8 @@ impl RenderBackend for Renderer {
     }
 
     fn begin_latency_frame(&mut self, settings: blackbox_gfx::LatencySettings) -> bool {
+        #[cfg(windows)]
+        self.anti_lag.iter_mut().for_each(|anti_lag| anti_lag.frame(settings));
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         if self.dlss.is_some() {
             let output_changed = (self.presentation.request.generated_frames > 0) != (settings.generated_frames > 0);
@@ -215,7 +217,7 @@ impl RenderBackend for Renderer {
         if self.dlss.is_some() {
             return self.presentation.status;
         }
-        Default::default()
+        blackbox_gfx::LatencyStatus { note: self.latency_note(), ..Default::default() }
     }
 
     fn set_vsync(&mut self, vsync: bool) {

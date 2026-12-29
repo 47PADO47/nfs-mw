@@ -65,6 +65,8 @@ pub struct Capabilities {
     pub frame_generation: bool,
     /// NVIDIA Reflex.
     pub reflex: bool,
+    /// AMD Anti-Lag 2, which the Reflex setting switches on a Radeon.
+    pub anti_lag: bool,
     /// Scenery captures for local environment-map reflections.
     pub local_reflections: bool,
     pub projected_reflections: bool,
@@ -101,6 +103,7 @@ impl Capabilities {
             radial_blur: false,
             frame_generation: false,
             reflex: false,
+            anti_lag: false,
             local_reflections: false,
             projected_reflections: false,
             ambient_occlusion: false,

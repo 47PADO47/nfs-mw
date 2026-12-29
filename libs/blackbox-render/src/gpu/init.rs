@@ -369,6 +369,22 @@ fn assemble(
         api != GraphicsApi::Gl && hdr_format == targets::HDR_FORMAT && supports_temporal(&device.limits()),
     );
 
+    // FSR 4 takes the same HDR colour, depth and motion vectors as the FSR 3 port.
+    #[cfg(windows)]
+    let ffx = match caps.upscalers.contains(blackbox_gfx::Upscaler::Fsr3) {
+        true => super::ffx::Runtime::load(&adapter_info, &device),
+        false => None,
+    };
+    #[cfg(windows)]
+    if ffx.is_some() {
+        caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
+    }
+    #[cfg(windows)]
+    let anti_lag = super::antilag::AntiLag::new(&adapter_info, &device);
+    #[cfg(windows)]
+    {
+        caps.anti_lag = anti_lag.is_some();
+    }
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
         caps.max_texture_anisotropy = 1;
     }
@@ -431,6 +447,10 @@ fn assemble(
         render_scale: DEFAULT_RENDER_SCALE,
         upscale: Default::default(),
         temporal: Default::default(),
+        #[cfg(windows)]
+        ffx,
+        #[cfg(windows)]
+        anti_lag,
         shared,
         pipelines,
         builder: Default::default(),

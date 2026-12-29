@@ -113,6 +113,7 @@ impl Renderer {
         let wanted = self.temporal_wanted();
         let name = match self.upscaler() {
             Upscaler::Dlss => "dlss",
+            Upscaler::Fsr4 => "fsr4",
             _ => "fsr3",
         };
         if wanted && self.post.names().first() == Some(&name) {
@@ -131,6 +132,13 @@ impl Renderer {
                 self.pipeline_cache.as_ref(),
                 runtime,
             );
+            self.post.set_temporal(Some(Box::new(pass)));
+            return;
+        }
+        #[cfg(windows)]
+        if self.upscaler() == Upscaler::Fsr4 {
+            let Some(runtime) = &self.ffx else { return };
+            let pass = super::ffx::Fsr4Pass::new(&self.device, self.pipeline_cache.as_ref(), runtime);
             self.post.set_temporal(Some(Box::new(pass)));
             return;
         }
