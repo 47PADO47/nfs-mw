@@ -60,6 +60,12 @@ paths cost one ray. One path in four passes the cell at its first surface by and
 | `diffuse_paths` | 1 | Paths per half-resolution pixel and frame: 1, 2, 4 or 8 |
 | `diffuse_artistic` | off | Bounced light keeps more of the shade that is painted into the art |
 | `diffuse_cache` | on | The light cache |
+| `diffuse_regeneration` | off | AMD Ray Regeneration in place of the history and the blurs |
+
+**AMD Ray Regeneration** (`gpu/bounce/regeneration.rs`, `gpu/ffx/denoiser.rs`) is an experiment for a Radeon under Direct3D 12.
+It needs `amd_fidelityfx_denoiser_dx12.dll` 1.2.1 from the FidelityFX SDK beside the loader of [upscaling.md](upscaling.md).
+Without it, on other cards and after an error the history and the blurs stay. In two tests with a moving camera its light was
+further from the settled picture than theirs, so it is off.
 
 Reflections and the sun's shadows are the ray-traced ones of the choices before it ([vulkan-ray-reflections.md](vulkan-ray-reflections.md),
 [vulkan-ray-shadows.md](vulkan-ray-shadows.md)); a reflected surface is still lit by the authored ambient light.
