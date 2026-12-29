@@ -119,14 +119,14 @@ fn contrast(picture: &[[u8; 3]]) -> f32 {
 
 #[test]
 #[ignore = "needs a GPU"]
-fn water_runs_down_walls_in_tracks_and_level_ground_dries_in_patches() {
+fn walls_darken_evenly_and_level_ground_dries_in_patches() {
     let _gpu = test_support::serial();
     let Some(mut r) = test_support::headless((SIZE, SIZE)) else { return };
     let wall = square(&mut r, Vec3::X, RainFinish::Porous);
     let ground = square(&mut r, Vec3::Z, RainFinish::Porous);
     let plain = contrast(&shoot(&mut r, wall, Vec3::X, true, 0.0));
-    let tracks = contrast(&shoot(&mut r, wall, Vec3::X, true, 1.0));
-    assert!(tracks > plain + 10.0, "tracks {tracks}, dry {plain}");
+    let wet = contrast(&shoot(&mut r, wall, Vec3::X, true, 1.0));
+    assert!(wet <= plain + 2.0, "a wet wall has no tracks or patches: {wet}, dry {plain}");
     let soaked = contrast(&shoot(&mut r, ground, Vec3::Z, true, 1.0));
     let drying = contrast(&shoot_in(&mut r, ground, Vec3::Z, true, [1.0, 1.0]));
     assert!(drying > soaked + 10.0, "drying {drying}, soaked {soaked}");

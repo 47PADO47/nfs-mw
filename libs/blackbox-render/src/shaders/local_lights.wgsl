@@ -309,7 +309,7 @@ fn sheet_return(layers: f32, world: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>
     let incident = retro_incident(world, normal, eye, 0.0028, RETRO_SHEET);
     var strength = night * select(0.68, 1.0, grade > 0.2);
     if shadow_data.wet.x > 0.0 {
-        strength *= 1.0 - shadow_data.wet.x * (0.08 + 0.16 * rain_noise(world * vec3(1.7,1.7,0.6)));
+        strength *= 1.0 - 0.16 * shadow_data.wet.x;
     }
     // Preserve the print and roll off below white even where the ordinary beam already lights the panel.
     let gain = 240.0 * incident;
