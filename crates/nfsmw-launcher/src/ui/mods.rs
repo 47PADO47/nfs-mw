@@ -45,6 +45,9 @@ impl App {
                 if widgets::button_sized(ui, Tone::Plain, t!("sources"), 16.).clicked() {
                     self.open_sources(&ctx);
                 }
+                if widgets::button_sized(ui, Tone::Main, t!("preset"), 16.).clicked() {
+                    self.load_preset(&ctx);
+                }
                 let label = match self.mods.grouped {
                     true => t!("mods-order"),
                     false => t!("mods-group"),
@@ -243,7 +246,7 @@ impl App {
         let categories = tables::categories(library.items.iter().map(|item| item.row.category()));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6., 4.);
-            let width = (ui.available_width() - 664.).clamp(110., 260.);
+            let width = (ui.available_width() - 692.).clamp(110., 260.);
             let add = widgets::button_sized(ui, Tone::Main, t!("mods-add"), 15.5);
             popup(&add, |ui| {
                 for (text, kind) in [(t!("mods-add-zip"), Pick::ModArchive), (t!("mods-add-folder"), Pick::ModFolder)] {

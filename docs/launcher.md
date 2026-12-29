@@ -27,6 +27,7 @@ text, file names, and technical error details are shown as supplied by their sou
 - **Settings**: window, resolution, interface style, graphics preset, ray tracing, frame rate limit, vsync and where
   the game starts. The rest stays in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
   second page, and Export and Import keep or share the settings (both below).
+- **Mods**, **Author's preset**: opens the source the launcher comes with and marks every mod that is not installed yet.
 - **Mods**: see [mod-manager.md](specs/mod-manager.md) and [public mod sources](modding/sources.md).
 - **Updates**: see below.
 - **About** links to the GitHub project, contributors, credits and licenses.

@@ -16,7 +16,7 @@ impl Browser {
         }));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5., 4.);
-            let width = (ui.available_width() - 570.).clamp(112., 300.);
+            let width = (ui.available_width() - 612.).clamp(112., 300.);
             ui.add_sized(
                 vec2(width, 30.),
                 egui::TextEdit::singleline(&mut self.search)

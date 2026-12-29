@@ -1,6 +1,13 @@
 mods = Mods
 profiles = Profiles
 sources = Sources
+preset = Author's preset
+preset-marked = { $count ->
+    [one] Marked { $count } mod of the author's preset. Unmark what you do not want, then install.
+   *[other] Marked { $count } mods of the author's preset. Unmark what you do not want, then install.
+}
+preset-installed = You already have every mod of the author's preset.
+preset-nothing = You have everything of the author's preset that can be installed. The other mods say what they still need.
 mods-order = Load order
 mods-group = Group by category
 mods-forget-order = Forget my order
