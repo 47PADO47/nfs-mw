@@ -211,8 +211,8 @@ fn line(vertex: u32, a: vec4<f32>, b: vec4<f32>, half_width: f32, out: ptr<funct
     let drawn = max(real, max(1.15 * scale, 1.0)) + blur;
     // A streak that comes straight at the camera would be a speck, and rain has none.
     shown *= smoothstep(10.0, 34.0, long / drawn);
-    // What is finer than a pixel is as much fainter, a little less so where many overlap.
-    shown *= pow(real / drawn, mix(0.95, 0.75, storm));
+    // What is finer than a pixel is about as much fainter.
+    shown *= pow(real / drawn, 0.75);
     // Few drops catch the light well.
     shown *= mix(0.35, 1.0, own_look.y * own_look.y);
     if shown < 0.004 { return out; }

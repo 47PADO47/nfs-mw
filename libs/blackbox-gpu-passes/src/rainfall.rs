@@ -37,9 +37,9 @@ struct Layer {
 /// The nearest ones show how fast the rain is: farther drops cross the picture slowly, and light rain has few of them. The last
 /// one's drops are patches of many.
 const LAYERS: [Layer; 4] = [
-    Layer { drops: 4400, size: Vec3::new(17.0, 17.0, 11.0), fill: 0.7 },
-    Layer { drops: 9500, size: Vec3::new(32.0, 32.0, 18.0), fill: 0.9 },
-    Layer { drops: 20_000, size: Vec3::new(104.0, 104.0, 40.0), fill: 1.4 },
+    Layer { drops: 4400, size: Vec3::new(17.0, 17.0, 11.0), fill: 0.55 },
+    Layer { drops: 13_000, size: Vec3::new(32.0, 32.0, 18.0), fill: 1.05 },
+    Layer { drops: 26_000, size: Vec3::new(104.0, 104.0, 40.0), fill: 1.6 },
     Layer { drops: 5000, size: Vec3::new(190.0, 190.0, 52.0), fill: 0.6 },
 ];
 
