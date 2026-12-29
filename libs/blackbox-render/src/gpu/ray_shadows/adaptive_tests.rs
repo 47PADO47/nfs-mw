@@ -7,7 +7,7 @@ use glam::{Mat4, Vec3};
 const SIZE: (u32, u32) = (320, 240);
 
 fn enabled() -> bool {
-    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::test_api() == crate::Backend::Vulkan
+    std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() == Ok("1") && test_support::api_has_rays()
 }
 fn quad(r: &mut Renderer, label: &str, corners: [Vec3; 4]) -> Instance {
     let mut mesh = MeshBuilder::new();

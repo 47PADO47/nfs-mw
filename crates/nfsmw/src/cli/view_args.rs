@@ -200,7 +200,7 @@ pub struct ViewArgs {
     /// default quality].
     #[arg(long, value_name = "auto|native|quality|balanced|performance|ultra_performance")]
     pub upscale_quality: Option<crate::settings::UpscaleQuality>,
-    /// Ray-traced lighting: off, low, medium or high; only the bevy renderer on a GPU with ray queries has it,
+    /// Ray-traced lighting: off, low, medium or high; needs a GPU with ray queries and Vulkan or DirectX 12,
     /// and switching it on or off needs a restart [env NFSMW_RAY_TRACING; config `ray_tracing`; default off].
     #[arg(long, value_name = "off|low|medium|high")]
     pub ray_tracing: Option<crate::settings::RayTracingLevel>,
