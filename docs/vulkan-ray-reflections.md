@@ -22,7 +22,11 @@ the explicit instance winding flag, matching raster culling through mirrored pla
 Two-sided foliage retains both sides. Instance reuse includes the winding flag.
 An exact visible hit may reuse current scene colour to retain decals and detailed
 material shading. Offscreen hits interpolate texture UVs, vertex colour and normals,
-with approximate authored ambient/sun light and existing shadow-map visibility.
+with approximate authored ambient/sun light and existing shadow-map visibility. When
+path tracing (`bounce_light` with `diffuse_bounces > 1`) is active, reflection hits
+instead trace a hardware sun shadow ray (falling back to shadow maps while the TLAS is
+incomplete), add local lamp lighting and modulate their ambient term with the settled
+indirect light stored in the world-space light cache (`bounce-light.md`).
 Misses and distant hits blend to the existing environment, using the road range/fade.
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 

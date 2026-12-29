@@ -11,8 +11,12 @@ measures what reaches each surface instead.
    of the prepass surface, up to 90 m. A hit is lit as the screen shows it: ambient and vertex colour, sun with a shadow
    ray, lamps with their shadow maps, lit signs and windows. Leaves pass on part of the sun on their far side. The part that
    sun and lamps add counts several times (`bounce_light_sun`), because the art shows sunlit surfaces much closer to
-   their shade than real sun does. Artwork with painted light brings its own brightness. A miss brings the ambient
-   colour from above and middling, mostly shaded ground from below.
+   their shade than real sun does. Artwork with painted light brings its own brightness. When the enhanced sky is active,
+   an upward miss samples the rendered sky (`bounce_sky.wgsl`: analytic atmosphere, the shared GPU `cloud_map` and ground
+   fog, without the solar disk), scaled once per frame by `compute_sky_scale` (`bounce_sky_mean.wgsl`) so the
+   cosine-weighted upper-hemisphere mean matches the authored ambient exposure while keeping directional colour from
+   sunsets, blue shadow sides and clouds. With the original sky a miss brings the flat ambient colour from above; in both
+   modes downward misses bring middling, mostly shaded ground.
 2. **History**: up to 32 frames, reprojected with the object motion and rejected on other surfaces.
 3. **Blurs**: four passes at 1, 2, 4 and 8 cells that stay on the surface. The next frame's history builds on the first.
 4. **Resolve**: a surface-aware step up to full resolution. It writes a factor on the authored ambient light: the
@@ -20,7 +24,9 @@ measures what reaches each surface instead.
    stay close to the authored level and closed-in places lose light. On dark nights only lamp light moves the factor.
 
 The materials read the factor with `take_bounce_light` (`shadow_receiver.wgsl`) in the main view only. Mirrors and
-reflection captures keep the even ambient light. Next to bounce light only 40% of ambient occlusion remains
+reflection captures keep the even ambient light. When directional sky misses are active, `resolve` tags the output alpha
+with `2.0` so `world_environment` skips the unoccluded spherical-harmonic skylight and buildings do not leak sunset tint
+through walls. Next to bounce light only 40% of ambient occlusion remains
 (`AO_BESIDE_BOUNCE`): the rays already found the large occluders, and the full amount would darken corners twice.
 Captures of the main view trace 24 rays and leave the history alone. While part of the ray scene still loads, the factor
 is one.
@@ -42,17 +48,20 @@ surface passes on what its diffuse colour reflects. A path that leaves the scene
 with painted light ends it. No ambient light is added at a surface, which is the difference to the single bounce: under a
 canopy light has to find its way in. History, blurs and the last step are the same as above.
 
-**Light cache** (`light_cache.wgsl`, `gpu/bounce/cache.rs`): places remember the light that reached them, in a hash grid of
-262,144 cells (8 MB). A cell is half a metre wide near the camera, twice that with each doubling of the distance, and belongs to
-one of six directions a surface can face, so the two sides of a wall are two places. A path that comes to a cell with a
-dozen samples ends there and takes its light. As that light holds every bounce after it, it goes on without end, and most
+**Light cache** (`light_cache.wgsl`, `light_cache_key.wgsl`, `gpu/bounce/cache.rs`): places remember the light that
+reached them, in a hash grid of 262,144 cells (13 MiB, 52 bytes per cell). A cell is half a metre wide near the camera,
+twice that with each doubling of the distance, and belongs to one of six directions a surface can face, so the two sides
+of a wall are two places. Each cell stores both the total arriving light (for secondary path termination) and the
+indirect component alone (without direct sun and lamps, for reflection hits). A path that comes to a cell with a dozen
+samples ends there and takes its total light. As that light holds every bounce after it, it goes on without end, and most
 paths cost one ray. One path in four passes the cell at its first surface by and brings it new light. The rules:
 
 - nearer than one and a half cells a path goes on by itself, or light would reach round corners;
 - cars move, so nothing is kept for them;
 - a path that was cut off brings nothing for its last surface, whose light is not all known;
 - pictures drawn between the frames read the cache and add nothing;
-- a jump of the sun's or the ambient light, as from a chosen hour, empties it. A cell without samples is free after 180 frames.
+- a jump of the sun, ambient light or sky state (as from a chosen hour or weather change) empties it. A cell without
+  samples is free after 180 frames.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -68,7 +77,10 @@ Without it, on other cards and after an error the history and the blurs stay. In
 further from the settled picture than theirs, so it is off.
 
 Reflections and the sun's shadows are the ray-traced ones of the choices before it ([vulkan-ray-reflections.md](vulkan-ray-reflections.md),
-[vulkan-ray-shadows.md](vulkan-ray-shadows.md)); a reflected surface is still lit by the authored ambient light.
+[vulkan-ray-shadows.md](vulkan-ray-shadows.md)). While path tracing (`diffuse_bounces > 1`) is active, reflection hits on
+roads and cars (`ray_reflection.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`) and evaluate ray-traced
+sun visibility against the TLAS, local lamp lighting (day and night) and the cached indirect light beside the authored
+ambient, keeping reflections consistent with the direct view.
 
-Limits: surfaces beyond the ray scene count as open, and glass and other blended surfaces take the light of
-what lies behind them.
+Limits: surfaces beyond the ray scene count as open, local lamps inside paths still use their shadow maps rather than
+ray-traced lamp shadows, and glass and other blended surfaces take the light of what lies behind them.
