@@ -18,6 +18,8 @@ struct ShadowData {
     local_weights: array<vec4<f32>,16>, local_layers: array<vec4<u32>,16>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
     // Car paint at night: reflection level, light strength, RT lamp lighting, lamp radius (`shadows/local.rs`).
     car_night: vec4<f32>,
+    // One `casts_shadow` bit per local light (256 bits) for ray-traced local shadows (`rt_local_lights.wgsl`).
+    local_shadow_mask: array<vec4<u32>, 2>,
 };
 @group(SHADOW_GROUP) @binding(1) var<uniform> shadow_data: ShadowData;
 @group(SHADOW_GROUP) @binding(2) var shadow_map: texture_depth_2d_array;

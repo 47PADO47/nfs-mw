@@ -30,13 +30,14 @@ impl RayPass {
             label: Some("wet-road RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     super::super::ray_reflections::with_uniform_group(&instance_view::instance_source(
                         include_str!("../../shaders/normal.wgsl"),
                         instances.map(|_| 3)
                     )),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/light_cache_key.wgsl"),
+                    include_str!("../../shaders/rt_local_lights.wgsl"),
                     include_str!("../../shaders/ray_reflection.wgsl"),
                     include_str!("../../shaders/ray_road.wgsl"),
                     include_str!("../../shaders/road_probe.wgsl"),

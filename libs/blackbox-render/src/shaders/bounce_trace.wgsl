@@ -67,6 +67,10 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
     return rayQueryGetCommittedIntersection(&query);
 }
 
+fn rt_lamp_occluded(origin: vec3<f32>, ray: vec3<f32>, max_t: f32) -> bool {
+    return trace(origin, ray, max_t, FIRST_HIT).kind != 0u;
+}
+
 // How far the last ray that looked for a surface went.
 var<private> ray_length: f32;
 
@@ -86,7 +90,8 @@ struct Hit {
     // The art's vertex colour; white on glossy surfaces, which have their own diffuse colour in `albedo`.
     shade: vec3<f32>,
     albedo: vec3<f32>,
-    glow: f32,
+    // Display-domain self-emission (lit signs/neon, night windows, vehicle headlamps/taillights).
+    emission: vec3<f32>,
 };
 fn brings(light: vec3<f32>) -> Hit {
     var hit: Hit;
@@ -127,12 +132,21 @@ fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     found.texel = texel;
     found.shade = colour;
     found.albedo = 2.0 * texel.rgb;
-    if family >= 4u {
-        let material = rt_materials[family - 4u];
+    found.emission = vec3<f32>(0.0);
+    if family == 3u {
+        found.emission = texel.rgb * texel.a * bitcast<f32>(rt_instance[hit.instance_index].y);
+    } else if family == 4u {
+        let wp0 = hit.object_to_world * vec4<f32>(a.position, 1.0);
+        let wp1 = hit.object_to_world * vec4<f32>(b.position, 1.0);
+        let wp2 = hit.object_to_world * vec4<f32>(c.position, 1.0);
+        let night = saturate(shadow_data.local_options.w);
+        found.emission = rt_window_emission(wp0, wp1, wp2, a.uv, b.uv, c.uv, texel, night, (bounce.path.w & 16u) != 0u);
+    } else if family >= 5u {
+        let material = rt_materials[family - 5u];
         found.albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
         found.shade = vec3<f32>(1.0);
+        found.emission = rt_glossy_emission(material.surface.w, texel.rgb, saturate(shadow_data.local_options.w));
     }
-    found.glow = select(0.0, bitcast<f32>(rt_instance[hit.instance_index].y), family == 3u);
     return found;
 }
 // The part of the sun's light a surface gets.
@@ -148,26 +162,27 @@ fn shown_light(hit: Hit) -> vec3<f32> {
     let lamps = local_lighting(hit.lit_from, hit.normal);
     let shaded = min(hit.albedo * bounce.ambient.rgb * hit.shade * bounce.night.rgb, vec3<f32>(2.0));
     var shown = shaded + hit.albedo * direct * bounce.night.rgb + hit.texel.rgb * lamps;
-    shown += hit.texel.rgb * hit.texel.a * hit.glow;
+    shown += hit.emission;
     return bright_side(shaded, min(shown, vec3<f32>(2.0)), 1.0);
 }
 
-// The same surface to a path (`diffuse_path.wgsl`), in amounts of light: what it glows with by itself,
+// The same surface to a path (`diffuse_path.wgsl`), in amounts of light: what it glows with by itself
+// (scaled by `bounce.night.w` like direct sun and lamps so neon, signs, windows and car lenses match single-bounce),
 fn path_emission(hit: Hit) -> vec3<f32> {
-    return to_light(min(hit.texel.rgb * hit.texel.a * hit.glow, vec3<f32>(2.0)));
+    return to_light(min(hit.emission, vec3<f32>(2.0))) * bounce.night.w;
 }
 // how much it passes on (a vertex colour of a half changes nothing, and much of the art's shade is what paths find),
 fn path_reflectance(hit: Hit) -> vec3<f32> {
     let painted = select(0.1, 0.45, bounce.path.y != 0u);
     let world = hit.texel.rgb * mix(vec3<f32>(1.0), 2.0 * hit.shade, painted);
-    return min(to_light(select(world, hit.albedo, hit.family >= 4u)), vec3<f32>(0.95));
+    return min(to_light(select(world, hit.albedo, hit.family >= 5u)), vec3<f32>(0.95));
 }
 // and what sun and lamps give it. The art adds its lights up in the display domain, on top of the ambient light, and the
 // sun meets a world texture at twice its value. The gain is the one that the light of open surroundings has too.
 fn path_direct(hit: Hit) -> vec3<f32> {
     let ambient = bounce.ambient.rgb * bounce.night.rgb;
-    let sun = bounce.direct.rgb * bounce.night.rgb * sun_share(hit) * select(2.0, 1.0, hit.family >= 4u);
-    let lit = ambient + sun + local_lighting(hit.lit_from, hit.normal);
+    let sun = bounce.direct.rgb * bounce.night.rgb * sun_share(hit) * select(2.0, 1.0, hit.family >= 5u);
+    let lit = ambient + sun + rt_local_lighting(hit.lit_from, hit.normal);
     return (to_light(lit) - to_light(ambient)) * bounce.night.w;
 }
 

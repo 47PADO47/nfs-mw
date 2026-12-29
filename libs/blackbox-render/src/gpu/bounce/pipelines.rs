@@ -10,6 +10,7 @@ const SKY: &str = include_str!("../../shaders/bounce_sky.wgsl");
 const SKY_MEAN: &str = include_str!("../../shaders/bounce_sky_mean.wgsl");
 const CACHE_KEY: &str = include_str!("../../shaders/light_cache_key.wgsl");
 const CACHE: &str = include_str!("../../shaders/light_cache.wgsl");
+const RT_LOCAL: &str = include_str!("../../shaders/rt_local_lights.wgsl");
 
 pub(super) struct Pipelines {
     sky_mean: wgpu::ComputePipeline,
@@ -93,7 +94,8 @@ impl Pipelines {
         let (enable, trace) = trace.split_once('\n').expect("directive line");
         let receiver = crate::shadow_receiver_source("2");
         let path = include_str!("../../shaders/diffuse_path.wgsl");
-        let source = format!("{enable}\n{COMMON}\n{OPEN}\n{SKY}\n{CACHE_KEY}\n{CACHE}\n{receiver}\n{trace}\n{path}");
+        let source =
+            format!("{enable}\n{COMMON}\n{OPEN}\n{SKY}\n{CACHE_KEY}\n{CACHE}\n{receiver}\n{RT_LOCAL}\n{trace}\n{path}");
         let tracing = module("bounce light rays", source);
         let sky_scale = module("bounce sky scale", format!("{COMMON}\n{OPEN}\n{SKY}\n{SKY_MEAN}"));
         let denoise = include_str!("../../shaders/bounce_denoise.wgsl");

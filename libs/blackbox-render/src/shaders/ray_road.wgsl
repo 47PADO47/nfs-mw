@@ -46,5 +46,5 @@ fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->ve
 fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> {
     if (rt_control.scene.w&1u)==0u { return lit; }
     let night=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
-    return lit*night+albedo*local_lighting(position+n*0.015,n);
+    return lit*night+albedo*rt_local_lighting(position+n*0.015,n);
 }

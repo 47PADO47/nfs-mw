@@ -12,6 +12,8 @@
 //! place of the history and the blurs (`regeneration.rs`).
 mod cache;
 mod images;
+#[cfg(test)]
+mod night_tests;
 mod pipelines;
 #[cfg(test)]
 mod reflection_tests;
@@ -73,6 +75,8 @@ struct Previous {
 const RAY_LENGTHS: u32 = 4;
 /// Set in `path.w`: miss rays sample the rendered directional sky (`sky.rs`).
 const SKY_MISS: u32 = 8;
+/// Set in `path.w`: enhanced night window glow is active (`rt_local_lights.wgsl`).
+const ENHANCED_WINDOWS: u32 = 16;
 
 pub(super) struct BounceLight {
     pipelines: Pipelines,
@@ -181,7 +185,13 @@ impl Renderer {
         #[cfg(not(windows))]
         let lengths = 0;
         let sky_flag = if sky_active { SKY_MISS } else { 0 };
-        let path = [bounces, u32::from(self.experiments.diffuse_artistic), samples, cache_use | lengths | sky_flag];
+        let window_flag = if self.experiments.enhanced_windows { ENHANCED_WINDOWS } else { 0 };
+        let path = [
+            bounces,
+            u32::from(self.experiments.diffuse_artistic),
+            samples,
+            cache_use | lengths | sky_flag | window_flag,
+        ];
         let previous = pass.previous.filter(|p| motion.is_some() && p.path == path);
         let jitter = motion.map_or(glam::Vec2::ZERO, |m| m.jitter_delta);
         let clip_to_world = self.world_to_clip(frame).inverse();
@@ -282,7 +292,9 @@ impl Renderer {
         }
         let output = pass.images.output.clone();
         let reflection_cells = pass.cache.as_ref().filter(|_| caches).map(|c| c.cells.clone());
-        let reflection_flags = u32::from(bounces > 1) | u32::from(reflection_cells.is_some()) << 1;
+        let reflection_flags = u32::from(bounces > 1)
+            | u32::from(reflection_cells.is_some()) << 1
+            | u32::from(self.experiments.enhanced_windows) << 2;
         let reflection_bounce = [
             self.experiments.bounce_light_strength,
             self.experiments.bounce_light_floor,

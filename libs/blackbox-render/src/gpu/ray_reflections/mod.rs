@@ -398,6 +398,7 @@ impl Renderer {
                 }
                 let texture = match draw.shading {
                     Shading::WorldNormal(h) => self.normal.as_ref().and_then(|n| n.capture_diffuse(h)),
+                    Shading::WorldWindow(h) => self.window.as_ref().and_then(|w| w.capture_diffuse(h)).or(draw.texture),
                     _ => draw.texture,
                 }
                 .map_or(0, |h| h.raw());

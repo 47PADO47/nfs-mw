@@ -71,8 +71,8 @@ fn path_light(start: vec3<f32>, direction: vec3<f32>, seed: vec3<u32>) -> vec3<f
         reflected[k] = path_reflectance(hit);
         cells[k] = NO_CELL;
         surfaces = k + 1u;
-        // Cars move, so the light on them belongs to no place. Their paint is all that is glossy.
-        if reads && hit.family < 4u {
+        // Cars move, so the light on them belongs to no place. Their paint is all that is glossy (family >= 5).
+        if reads && hit.family < 5u {
             let size = cell_size(hit.point, bounce.camera.xyz);
             let at = light_cell(hit.point, hit.normal, size, writes);
             if at != NO_CELL {
