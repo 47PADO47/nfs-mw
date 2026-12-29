@@ -1,7 +1,7 @@
-//! RT global illumination. Performance samples a rolling probe grid. Quality traces from visible surfaces.
+//! Light that bounces off the surroundings, traced per pixel ("Bounce light" in the F8 menu, Vulkan ray tracing).
 //!
 //! The scene's ambient light is one authored colour, the same under a bridge and on open ground. This pass measures
-//! what reaches each surface instead. In Quality mode one ray per half-resolution pixel and frame is shaded like the
+//! what reaches each surface instead: one ray per half-resolution pixel and frame, whose hit is shaded like the
 //! screen shows it (`bounce_trace.wgsl`). History and a few surface-aware blurs smooth it, and the result is written
 //! at full resolution as a factor on the authored ambient light (`bounce_denoise.wgsl`): one in open surroundings,
 //! below one where they block the sky, tinted and above one beside sunlit or lamp-lit surfaces. The materials read it
@@ -11,7 +11,7 @@ mod pipelines;
 #[cfg(test)]
 mod tests;
 
-use blackbox_gfx::{BounceLightMode, FrameParams, Projection};
+use blackbox_gfx::{FrameParams, Projection};
 use glam::{Mat4, Vec3};
 
 use super::Renderer;
@@ -56,36 +56,23 @@ pub(super) struct BounceLight {
     params: wgpu::Buffer,
     images: Images,
     previous: Option<Previous>,
-    /// Camera at the last successful grid update. Invalid after a break in the main view.
-    grid_camera: Option<Vec3>,
     turn: u32,
 }
 
 impl Renderer {
-    /// Drop the old field or history immediately, even when switching on a loading screen.
-    pub(super) fn reset_bounce_if_changed(&mut self, previous: BounceLightMode) {
-        if previous != self.experiments.bounce_light {
-            self.bounce = None;
-            self.bind_bounce_light(None);
-        }
-    }
-
     pub(super) fn bounce_light_active(&self, frame: &FrameParams) -> bool {
-        self.experiments.bounce_light.enabled() && self.ray_reflections.is_some() && self.screen_lighting_active(frame)
+        self.experiments.bounce_light && self.ray_reflections.is_some() && self.screen_lighting_active(frame)
     }
 
     /// Trace and smooth this frame's bounce light. `still` marks a picture drawn between the window's frames: it
-    /// takes more rays in Quality and fills the entire grid in Performance.
+    /// takes more rays and leaves the history alone.
     pub(super) fn encode_bounce_light(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &FrameParams, still: bool) {
         let inputs = self.bounce_light_active(frame).then_some(self.surfaces.as_ref()).flatten();
         let (Some(surfaces), Projection::PerspectiveInfiniteReverse { near, fov_y, .. }) = (inputs, frame.projection)
         else {
             match self.screen_lighting_active(frame) {
                 true => self.bounce = None,
-                false => self.bounce.iter_mut().for_each(|pass| {
-                    pass.previous = None;
-                    pass.grid_camera = None;
-                }),
+                false => self.bounce.iter_mut().for_each(|pass| pass.previous = None),
             }
             self.bind_bounce_light(None);
             return;
@@ -94,8 +81,7 @@ impl Renderer {
         let targets = &surfaces.targets;
         let size = targets.size;
         let cache = self.pipeline_cache.as_ref();
-        let grid = self.experiments.bounce_light == BounceLightMode::Performance;
-        let mut pass = self.bounce.take().unwrap_or_else(|| BounceLight::new(&self.device, size, cache, grid));
+        let mut pass = self.bounce.take().unwrap_or_else(|| BounceLight::new(&self.device, size, cache));
         if pass.images.size != size {
             pass.images = Images::new(&self.device, size);
             pass.previous = None;
@@ -117,14 +103,7 @@ impl Renderer {
             true => STILL_RAYS,
             false => 1,
         };
-        let rt = self.ray_reflections.as_ref().expect("active ray scene");
-        let refill = match grid {
-            true => pass.advance_grid(encoder, frame, still, rt.complete),
-            false => {
-                pass.turn = (pass.turn + 1) & 4095;
-                false
-            }
-        };
+        pass.turn = pass.turn.wrapping_add(1) & 4095;
         let params = Params {
             clip_to_world: clip_to_world.to_cols_array(),
             previous_to_world: previous.map_or(Mat4::IDENTITY, |p| p.to_world).to_cols_array(),
@@ -143,13 +122,13 @@ impl Renderer {
             sampling: [jitter.x, jitter.y, pass.turn as f32, rays as f32],
         };
         self.queue.write_buffer(&pass.params, 0, bytemuck::bytes_of(&params));
+        let rt = self.ray_reflections.as_ref().expect("active ray scene");
         let sources = pipelines::Sources {
             params: &pass.params,
             surfaces: targets,
             motion: self.effect_motion.as_ref().map(|m| &m.view),
             images: &pass.images,
             shadows: &self.shared.shadows,
-            refill,
         };
         pass.pipelines.encode(&self.device, encoder, &sources, rt);
         if !still {
@@ -180,39 +159,9 @@ impl Renderer {
 }
 
 impl BounceLight {
-    /// On a cut, fill all cells before lookup. During travel only newly exposed slabs need extra rays.
-    /// Pause the probe clock while the ray scene is incomplete, keeping valid samples at their world addresses.
-    fn advance_grid(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        frame: &FrameParams,
-        still: bool,
-        complete: bool,
-    ) -> bool {
-        let eye = frame.camera_position;
-        let reset = still || frame.camera_cut || self.grid_camera.is_none_or(|old| eye.distance_squared(old) > 144.0);
-        if reset {
-            self.pipelines.cut(encoder);
-            self.grid_camera = None;
-        }
-        if !complete {
-            return false;
-        }
-        let refill = self.grid_camera.is_none_or(|old| {
-            // Match the three levels and the fractional origin in bounce_grid.wgsl.
-            [1.0, 3.0, 9.0].into_iter().any(|spacing| {
-                let center = |p: Vec3| (p / spacing - Vec3::new(0.39, 0.23, 0.47)).floor();
-                center(old) != center(eye)
-            })
-        });
-        self.grid_camera = (!still).then_some(eye);
-        self.turn = (self.turn + 1) % 12288;
-        refill
-    }
-
-    fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>, grid: bool) -> Self {
+    fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
         Self {
-            pipelines: Pipelines::new(device, cache, grid),
+            pipelines: Pipelines::new(device, cache),
             params: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("bounce light"),
                 size: size_of::<Params>() as u64,
@@ -221,7 +170,6 @@ impl BounceLight {
             }),
             images: Images::new(device, size),
             previous: None,
-            grid_camera: None,
             turn: 0,
         }
     }

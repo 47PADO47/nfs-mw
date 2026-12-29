@@ -557,10 +557,3 @@ Xbox 360 2D texture layout references (BSD-3-Clause):
 Xenia, https://github.com/xenia-project/xenia
 ReXGlue SDK, https://github.com/rexglue/rexglue-sdk
 Independent implementation. No game code or assets are included.
-
-Experimental irradiance field design references (research papers only):
-Majercik et al., Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields (2019)
-  https://jcgt.org/published/0008/02/01/
-Majercik et al., Scaling Probe-Based Real-Time Dynamic Global Illumination for Production (2021)
-  https://jcgt.org/published/0010/02/01/
-Independent implementation. No reference code or assets included.

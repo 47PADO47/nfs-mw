@@ -9,24 +9,6 @@ pub use debug::LightingDebug;
 pub const MAX_LOCAL_LIGHTS: usize = 256;
 pub const MAX_LOCAL_SHADOWS: usize = 64;
 
-/// How the native renderer evaluates indirect diffuse light.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BounceLightMode {
-    Off,
-    /// Sample a rolling world-space probe grid.
-    Performance,
-    /// Trace from the visible surfaces and reproject their light.
-    Quality,
-}
-
-impl BounceLightMode {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Performance, Self::Quality];
-
-    pub fn enabled(self) -> bool {
-        self != Self::Off
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderExperiments {
     /// Procedural atmosphere and sun-lit cloud volume in the native sky pass.
@@ -166,7 +148,7 @@ pub struct RenderExperiments {
     /// Trace at full resolution, with the full ray count on shadow edges only.
     pub ray_shadow_adaptive: bool,
     /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
-    pub bounce_light: BounceLightMode,
+    pub bounce_light: bool,
     /// How much of the traced light replaces the even one, 0 to 1.
     pub bounce_light_strength: f32,
     /// Gain on the sun and lamp light that surfaces pass on.
@@ -320,7 +302,7 @@ impl Default for RenderExperiments {
             ray_shadow_resolution: 50,
             ray_shadow_temporal: false,
             ray_shadow_adaptive: true,
-            bounce_light: BounceLightMode::Off,
+            bounce_light: false,
             bounce_light_strength: 1.0,
             bounce_light_sun: 3.0,
             bounce_light_floor: 0.5,

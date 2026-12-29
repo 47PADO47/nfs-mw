@@ -16,18 +16,6 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     });
 }
 
-pub(super) fn bounce(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
-    kit::pick_named(
-        ui,
-        "RT global illumination",
-        &mut o.bounce_light,
-        &blackbox_gfx::BounceLightMode::ALL,
-        d.bounce_light,
-        crate::frontend::graphics_switches::bounce_name,
-        &crate::i18n::t!("options-about-bounce-light"),
-    );
-}
-
 fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
     let d = profiles::defaults(settings).appearance.lighting;
     let rays = lab.missing_switch(settings, Switch::BounceLight);
@@ -44,8 +32,9 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
         kit::warn(ui, "Directional ambient light needs the Enhanced style or the cascade shadow system.");
     }
     rule(ui, rays, |ui| {
-        bounce(ui, o, &d);
-        if o.bounce_light.enabled() {
+        let help = "Traces the light surfaces send each other: darker under bridges, tinted beside sunlit walls, lit by lamps at night.";
+        kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
+        if o.bounce_light {
             let value = &mut o.bounce_light_strength;
             kit::slider(ui, "RT GI strength", value, 0.0..=1.0, d.bounce_light_strength, Fmt::NUMBER, "");
             let help = "How much sun and lamp light a surface passes on.";

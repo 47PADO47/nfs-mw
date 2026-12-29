@@ -48,79 +48,6 @@ fn vulkan_rt_enabled() -> bool {
 
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
-fn probe_grid_settles_and_relights_the_ground_after_a_roof_appears() {
-    if !vulkan_rt_enabled() {
-        return;
-    }
-    let _gpu = test_support::serial();
-    let mut r = Renderer::headless(SIZE, test_support::options()).expect("Vulkan RT renderer");
-    let ground = quad(&mut r, level(40.0, 0.0), [0.2; 3]);
-    let roof = quad(&mut r, level(6.0, 2.5), [0.05; 3]);
-    let eye = Vec3::new(0.0, -4.0, 1.5);
-    let frame = FrameParams {
-        view: glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Z),
-        projection: Projection::PerspectiveInfiniteReverse { fov_y: 0.3, aspect: 4.0 / 3.0, near: 0.1 },
-        camera_position: eye,
-        light_dir: Vec3::NEG_Z,
-        clear_color: [0.0; 3],
-        fog: None,
-        scattering: None,
-        surface_light: None,
-        camera_cut: false,
-        shadow_tuning: None,
-    };
-    r.set_render_experiments(RenderExperiments {
-        bounce_light: BounceLightMode::Performance,
-        bounce_light_strength: 1.0,
-        bounce_light_floor: 0.0,
-        ..Default::default()
-    });
-    let mut sweep = |scene: &[Instance]| {
-        for _ in 0..12 {
-            r.render(&frame, scene).expect("render");
-        }
-        centre(&r)
-    };
-    let open = sweep(&[ground]);
-    let shaded = sweep(&[ground, roof]);
-    let settled = sweep(&[ground, roof]);
-    assert!(open.min_element() > 1.0, "sky light missing: {open}");
-    assert!(shaded.max_element() < 0.8 * open.min_element(), "roof leaked light: {shaded} vs {open}");
-    assert!((shaded - settled).abs().max_element() < 0.005, "unstable grid: {shaded} vs {settled}");
-
-    // At the same coordinates a scene cut must replace all twelve heights immediately.
-    let cut = FrameParams { camera_cut: true, ..frame };
-    r.render(&cut, &[ground]).unwrap();
-    assert!((centre(&r) - open).abs().max_element() < 0.005, "old roof survived the cut");
-
-    // Move the eye across several grid boundaries over a uniform plane.
-    for i in 1..=16 {
-        let shift = Vec3::X * (i as f32 * 0.5);
-        let moved = FrameParams {
-            view: glam::camera::rh::view::look_at_mat4(eye + shift, shift, Vec3::Z),
-            camera_position: eye + shift,
-            ..frame
-        };
-        r.render(&moved, &[ground]).unwrap();
-        assert!((centre(&r) - open).abs().max_element() < 0.01, "discontinuity at {shift}");
-    }
-
-    let mut options = r.render_experiments();
-    for mode in [BounceLightMode::Quality, BounceLightMode::Off, BounceLightMode::Performance] {
-        options.bounce_light = mode;
-        r.set_render_experiments(options);
-        assert!(r.bounce.is_none(), "the old mode kept its resources");
-        r.render(&frame, &[ground]).unwrap();
-        assert_eq!(r.bounce.is_some(), mode.enabled());
-        if let Some(pass) = &r.bounce {
-            assert_eq!(pass.grid_camera.is_some(), mode == BounceLightMode::Performance);
-        }
-    }
-    assert!((centre(&r) - open).abs().max_element() < 0.005, "first frame after re-enabling");
-}
-
-#[test]
-#[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
     if !vulkan_rt_enabled() {
         return;
@@ -145,7 +72,7 @@ fn a_roof_darkens_the_ground_below_it_and_a_red_wall_tints_it() {
         shadow_tuning: None,
     };
     let options = RenderExperiments {
-        bounce_light: BounceLightMode::Quality,
+        bounce_light: true,
         bounce_light_strength: 1.0,
         bounce_light_floor: 0.0,
         ..Default::default()
@@ -177,7 +104,7 @@ fn small_leaves_share_bounce_only_with_nearby_tree_cards() {
     let mut r = Renderer::headless(SIZE, test_support::options()).expect("Vulkan RT renderer");
     r.set_render_experiments(RenderExperiments {
         original_world_materials: true,
-        bounce_light: BounceLightMode::Quality,
+        bounce_light: true,
         bounce_light_strength: 1.0,
         bounce_light_floor: 0.0,
         ..Default::default()
@@ -249,7 +176,7 @@ fn zoom_keeps_bounce_on_moving_surfaces_but_not_on_the_ground_they_uncover() {
     let ground = quad(&mut r, level(10.0, 0.0), [0.2; 3]);
     let mut moving = quad(&mut r, level(0.5, 1.0), [0.7; 3]);
     moving.key = InstanceKey::new(1, 0);
-    r.set_render_experiments(RenderExperiments { bounce_light: BounceLightMode::Quality, ..Default::default() });
+    r.set_render_experiments(RenderExperiments { bounce_light: true, ..Default::default() });
 
     let eye = Vec3::Z * 6.0;
     let frame = |fov_y, camera_cut| FrameParams {

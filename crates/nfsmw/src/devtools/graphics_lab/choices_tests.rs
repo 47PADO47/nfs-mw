@@ -43,25 +43,6 @@ fn opening_the_simple_pages_changes_nothing_and_a_choice_reaches_the_renderer() 
 }
 
 #[test]
-fn bounce_light_choice_reaches_both_panels() {
-    use blackbox_gfx::BounceLightMode;
-    let (ctx, mut lab, mut s) = open();
-    lab.caps = Some(blackbox_gfx::Capabilities::mock_dlss("blackbox", blackbox_gfx::GraphicsApi::Vulkan));
-    lab.rays = blackbox_render::RaySession::On;
-    pass(&ctx, &mut lab, &mut s, vec![]);
-    click(&ctx, &mut lab, &mut s, "Advanced");
-    choose(&ctx, &mut lab, &mut s, "RT global illumination", "Performance");
-    assert_eq!(s.appearance.lighting.bounce_light, BounceLightMode::Performance);
-    lab.developer = true;
-    pass(&ctx, &mut lab, &mut s, vec![]);
-    click(&ctx, &mut lab, &mut s, "Lighting");
-    choose(&ctx, &mut lab, &mut s, "RT global illumination", "Quality");
-    assert_eq!(s.appearance.lighting.bounce_light, BounceLightMode::Quality);
-    choose(&ctx, &mut lab, &mut s, "RT global illumination", "Off");
-    assert_eq!(s.appearance.lighting.bounce_light, BounceLightMode::Off);
-}
-
-#[test]
 fn a_player_finds_upscaling_and_ray_tracing_without_the_developer_pages() {
     let (ctx, mut lab, mut s) = open();
     lab.caps = Some(blackbox_gfx::Capabilities::mock_dlss("blackbox", blackbox_gfx::GraphicsApi::Vulkan));

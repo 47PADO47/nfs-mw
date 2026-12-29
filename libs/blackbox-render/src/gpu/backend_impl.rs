@@ -74,8 +74,8 @@ impl RenderBackend for Renderer {
     }
     fn set_render_experiments(&mut self, options: blackbox_gfx::RenderExperiments) {
         let previous = self.experiments;
+        let old_screen = previous.screen_reflections;
         self.experiments = options.sanitized();
-        self.reset_bounce_if_changed(previous.bounce_light);
         if previous.sun_angle != self.experiments.sun_angle
             || previous.local_reflection_correction != self.experiments.local_reflection_correction
         {
@@ -85,7 +85,7 @@ impl RenderBackend for Renderer {
                 glossy.sync_probe_options(&self.queue, &self.experiments);
             }
         }
-        if previous.screen_reflections != self.experiments.screen_reflections {
+        if old_screen != self.experiments.screen_reflections {
             self.refresh_targets();
         }
         self.experiments.shadow_resolution =

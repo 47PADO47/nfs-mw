@@ -59,9 +59,6 @@ pub(super) struct Scene {
     previous: Vec<(placements::Key, u8)>,
     shadow: Vec<Instance>,
     live_count: usize,
-    /// Matches the completeness bit uploaded to the ray shaders. An incomplete scene must not
-    /// replace probes that were lit before streaming started.
-    pub complete: bool,
     previous_emission: Vec<(usize, u32)>,
     dirty: bool,
     /// Work carried to the next frame: new meshes still waiting, or detail swaps left (`staging.rs`).
@@ -105,7 +102,6 @@ impl Scene {
             previous: Vec::new(),
             shadow: Vec::new(),
             live_count: 0,
-            complete: false,
             previous_emission: Vec::new(),
             dirty: true,
             pending: false,
@@ -371,7 +367,6 @@ impl Scene {
             queue.write_buffer(&self.bindings.winding, 0, bytemuck::cast_slice(&winding));
         }
         self.live_count = count;
-        self.complete = complete;
         changed | self.take_detail()
     }
 }
