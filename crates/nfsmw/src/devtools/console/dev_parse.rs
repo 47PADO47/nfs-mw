@@ -34,6 +34,8 @@ pub enum DevCommand {
         walls: bool,
         decals: bool,
     },
+    /// Switch the parts of the ray-traced reflections, to compare them.
+    Rays(blackbox_gfx::experiments::RayParts),
     /// Switch the parts of the city at night, to compare them.
     Night {
         signs: bool,
@@ -84,8 +86,9 @@ pub enum DevtoolsCommand {
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 12] = [
+pub const DEV_COMMANDS: [(&str, &str); 13] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
+    ("rays <all|off|[distance]>", "switch the parts of the ray-traced reflections to compare them"),
     (
         "night <all|off|[signs] [lamps] [glow] [road]>",
         "switch the lights of the city at night to compare them (F8, Lighting and Sky)",
@@ -126,6 +129,7 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "scenario" => Some(args.join("-").parse().map(DevCommand::Scenario)),
         "surfaces" => Some(surfaces(args)),
         "night" => Some(night(args)),
+        "rays" => Some(rays(args)),
         _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }
 }
@@ -160,6 +164,16 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
         _ => return Err("usage: surfaces <all|walls|decals|off>".into()),
     };
     Ok(DevCommand::Surfaces { walls, decals })
+}
+
+/// `rays all`, `rays off`, or the parts that stay on.
+fn rays(args: &[&str]) -> Result<DevCommand, String> {
+    const PARTS: [&str; 3] = ["all", "off", "distance"];
+    if args.is_empty() || args.iter().any(|word| !PARTS.contains(word)) {
+        return Err("usage: rays <all|off|[distance]>".into());
+    }
+    let on = |part| args.contains(&"all") || args.contains(&part);
+    Ok(DevCommand::Rays(blackbox_gfx::experiments::RayParts { distance: on("distance") }))
 }
 
 /// `night all`, `night off`, or the parts that stay on.
@@ -254,6 +268,16 @@ mod tests {
 
     fn ok(name: &str, args: &[&str]) -> DevCommand {
         parse(name, args).unwrap().unwrap()
+    }
+
+    #[test]
+    fn ray_parts() {
+        use blackbox_gfx::experiments::RayParts;
+        assert_eq!(ok("rays", &["all"]), DevCommand::Rays(RayParts::default()));
+        assert_eq!(ok("rays", &["off"]), DevCommand::Rays(RayParts::NONE));
+        assert_eq!(ok("rays", &["distance"]), DevCommand::Rays(RayParts { distance: true }));
+        assert!(parse("rays", &[]).unwrap().is_err());
+        assert!(parse("rays", &["paint"]).unwrap().is_err());
     }
 
     #[test]

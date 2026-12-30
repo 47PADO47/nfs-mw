@@ -1,12 +1,16 @@
 // One geometry ray for sharp car reflections. Rough lobes retain their filtered probe.
 fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,probe:vec3<f32>)->vec3<f32> {
     let fallback=env_lights(env_scale*probe);
+    let bend=length(fwidth(normal))/max(length(fwidth(world)),1e-6);
     if material.lighting.x > 0.5 { return fallback; }
     // Preserve the reconstructed Original PC response and its optional SSR setting.
     if material.specular_min.w>0.5 { return fallback; }
     if globals.fog_range.w>0.5 || rt_control.scene.x==0u || rt_control.tuning.z<=0.0 { return fallback; }
     let ray=normalize(direction);
     let result=trace_environment(world,normal,ray,0.015,rt_control.tuning.w);
+    // A bent panel mirrors like a convex mirror: the image stands close behind it, however far the object is.
+    let reach=select(RT_OPEN,result.distance,result.found);
+    rt_guide=vec4(reach/(1.0+2.0*bend*reach),-1.0,0.0,1.0);
     if !result.found { return fallback; }
     // Consistent hit shading on and off screen avoids a visibility-dependent lighting switch. At night a mirrored lamp
     // or lit window may exceed white, so it can bloom.

@@ -176,7 +176,7 @@ impl Normal {
             let when = if clip { When::Later } else { When::Now };
             builder.table((Kind::Normal, when), (SLOTS, variants::used_slot), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, false, cache.as_ref())
             })
         });
         if redrawn && let Some(ray) = &mut self.ray {

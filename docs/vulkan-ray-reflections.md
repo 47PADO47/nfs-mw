@@ -115,3 +115,12 @@ index textures differently for every ray, which all ray query hardware has; with
 the ray features stay off.
 Tests cover source material colour, live slots, UV translation on shared vertices,
 normal sources, deterministic budget selection, cache replacement and texture detail.
+
+## Reflections with Ray Reconstruction
+
+Denoising needs to know where a mirrored picture lies, or it drags the picture along with the surface. The car and road
+passes store the distance to the image and the roughness of the mirror (`ray_guide.wgsl`), and `dlss/reconstruction.rs`
+hands them on. Bent panels act as convex mirrors, so their image lies closer than the hit. The write needs
+`SHADER_EARLY_DEPTH_TEST`, which only Vulkan has here; elsewhere Ray Reconstruction works without the guide.
+
+`rays <all|off|[distance]>` in the console switches this to compare.

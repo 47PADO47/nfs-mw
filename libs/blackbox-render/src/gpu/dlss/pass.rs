@@ -19,8 +19,9 @@ pub(in crate::gpu) struct DlssPass {
     guides: Option<Guides>,
     /// The last frame went through Ray Reconstruction; `None` before the first one.
     reconstructed: Option<bool>,
-    /// The Ray Reconstruction model of the last frame.
+    /// The Ray Reconstruction model of the last frame, and whether it had the reflection distance.
     preset: u32,
+    mirrored: bool,
 }
 
 impl DlssPass {
@@ -41,6 +42,7 @@ impl DlssPass {
             guides: None,
             reconstructed: None,
             preset: 0,
+            mirrored: false,
         }
     }
 
@@ -65,16 +67,18 @@ impl DlssPass {
         if self.reconstruction_failed.load(Ordering::Acquire) {
             return false;
         }
-        // A new model starts without the history of the previous one.
-        if self.reconstructed == Some(false) || self.preset != ctx.reconstruction_preset {
+        // A new model or another set of images starts without the history of the previous one.
+        let mirrored = surfaces.mirror.is_some();
+        if self.reconstructed == Some(false) || self.preset != ctx.reconstruction_preset || self.mirrored != mirrored {
             self.release();
         }
         let guides = self.guides.get_or_insert_with(|| Guides::new(ctx.device));
-        let [normals, diffuse, specular] = guides.encode(ctx, encoder, surfaces, material, frame);
-        let views = [io.input, &ctx.scene.depth_view, motion, result, normals, diffuse, specular];
-        (self.reconstructed, self.preset) = (Some(true), ctx.reconstruction_preset);
+        let [normals, diffuse, specular, distance] = guides.encode(ctx, encoder, surfaces, material, frame);
+        let views = [io.input, &ctx.scene.depth_view, motion, result, normals, diffuse, specular, distance];
+        let views = if mirrored { &views[..] } else { &views[..7] };
+        (self.reconstructed, self.preset, self.mirrored) = (Some(true), ctx.reconstruction_preset, mirrored);
         let mode = (self.mode, self.preset);
-        let evaluated = native::evaluate(ctx.device, ctx.queue, encoder, &views, frame, mode, ctx.prefix);
+        let evaluated = native::evaluate(ctx.device, ctx.queue, encoder, views, frame, mode, ctx.prefix);
         if let Err(error) = evaluated {
             log::error!("DLSS Ray Reconstruction disabled: {error}");
             self.reconstruction_failed.store(true, Ordering::Release);

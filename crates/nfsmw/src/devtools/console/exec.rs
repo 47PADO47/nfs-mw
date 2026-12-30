@@ -106,6 +106,10 @@ pub fn execute(
                 (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
                 Ok(format!("varied surfaces {walls}, decals {decals}"))
             }
+            Ok(Some(Command::Dev(DevCommand::Rays(parts)))) => {
+                settings.appearance.lighting.ray_parts = parts;
+                Ok(format!("{parts:?}"))
+            }
             Ok(Some(Command::Dev(DevCommand::Night { signs, lamps, glow, road }))) => {
                 let lighting = &mut settings.appearance.lighting;
                 (lighting.local_city_lights, lighting.local_street_variety) = (signs, lamps);

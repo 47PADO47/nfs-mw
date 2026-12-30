@@ -31,6 +31,14 @@ pub(super) use detail::SLOTS as DETAIL_SLOTS;
 pub(super) const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_RAY_QUERY
     .union(wgpu::Features::TEXTURE_BINDING_ARRAY)
     .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
+/// Lets a shader with rays write beside its colour and still skip hidden pixels first. Without it Ray Reconstruction
+/// gets no guide of the reflections (`ray_guide.wgsl`).
+pub(super) const GUIDE_FEATURE: wgpu::Features = wgpu::Features::SHADER_EARLY_DEPTH_TEST;
+/// The entry point that also writes the guide, for the shader source of a material: `None` where the device cannot.
+pub(super) fn guide_source(device: &wgpu::Device, material: &'static str) -> Option<String> {
+    let guide = include_str!("../../shaders/ray_guide.wgsl");
+    device.features().contains(GUIDE_FEATURE).then(|| format!("{guide}\n{material}"))
+}
 #[allow(unsafe_code)]
 pub(super) fn experimental_features(enabled: bool) -> wgpu::ExperimentalFeatures {
     if !enabled {
@@ -434,7 +442,19 @@ impl Renderer {
             rt.dirty = true;
             rt.ranked_at = None;
         }
-        let changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
+        let mut changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
+        let mirror = self.surfaces.as_ref().and_then(|s| s.targets.mirror.as_ref());
+        match mirror {
+            Some(mirror) if rt.bindings.mirror != *mirror => {
+                rt.bindings.mirror = mirror.clone();
+                changed = true;
+            }
+            None if rt.bindings.mirror.texture().width() > 1 => {
+                rt.bindings.mirror = super::surface::targets::mirror(&self.device, (1, 1));
+                changed = true;
+            }
+            _ => {}
+        }
         if changed {
             rt.groups = rt.bindings.groups(&self.device, &self.shared.bindings.globals);
         }

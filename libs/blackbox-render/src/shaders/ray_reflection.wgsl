@@ -94,6 +94,9 @@ fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32
     let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
     return room_glow(room_light(origin,uv),tex,night);
 }
+// The guide of this pixel's reflection (`ray_guide.wgsl`). A ray into the open sky counts as very far.
+var<private> rt_guide: vec4<f32> = vec4<f32>(0.0);
+const RT_OPEN = 5000.0;
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
     let origin=world+normal*bias;

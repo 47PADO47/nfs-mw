@@ -107,7 +107,8 @@ pub(super) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 }
 
 /// `store`: the shader reads its instances from the instance store, through a slot per instance. `clip`: the
-/// variant that discards fragments behind the view's clip plane (a planar-reflection capture).
+/// variant that discards fragments behind the view's clip plane (a planar-reflection capture). `guided`: opaque draws
+/// also write the guide of their reflections (`ray_guide.wgsl`).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::gpu) fn create(
     device: &wgpu::Device,
@@ -118,12 +119,14 @@ pub(in crate::gpu) fn create(
     tangent: bool,
     store: bool,
     clip: bool,
+    guided: bool,
     cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
     let screen_mask = f64::from(u8::from(crate::gpu::pipelines::reads_screen_shadow_mask(mode)));
     let constants = [("CLIP_PLANE", f64::from(u8::from(clip))), ("SCREEN_SHADOW_MASK", screen_mask)];
     let options = || wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() };
     let (entry, blend, depth_write) = match mode {
+        BlendMode::Opaque if guided => ("fs_opaque_guided", None, true),
         BlendMode::Opaque => ("fs_opaque", None, true),
         BlendMode::AlphaTest => ("fs_alpha_test", None, true),
         BlendMode::AlphaBlend | BlendMode::AlphaOverlay => ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false),

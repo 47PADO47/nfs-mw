@@ -115,6 +115,12 @@ impl Renderer {
             instances,
             surfaces.static_depth.as_mut(),
         );
+        let mirrored = material
+            && self.experiments.ray_parts.distance
+            && self.device.features().contains(super::ray_reflections::GUIDE_FEATURE)
+            && (self.ray_cars_active(frame)
+                || (self.experiments.ray_road_reflections && self.road_reflections_active(frame, false)));
+        surfaces.targets.take_mirror(&self.device, encoder, mirrored);
         self.surfaces = Some(surfaces);
     }
 }

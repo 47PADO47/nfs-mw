@@ -133,6 +133,12 @@ pub(super) fn image(view: &wgpu::TextureView, output: bool) -> Option<Image> {
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
             vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC,
         ),
+        // The reflection distance, which a compute pass writes.
+        (wgpu::TextureFormat::R32Float, false) => (
+            vk::Format::R32_SFLOAT,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+        ),
         (wgpu::TextureFormat::Rg16Float, _) => (
             vk::Format::R16G16_SFLOAT,
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
@@ -180,7 +186,7 @@ pub(super) fn image(view: &wgpu::TextureView, output: bool) -> Option<Image> {
 const OUTPUT: usize = 3;
 
 /// Evaluate DLSS over `views`: colour, depth, motion and output for Super Resolution. Ray Reconstruction adds the
-/// packed normals and roughness, the diffuse albedo and the specular albedo.
+/// packed normals and roughness, the diffuse albedo, the specular albedo and, where rays reflect, how far they went.
 pub(super) fn evaluate(
     device: &wgpu::Device,
     queue: &wgpu::Queue,

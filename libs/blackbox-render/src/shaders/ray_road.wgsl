@@ -12,6 +12,7 @@ fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,f
     let mirror = mix(1.0,smoothstep(0.0,0.85,pool),light.reflection.w);
     if mirror<=0.0 || !trace || road_control.x<0.5 || globals.fog_range.w>0.5 || rt_control.scene.x==0u || rt_control.tuning.x<=0.0 { return road_ray_background(ray); }
     let result=trace_environment(world,normal,ray,max(0.03,footprint*0.1),road_control.z);
+    rt_guide=vec4(select(RT_OPEN,result.distance,result.found),mix(0.32,0.07,pool),0.0,1.0);
     if !result.found { return road_ray_background(ray); }
     let fade=1.0-smoothstep(road_control.z*(1.0-road_control.w),road_control.z,result.distance);
     let weight=fade*rt_control.tuning.x*mirror;
