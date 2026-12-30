@@ -261,3 +261,16 @@ checks the front-end key for imports with numeric handles. A reused customizatio
 with stock selections. Drive Now returns to the lot exit in the purchased car, Deliver keeps
 the current car, and Cancel makes no changes. The first-car confirmation still starts the
 scripted drive. See section 3 for the original choices.
+
+## Owned car buttons
+
+**[exe, verified]** In the safe house, RB or 3 opens Showcase for the selected free car.
+Impounded cars, including those awaiting release, have no Showcase action. Keep the car
+and its customization in the safe house. Hide the selector, use the career Showcase camera,
+then return to the same selection on Back. Back on the selector still restores
+the original car. Y or 1 asks about selling after the prologue. X or 2 is the strike marker.
+LB does not sell. A controller binding explicitly moved by the player follows its new button.
+
+The lot and ordinary Quick Race offer Showcase for unlocked cars. They have no sale or
+strike action. Showcase itself responds to Back, directions and zoom.
+See [the PC check](../provenance/career-flow.md#owned-car-buttons).

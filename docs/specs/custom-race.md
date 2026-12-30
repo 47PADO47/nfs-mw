@@ -207,6 +207,7 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
   A locked car shows `Unlock this car by beating <alias>, Blacklist member <n>.` or the bonus sentences of the Quick Play brief; Accept
   and Showcase refuse it.
 - **Keys:** left and right the cars, up and down the lists, Accept, Back (to the options), `3` Showcase (`PAD_BUTTON0`).
+- **[exe]** LAN omits Showcase. A lobby pick requires Accept. See [the selection handler](../provenance/career-flow.md#owned-car-buttons).
 - **Accept** plays the package's leave (message `0x2E76EDFB`); on `EXIT_COMPLETE` the race starts after the transmission question.
   Back sends `0x93E8A57C` and returns to the options.
 - **A saved car is itself everywhere** (`saved_cars.rs`) **[exe]**: a Career or My Cars car is shown, rated and raced with its own
@@ -221,8 +222,8 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 `3` on an open car plays the package's transition (`0x89D0649C`) and opens the Showcase over the same car. The package shows the
 manufacturer logo and the model picture (the rival block of the career's Showcase stays hidden). The backdrop camera turns round
 the car with the arrow keys, tilts, and zooms with `9` and `0` (`Look::Showcase`, `scene.rs`); footer: `Back`, `9 0 Zoom`,
-arrows `View Car` **[verified]** (screenshot 5). The shoulder buttons zoom on a pad. Accept or Back returns to the car select with
-the same car **[decomp]**. The camera, its rates and limits
+arrows `View Car` **[verified]** (screenshot 5). The triggers zoom on a pad. Back returns to the car select with
+the same car **[verified, PC]**. The PC package does not forward Accept to the handler. The camera, its rates and limits
 are those of the garage's Showcase ([menu-backdrop-looks.md](menu-backdrop-looks.md) section 4.4).
 
 **[host]** Up raises the inspection camera and Down lowers it, whether the source is the keyboard,

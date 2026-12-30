@@ -51,6 +51,8 @@ const LABEL_PLAYER_TWO: u32 = 0x7B07_0985;
 mod question;
 #[path = "car_select_sale.rs"]
 mod sale;
+#[path = "car_select_showcase.rs"]
+mod showcase;
 use question::accept_command;
 
 const PAD_SELL: u32 = PAD_BUTTON0 + 5;
@@ -401,6 +403,7 @@ impl ScreenLogic for CareerCarSelectLogic {
             PAD_BACK => self.back(cx),
             PAD_STRIKE_MARKER if !self.coop => self.strike_marker(cx),
             PAD_SELL => self.sell(cx),
+            PAD_BUTTON0 => self.showcase(cx),
             _ => {}
         }
     }
@@ -468,7 +471,8 @@ impl ScreenLogic for CareerCarSelectLogic {
                 && record.is_some_and(|record| strike_marker(record, &career.markers) == StrikeMarker::Offer);
             let back = self.coop || !record_of(career, self.original).is_some_and(back_is_blocked);
             let sell = !self.coop && record.is_some() && career.stage() <= nfsmw_career::carlot::sale::MAX_SALE_STAGE;
-            Footer::CareerCarSelect { accept, marker, sell, back }
+            let showcase = self.can_showcase(record);
+            Footer::CareerCarSelect { accept, marker, sell, back, showcase }
         })
         .unwrap_or(Footer::BackOnly)
     }

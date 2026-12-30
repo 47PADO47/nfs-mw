@@ -250,3 +250,21 @@ In two original PC runs the stationary car first appears at game coordinates (98
 after the first purchase. This matches the installed career start marker in section 6 of the flow
 specification. The exit of the nearby drive-in car lot is about five metres away. These observations
 establish the horizontal position, without measuring the suspension or camera angle.
+
+### Owned car buttons
+
+30 December 2026. PC Black Edition 1.3, SHA-256
+`80774c2e5d619b4f120b48d4462896fd504c263399d203a238769cffde1d253c`.
+Read the selection handler at 0x7C1770. The button 0 branch at 0x7C2041 checks for
+a selection, lock and network modes. In career outside the lot it also rejects nonzero
+impound state. Otherwise it posts the Showcase transition at 0x7C20CB. Button 1 has
+no sale branch. Button 4 at 0x7C20FF handles split-screen profiles or impound information.
+Button 5 at 0x7C217D leads to the sale conditions above. Cross-checked the CC0 reference
+files uiQRCarSelect.cpp and uiShowcase.cpp listed in [Custom Race](custom-race.md).
+
+In a loaded 11-car profile, key 3 opened Showcase. Escape returned to the selector.
+The PC package sends Back after its 600 ms exit and has no Accept response. A and Enter
+left Showcase open in a further run. In a separate run Y opened the 250,000 trade-in offer and B cancelled.
+An isolated Xbox LB press left the selector open, then RB opened Showcase. The controller
+footer showed Showcase and Sell Car separately. The installed FE_ATTRIB.bin contains
+career_showcase. See [owned car buttons](../specs/career-car-lot.md#owned-car-buttons).

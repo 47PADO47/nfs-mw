@@ -149,9 +149,8 @@ where
     let native = false;
     if !native {
         // Copies from and to the swapchain let a still frame show the kept scene image again (`reuse.rs`).
-        if caps.usages.contains(super::output::COPY_USAGES) {
-            config.usage |= super::output::COPY_USAGES;
-        }
+        // A screenshot only needs COPY_SRC, even on surfaces without COPY_DST.
+        config.usage |= caps.usages & super::output::COPY_USAGES;
         let _trace = blackbox_trace::scope("Start: swapchain");
         surface.configure(&device, &config);
     }

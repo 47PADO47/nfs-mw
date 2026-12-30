@@ -40,13 +40,14 @@ pub const ROWS: [Control; ROW_COUNT] = [
 
 /// The HUD's actions, the rows a list look adds after the package's, named by `input/hud_labels.rs`. The Original look
 /// draws the package, which has no buttons for them.
-pub const HUD_ROWS: [Control; 7] = [
+pub const HUD_ROWS: [Control; 8] = [
     Control::button(Action::MapMode),
     Control::button(Action::MapExpand),
     Control::button(Action::MapZoomIn),
     Control::button(Action::MapZoomOut),
     Control::button(Action::MapOrientation),
     Control::button(Action::ToggleHud),
+    Control::button(Action::Screenshot),
     Control::button(Action::DismissNotification),
 ];
 
