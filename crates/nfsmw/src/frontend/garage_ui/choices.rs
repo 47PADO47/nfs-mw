@@ -248,6 +248,9 @@ pub(super) fn texture(row: Row, model: &Model, index: usize) -> u32 {
         if slot.id == crate::garage::light_kit::COLOR {
             return crate::ui::strip_icon::SWATCH + index as u32;
         }
+        if slot.id == crate::garage::light_kit::ENDS && index > 0 {
+            return crate::ui::strip_icon::SWATCH + index as u32 - 1;
+        }
         return crate::ui::strip_icon::KIT;
     }
     if let Row::Part(part) = row {

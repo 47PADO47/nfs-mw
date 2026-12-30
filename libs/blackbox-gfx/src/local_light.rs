@@ -18,7 +18,12 @@ pub struct UnderbodyLight {
     pub gains: [f32; 3],
     /// Light only the part of the car around this place along the axis.
     pub sweep: Option<f32>,
+    /// Light that runs around the car: the angle of its head from the front, over the left side.
+    pub chase: Option<f32>,
+    /// Color along the sides.
     pub color: [f32; 3],
+    /// Color at the front and the rear.
+    pub ends: [f32; 3],
 }
 
 impl UnderbodyLight {
@@ -37,7 +42,9 @@ impl UnderbodyLight {
             && (0.01..=2.0).contains(&self.clearance)
             && (0.05..=2.0).contains(&self.wheel_radius)
             && self.sweep.is_none_or(|x| x.abs() < 100.0)
+            && self.chase.is_none_or(|x| (0.0..=std::f32::consts::TAU).contains(&x))
             && positive(&self.gains)
+            && positive(&self.ends)
             && positive(&self.color)
     }
 }

@@ -193,7 +193,7 @@ fn light_kit_shop_preserves_stock_categories_and_keeps_removed_kits_in_the_save(
     test_catalog(true);
     assert_eq!(labels(parts(false), &model), original);
     assert!(items(visual, &model).iter().any(|i| i.next == Some(Page::LightKit)));
-    assert_eq!(items(Page::LightKit, &model).len(), 4);
+    assert_eq!(items(Page::LightKit, &model).len(), 6);
     assert!(
         !items(Page::Categories { section: Section::Visual, backroom: true }, &model)
             .iter()
@@ -207,6 +207,15 @@ fn light_kit_shop_preserves_stock_categories_and_keeps_removed_kits_in_the_save(
         components::session(row, &model.draft, &stock, model.selected().unwrap(), || panic!("kit price")).unwrap();
     assert_eq!(price.cost, 500);
     assert_eq!(model.draft.parts.slots["light_color"], "purple");
+    // The bumpers follow the sides until they get a color of their own, picked from the same swatches.
+    let ends = Row::Slot(2);
+    assert_eq!(ends.options(&model).0[..2], ["Same as Sides", "Cyan"]);
+    assert!(!model.draft.parts.slots.contains_key("light_color_ends"));
+    ends.set(&mut model, 4);
+    assert_eq!((model.draft.parts.slots["light_color_ends"].as_str(), ends.options(&model).1), ("pink", 4));
+    ends.set(&mut model, 0);
+    assert!(!model.draft.parts.slots.contains_key("light_color_ends"));
+    ends.set(&mut model, 4);
     let text = presets::encode(&model.draft).unwrap();
     assert_eq!(presets::decode(&text, &model).unwrap().parts.slots, model.draft.parts.slots);
     row.set(&mut model, 0);

@@ -37,6 +37,30 @@ fn light_kit_follows_body_pitch_and_damage() {
 }
 
 #[test]
+fn light_kit_bumpers_take_their_own_color_and_a_save_or_catalog_without_the_new_options_looks_the_same() {
+    test_catalog(true);
+    let kit = active().unwrap();
+    let mut parts = Selection::default();
+    for (key, id) in [(TYPE, "solid"), (COLOR, "blue")] {
+        parts.slots.insert(key.into(), id.into());
+    }
+    let old = kit.light(&parts, &stand(), 0.0, 1.0).unwrap();
+    assert_eq!(old.color, old.ends);
+    let before = kit.shine(&parts, &stand(), 0.0, 1.0).unwrap();
+    assert_eq!(before.look, Look::Tube);
+    parts.slots.insert(ENDS.into(), "red".into());
+    parts.slots.insert(STYLE.into(), "led".into());
+    let new = kit.light(&parts, &stand(), 0.0, 1.0).unwrap();
+    assert!(new.color == old.color && new.ends[0] > 1.0 && new.ends[2] < 0.1);
+    assert_eq!(kit.shine(&parts, &stand(), 0.0, 1.0).unwrap().look, Look::Led);
+    // The catalog of version 1.0.0 had no styles: it still loads and keeps its shorter menu.
+    let text = include_str!("../../../../../mods/underglow/light-kit.toml");
+    let first = Catalog::parse(text.split("styles = [").next().unwrap()).unwrap();
+    assert_eq!(first.slots(&parts).len(), 5);
+    assert_eq!(first.light(&parts, &stand(), 0.0, 1.0), Some(new));
+}
+
+#[test]
 fn light_kit_programs_animate_and_catalog_rejects_bad_input() {
     test_catalog(true);
     let kit = active().unwrap();

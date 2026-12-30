@@ -112,7 +112,7 @@ pub(super) fn light_kit(model: &Model) -> Vec<Item> {
             let mut item = entry(at, slot, false);
             let name = slot.label.trim_start_matches(&kit.name).trim();
             item.texture = match slot.id.as_str() {
-                "light_color" => 0xa3b7_6154,
+                "light_color" | "light_color_ends" => 0xa3b7_6154,
                 "light_placement" => 0x028c_24f6,
                 "light_brightness" => 0x3f23_165c,
                 _ => crate::ui::strip_icon::KIT,

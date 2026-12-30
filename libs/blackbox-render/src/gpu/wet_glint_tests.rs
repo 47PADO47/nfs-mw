@@ -190,7 +190,9 @@ fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer(
                 wheel_radius: 0.33,
                 gains,
                 sweep: None,
+                chase: None,
                 color: [flux, 0.0, 0.0],
+                ends: [flux, 0.0, 0.0],
             }]);
         }
         r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
