@@ -1,6 +1,6 @@
 //! The rear-view mirror of the Custom look (slot `PoliceRadar`, [`super::radar`]; `docs/specs/custom-hud/radar.md`
 //! section 3): the picture in a thin rim with round corners at the top edge of the screen, and the police detector's
-//! lights along its lower edge, as the original has its detector built into the mirror.
+//! lights centred below the glass.
 //!
 //! The picture is the one the original's mirror shows (`app::mirror`); it comes, goes and fades with the original's frame,
 //! which the HUD package has and this look does not draw.
@@ -37,20 +37,7 @@ const STRIPS: usize = 10;
 const GLASS_Z: f32 = 54.8;
 const RIM_Z: f32 = 54.4;
 
-/// Half the length of the row of lights, how far its middle is under the glass, and a light's width and height.
-const ROW: f32 = 74.0;
-const ROW_DOWN: f32 = 5.4;
-const LIGHT: (f32, f32) = (4.6, 2.2);
-/// The strip the row stands on: how far it goes past the row's ends, how far it reaches behind the glass and how far it
-/// comes out under it; and how round its corners are.
-const LIP: (f32, f32, f32) = (5.0, -7.0, 9.0);
-const LIP_CORNER: f32 = 4.5;
-/// The strip at scale 1, and its shadow: how far it reaches past the strip and how dark it starts.
-const LIP_SIZE: (f32, f32) = (2.0 * (ROW + LIP.0), LIP.2 - LIP.1);
-const LIP_SHADOW: (f32, f32) = (4.0, 0.35);
-/// How far under the glass the arrowhead's middle is.
-const ARROW_DOWN: f32 = 13.6;
-/// How far under the glass everything of the detector ends.
+/// Clearance below the glass for the detector, including its soft shade.
 const DETECTOR: f32 = 19.0;
 
 /// The glass in `frame`.
@@ -173,52 +160,6 @@ pub fn line_at(u: f32, v: f32) -> f32 {
 fn band(at: f32, from: f32, to: f32) -> f32 {
     let inside = (at - from).min(to - at);
     (inside / 0.25 + 0.5).clamp(0.0, 1.0)
-}
-
-/// Where the detector's light at the share `along` of its reach stands (-1 the far left, 1 the far right), and where its
-/// arrowhead does.
-pub fn light_place(frame: &HudBox, along: f32) -> (Vec2, Vec2) {
-    let glass = glass(frame);
-    let s = frame.scale();
-    let x = glass.x + along * ROW * s;
-    (Vec2::new(x, glass.max_y() + ROW_DOWN * s), Vec2::new(x, glass.max_y() + ARROW_DOWN * s))
-}
-
-/// The dark strip the row of lights stands on, which hangs from behind the glass.
-pub fn lip(frame: &HudBox) -> Rect {
-    let glass = glass(frame);
-    let s = frame.scale();
-    let (past, top, foot) = LIP;
-    Rect::new(glass.x, glass.max_y() + (top + foot) / 2.0 * s, 2.0 * (ROW + past) * s, (foot - top) * s)
-}
-
-/// The size of the strip's picture, pixels: the strip and its shadow at 6 a unit.
-pub const LIP_ART: (u32, u32) =
-    ((6.0 * (LIP_SIZE.0 + 2.0 * LIP_SHADOW.0)) as u32, (6.0 * (LIP_SIZE.1 + 2.0 * LIP_SHADOW.0)) as u32);
-
-/// Where the strip's picture goes in `frame`.
-pub fn lip_picture(frame: &HudBox) -> Rect {
-    let lip = lip(frame);
-    let round = 2.0 * LIP_SHADOW.0 * frame.scale();
-    Rect { w: lip.w + round, h: lip.h + round, ..lip }
-}
-
-/// How dark the strip is at a place of its picture ([`art::MIRROR_LIP`]).
-pub fn lip_at(u: f32, v: f32) -> f32 {
-    let half = Vec2::new(LIP_SIZE.0, LIP_SIZE.1) / 2.0;
-    let from_middle = Vec2::new((2.0 * u - 1.0).abs(), (2.0 * v - 1.0).abs()) * (half + LIP_SHADOW.0);
-    let past = from_middle - half + LIP_CORNER;
-    let out = past.max(Vec2::ZERO).length() + past.max_element().min(0.0) - LIP_CORNER;
-    let body = (0.5 - out / 0.25).clamp(0.0, 1.0);
-    body.max(LIP_SHADOW.1 * (1.0 - out / LIP_SHADOW.0).clamp(0.0, 1.0).powi(2))
-}
-
-/// The size of a light in the row, `longer` for the one at the target.
-pub fn light_size(longer: bool) -> (f32, f32) {
-    match longer {
-        true => (LIGHT.0, 1.7 * LIGHT.1),
-        false => LIGHT,
-    }
 }
 
 #[cfg(test)]

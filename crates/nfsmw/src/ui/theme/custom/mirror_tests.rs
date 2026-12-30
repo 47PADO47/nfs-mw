@@ -87,16 +87,3 @@ fn it_is_solid_whatever_the_huds_opacity_and_fades_with_the_originals() {
     let half = drawn(0.5, &faint);
     assert!(textured(&half, MIRROR_PICTURE).iter().all(|node| node.colour[3] == 128));
 }
-
-#[test]
-fn the_row_of_lights_stays_under_the_glass() {
-    for screen in SCREENS {
-        let frame = frame(screen, 1.0);
-        let glass = glass(&frame);
-        for along in [-1.0, 0.0, 1.0] {
-            let (light, arrow) = light_place(&frame, along);
-            assert!(light.x.abs() < glass.w / 2.0 - CORNER * 0.5 && light.y > glass.max_y() + RIM.1);
-            assert!(arrow.y > light.y && arrow.x == light.x);
-        }
-    }
-}

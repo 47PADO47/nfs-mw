@@ -18,7 +18,7 @@ use super::pursuit::backup::Backup;
 use super::pursuit::goal_track::Goals;
 use super::pursuit::parting::Parting;
 use super::pursuit::takedown::{self, Hit};
-use super::radar::{Detector, arcs_of};
+use super::radar::Detector;
 use super::speedbreaker;
 use super::tokens::Motion;
 use crate::hud::{Count, HudState, NavMarker, PursuitPhase};
@@ -78,8 +78,6 @@ pub struct Marks {
     pub letter: Option<Mark<bool>>,
     /// What the police detector does.
     pub radar: Option<Mark<Detector>>,
-    /// How many arcs it shows; `None` while it sees nothing.
-    pub radar_arcs: Option<Mark<u8>>,
 }
 
 impl Marks {
@@ -101,7 +99,6 @@ impl Marks {
         self.wrecked = mark(self.wrecked, hud.pursuit.map(|chase| chase.cops_destroyed), now);
         self.letter = mark(self.letter, Some(hud.context.message_arrived), now);
         self.radar = mark(self.radar, Some(Detector::of(hud)), now);
-        self.radar_arcs = mark(self.radar_arcs, arcs_of(hud), now);
         self.goals.update(hud.milestone_board.as_ref(), now);
         self.chase_bounty = hud.context.chase_bounty.or(self.chase_bounty);
     }

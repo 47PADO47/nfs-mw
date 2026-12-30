@@ -218,9 +218,9 @@ impl HudBinding {
         self.frame_dt = dt;
     }
 
-    /// Seconds since the police detector's last click, or since it saw the cop.
-    pub fn radar_beat(&self) -> f32 {
-        self.police.radar_beat()
+    /// Fraction of the lights revealed by the police detector.
+    pub fn radar_reveal(&self) -> f32 {
+        self.police.radar_reveal()
     }
 
     /// The career's total bounty while its flasher is up, and the seconds it has been.

@@ -40,8 +40,9 @@ pub const SHADE: u32 = 0xE0C0_0017;
 /// The top left quarter of the rear-view mirror's rim with its shadows, and of the light line on it (`mirror.rs`).
 pub const MIRROR_RIM: u32 = 0xE0C0_001B;
 pub const MIRROR_LINE: u32 = 0xE0C0_001C;
-/// The strip the detector's lights stand on under the mirror, with its shadow (`mirror.rs`).
-pub const MIRROR_LIP: u32 = 0xE0C0_001D;
+/// A small rounded lamp and a wide camera strip for the police detector.
+pub const RADAR_LAMP: u32 = 0xE0C0_001D;
+pub const RADAR_STRIP: u32 = 0xE0C0_001F;
 
 /// The ring's thickness as a share of its radius.
 pub const RING_WIDTH: f32 = 0.11;
@@ -74,7 +75,8 @@ pub fn image(key: u32) -> Option<Image> {
         SHADE => Some(paint(256, 256, |u, v| shade(radius(u, v)))),
         MIRROR_RIM => Some(paint(mirror::ART.0, mirror::ART.1, mirror::rim_at)),
         MIRROR_LINE => Some(paint(mirror::ART.0, mirror::ART.1, mirror::line_at)),
-        MIRROR_LIP => Some(paint(mirror::LIP_ART.0, mirror::LIP_ART.1, mirror::lip_at)),
+        RADAR_LAMP => Some(paint(64, 48, |u, v| lamp(u, v, 1.3))),
+        RADAR_STRIP => Some(paint(256, 32, |u, v| lamp(u, v, 12.0))),
         _ => super::notify::icon::image(key),
     }
 }
@@ -95,6 +97,13 @@ pub(super) fn paint(width: u32, height: u32, alpha: impl Fn(f32, f32) -> f32) ->
 /// How far a place is from the picture's middle: 1 at the middle of an edge.
 fn radius(u: f32, v: f32) -> f32 {
     ((u - 0.5).powi(2) + (v - 0.5).powi(2)).sqrt() * 2.0
+}
+
+/// Rounded corners in units of half the height, so a long strip still has short ends.
+fn lamp(u: f32, v: f32, aspect: f32) -> f32 {
+    let edge_distance = Vec2::new(u.min(1.0 - u) * aspect, v.min(1.0 - v)) * 2.0;
+    let corner = (Vec2::splat(0.54) - edge_distance).max(Vec2::ZERO);
+    edge(0.54 - corner.length(), 0.12)
 }
 
 fn glow(r: f32) -> f32 {
@@ -210,7 +219,7 @@ mod tests {
 
     #[test]
     fn every_key_paints_a_picture_and_no_other_key_does() {
-        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, MIRROR_LIP] {
+        for key in [GLOW, BRUSH, GRIT, DISC, RING, LINE, CHEVRON, CHECK, CHECK_EDGE, SHADE, RADAR_LAMP, RADAR_STRIP] {
             let image = image(key).expect("one of the look's textures");
             assert_eq!(image.rgba.len(), (image.width * image.height * 4) as usize);
             assert!(image.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0), "{key:#x} shows something");
