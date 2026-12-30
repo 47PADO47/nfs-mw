@@ -159,6 +159,7 @@ road_detail_distance = 120.0
 road_detail_scale = 1.0
 road_detail_strength = 1.5
 road_drainage = true
+wet_road_detail = true
 road_paint = true
 road_paint_markers = true
 road_paint_retroreflection = 0.77

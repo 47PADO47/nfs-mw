@@ -139,7 +139,7 @@ fn roads(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Se
     copy!(from => to; road_paint, road_paint_retroreflection, road_paint_markers);
     copy!(from => to; road_variation, road_variation_strength, road_variation_scale, road_variation_wheel_paths);
     copy!(from => to; road_variation_paint, road_variation_stains, road_variation_leaves);
-    copy!(from => to; enhanced_wet_surfaces, road_drainage, puddle_ripples, puddle_coverage, puddle_scale);
+    copy!(from => to; enhanced_wet_surfaces, road_drainage, wet_road_detail, puddle_ripples, puddle_coverage, puddle_scale);
     copy!(from => to; water_ripples, wet_sheen, wet_light_strength);
     copy!(from => to; ray_road_reflections, ray_road_blend, ray_road_screen_reuse);
     copy!(from => to; road_reflection_range, road_reflection_fade);
