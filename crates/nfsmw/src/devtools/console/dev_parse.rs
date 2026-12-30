@@ -34,6 +34,12 @@ pub enum DevCommand {
         walls: bool,
         decals: bool,
     },
+    /// Switch the parts of the city at night, to compare them.
+    Night {
+        signs: bool,
+        lamps: bool,
+        glow: bool,
+    },
     /// The lines a shortcut stands for.
     Lines(Vec<String>),
 }
@@ -77,8 +83,12 @@ pub enum DevtoolsCommand {
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 11] = [
+pub const DEV_COMMANDS: [(&str, &str); 12] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
+    (
+        "night <all|off|[signs] [lamps] [glow]>",
+        "switch the lights of the city at night to compare them (F8, Lighting and Sky)",
+    ),
     (
         "vehicle [slots]",
         "the slots of the vehicle on show with their numbered choices, from its own data (components or categories)",
@@ -114,6 +124,7 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "spawn" => Some(spawn(args)),
         "scenario" => Some(args.join("-").parse().map(DevCommand::Scenario)),
         "surfaces" => Some(surfaces(args)),
+        "night" => Some(night(args)),
         _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }
 }
@@ -148,6 +159,16 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
         _ => return Err("usage: surfaces <all|walls|decals|off>".into()),
     };
     Ok(DevCommand::Surfaces { walls, decals })
+}
+
+/// `night all`, `night off`, or the parts that stay on.
+fn night(args: &[&str]) -> Result<DevCommand, String> {
+    const PARTS: [&str; 5] = ["all", "off", "signs", "lamps", "glow"];
+    if args.is_empty() || args.iter().any(|word| !PARTS.contains(word)) {
+        return Err("usage: night <all|off|[signs] [lamps] [glow]>".into());
+    }
+    let on = |part| args.contains(&"all") || args.contains(&part);
+    Ok(DevCommand::Night { signs: on("signs"), lamps: on("lamps"), glow: on("glow") })
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {
