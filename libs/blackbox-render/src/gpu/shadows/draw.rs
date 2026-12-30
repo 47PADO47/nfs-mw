@@ -107,8 +107,8 @@ impl Shadows {
                 first = end;
                 continue;
             }
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+            pass.set_vertex_buffer(0, mesh.geometry.vertices());
+            pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
             let instances = first as u32..end as u32;
             // Draws that differ only in what depth ignores, such as the panels of a car, are recorded as one.
             let mut run = Run::default();

@@ -47,6 +47,8 @@ fn directional_world_ambient_changes_diffuse_but_preserves_unlit_and_zero_streng
     }
 }
 
+mod grouped;
+
 fn renderer() -> Renderer {
     let mut renderer = Renderer::headless((64, 64), test_support::options())
         .expect("the selected GPU API must be available for an original-material fixture");

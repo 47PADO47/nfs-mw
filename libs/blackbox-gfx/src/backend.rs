@@ -206,6 +206,12 @@ pub trait RenderBackend {
     fn set_rain_roofs(&mut self, _roofs: Vec<crate::FogShelter>) {}
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
+    /// Create a group of meshes in input order. Each handle is independent, but meshes released
+    /// together can share storage. Backends without shared buffers use the ordinary path.
+    fn create_meshes(&mut self, meshes: &[MeshDesc<'_>]) -> Vec<MeshHandle> {
+        meshes.iter().map(|mesh| self.create_mesh(mesh)).collect()
+    }
+
     fn destroy_mesh(&mut self, handle: MeshHandle);
 
     /// Replace the vertices of a mesh made with [`create_mesh`](Self::create_mesh), keeping its indices and draw ranges.

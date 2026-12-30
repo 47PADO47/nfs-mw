@@ -2,15 +2,16 @@
 
 use wgpu::util::DeviceExt;
 
+mod batch;
 use super::Renderer;
 use super::draw_mask::DrawMask;
 use crate::{DrawRange, MeshDesc, MeshHandle};
+use batch::Geometry;
 
 pub(super) struct GpuMesh {
-    pub vertices: wgpu::Buffer,
+    pub geometry: Geometry,
     pub secondary_uvs: Option<wgpu::Buffer>,
     pub tangents: Option<wgpu::Buffer>,
-    pub indices: wgpu::Buffer,
     pub draws: Vec<DrawRange>,
     /// Which draw lists each of `draws` belongs in, worked out once here instead of in every pass.
     pub draw_masks: Vec<DrawMask>,
@@ -25,12 +26,12 @@ pub(super) struct GpuMesh {
 impl Renderer {
     pub fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         let buffers_trace = blackbox_trace::scope("Renderer CPU: mesh buffers");
-        let vertices = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(desc.label),
-            contents: bytemuck::cast_slice(desc.vertices),
-            // COPY_DST lets `update_mesh_vertices` rewrite the buffer of a mesh that is skinned on the CPU.
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        });
+        let geometry = Geometry::single(&self.device, desc);
+        drop(buffers_trace);
+        self.register_mesh(desc, geometry)
+    }
+
+    fn register_mesh(&mut self, desc: &MeshDesc<'_>, geometry: Geometry) -> MeshHandle {
         // Only the authored sky and normal-map pipelines consume extra streams.
         // Ordinary world/car meshes retain their original upload footprint.
         let secondary_uvs =
@@ -63,24 +64,15 @@ impl Renderer {
                     usage: wgpu::BufferUsages::VERTEX,
                 })
             });
-        // Index buffers must be a multiple of 4 bytes: only an odd count needs a padded copy.
-        let indices = pad_indices(desc.indices);
-        let indices = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(desc.label),
-            contents: bytemuck::cast_slice(&indices[..]),
-            usage: wgpu::BufferUsages::INDEX,
-        });
-        drop(buffers_trace);
         let (center, radius) = bounds(desc.vertices);
         let single_sided = desc.draws.iter().any(|draw| !draw.two_sided);
         for draw in &desc.draws {
             super::pipelines::mark(&mut self.builder, draw, self.experiments.original_world_materials);
         }
         let slot = self.meshes.insert(GpuMesh {
-            vertices,
+            geometry,
             secondary_uvs,
             tangents,
-            indices,
             draws: desc.draws.clone(),
             draw_masks: desc.draws.iter().map(DrawMask::of).collect(),
             has_glossy: desc.draws.iter().any(|draw| matches!(draw.shading, crate::Shading::Glossy(_))),
@@ -98,10 +90,10 @@ impl Renderer {
     pub fn update_mesh_vertices(&mut self, handle: MeshHandle, vertices: &[blackbox_gfx::Vertex]) -> bool {
         let Some(mesh) = self.meshes.get_mut(handle.raw()) else { return false };
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
-        if bytes.len() as u64 != mesh.vertices.size() {
+        if bytes.len() as u64 != mesh.geometry.vertex_bytes() {
             return false;
         }
-        self.queue.write_buffer(&mesh.vertices, 0, bytes);
+        mesh.geometry.write_vertices(&self.queue, bytes);
         (mesh.center, mesh.radius) = bounds(vertices);
         true
     }
