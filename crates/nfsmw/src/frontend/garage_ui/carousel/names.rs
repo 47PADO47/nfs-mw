@@ -8,6 +8,14 @@ use nfsmw_data::car::customization::Category as Part;
 
 /// The name of `item`, or `None` for a performance package, which its description names (`details::package`).
 pub(super) fn label(page: Page, item: &Item, model: &Model) -> Option<String> {
+    // Resolve the installed choice at presentation time. A parent page is
+    // retained while the player changes the cart on a child page.
+    if page == Page::LightKit
+        && let Some(Page::Choices { row, .. }) = item.next
+        && let Some((_, current)) = crate::garage::menu_slots::describe(model, row, &model.draft)
+    {
+        return Some(format!("{} - {current}", item.label));
+    }
     // The original's package names are the 2005 cars'; a vehicle's own component keeps its name.
     let own = item.row.is_some_and(|row| crate::garage::menu_slots::label(model, row).is_some());
     if matches!(item.row, Some(Row::Performance(_) | Row::Junkman(_))) && !own {

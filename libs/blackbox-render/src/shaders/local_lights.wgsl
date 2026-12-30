@@ -93,10 +93,45 @@ fn rear_pool(along: f32, distance2: f32, drop: f32) -> f32 {
     return 1.48 * side * front;
 }
 
-struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
+// A strip has a short diffuse footprint and a longer reflected image.
+// Only glossy materials pick up the soft return from the nearby lit ground.
+struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32>, returned:vec3<f32> };
+
+// Project the finite segment along the eye direction on the road. Measure
+// across it in metres, but along it in reflection angle. Ripple normals
+// move and break up the streak while the footprint stays fixed on the road.
+fn strip_reflection(delta:vec3<f32>, line:vec4<f32>, up:vec3<f32>, v:vec3<f32>,
+                    g:vec3<f32>, height:f32, wet:vec2<f32>, range:f32)->f32 {
+    let nv = dot(up,v);
+    let tangent = v-up*nv;
+    let grazing = length(tangent);
+    let toward = tangent/max(grazing,0.001);
+    let across = cross(up,toward);
+    let span = dot(across,line.xyz);
+    let projected = -dot(across,delta)*span/(span*span+0.0025);
+    let nearest = -dot(delta,line.xyz);
+    let s = mix(nearest,projected,smoothstep(0.02,0.18,abs(span)));
+    let ray = delta+line.xyz*clamp(s,-line.w,line.w);
+    let along = -dot(ray,toward);
+    if along <= 0.0 || along >= range { return 0.0; }
+    let distance = length(ray);
+    let reflection = reflect(-v,g);
+    let miss = ray - reflection*dot(ray,reflection);
+    let side = dot(miss,across);
+    let width = 0.055+0.055*distance;
+    let lateral = 1.0/(1.0+side*side/(width*width));
+    let elevation = height/max(0.05,distance)-dot(reflection,up);
+    let vertical = 1.0/(1.0+elevation*elevation*mix(2.6,18.0,wet.y));
+    let fade = smoothstep(0.0,0.23,along)*(1.0-smoothstep(0.35*range,range,distance));
+    // On a film the reflected strip breaks up along the road grain.
+    // Pools carry a brighter, narrower image of the whole length.
+    let film = wet.x*(0.24+0.11*wet.y)*grazing*grazing;
+    return film*fade*vertical*vertical*lateral*lateral/(1.0+0.35*along);
+}
+
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
-    var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    var result=LocalLights();
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
     let glinting=shiny && glint_power>0.0;
@@ -122,6 +157,36 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let light=shadow_data.local_positions[i];
         let delta=light.xyz-world; let distance2=dot(delta,delta);
         if distance2<=0.000001 || distance2>=light.w*light.w { continue; }
+        if shadow_data.local_uppers[i].w < -1.5 {
+            let line = shadow_data.local_directions[i];
+            let flux = shadow_data.local_colors[i];
+            let up = shadow_data.local_uppers[i].xyz;
+            let offset = delta-line.xyz*clamp(dot(delta,line.xyz),-line.w,line.w);
+            let r2 = dot(offset,offset);
+            if r2 >= flux.w*flux.w { continue; }
+            let height = dot(offset,up);
+            let facing_up = dot(n,up);
+            if glinting && wet_stretch>0.0 && height>0.0 && facing_up>0.4 {
+                let streak = strip_reflection(delta,line,up,v,g,height,wet,flux.w);
+                result.glint += flux.rgb*(streak*smoothstep(0.4,0.85,facing_up));
+            }
+            // The broad-phase sphere also covers wet streaks. Keep the
+            // direct pool tight even when more power is sent to the tube.
+            if r2 >= 1.8 { continue; }
+            let radial = sqrt(max(r2-height*height,0.0));
+            let radius = clamp(0.50+1.15*height,0.60,1.30);
+            let skirt = 1.0-smoothstep(0.20*radius,radius,radial);
+            let incidence = clamp(dot(n,offset)*inverseSqrt(0.04+r2),0.0,1.0);
+            let cover = smoothstep(-0.15,0.12,height);
+            let gain = mix(0.12,1.0,cover*mix(0.38,1.0,abs(facing_up)));
+            let falloff = skirt*(1.0-smoothstep(0.70,1.8,r2))/(1.0+4.0*r2);
+            result.diffuse += flux.rgb*(gain*falloff*(mix(0.12,0.86,cover)+0.88*incidence));
+            // Broad reflected light catches the underside and vertical lips,
+            // including dark paint. Fade by height before the doors.
+            let lip = smoothstep(-0.27,-0.015,height)*(1.0-smoothstep(0.45,0.90,facing_up));
+            result.returned += flux.rgb*(lip*falloff*(0.045+0.065*max(0.0,-facing_up)));
+            continue;
+        }
         let d=sqrt(distance2);
         let l=delta/d;
         let lambert=max(dot(n,l),0.0);
@@ -267,6 +332,7 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
         let l = delta / d;
         let along = dot(l, v);
         let upper = shadow_data.local_uppers[i];
+        if upper.w < -1.5 { continue; }
         if kind == RETRO_STUD && upper.w < 0.5 { continue; }
         if kind == RETRO_SHEET && upper.w < 2.5 { continue; }
         if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }

@@ -424,6 +424,7 @@ fn assemble(
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,
+        light_strips: Vec::new(),
         local_lights: Vec::new(),
         tail_lights: 0..0,
         fog_view: Some(blackbox_gpu_passes::FogView::Main),

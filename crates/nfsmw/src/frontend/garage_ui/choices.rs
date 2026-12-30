@@ -131,6 +131,7 @@ fn build(page: Page, model: &Model) -> Vec<Item> {
         })
         .collect(),
         Page::Categories { section: Section::Visual, backroom } => visual(model, backroom),
+        Page::LightKit => slots::light_kit(model),
         Page::DecalZones { backroom } => decal::zones(model, backroom),
         Page::DecalSlots { zone, backroom } => decal::slots(model, zone, backroom),
         Page::Choices { row, .. } => options(row, model),
@@ -240,6 +241,15 @@ fn options(row: Row, model: &Model) -> Vec<Item> {
 }
 
 pub(super) fn texture(row: Row, model: &Model, index: usize) -> u32 {
+    if let Row::Slot(at) = row
+        && let Some(options) = crate::garage::options::VehicleOptions::of_draft(model)
+        && let Some(slot) = options.slots.get(usize::from(at)).filter(|s| s.group == "light_kit")
+    {
+        if slot.id == crate::garage::light_kit::COLOR {
+            return crate::ui::strip_icon::SWATCH + index as u32;
+        }
+        return crate::ui::strip_icon::KIT;
+    }
     if let Row::Part(part) = row {
         let carbon = index
             .checked_sub(1)

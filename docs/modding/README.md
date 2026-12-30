@@ -27,6 +27,7 @@ when the module is new.
 | [api-roads.md](api-roads.md) | Roads (`roads/`): which textures are roads, and the wear, stains and leaves each city has |
 | [api-surfaces.md](api-surfaces.md) | Variation maps and decals (`surfaces/`): walls that differ from place to place, graffiti, posters and dirt |
 | [api-config.md](api-config.md) | Configuration (`bb.config`): a mod's settings from its own file, from the game's main config, or both; the `config` key of `mod.toml`; the `[mods.<id>]` table; the merge rules |
+| [light-kits.md](light-kits.md) | Player car light kits, colors, animation, pricing and placement |
 | [api-settings.md](api-settings.md) | Settings (`bb.settings`): add an option to the gameplay settings or values to the game's own, the merge rules, when a list is hidden |
 | [api-replace.md](api-replace.md) | Replace or add models and textures of the world by sets (`replace/<id>.toml`, `bb.content` 1.2): kinds and their options, fits, textures, conflicts, how to add a kind; world patches |
 | [road-textures.md](road-textures.md) | The 2012 road, ground and sign textures as a replacement set of the 2005 world (`nfsmw-2012-content`): the table of which 2005 texture becomes what, how a picture is made from the 2012 install on demand, sizes, formats and cost |
@@ -149,7 +150,8 @@ role = "both"
 | Map blips, world-map markers | `bb.map` | [api-world.md](api-world.md#map-blips-and-the-world-map) |
 | Extend menus | `bb.menus` | [api-world.md](api-world.md#menus) |
 | Read the mod's own settings (its file, and its table in the game's config) | `bb.config` | [api-config.md](api-config.md) |
-| Add a gameplay setting, or a value to one (a nitrous or tire smoke variant) | `bb.settings` | [api-settings.md](api-settings.md), [effect-variants.md](effect-variants.md), [nitrous-variants.md](nitrous-variants.md) |
+| Add a gameplay setting, or a value to one (a nitrous or tire smoke variant) | `bb.settings` | [light-kits.md](light-kits.md) | Player car light kits, colors, animation, pricing and placement |
+| [api-settings.md](api-settings.md), [effect-variants.md](effect-variants.md), [nitrous-variants.md](nitrous-variants.md) |
 | Interact with the game (player car, spawn traffic and cops, HUD message, sound, camera) | `bb.vehicles`, `bb.hud`, `bb.audio`, `bb.camera`, `bb.world` | [api-world.md](api-world.md#game-interaction) |
 | Read the driver's pedals, switch the player's engine off and start it with a sound | `bb.engine` | [api-engine.md](api-engine.md) |
 | Replace how the player's tyres produce forces (an arcade tyre, a drift model, a thermal model), how the springs and anti-roll bar act, or how the pedals and steering are filtered (aids, brake bias, a steering model); read the car's mass, geometry, tyres and gearing | `bb.handling`, `bb.vehicles` 1.3 | [api-handling.md](api-handling.md), [suspension](api-handling-suspension.md), [controls](api-handling-controls.md) |

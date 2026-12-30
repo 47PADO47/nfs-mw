@@ -1,4 +1,28 @@
 //! A bounded spotlight supplied by a game, independent of the renderer backend.
+/// A short, unshadowed line emitter. The axis and the normal facing away from the
+/// lit surface are unit vectors. Range is measured from the nearest point of the line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LightStrip {
+    pub center: [f32; 3],
+    pub axis: [f32; 3],
+    pub up: [f32; 3],
+    pub half_length: f32,
+    pub range: f32,
+    pub color: [f32; 3],
+}
+
+impl LightStrip {
+    pub fn valid(&self) -> bool {
+        let unit = |v: [f32; 3]| (v.iter().map(|x| x * x).sum::<f32>() - 1.0).abs() < 0.001;
+        self.center.iter().all(|v| v.is_finite())
+            && unit(self.axis)
+            && unit(self.up)
+            && (0.01..=10.0).contains(&self.half_length)
+            && (0.1..=20.0).contains(&self.range)
+            && self.color.iter().all(|v| v.is_finite() && *v >= 0.0)
+    }
+}
+
 /// Angular modulation for a bounded spotlight with an upper cutoff.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeamCutoff {

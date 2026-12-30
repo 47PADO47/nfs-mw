@@ -127,6 +127,19 @@ fn player_beam(
 }
 
 impl WorldScene {
+    pub(super) fn player_light_kit(&self, renderer: &mut dyn RenderBackend) {
+        let Some(kit) = crate::garage::light_kit::active() else { return };
+        let parts = &self.garage.applied.parts;
+        let Some(drive) =
+            self.players.lead().filter(|d| d.car_name == self.garage.applied.car && !parts.slots.is_empty())
+        else {
+            return;
+        };
+        let Some(mount) = drive.light_mount() else { return };
+        let dark = self.street_night(&self.lighting_options(renderer)).max(self.city_weather.tunnel_blend());
+        kit.submit(renderer, parts, &mount, self.clock, dark);
+    }
+
     pub(super) fn update_local_lights(&mut self, renderer: &mut dyn RenderBackend) {
         let options = self.lighting_options(renderer);
         self.street_glows.clear();

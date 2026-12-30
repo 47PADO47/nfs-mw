@@ -61,6 +61,7 @@ impl Renderer {
 
     pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], tails: std::ops::Range<usize>) {
         self.local_lights.clear();
+        self.light_strips.clear();
         self.tail_lights = 0..0;
         // Remap the marked run after rejecting invalid sources and applying the hardware limit.
         for (index, &light) in lights.iter().enumerate().filter(|(_, l)| l.valid()).take(LIGHTS) {
@@ -134,7 +135,8 @@ impl Renderer {
         let offset = size_of::<super::fit::Params>() as u64;
         self.write_rain_film(frame, offset + size_of::<Params>() as u64);
         // With no lights `options.x` stays zero, which the shader treats as "skip all local lighting".
-        if self.local_lights.is_empty() || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
+        let count = self.local_lights.len() + self.light_strips.len();
+        if count == 0 || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
             self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
             return;
         }
@@ -182,7 +184,16 @@ impl Renderer {
                 .max(instance.transform.z_axis.truncate().length());
             depth.bounds.push((index, center, mesh.radius * scale));
         }
-        let grid = light_grid::populate(&mut params.grid, &self.local_lights);
+        let grid = light_grid::populate(&mut params.grid, &self.local_lights, &self.light_strips);
+        // Keep strips out of the spotlight shadow, glare and fog lists. Mode -2 uses
+        // the same four vectors and conservative light bins as a spotlight.
+        for (index, strip) in self.light_strips.iter().enumerate() {
+            let at = self.local_lights.len() + index;
+            params.positions[at] = Vec3::from_array(strip.center).extend(strip.range + strip.half_length).to_array();
+            params.directions[at] = Vec3::from_array(strip.axis).extend(strip.half_length).to_array();
+            params.colors[at] = Vec3::from_array(strip.color).extend(strip.range).to_array();
+            params.uppers[at] = Vec3::from_array(strip.up).extend(-2.0).to_array();
+        }
         params.tuning[1] = grid.origin.x;
         params.tuning[2] = grid.origin.y;
         params.tuning[3] = grid.cell;
@@ -381,12 +392,12 @@ impl Renderer {
         local.cache.end();
         local.reused = reused;
         local.redraws = local.cache.redraws();
-        params.options = [self.local_lights.len() as f32, shadow_count as f32, options.local_shadow_filter, night];
+        params.options = [count as f32, shadow_count as f32, options.local_shadow_filter, night];
         self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
         blackbox_trace::global().counter(
             "Local lamp shadows",
             &[
-                ("lights", self.local_lights.len() as f64),
+                ("lights", count as f64),
                 ("caster_draws", f64::from(stats.shadow_draws)),
                 ("reused_maps", f64::from(reused)),
                 ("redrawn_kept", f64::from(local.redraws)),

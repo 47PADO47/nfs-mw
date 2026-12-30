@@ -264,3 +264,32 @@ fn finish_lab_career_checkout_preserves_surfaces_and_native_fallback() {
     assert_eq!(scene.garage.applied, desired);
     assert_eq!(scene.players.lead().unwrap().test_model().finishes, desired.parts.finishes);
 }
+
+#[test]
+#[ignore = "requires installed game and purchase data"]
+fn light_kit_career_purchase_survives_reload_and_removal() {
+    use crate::garage::light_kit::test_catalog;
+    test_catalog(true);
+    let CareerShop { mut scene, mut renderer, handle, profiles, baseline, data, _scratch } = career_shop("strips");
+    scene.begin_garage_session(&mut renderer).unwrap();
+    let mut desired = baseline.clone();
+    desired.parts.slots.insert("light_type".into(), "scan".into());
+    desired.parts.slots.insert("light_color".into(), "blue".into());
+    scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();
+    assert_eq!(handle.with(|c| c.settings.cash), Some(1_000_000));
+    scene.confirm_garage_session(&mut renderer, desired.clone()).unwrap();
+    let bytes = profiles.read("GARAGETEST").unwrap();
+    for enabled in [true, false, true] {
+        test_catalog(enabled);
+        let loaded = Career::from_profile_bytes("GARAGETEST", &bytes, data.clone()).unwrap();
+        assert_eq!(loaded.settings.cash, 999_000);
+        handle.set(loaded);
+        scene.apply_garage_selection(&mut renderer, baseline.clone()).unwrap();
+        scene.restore_career_garage(&mut renderer).unwrap();
+        let expected = match enabled {
+            true => &desired,
+            false => &baseline,
+        };
+        assert_eq!(&scene.garage.applied, expected);
+    }
+}
