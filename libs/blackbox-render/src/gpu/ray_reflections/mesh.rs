@@ -45,6 +45,7 @@ impl Draft {
                 | Shading::Tree => 1,
                 Shading::Lit => 2,
                 Shading::WorldEmissive => 3,
+                Shading::WorldWindow(_) => super::bindings::GLASS,
                 Shading::Glossy(h) if h.raw() < super::bindings::MAX_MATERIALS => h.raw() as u32 + 4,
                 Shading::Glossy(_) => 2,
                 _ => 0,

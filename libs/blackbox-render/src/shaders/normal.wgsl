@@ -440,6 +440,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     if paving { soak *= 1.0-0.20*damp; }
     // ... and barely darkens it.
     if road_paint > 0.0 { soak = mix(soak,mix(1.0,0.92,damp),road_paint); }
+    // Seen at night the damp asphalt between the pools is nearly black: it only sends lamps back, no even grey.
+    var dark = 0.0;
+    if !paving && wet_detail() { dark = shadow_data.local_options.w*damp*(1.0-pool)*(1.0-road_paint)*light.water.x; }
+    soak *= 1.0-0.50*dark;
     let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);
     let h = unit(l+v);
     let glint = pow(max(dot(water_n,h),0.0),power)*(power+2.0)/50.0;
@@ -462,6 +466,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // surroundings and a daylit background stay as they are.
     let bright = smoothstep(0.08,0.5,dot(source*sqrt(night_linear),vec3(0.2126,0.7152,0.0722)));
     var env = source*mix(1.0,light_boost,bright)*reflectance*occlusion*select(0.0,1.0,light.reflection.x>0.0);
+    env *= 1.0-0.60*dark;
     // Oil on the water film breaks the reflection into thin-film colours (`road_variation.wgsl`).
     if road_oil > 0.0 {
         let film = mix(vec3(1.0), 0.6+0.8*road_thin_film(nv,p), clamp(0.5*road_oil*damp,0.0,0.5));

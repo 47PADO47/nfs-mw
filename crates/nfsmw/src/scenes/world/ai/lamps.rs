@@ -10,7 +10,7 @@ use glam::{Mat4, Vec3};
 
 use super::TrafficWorld;
 use crate::scenes::world::drive::upload_box;
-use crate::scenes::world::local_lights::VehicleLamps;
+use crate::scenes::world::local_lights::{Signal, VehicleLamps};
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::vehicle_effects::geometry;
 
@@ -79,6 +79,15 @@ fn glow_colour(light: Light) -> [f32; 4] {
         Light::Green => GLOW_GREEN,
         Light::Amber => GLOW_AMBER,
         Light::Red => GLOW_RED,
+    }
+}
+
+/// The colour a light throws on the street. The green of a real signal leans to blue.
+fn street_colour(light: Light) -> Vec3 {
+    match light {
+        Light::Green => Vec3::new(0.08, 1.0, 0.58),
+        Light::Amber => Vec3::new(1.0, 0.52, 0.08),
+        Light::Red => Vec3::new(1.0, 0.08, 0.04),
     }
 }
 
@@ -165,6 +174,20 @@ impl TrafficWorld {
             let cosine = lamp.forward.dot((camera - lamp.position).normalize_or_zero());
             let fade = ((cosine - 0.03) / 0.38).clamp(0.0, 1.0);
             (fade > 0.0).then(|| (lamp, self.signal_light(index), fade))
+        })
+    }
+
+    /// The signal lamps within sight as lights on the street.
+    pub(in crate::scenes::world) fn signals<'a>(
+        &'a self,
+        camera: Vec3,
+        props: &'a PropWorld,
+    ) -> impl Iterator<Item = Signal> + 'a {
+        self.visible_lamps(camera, props).map(|(lamp, light, seen)| Signal {
+            at: lit_position(&lamp, light),
+            forward: lamp.forward,
+            colour: street_colour(light),
+            seen,
         })
     }
 

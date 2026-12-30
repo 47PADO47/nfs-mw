@@ -106,6 +106,15 @@ pub fn execute(
                 (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
                 Ok(format!("varied surfaces {walls}, decals {decals}"))
             }
+            Ok(Some(Command::Dev(DevCommand::Night { signs, lamps, glow, road }))) => {
+                let lighting = &mut settings.appearance.lighting;
+                (lighting.local_city_lights, lighting.local_street_variety) = (signs, lamps);
+                lighting.wet_road_detail = road;
+                lighting.city_sky_glow = f32::from(u8::from(glow));
+                Ok(format!(
+                    "sign and window lights {signs}, varied street lights {lamps}, city sky glow {glow}, wet roads {road}"
+                ))
+            }
             Ok(Some(Command::Dev(command))) => {
                 let mut then = Vec::new();
                 let result = dev_cmd::run(command, host, &mut dev, &mut then);

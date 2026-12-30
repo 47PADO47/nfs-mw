@@ -26,8 +26,8 @@ impl RenderBackend for Renderer {
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
     }
-    fn set_local_lights_with_tails(&mut self, lights: &[blackbox_gfx::LocalLight], tails: std::ops::Range<usize>) {
-        self.take_lights(lights, tails);
+    fn set_local_light_runs(&mut self, lights: &[blackbox_gfx::LocalLight], runs: blackbox_gfx::LightRuns) {
+        self.take_lights(lights, &runs);
     }
     fn set_display_settings(&mut self, settings: blackbox_gfx::DisplaySettings) {
         Renderer::set_display_settings(self, settings);

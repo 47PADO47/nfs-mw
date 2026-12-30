@@ -55,6 +55,15 @@ impl From<[f32; 3]> for BeamCutoff {
         Self { normal, asymmetric_projector: false, long_throw: false }
     }
 }
+/// Runs of a list of lights that a renderer treats differently, as ranges of its indices.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LightRuns {
+    /// Rear lamps. Their direction points along the car's rear axis.
+    pub tails: std::ops::Range<usize>,
+    /// Lights that shine on surfaces only: no beam in fog or falling rain.
+    pub surface_only: std::ops::Range<usize>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LocalLight {
     pub position: [f32; 3],

@@ -44,7 +44,7 @@ fn rear_spill_fades_under_the_bumper_without_removing_the_blue_night_fill() {
             r.set_local_lights(&[]);
             let unlit = render(&mut r);
             let invalid = LocalLight { range: 0.0, ..lamp };
-            r.set_local_lights_with_tails(&[invalid, lamp], 1..2);
+            r.set_local_light_runs(&[invalid, lamp], blackbox_gfx::LightRuns { tails: 1..2, ..Default::default() });
             let lit = render(&mut r);
             let offset = |x: usize| (96 * 192 + x) * 4;
             let gain = |x| i32::from(lit[offset(x)]) - i32::from(unlit[offset(x)]);
@@ -59,7 +59,7 @@ fn rear_spill_fades_under_the_bumper_without_removing_the_blue_night_fill() {
                 }
             }
             let high = LocalLight { position: [0.0, 0.0, 1.65], ..lamp };
-            r.set_local_lights_with_tails(&[high], 0..1);
+            r.set_local_light_runs(&[high], blackbox_gfx::LightRuns { tails: 0..1, ..Default::default() });
             let suv = render(&mut r);
             assert!(suv[offset(87)] > lit[offset(87)], "higher lamps should reach under the bumper");
             r.set_local_lights(&[lamp]);

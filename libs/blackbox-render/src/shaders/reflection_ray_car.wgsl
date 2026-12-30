@@ -22,6 +22,9 @@ fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,probe:
     return env_lights(env_scale*mix(probe,hit,weight));
 }
 
+// Car paint takes the light of what it mirrors as it is.
+fn rt_own_light(c:vec3<f32>)->vec3<f32> { return c; }
+
 // A hit lit as the world is: the night tint over the sun and ambient light, then the local lamps on the albedo
 // (`scene.wgsl`). Emission is added after this, untinted.
 fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->vec3<f32> {

@@ -115,7 +115,7 @@ pub(super) fn lamp_light(at: Vec3, lamps: &[super::super::local_lights::StreetGl
         let edge = 1.0 - d2 / 400.0;
         let tint = match lamp.style.warning() {
             true => lamp.style.tint() * 0.30,
-            false => super::super::local_lights::street_tint(lamp.x, lamp.y),
+            false => lamp.state.colour,
         };
         light += tint * (lamp.intensity * cone * cone * edge * edge);
     }
@@ -175,6 +175,7 @@ mod tests {
             y: Vec3::ZERO,
             glass: false,
             lens: None,
+            state: super::super::super::local_lights::LampState { colour: Vec3::new(1.28, 0.92, 0.62), level: 1.0 },
         }];
         let lit = drop_light(Vec3::ZERO, &lamps, 1.0, Vec3::ZERO);
         assert!(lit[0] > lit[2] && lit[3] > 128);

@@ -50,6 +50,7 @@ mod pursuit_look;
 pub(crate) use garage::career_preview_selection;
 pub(crate) use garage::catalog as garage_catalog;
 pub(crate) use garage::native_my_car_handle;
+mod city_glow;
 mod city_weather;
 mod gps;
 mod ground;

@@ -1,8 +1,9 @@
 use super::atlas::Atlas;
 use wgpu::util::DeviceExt;
 pub(super) const MAX_INSTANCES: usize = 32768;
-// Fourteen flag bits encode the shading family/material slot; values 0..3 are non-glossy.
-pub(super) const MAX_MATERIALS: usize = (1 << 14) - 4;
+// Fourteen flag bits encode the shading family/material slot; values 0..3 are non-glossy and the last one is glass.
+pub(super) const GLASS: u32 = (1 << 14) - 1;
+pub(super) const MAX_MATERIALS: usize = GLASS as usize - 4;
 pub(in crate::gpu) const MATERIAL_STRIDE: usize = 112;
 pub(super) fn tlas(device: &wgpu::Device, capacity: usize) -> wgpu::Tlas {
     device.create_tlas(&wgpu::CreateTlasDescriptor {

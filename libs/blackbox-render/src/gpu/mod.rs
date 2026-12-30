@@ -164,7 +164,8 @@ pub struct Renderer {
     local_shadows: Option<shadows::local::Local>,
     underbody_lights: Vec<blackbox_gfx::UnderbodyLight>,
     local_lights: Vec<blackbox_gfx::LocalLight>,
-    tail_lights: std::ops::Range<usize>,
+    /// The runs of `local_lights`.
+    light_runs: blackbox_gfx::LightRuns,
     night_blend: Option<f32>,
     smaa: Option<spatial_aa::SpatialAa>,
     shadow_casters: Option<Vec<blackbox_gfx::Instance>>,

@@ -1,6 +1,9 @@
 // Where water lies on the ground, for `normal.wgsl`: lane drainage on roads, patches on paving, the film on scenery and
 // the roofs over roads.
 
+// Water gathers unevenly (`wet_road_detail`): `wet_tuning.x` is 2 for drainage alone and 3 with this.
+fn wet_detail() -> bool { return light.wet_tuning.x > 2.5; }
+
 // Position stays in world space. Only the cross-section comes from mesh UVs, so
 // the low spots bend with a lane without repeating along its 40 metre texture.
 fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
@@ -16,8 +19,15 @@ fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
     let edge = 1.0-smoothstep(0.025,0.14,min(u,1.0-u));
     let verge = edge * (1.0-0.72*road_paint);
     let trough = max(rut,verge);
-    let basin = 0.74+0.38*road_noise(world,3.8,31.0);
-    let section = lane*(0.205*trough*basin-0.102);
+    var basin = 0.74+0.38*road_noise(world,3.8,31.0);
+    var section = lane*(0.205*trough*basin-0.102);
+    if wet_detail() {
+        // Some stretches of a street are worn deep and hold long pools in the wheel paths and the gutter. Others are sound,
+        // and their crown sheds nearly all of the water.
+        let worn = smoothstep(0.30,0.72,road_noise(world,19.0,35.0));
+        basin *= mix(0.55,1.55,worn);
+        section = lane*(0.27*max(rut,1.15*verge)*basin-0.135);
+    }
     let grain = (road_noise(world,0.43,33.0)-0.5)*road_octave(place.footprint,0.43);
     let flecks = (road_noise(world,0.115,34.0)-0.5)*road_octave(place.footprint,0.115);
     let depth = field-threshold+section+0.104*grain+0.044*flecks-0.016;

@@ -38,6 +38,9 @@ pub struct SkyState {
     pub lightning: [f32; 4],
     /// Fog on the ground, 0 to 1. The procedural sky disappears in it.
     pub fog: f32,
+    /// The light of the cities on the sky at night: the level direction towards them, as long as its level at the horizon there,
+    /// and the level all around. The last one is spare. The procedural sky shows it.
+    pub city_glow: [f32; 4],
     /// How much of the extra light in leaves (`world_skylight`) an overcast takes away, 0 to 1.
     pub leaf_shade: f32,
     /// What the panoramic sky shows now, when [`SkyPanorama`] pictures are set and the procedural sky is on.
@@ -104,6 +107,7 @@ impl Default for SkyState {
             night_amount: 0.0,
             lightning: [0.0; 4],
             fog: 0.0,
+            city_glow: [0.0; 4],
             leaf_shade: 0.0,
             panorama: None,
         }
@@ -138,6 +142,10 @@ impl SkyState {
             leaf_shade: finite(self.leaf_shade, 0.0).clamp(0.0, 1.0),
             lightning: match self.lightning.iter().all(|x| x.is_finite()) {
                 true => self.lightning,
+                false => [0.0; 4],
+            },
+            city_glow: match self.city_glow.iter().all(|x| x.is_finite()) {
+                true => self.city_glow.map(|x| x.clamp(-2.0, 2.0)),
                 false => [0.0; 4],
             },
             panorama: self.panorama.map(SkyPanoramaState::sanitized),

@@ -69,7 +69,9 @@ fn gather(origin: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
     let colour = (unpack4x8unorm(a.colour) * bary.x + unpack4x8unorm(b.colour) * bary.y
         + unpack4x8unorm(c.colour) * bary.z).rgb;
     let texel = hit_texture(t.w & 65535u, a.uv * bary.x + b.uv * bary.y + c.uv * bary.z, 3.0);
-    let family = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
+    let coded = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
+    // World glazing (`RT_GLASS` in `ray_reflection.wgsl`) is artwork here.
+    let family = select(coded, 0u, coded == 16383u);
     // Artwork with its light painted in shows just that.
     if family == 0u { return vec4<f32>(to_light(2.0 * texel.rgb * colour * bounce.night.rgb), hit.t); }
     let plane = transpose(mat3x3<f32>(hit.world_to_object[0], hit.world_to_object[1], hit.world_to_object[2]))
