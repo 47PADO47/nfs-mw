@@ -24,6 +24,8 @@ pub enum MenuValue {
     /// A value that left and right cycle through, between two chevrons. A row that only does something when pressed has
     /// no `arrows`.
     Choice { text: String, arrows: bool },
+    /// A song's play mode and, in a mixed playlist, the library it comes from.
+    Song { text: String, source: Option<String> },
     /// A level from 0 to 100.
     Slider(u8),
     /// A level from -5 to 5 round a middle.

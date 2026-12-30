@@ -367,7 +367,10 @@ impl ScreenLogic for JukeboxLogic {
             .map(|row| MenuEntry {
                 label: row.label,
                 enabled: true,
-                value: MenuValue::Choice { text: row.value, arrows: row.arrows },
+                value: match row.arrows {
+                    true => MenuValue::Choice { text: row.value, arrows: true },
+                    false => MenuValue::Song { text: row.value, source: row.source },
+                },
                 icon: None,
                 flags: crate::ui::theme::EntryFlags::ROW,
             })

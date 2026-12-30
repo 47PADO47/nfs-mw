@@ -67,7 +67,7 @@ fn the_key_list_in_the_pause_menu_dims_the_whole_window() {
 #[test]
 fn the_playlist_shows_its_songs_and_modes_and_the_order_beside_the_title() {
     let song = |label: &str, mode: &str| MenuEntry {
-        value: MenuValue::Choice { text: mode.into(), arrows: false },
+        value: MenuValue::Song { text: mode.into(), source: None },
         ..MenuEntry::plain(label, true)
     };
     let playlist = MenuList {

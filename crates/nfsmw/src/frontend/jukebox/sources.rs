@@ -47,6 +47,7 @@ pub(super) struct Details {
     pub value: String,
     pub label: String,
     pub arrows: bool,
+    pub source: Option<String>,
 }
 
 impl Sources {
@@ -196,6 +197,7 @@ impl JukeboxLogic {
                     value,
                     number: String::new(),
                     arrows: true,
+                    source: None,
                 });
             }
         };
@@ -205,17 +207,23 @@ impl JukeboxLogic {
         let mark = pos == self.state.selected && self.state.reorder;
         let value = mode_text(mode);
         let title = title_line(title, &value, mark);
-        let mut label = match artist.is_empty() {
+        let label = match artist.is_empty() {
             true => title.clone(),
             false => format!("{artist} - {title}"),
         };
-        let mut album = album.clone();
-        if show_source {
-            let name = source.name();
-            label = format!("{name}  /  {label}");
-            album = name;
-        }
-        Some(Details { number: number(pos_in_list), title, artist: artist.clone(), album, label, value, arrows: false })
+        let source = show_source.then(|| source.name());
+        // The FEng package continues to use its album line for the source in a mixed list.
+        let album = source.as_ref().unwrap_or(album).clone();
+        Some(Details {
+            number: number(pos_in_list),
+            title,
+            artist: artist.clone(),
+            album,
+            label,
+            value,
+            arrows: false,
+            source,
+        })
     }
 
     pub(super) fn handle(&mut self, message: u32) -> Action {
@@ -369,5 +377,20 @@ mod tests {
         assert_eq!(menu.count(), 3);
         menu.handle(PAD_RIGHT);
         assert_eq!(menu.count(), 145);
+    }
+
+    #[test]
+    fn list_source_is_separate_and_the_package_still_uses_the_album_line() {
+        let mut menu = menu();
+        let mixed = menu.details(2).unwrap();
+        assert_eq!(mixed.source.as_deref(), Some("Carbon"));
+        assert_eq!(mixed.album, "Carbon");
+        assert_eq!(mixed.label, "Test Artist - Track 141");
+        menu.handle(PAD_RIGHT);
+        menu.handle(PAD_RIGHT);
+        let filtered = menu.details(2).unwrap();
+        assert!(filtered.source.is_none());
+        assert_eq!(filtered.label, mixed.label);
+        assert!(filtered.album.is_empty());
     }
 }

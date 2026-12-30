@@ -30,6 +30,10 @@ The default location is `Music` next to the profile's `config.toml`. The separat
   Show all songs together or choose Most Wanted, Carbon, My Music or Mods. A filtered list
   provides a group switch. Keep the four installed mode labels, Preview, play order and
   the original table's Grab. Give large lists a quick route back to the filter.
+* In Custom, the mixed list has separate song, source and mode columns. A filtered list
+  gives the source column back to the song. Keep one song text size. Shorten long names
+  with an ellipsis and scroll the selected name after a pause. With reduced motion, show
+  the full selection beside the list instead. Keep the original package's row layout.
 * The original file still holds just the original table. Store additional choices by file
   identity or linked event in a separate profile file. Missing entries retain their choices.
   Never make the order of directory enumeration an ID.
