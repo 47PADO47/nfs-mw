@@ -122,6 +122,38 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let light=shadow_data.local_positions[i];
         let delta=light.xyz-world; let distance2=dot(delta,delta);
         if distance2<=0.000001 || distance2>=light.w*light.w { continue; }
+        if shadow_data.local_uppers[i].w < -1.5 {
+            // Closest point on the finite tube. The source has a broad core so
+            // small changes in ground clearance never become hard hot spots.
+            let line = shadow_data.local_directions[i];
+            let flux = shadow_data.local_colors[i];
+            let offset = delta - line.xyz * clamp(dot(delta,line.xyz),-line.w,line.w);
+            let r2 = dot(offset,offset);
+            if r2 >= flux.w*flux.w { continue; }
+            let height = dot(offset,shadow_data.local_uppers[i].xyz);
+            let reach = 1.0-r2/(flux.w*flux.w);
+            // Most of the flux goes down. Keep the wheels, exhaust
+            // and body above the tube in the faint reflected fringe.
+            let cover = smoothstep(-0.13,0.17,height);
+            let receiver = abs(dot(n,shadow_data.local_uppers[i].xyz));
+            let gain = mix(0.10,1.0,cover*mix(0.32,1.0,receiver));
+            let incidence = clamp(dot(n,offset)*inverseSqrt(0.06+r2),0.0,1.0);
+            let falloff = reach*reach/(1.0+2.6*r2);
+            let bounce = mix(0.06,0.68,cover);
+            result.diffuse += flux.rgb*(gain*falloff*(bounce+0.74*incidence));
+            // Distance between the reflected view ray and the tube, clamped
+            // at both ends. Water stretches the reflection towards the eye.
+            if glinting && height > 0.0 && dot(g,reflected)>0.0 {
+                let parallel = dot(reflected,line.xyz);
+                let along = (dot(delta,line.xyz)-parallel*dot(delta,reflected))/max(0.001,1.0-parallel*parallel);
+                let to_line = delta-line.xyz*clamp(along,-line.w,line.w);
+                let miss = to_line-reflected*max(0.0,dot(to_line,reflected));
+                let width = 0.005+r2/max(18.0,glint_power);
+                let core = width/(width+dot(miss,miss));
+                result.glint += flux.rgb*(gain*reach*core*core*(0.12+wet_stretch*0.68+pool_mirror));
+            }
+            continue;
+        }
         let d=sqrt(distance2);
         let l=delta/d;
         let lambert=max(dot(n,l),0.0);
@@ -267,6 +299,7 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
         let l = delta / d;
         let along = dot(l, v);
         let upper = shadow_data.local_uppers[i];
+        if upper.w < -1.5 { continue; }
         if kind == RETRO_STUD && upper.w < 0.5 { continue; }
         if kind == RETRO_SHEET && upper.w < 2.5 { continue; }
         if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }

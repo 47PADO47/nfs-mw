@@ -17,6 +17,11 @@ impl RenderBackend for Renderer {
     fn set_night_blend(&mut self, blend: Option<f32>) {
         self.take_night_blend(blend);
     }
+    fn set_light_strips(&mut self, strips: &[blackbox_gfx::LightStrip]) {
+        self.light_strips.clear();
+        let spare = blackbox_gfx::MAX_LOCAL_LIGHTS.saturating_sub(self.local_lights.len());
+        self.light_strips.extend(strips.iter().copied().filter(|s| s.valid()).take(spare));
+    }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
     }
@@ -217,7 +222,6 @@ impl RenderBackend for Renderer {
         }
         Default::default()
     }
-
     fn set_vsync(&mut self, vsync: bool) {
         Renderer::set_vsync(self, vsync);
     }
@@ -337,22 +341,18 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         Renderer::finish_texture_resize(self, handle, resized)
     }
-
     fn set_texture_uv_offset(&mut self, texture: TextureHandle, offset: [f32; 2]) {
         self.touch_scene();
         Renderer::set_texture_uv_offset(self, texture, offset);
     }
-
     fn set_texture_variation(&mut self, texture: TextureHandle, variation: blackbox_gfx::TextureVariation) {
         self.touch_scene();
         Renderer::set_texture_variation(self, texture, variation);
     }
-
     fn set_surface_layers(&mut self, layers: &blackbox_gfx::SurfaceLayers) {
         self.touch_scene();
         self.upload_surface_layers(layers);
     }
-
     fn set_texture_retroreflective(&mut self, handle: TextureHandle) {
         self.touch_scene();
         self.mark_retroreflective(handle);

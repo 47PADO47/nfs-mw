@@ -14,7 +14,7 @@ pub mod display;
 pub mod latency;
 pub mod local_light;
 pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
-pub use local_light::{BeamCutoff, LocalLight};
+pub use local_light::{BeamCutoff, LightStrip, LocalLight};
 pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
