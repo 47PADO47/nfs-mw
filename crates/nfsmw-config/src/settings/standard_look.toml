@@ -88,6 +88,7 @@ heli_searchlight = true
 heli_searchlight_strength = 1.0
 local_city_lights = true
 local_city_strength = 1.0
+local_street_variety = true
 indirect_strength = 1.0
 local_emergency_lights = true
 local_emergency_strength = 1.0

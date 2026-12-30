@@ -110,12 +110,14 @@ impl WorldScene {
             ),
             false => Vec::new(),
         };
+        // Rain gives varied lamps a soft ball of light too.
+        let damp = if options.local_street_variety { fog.max(0.4 * weather * night_optics) } else { fog };
         let mut lamp_flares = Vec::new();
         for lamp in &self.street_glows {
             if night_optics > 0.0 && glow_strength > 0.0 && lamp.intensity > 0.0 && lamp.style.optics() {
                 lamp_flares.push(blackbox_gfx::effects::FlareSource {
                     position: lamp.at,
-                    colour: super::super::local_lights::street_tint(lamp.x, lamp.y),
+                    colour: lamp.state.colour,
                     gain: lamp.intensity * glow_strength * (1.0 + 0.5 * weather),
                 });
             }
@@ -127,7 +129,7 @@ impl WorldScene {
                 glow_strength,
                 options.street_optics.then_some(haze),
             );
-            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * fog);
+            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * damp);
         }
         if let Some(lens) = self.searchlight.lens() {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);

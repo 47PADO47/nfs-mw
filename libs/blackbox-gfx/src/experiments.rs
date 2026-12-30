@@ -94,6 +94,8 @@ pub struct RenderExperiments {
     pub heli_searchlight: bool,
     /// Brightness of that searchlight.
     pub heli_searchlight_strength: f32,
+    /// Street lamps differ: warm in side streets, cool on main roads, a few weak or failing. Needs `street_optics`.
+    pub local_street_variety: bool,
     /// Signals, signs and shop windows cast their light on the street at night.
     pub local_city_lights: bool,
     /// Brightness of that light.
@@ -344,6 +346,7 @@ impl Default for RenderExperiments {
             local_emergency_strength: 1.0,
             heli_searchlight: true,
             heli_searchlight_strength: 1.0,
+            local_street_variety: true,
             local_city_lights: true,
             local_city_strength: 1.0,
             night_sky_brightness: 0.18,

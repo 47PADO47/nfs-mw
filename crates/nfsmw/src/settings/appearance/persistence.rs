@@ -39,7 +39,7 @@ lighting! {
     local_player_beam_reach: f32, local_player_beam_lift: f32,
     street_optics: bool, vehicle_glare: bool, road_drainage: bool,
     enhanced_windows: bool, per_car_environment: bool,
-    moving_spill_shadows: bool, heli_searchlight: bool, heli_searchlight_strength: f32, local_city_lights: bool, local_city_strength: f32,
+    moving_spill_shadows: bool, heli_searchlight: bool, heli_searchlight_strength: f32, local_city_lights: bool, local_street_variety: bool, local_city_strength: f32,
     enhanced_sky: bool, cloud_shadows: bool, sun_shafts: bool, sun_shaft_strength: f32,
     local_lamps: bool, local_street_lights: bool, local_headlights: bool, local_traffic_headlights: bool, local_traffic_limit: u32, experimental_night: bool, full_day_night: bool, auto_player_lights: bool, local_tail_lights: bool, local_emergency_lights: bool, local_emergency_strength: f32, night_sky_brightness: f32, city_sky_glow: f32, local_light_distance: f32, local_light_strength: f32,
     local_headlight_strength: f32, local_street_strength: f32, local_street_range: f32, local_street_glow: f32, local_light_fog: f32, local_light_fog_distance: f32, local_light_fog_quality: u32, local_street_haze_count: u32, local_light_fog_count: u32, local_light_limit: u32, local_shadow_count: u32, local_shadow_resolution: u32, local_shadow_filter: f32, local_shadow_distance: f32, local_specular_strength: f32,
@@ -140,6 +140,7 @@ pub(super) fn read(value: &toml::Value, origin: &str) -> Option<Appearance> {
         lighting.enhanced_sky &= !missing("enhanced_sky");
         lighting.surface_variation &= !missing("surface_variation");
         lighting.local_city_lights &= !missing("local_city_lights");
+        lighting.local_street_variety &= !missing("local_street_variety");
         if missing("city_sky_glow") {
             lighting.city_sky_glow = 0.0;
         }

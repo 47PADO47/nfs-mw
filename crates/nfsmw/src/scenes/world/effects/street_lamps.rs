@@ -7,8 +7,8 @@ use super::super::{
     vehicle_effects::geometry::{color, glow},
 };
 
+use super::super::local_lights::StreetGlow;
 use super::super::local_lights::city::Style;
-use super::super::local_lights::{StreetGlow, street_tint};
 
 /// Reuse the installed glass triangles in reflection and main views. A millimetre-scale
 /// bias keeps the emitting skin clear of the textured mesh without a second floating plate.
@@ -77,10 +77,7 @@ pub(super) fn append(
     if lamp.glass {
         return;
     }
-    let tint = match lamp.style {
-        Style::Road => street_tint(lamp.x, lamp.y),
-        _ => lamp.style.tint(),
-    };
+    let tint = lamp.state.colour;
     if lamp.style.warning() {
         if depth <= 0.3 {
             return;
@@ -137,10 +134,7 @@ pub(super) fn halo(out: &mut Vec<EffectVertex>, lamp: &StreetGlow, view: FlareVi
     if gain <= 0.0 || depth <= 0.7 || !lamp.style.optics() {
         return;
     }
-    let tint = match lamp.style {
-        Style::Road => street_tint(lamp.x, lamp.y),
-        _ => lamp.style.tint(),
-    };
+    let tint = lamp.state.colour;
     let hue = (tint / tint.max_element()).extend(1.0).to_array();
     // One that is right overhead would fill the picture.
     let near = ((depth - 3.0) / 15.0).clamp(0.0, 1.0);
@@ -182,6 +176,7 @@ fn scatter(
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::local_lights::LampState;
     use super::*;
 
     fn sample() -> StreetGlow {
@@ -190,6 +185,7 @@ mod tests {
             style: Style::Road,
             at,
             intensity: 1.0,
+            state: LampState { colour: Vec3::new(1.28, 0.92, 0.62), level: 1.0 },
             x: Vec3::Y * 0.2,
             y: Vec3::X * 0.1,
             glass: false,
@@ -203,7 +199,7 @@ mod tests {
     #[test]
     fn frosted_panes_keep_tint_and_highlight_headroom_at_default_glow() {
         for style in [Style::Cluster, Style::Globe, Style::Banner] {
-            let lamp = StreetGlow { style, ..sample() };
+            let lamp = StreetGlow { style, state: LampState { colour: style.tint(), level: 1.0 }, ..sample() };
             let mut glass = Vec::new();
             lens(&mut glass, &lamp, style.tint(), 0.8, 0.8, Vec3::ZERO);
             assert_eq!(glass.len(), 3);

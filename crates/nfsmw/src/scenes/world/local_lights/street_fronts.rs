@@ -29,7 +29,7 @@ pub(in crate::scenes::world) struct FrontPlace {
 }
 
 /// A number from 0 to 1 that stays with a place in the world.
-fn chance(at: Vec3) -> f32 {
+pub(super) fn chance(at: Vec3) -> f32 {
     let [x, y, z] = (at * 4.0).round().to_array().map(|v| v as i32 as u32);
     let mut h = x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77) ^ z.wrapping_mul(0xC2B2_AE3D);
     h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
