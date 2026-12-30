@@ -40,6 +40,8 @@ fn a_leading_player_on_another_road_does_not_hand_val_the_win() {
         speed: 88.,
         deviation: [225., 0.],
         career: 1,
+        stage: 8,
+        balance: 20000,
         ..Default::default()
     };
     let mut race = game().choose(Some("Val".into()), s).unwrap();
@@ -57,7 +59,7 @@ fn a_leading_player_on_another_road_does_not_hand_val_the_win() {
 
 #[test]
 fn wrong_level_warns_but_never_awards_the_other_driver_a_win() {
-    let mut s = RoadState { dt: 0.1, wrong_level: 1, career: 1, ..Default::default() };
+    let mut s = RoadState { dt: 0.1, wrong_level: 1, career: 1, stage: 8, balance: 20000, ..Default::default() };
     let mut race = game().choose(Some("Val".into()), s).unwrap();
     for _ in 0..30 {
         race.race(s);
@@ -97,7 +99,7 @@ fn roster_difficulty_is_fixed_at_load_and_caps_skill() {
 #[test]
 fn rematch_waits_for_another_driver_and_raises_both_stake_and_skill() {
     let mut game = game();
-    let s = RoadState::default();
+    let s = RoadState { career: 1, stage: 8, balance: 20000, ..Default::default() };
     let first = game.choose(Some("Kit".into()), s).unwrap();
     game.rematch = Some(first.index);
     let next = game.choose(None, s).unwrap();
@@ -113,19 +115,20 @@ fn rematch_waits_for_another_driver_and_raises_both_stake_and_skill() {
 #[test]
 fn stake_matches_the_win_and_loss_orders_and_capped_heat_hides_hot_offers() {
     let mut game = game();
-    let mut s = RoadState { career: 1, heat: 2., gap: 12., dt: 0.1, ..Default::default() };
+    let mut s = RoadState { career: 1, stage: 8, balance: 20000, heat: 2., gap: 12., dt: 0.1, ..Default::default() };
     let mut hot = game.choose(Some("Val".into()), s).unwrap();
     let prompt = hot.cruise(s, false);
     assert!(prompt.line.text().unwrap().contains("+1 heat"));
-    assert!(prompt.line.text().unwrap().contains("$9900"));
+    assert!(prompt.line.text().unwrap().contains("Win $12800 / Lose $5600"));
     s.accepted = 1;
     assert_eq!(hot.cruise(s, false).action, order::START);
     s.crossed = 1;
     let win = hot.race(s);
-    assert_eq!((win.action, win.cash, win.heat), (order::FINISH, 9900, 1.));
+    assert_eq!((win.action, win.cash, win.heat), (order::FINISH, 12800, 1.));
     s.crossed = 2;
     let loss = hot.race(s);
     assert_eq!((loss.action, loss.cash, loss.heat), (order::FINISH, 0, 1.));
+    assert_eq!(loss.stake, 5600);
     s.heat = 4.5;
     assert!(game.choose(Some("Val".into()), s).is_none());
 }
@@ -224,4 +227,30 @@ fn closing_speed_changes_sign_to_hold_position() {
     assert!(d.pace(35., 20., 2.) < 35.);
     assert_eq!(d.pace(35., -11., 2.), 35.);
     assert_eq!(d.pace(35., 2., 8.), 35.);
+}
+#[test]
+fn stakes_follow_the_blacklist_wallet_and_car_tier() {
+    let mut game = game();
+    for (stage, regular, hot, heat) in [(15, 1500, 2400, 0.5), (8, 8000, 12800, 1.), (1, 25000, 40000, 1.5)] {
+        let s = RoadState { career: 1, stage, balance: 50000, heat: 1., ..Default::default() };
+        let kit = game.choose(Some("Kit".into()), s).unwrap();
+        let wes = game.choose(Some("Wes".into()), s).unwrap();
+        assert_eq!((kit.driver.cash, kit.driver.stake, kit.driver.heat), (regular, regular * 3 / 10, 0.));
+        assert_eq!((wes.driver.cash, wes.driver.stake, wes.driver.heat), (hot, regular * 7 / 10, heat));
+        if stage == 15 {
+            assert!(kit.driver.skill < 0.8 && kit.driver.base_boost == 0.);
+        }
+    }
+    let mut s = RoadState { career: 1, stage: 15, balance: 105, heat: 1., ..Default::default() };
+    let mut val = game.choose(Some("Val".into()), s).unwrap();
+    assert_eq!((val.driver.cash, val.driver.stake), (240, 105));
+    s.countdown = 3.;
+    s.progress = [0., 1000.];
+    assert_eq!(val.race(s).action, order::DISPLAY);
+    assert_eq!(val.time, 0.);
+    s.balance = 0;
+    assert!(game.choose(Some("Kit".into()), s).is_none());
+    s.career = 0;
+    let practice = game.choose(Some("Val".into()), s).unwrap();
+    assert_eq!((practice.driver.cash, practice.driver.stake, practice.driver.heat), (0, 0, 0.));
 }

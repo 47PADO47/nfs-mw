@@ -121,17 +121,23 @@ impl Encounter {
         };
         c.title = name(&format!("{tag}{} / {} / {}", d.name, d.label, d.kind()));
         c.line = name(&format!("{}  -  Enter / D-pad Up", self.stake(s)));
-        if pressed || s.accepted != 0 || go {
+        if s.accepted != 0 || go {
             c.action = order::START;
             c.meters = d.meters as f32;
             c.avoid = d.avoid;
+            c.extra_avoid = d.extra_avoid;
+            c.turn_penalty = d.turn_penalty;
             c.blocked = d.blocked;
             c.recovery_delay = 12.;
+            c.countdown = 3.;
+            c.stake = d.stake;
+            c.cash = d.cash;
+            c.heat = d.heat;
             c.base_boost = d.base_boost;
             [c.catch_up, c.ease_off] = d.assistance(0., 0.);
             c.lights = 0;
             c.title = name(&format!("{} / {}", d.name, d.kind()));
-            c.line = name("Go!");
+            c.line = name("Line up");
         }
         c
     }

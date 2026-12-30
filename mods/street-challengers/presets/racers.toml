@@ -1,13 +1,29 @@
 # difficulty scales every driver's skill and base_boost. 1.0 uses the ratings below. The maximum final skill is 1.
 difficulty = 1.0
 
-# Prefer other roads around two junctions where drivers got stuck (map x, y, radius).
+# Prefer other roads around junctions where drivers got stuck (map x, y, radius).
 avoid = [[4800.0, 930.0, 200.0], [2755.0, 2195.0, 150.0]]
+
+extra_avoid = [2044.0, 1582.0, 60.0]
+turn_penalty = 3.0
 
 # Never enter the narrow service road in reverse. Skip both ends of the looping detour.
 # [road segment, directions] with 1 reverse, 2 forward, 3 both, 0 disabled.
 blocked = [[4268, 1], [3665, 3], [1228, 3]]
 
+# Career race values in Blacklist order, from #1 through #15.
+# The three columns below apply at #15–11, #10–6 and #5–1.
+[schedule]
+race_cash = [25000, 20000, 18000, 16000, 14000, 12000, 10000, 8000, 6000, 5000, 4000, 3000, 2500, 2000, 1500]
+heat = [0.5, 1.0, 1.5]
+heat_cap = [2.0, 4.0, 5.0]
+skill = [0.72, 0.90, 1.0]
+boost = [0.0, 0.55, 1.0]
+performance = [0.35, 0.75, 1.0]
+rematch_bonus = 50
+rematch_skill = 0.06
+
+# win_percent and loss_percent use the normal prize at your current stage.
 # base_boost adds 0..1 to skill over the first five seconds. Excess skill feeds the normal power assist.
 # catch_up and ease_off are separate fractions of career assistance, from 0 to 1.
 # Distances in meters. Styles 1 to 8 keep the same build for rematches. Hot runs raise heat on a win or loss.
@@ -24,7 +40,8 @@ base_boost = 0.18
 style = 1
 seconds_to_accept = 45
 meters = 9900
-cash = 5200
+win_percent = 100
+loss_percent = 30
 
 [[driver]]
 name = "Rae"
@@ -39,7 +56,8 @@ base_boost = 0.13
 style = 2
 seconds_to_accept = 45
 meters = 8000
-cash = 4100
+win_percent = 100
+loss_percent = 30
 
 [[driver]]
 name = "Dom"
@@ -55,7 +73,8 @@ style = 3
 seconds_to_accept = 45
 meters = 11800
 outrun_gap = 625
-cash = 6400
+win_percent = 100
+loss_percent = 30
 
 [[driver]]
 name = "June"
@@ -70,7 +89,8 @@ base_boost = 0.16
 style = 4
 seconds_to_accept = 45
 meters = 9200
-cash = 5900
+win_percent = 100
+loss_percent = 30
 
 [[driver]]
 name = "Wes"
@@ -86,7 +106,8 @@ style = 5
 seconds_to_accept = 45
 meters = 12900
 outrun_gap = 750
-cash = 9600
+win_percent = 160
+loss_percent = 70
 hot = true
 
 [[driver]]
@@ -102,7 +123,8 @@ base_boost = 0.45
 style = 6
 seconds_to_accept = 45
 meters = 11100
-cash = 9900
+win_percent = 160
+loss_percent = 70
 hot = true
 
 [[driver]]
@@ -118,6 +140,7 @@ base_boost = 0.51
 style = 7
 seconds_to_accept = 45
 meters = 11400
-cash = 13700
+win_percent = 200
+loss_percent = 100
 hot = true
 rare = true

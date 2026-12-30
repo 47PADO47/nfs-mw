@@ -23,6 +23,10 @@ pub struct Driver {
     pub avoid: [[f32; 3]; 2],
     #[serde(skip)]
     pub blocked: [[u16; 2]; 3],
+    #[serde(skip)]
+    pub extra_avoid: [f32; 3],
+    #[serde(skip)]
+    pub turn_penalty: f32,
     #[serde(default = "career_strength")]
     pub catch_up: f32,
     #[serde(default = "career_strength")]
@@ -37,33 +41,58 @@ pub struct Driver {
     pub hot: bool,
     #[serde(default)]
     pub rare: bool,
+    pub win_percent: u32,
+    pub loss_percent: u32,
+    #[serde(skip)]
     pub cash: u32,
+    #[serde(skip)]
+    pub stake: u32,
+    #[serde(skip)]
+    pub heat: f32,
+    #[serde(skip)]
+    pub schedule: super::economy::Schedule,
 }
 
 #[derive(Deserialize)]
 pub struct Roster {
     pub difficulty: f32,
+    pub schedule: super::economy::Schedule,
     #[serde(default)]
     pub avoid: [[f32; 3]; 2],
     #[serde(default)]
     pub blocked: [[u16; 2]; 3],
+    pub extra_avoid: [f32; 3],
+    pub turn_penalty: f32,
     pub driver: Vec<Driver>,
 }
 
 impl Roster {
     pub fn drivers(mut self) -> Option<Vec<Driver>> {
-        if !(0.1..=1.5).contains(&self.difficulty) || self.driver.is_empty() || !self.driver.iter().all(Driver::valid) {
+        if !self.schedule.valid()
+            || !(0.1..=1.5).contains(&self.difficulty)
+            || self.driver.is_empty()
+            || !self.driver.iter().all(Driver::valid)
+        {
             return None;
         }
-        if !self.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r)) {
+        if !(0.0..=10.).contains(&self.turn_penalty)
+            || !self
+                .avoid
+                .iter()
+                .chain([&self.extra_avoid])
+                .all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r))
+        {
             return None;
         }
         if self.blocked.iter().any(|&[_, mask]| mask > 3) {
             return None;
         }
         for driver in &mut self.driver {
+            driver.schedule = self.schedule.clone();
             driver.avoid = self.avoid;
             driver.blocked = self.blocked;
+            driver.extra_avoid = self.extra_avoid;
+            driver.turn_penalty = self.turn_penalty;
             driver.base_boost = (driver.base_boost * self.difficulty).min(1.);
             driver.skill = (driver.skill * self.difficulty).min(1.);
         }
@@ -99,6 +128,8 @@ impl Driver {
             && (0.0..=1.0).contains(&self.catch_up)
             && (0.0..=1.0).contains(&self.ease_off)
             && (0.0..=1.0).contains(&self.base_boost)
+            && (1..=500).contains(&self.win_percent)
+            && (1..=200).contains(&self.loss_percent)
             && (1..=8).contains(&self.style)
             && (5.0..=45.0).contains(&self.seconds_to_accept)
             && (1000..=16000).contains(&self.meters)
