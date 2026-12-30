@@ -150,10 +150,10 @@ fn a_still_thing_stays_sharp_in_front_of_a_streaked_wall() {
 }
 
 #[test]
-#[ignore = "needs a Vulkan GPU"]
+#[ignore = "needs a GPU"]
 fn exposed_streaks_ignore_background_motion_only_in_front_of_the_wall() {
     let _lock = crate::gpu::test_support::serial();
-    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let gpu = Gpu::new(crate::gpu::init::wgpu_backends(crate::gpu::test_support::test_api()));
     let wish = MotionBlur { exposure: 1.0 / 60.0, frame_time: 1.0 / 60.0, camera_turns: 1.0, car: None };
     // A telephoto view makes the thin test stripe wide enough to measure several bars.
     let frame = TemporalFrame { reset: false, fov_y: 0.04, ..temporal_frame() };
@@ -175,6 +175,11 @@ fn exposed_streaks_ignore_background_motion_only_in_front_of_the_wall() {
     layer.drifting_streaks.clear();
     let wide = with_streaks(&gpu, wish, TemporalFrame { fov_y: 1.0, ..frame }, &layer);
     assert!(contrast(&wide, 38) < 110, "a wide light ribbon lets the road move through it");
+    // Keep the same screen footprint and depth, but put it eight times as far away.
+    // At W = 1, confusing W with 1/W would pass every check above.
+    let far = TemporalFrame { unjittered: frame.unjittered * 8.0, ..frame };
+    let ribbon = with_streaks(&gpu, wish, far, &layer);
+    assert!(contrast(&ribbon, 38) < 110, "a distant wide ribbon must not freeze the road");
 }
 
 fn block(frame: &TemporalFrame, turns: f32, car: Option<(Mat4, Mat4)>) -> super::Uniforms {
