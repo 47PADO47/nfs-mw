@@ -231,6 +231,9 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     let rays = crate::ray_session::start(possible);
     if rays {
         required_features |= super::ray_reflections::FEATURES;
+        if info.backend == wgpu::Backend::Vulkan {
+            required_features |= adapter.features() & super::ray_reflections::GUIDE_FEATURE;
+        }
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
         limits.max_bind_groups = 5;

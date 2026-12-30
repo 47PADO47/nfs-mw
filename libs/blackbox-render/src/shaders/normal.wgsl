@@ -328,9 +328,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let footprint = max(length(dpdx(p)),length(dpdy(p)));
     // Normal-map variance within the pixel: a glint narrower than it would sparkle, so it widens instead (Toksvig).
     let normal_variance = dot(dpdx(n),dpdx(n))+dot(dpdy(n),dpdy(n));
-    // The RT redraw adds sharp hits only in pools when contours are on. Outside them
-    // keep the film and any light lenses already drawn. Finish all derivatives first.
-    if RT_ROAD_REDRAW && light.reflection.w > 0.5 && pool <= 0.0 { discard; }
+    // The RT redraw adds sharp hits only in pools when contours are on, unless Ray Reconstruction can resolve the
+    // scattered rays of the film. Elsewhere keep the film and any light lenses already drawn. Finish all derivatives
+    // first.
+    if RT_ROAD_REDRAW && light.reflection.w > 0.5 && pool <= 0.0 && !road_film_traced() { discard; }
     // Finish derivatives before a pixel-dependent return. Vertical receivers are dry.
     // Night dims what the surface itself is lit by, in the encoded space the dry road uses (`shade`); light the
     // water carries from elsewhere (reflections, lamp glints) keeps its own brightness, as wet asphalt at night does.

@@ -8,7 +8,7 @@ pub(super) struct Draft {
     pub vertices: Vec<Vertex>,
     /// Three corners and the hit flags, in draw order.
     pub triangles: Vec<[u32; 4]>,
-    /// At least one included triangle uses alpha testing.
+    /// At least one included triangle uses alpha testing or blending.
     pub has_cutouts: bool,
     pub textures: Vec<usize>,
 }
@@ -23,6 +23,17 @@ pub(super) struct Mesh {
     /// shadow-ray hits commit without shader involvement; see [`Draft::finish`].
     pub cutouts: u32,
 }
+/// Whether rays can meet the triangles of a draw. Windows of cars and glowing sign artwork are blended: the shaders that
+/// want them ask for them, and they cast no shadow (`shadow::UNSOLID`).
+pub(super) fn included(draw: &blackbox_gfx::DrawRange) -> bool {
+    match (draw.blend, draw.shading) {
+        (_, Shading::Sky | Shading::SkyLayer(_)) => false,
+        (BlendMode::Opaque | BlendMode::AlphaTest, _)
+        | (BlendMode::AlphaBlend, Shading::Glossy(_))
+        | (BlendMode::Additive, Shading::World | Shading::WorldEmissive) => true,
+        _ => false,
+    }
+}
 impl Draft {
     pub fn new(desc: &MeshDesc<'_>, layers: &[Option<u32>]) -> Option<Self> {
         let mut has_cutouts = false;
@@ -30,10 +41,7 @@ impl Draft {
         // The layers of the draws that gave triangles: the low half of every triangle's flags, collected per draw.
         let mut textures = std::collections::BTreeSet::new();
         for (draw, layer) in desc.draws.iter().zip(layers) {
-            if !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest) {
-                continue;
-            }
-            if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_)) {
+            if !included(draw) {
                 continue;
             }
             let Some(layer) = layer else { continue };
@@ -53,12 +61,12 @@ impl Draft {
             let flags = layer
                 | ((kind & 255) << 16)
                 | ((kind >> 8) << 26)
-                | (u32::from(draw.blend == BlendMode::AlphaTest) << 24)
+                | (u32::from(draw.blend != BlendMode::Opaque) << 24)
                 | (u32::from(!draw.two_sided) << 25);
             let start = draw.first_index as usize;
             let end = start.checked_add(draw.index_count as usize)?;
             if end - start >= 3 {
-                has_cutouts |= draw.blend == BlendMode::AlphaTest;
+                has_cutouts |= draw.blend != BlendMode::Opaque;
                 textures.insert(*layer as usize);
             }
             for triangle in desc.indices.get(start..end)?.as_chunks::<3>().0 {

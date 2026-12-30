@@ -25,6 +25,8 @@ pub(in crate::gpu) struct Bindings {
     pub materials: wgpu::Buffer,
     /// The full-detail textures (`detail.rs`).
     pub detail: Vec<wgpu::TextureView>,
+    /// Where the rays of the colour pass leave their guide: a single pixel while nothing reads it.
+    pub mirror: wgpu::TextureView,
 }
 pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -42,6 +44,7 @@ impl Bindings {
             triangles: storage(device, "RT empty triangles", &[]),
             atlas: atlas.view.clone(),
             detail,
+            mirror: crate::gpu::surface::targets::mirror(device, (1, 1)),
             sampler: atlas.resampler.sampler.clone(),
             materials: storage(device, "RT hit materials", &vec![0; MAX_MATERIALS * MATERIAL_STRIDE]),
             winding: storage(device, "RT instance winding", &vec![0; MAX_INSTANCES * 8]),
@@ -68,6 +71,7 @@ impl Bindings {
         let uniforms = [
             wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: self.control.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.mirror) },
         ];
         let [scene_layout, uniform_layout] = &layouts(device);
         let group = |label, layout, entries: &[wgpu::BindGroupEntry<'_>]| {
@@ -117,5 +121,11 @@ pub(in crate::gpu) fn layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 
     let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
     };
-    [layout("RT scene", &scene), layout("RT uniforms", &[entry(0, stages, uniform), entry(1, rays, uniform)])]
+    let mirror = wgpu::BindingType::StorageTexture {
+        access: wgpu::StorageTextureAccess::WriteOnly,
+        format: crate::gpu::surface::targets::MIRROR_FORMAT,
+        view_dimension: wgpu::TextureViewDimension::D2,
+    };
+    let uniforms = [entry(0, stages, uniform), entry(1, rays, uniform), entry(2, wgpu::ShaderStages::FRAGMENT, mirror)];
+    [layout("RT scene", &scene), layout("RT uniforms", &uniforms)]
 }

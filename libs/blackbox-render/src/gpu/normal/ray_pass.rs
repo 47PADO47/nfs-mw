@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
+    guided: bool,
     pub enabled: bool,
     /// The ray scene and the uniforms, `SCENE_GROUP` and `UNIFORM_GROUP`.
     pub groups: Option<[wgpu::BindGroup; 2]>,
@@ -26,11 +27,13 @@ impl RayPass {
             bind_group_layouts: &[Some(&scene), Some(materials), Some(shadows), instances, Some(&uniforms)],
             immediate_size: 0,
         });
+        let guide =
+            super::super::ray_reflections::guide_source(device, include_str!("../../shaders/ray_guide_road.wgsl"));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("wet-road RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     super::super::ray_reflections::with_uniform_group(&instance_view::instance_source(
                         include_str!("../../shaders/normal.wgsl"),
                         instances.map(|_| 3)
@@ -44,12 +47,13 @@ impl RayPass {
                     include_str!("../../shaders/road_variation.wgsl"),
                     crate::texture_variation_source(2, crate::LAYER_BINDING),
                     include_str!("../../shaders/normal_maps.wgsl"),
-                    blackbox_gpu_passes::WEATHER_FOG_WGSL
+                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
+                    guide.as_deref().unwrap_or_default()
                 )
                 .into(),
             ),
         });
-        Some(Self { enabled: true, shader, layout, groups: None, pipelines: HashMap::new() })
+        Some(Self { enabled: true, guided: guide.is_some(), shader, layout, groups: None, pipelines: HashMap::new() })
     }
     /// Build the redraw's pipelines, once there is a ray scene for it to read.
     pub fn prepare(
@@ -67,10 +71,10 @@ impl RayPass {
         let redrawn = |slot| slot % BLEND_ORDER.len() < water::REDRAWN_MODES;
         self.pipelines.entry(format).or_insert_with(|| {
             let (shader, layout) = (self.shader.clone(), self.layout.clone());
-            let (device, cache) = (device.clone(), cache.cloned());
+            let (device, cache, guided) = (device.clone(), cache.cloned(), self.guided);
             builder.table((Kind::Normal, When::Now), (SLOTS, redrawn), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, true, store, false, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, true, store, false, guided, cache.as_ref())
             })
         });
     }

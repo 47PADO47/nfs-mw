@@ -14,6 +14,7 @@ use std::collections::HashMap;
 pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
+    guided: bool,
     groups: [wgpu::BindGroup; 2],
     pipelines: HashMap<wgpu::TextureFormat, Variants>,
 }
@@ -37,20 +38,22 @@ impl RayPass {
             immediate_size: 0,
         });
         let source = crate::gpu::ray_reflections::with_uniform_group(super::RAY_SHADER);
+        let guide = crate::gpu::ray_reflections::guide_source(device, include_str!("../../shaders/ray_guide_car.wgsl"));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("car RT shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}",
+                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}",
                     source,
                     blackbox_gpu_passes::WEATHER_FOG_WGSL,
                     crate::shadow_receiver_source("3"),
-                    include_str!("../../shaders/ray_reflection.wgsl")
+                    include_str!("../../shaders/ray_reflection.wgsl"),
+                    guide.as_deref().unwrap_or_default()
                 )
                 .into(),
             ),
         });
-        Self { shader, layout, groups: groups.clone(), pipelines: HashMap::new() }
+        Self { shader, layout, guided: guide.is_some(), groups: groups.clone(), pipelines: HashMap::new() }
     }
     pub fn set_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
         self.groups = groups.clone();
@@ -71,9 +74,9 @@ impl RayPass {
     ) {
         self.pipelines.entry(format).or_insert_with(|| {
             let (shader, layout) = (self.shader.clone(), self.layout.clone());
-            let (device, cache) = (device.clone(), cache.cloned());
+            let (device, cache, guided) = (device.clone(), cache.cloned(), self.guided);
             builder.table((Kind::Glossy, When::Now), (SLOTS, variants::used_slot), move |slot| {
-                make(&device, (&shader, &layout), format, variants::key(slot), cache.as_ref())
+                make(&device, (&shader, &layout), format, (variants::key(slot), guided), cache.as_ref())
             })
         });
     }
@@ -85,10 +88,11 @@ fn make(
     device: &wgpu::Device,
     (shader, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
     format: wgpu::TextureFormat,
-    (mode, face): (BlendMode, Face),
+    ((mode, face), guided): ((BlendMode, Face), bool),
     cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
     let (entry, blend, write) = match mode {
+        BlendMode::Opaque if guided => ("fs_opaque_guided", None, true),
         BlendMode::Opaque => ("fs_opaque", None, true),
         BlendMode::AlphaTest => ("fs_alpha_test", None, true),
         BlendMode::AlphaBlend | BlendMode::AlphaOverlay => ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false),

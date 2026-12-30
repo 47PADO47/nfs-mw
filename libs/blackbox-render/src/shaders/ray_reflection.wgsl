@@ -94,13 +94,45 @@ fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32
     let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
     return room_glow(room_light(origin,uv),tex,night);
 }
-struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
+@group(4) @binding(2) var rt_mirror: texture_storage_2d<rgba16float, write>;
+// The guide of this pixel's reflection (`ray_guide.wgsl`). A ray into the open sky counts as very far.
+var<private> rt_guide: vec4<f32> = vec4<f32>(0.0);
+const RT_OPEN = 5000.0;
+// The pixel a guided draw shades and the plane it lies in, for rays that scatter; zero in other draws.
+var<private> rt_pixel: vec2<f32> = vec2<f32>(0.0);
+var<private> rt_plane: vec3<f32> = vec3<f32>(0.0);
+// How many times wider than a flat mirror's the view of one pixel opens after the reflection.
+var<private> rt_spread: f32 = 1.0;
+// The parts of `RayParts`, which the console switches.
+const RT_CARS = 2u;
+const RT_ROAD = 4u;
+const RT_SIGNS = 8u;
+fn rt_part(part: u32) -> bool { return (rt_control.scene.w & part) != 0u; }
+// The light of a lit lamp, linear: `glossy.wgsl` draws the same on the car itself.
+fn rt_lamp(kind: u32, tex: vec3<f32>, night: f32) -> vec3<f32> {
+    let source = rt_linear(tex);
+    let strength = smoothstep(0.22, 0.7, max(source.r, max(source.g, source.b)));
+    if kind == 12u { return source * strength * mix(0.6, 1.25, night); }
+    let day = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
+    let lens = smoothstep(0.04, 0.30, tex.r - max(tex.g, tex.b)) * smoothstep(0.09, 0.59, source.r);
+    return vec3<f32>(1.0, 0.015, 0.005) * source.r * mix(day, lens, night) * mix(0.4, select(0.94, 0.42, kind == 14u), night);
+}
+struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool, card: vec3<f32> };
+fn rt_card(triangle:vec4<u32>,hit:RayIntersection,range:f32)->vec3<f32> {
+    let bary=vec3(1.0-hit.barycentrics.x-hit.barycentrics.y,hit.barycentrics);
+    let tex=rt_tex(triangle,bary,log2(max(hit.t*0.004*rt_spread,0.0001)));
+    let colour=unpack4x8unorm(rt_vertices[triangle.x].colour)*bary.x+unpack4x8unorm(rt_vertices[triangle.y].colour)*bary.y
+        +unpack4x8unorm(rt_vertices[triangle.z].colour)*bary.z;
+    return rt_own_light(2.0*tex.rgb*colour.rgb*saturate(2.0*tex.a*colour.a))*(1.0-smoothstep(range*0.65,range,hit.t));
+}
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
     let origin=world+normal*bias;
     var query:ray_query;
     // Force no-opaque (2): every candidate, including the opaque geometry, takes the sidedness,
     // live-material and alpha tests below.
     rayQueryInitialize(&query,rt_scene,RayDesc(2u,1u,0.025,range,origin,ray));
+    // Glowing artwork in front of the hit: it adds its light and lets the ray through. The nearest one counts.
+    var card=vec4(0.0,0.0,0.0,range);
     while rayQueryProceed(&query) {
         let candidate=rayQueryGetCandidateIntersection(&query);
         let triangle=rt_triangles[rt_triangle_index(candidate.instance_custom_data,candidate.instance_index,candidate.geometry_index,candidate.primitive_index)];
@@ -116,23 +148,32 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         }
         let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
         if family>=4u && family!=RT_GLASS && rt_materials[family-4u].live.x<0.5 { continue; }
+        if (triangle.w&(1u<<24u))!=0u && rt_vertices[triangle.x].surface>>28u==6u {
+            if family<4u {
+                if rt_part(RT_SIGNS) && candidate.t<card.w { card=vec4(rt_card(triangle,candidate,range),candidate.t); }
+            } else if rt_part(RT_CARS) && rt_materials[family-4u].surface.w==6.0 {
+                rayQueryConfirmIntersection(&query);
+            }
+            continue;
+        }
         let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
         if (triangle.w&(1u<<24u))!=0u && rt_tex(triangle,bary,0.0).a<0.5 { continue; }
         rayQueryConfirmIntersection(&query);
     }
     let hit=rayQueryGetCommittedIntersection(&query);
-    if hit.kind==0u { return RtHit(vec3(0.0),world,0.0,false,false); }
+    if hit.kind!=0u && hit.t<card.w { card=vec4(0.0,0.0,0.0,hit.t); }
+    if hit.kind==0u { return RtHit(vec3(0.0),world,select(RT_OPEN,card.w,any(card.rgb>vec3(0.1))),false,false,card.rgb); }
     let position=origin+ray*hit.t;
     // An exact current-frame raster hit already contains its complete material and lighting.
     // Resolve it before texture/normal/shadow work that would be overwritten by screen reuse.
     let screen=rt_screen_radiance(position);
-    if screen.w>=1.0 { return RtHit(screen.rgb,position,hit.t,true,false); }
+    if screen.w>=1.0 { return RtHit(screen.rgb,position,hit.t,true,false,card.rgb); }
     let triangle=rt_triangles[rt_triangle_index(hit.instance_custom_data,hit.instance_index,hit.geometry_index,hit.primitive_index)];
     let bary=vec3(1.0-hit.barycentrics.x-hit.barycentrics.y,hit.barycentrics);
     let a=rt_vertices[triangle.x]; let b=rt_vertices[triangle.y]; let c=rt_vertices[triangle.z];
     let colour=unpack4x8unorm(a.colour)*bary.x+unpack4x8unorm(b.colour)*bary.y+unpack4x8unorm(c.colour)*bary.z;
     var local_n=rt_normal(a.normal)*bary.x+rt_normal(b.normal)*bary.y+rt_normal(c.normal)*bary.z;
-    let lod=log2(max(hit.t*0.004,0.0001));
+    let lod=log2(max(hit.t*0.004*rt_spread,0.0001));
     let normal_map=a.surface&0x0fffffffu;
     if normal_map!=0u {
         let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
@@ -174,6 +215,10 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         let body=rt_materials[kind-4u];
         radiance=rt_glossy_hit(body,tex.rgb,colour,n,-ray,position);
         passive=body.surface.w<11.5;
+        if !passive && body.surface.w<14.5 && rt_part(RT_CARS) {
+            let night=saturate(shadow_data.local_options.w);
+            radiance=rt_encoded(rt_linear(radiance)+rt_linear(rt_own_light(rt_encoded(rt_lamp(u32(body.surface.w+0.1),tex.rgb,night)))));
+        }
     }
-    return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive);
+    return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive,card.rgb);
 }

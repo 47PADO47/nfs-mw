@@ -2,8 +2,10 @@
 
 mod debug;
 mod nights;
+mod rays;
 mod sanitize;
 pub use debug::LightingDebug;
+pub use rays::RayParts;
 
 /// The most local lights (lamps, headlights) a frame may shade, and the most of them with a shadow map.
 pub const MAX_LOCAL_LIGHTS: usize = 256;
@@ -50,6 +52,8 @@ pub struct RenderExperiments {
     pub car_lamp_size: f32,
     /// Use hardware geometry queries when the renderer was started with RT support.
     pub ray_road_reflections: bool,
+    /// Parts of the hardware reflections that can be compared from the console; never saved.
+    pub ray_parts: RayParts,
     /// Hardware reflections on custom glossy materials; rough lobes keep their filtered probe.
     pub ray_car_reflections: bool,
     /// Reflection-only texture cache budget: Low, Balanced, High, Very High.
@@ -329,6 +333,7 @@ impl Default for RenderExperiments {
             ray_car_range: 320.0,
             ray_car_blend: 1.0,
             ray_road_blend: 1.0,
+            ray_parts: RayParts::default(),
             ray_road_screen_reuse: 1.0,
             sky_wind_speed: 2.0,
             sky_sun_size: 2.0,
