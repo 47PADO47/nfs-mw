@@ -7,12 +7,15 @@ pub(super) struct Leg {
     glue: Glue,
     pub(super) sample: Sample,
     gates: Vec<Gate>,
-    index: [usize; 2],
-    last: [Vec3; 2],
+    pub(super) index: [usize; 2],
+    pub(super) last: [Vec3; 2],
     time: f32,
     pub(super) trace: Option<trace::Trace>,
-    finish: [Option<f32>; 2],
+    pub(super) finish: [Option<f32>; 2],
     base_boost: f32,
+    choices: Vec<super::super::shortcuts::Shortcut>,
+    detour: progress::Detour,
+    pub(super) recovery: recovery::Watch,
 }
 
 /// Follow the straighter exit first. On a closed district boundary, try different turns on the way there.
@@ -69,13 +72,18 @@ fn route_cost(route: &Route, net: &blackbox_roads::RoadNetwork, order: &RoadOrde
 }
 
 impl Leg {
+    fn reset_distance(&self) -> f32 {
+        (self.sample.player * 0.01 * self.route.length - 8.).max(0.)
+    }
+
     fn aim(&self, seat: usize) -> Vec3 {
         let gate = self.gates[self.index[seat]];
         gate.centre + gate.forward * 40.
     }
 
     pub(super) fn observe(&mut self, scene: &WorldScene, s: &mut RoadState, positions: [Vec3; 2]) -> Option<()> {
-        let net = scene.traffic.as_ref()?.road_graph().0;
+        let traffic = scene.traffic.as_ref()?;
+        let net = traffic.road_graph().0;
         self.time += s.dt;
         s.length = self.route.length;
         let before = self.finish;
@@ -87,10 +95,10 @@ impl Leg {
             let i = self.index[seat];
             // The navigator looks through the gate slightly early. Keep measuring
             // on the incoming road until the car actually passes the seam.
-            let mut hit = self.route.locate(net, p, i..i + 1)?;
+            let mut hit = progress::locate(net, &self.route, &self.choices, p, i)?;
             if i > 0
                 && hit.distance <= self.route.legs[i].start + 1.
-                && let Some(prev) = self.route.locate(net, p, i - 1..i)
+                && let Some(prev) = progress::locate(net, &self.route, &self.choices, p, i - 1)
                 && prev.distance >= self.route.legs[i].start - 40.
                 && prev.gap < hit.gap
             {
@@ -98,19 +106,35 @@ impl Leg {
             }
             let end = &self.route.legs[i];
             let touched = moved <= super::super::route::MAX_MOVE && self.gates[i].touches(self.last[seat], p);
-            if i + 1 == self.gates.len() {
-                if touched {
-                    self.finish[seat].get_or_insert(self.time);
-                }
-            } else if touched
-                || (hit.distance > end.start + end.length - 35. && hit.gap < 36. && hit.rise.abs() < 6.)
-                || (hit.distance > end.start + end.length - 220.
-                    && self
-                        .route
-                        .locate(net, p, i + 1..i + 2)
-                        .is_some_and(|next| next.gap < 15. && next.rise.abs() < 5. && next.gap + 12. < hit.gap))
+            if i + 1 < self.gates.len()
+                && (touched || (hit.distance > end.start + end.length - 35. && hit.gap < 36. && hit.rise.abs() < 6.))
             {
                 self.index[seat] += 1;
+            }
+            // A legal alternate can bypass the internal gate entirely. Prefer
+            // the active road at crossings and reject roads on another deck.
+            if (hit.gap > 26. || hit.rise.abs() >= 6.)
+                && i + 1 < self.gates.len()
+                && let Some(next) = self.route.locate(net, p, i + 1..self.gates.len())
+                && next.gap < 20.
+                && next.rise.abs() < 5.
+                && (next.gap + 12. < hit.gap || hit.rise.abs() >= 6.)
+                && (p - self.last[seat]).dot(next.forward) > 0.
+            {
+                self.index[seat] = next.leg;
+                hit = next;
+            }
+            if progress::wrong_level(hit.gap, hit.rise) {
+                s.wrong_level |= 1 << seat;
+                let last = [self.sample.player, self.sample.rival][seat];
+                hit.distance = hit.distance.min(last * 0.01 * s.length);
+            }
+            if seat == 0 && s.wrong_level & 1 == 0 {
+                self.detour.follow(traffic, &self.route, self.last[seat], p, self.time, &mut hit);
+            }
+            if let Some(fraction) = progress::crossing(*self.gates.last()?, self.last[seat], p) {
+                self.finish[seat].get_or_insert(self.time - (1. - fraction) * s.dt);
+                hit.distance = s.length;
             }
             self.last[seat] = p;
             s.progress[seat] = hit.distance;
@@ -148,6 +172,39 @@ impl Leg {
 }
 
 impl WorldScene {
+    /// Rejoin the same stretch even at a crossing or under a bridge. Back up
+    /// by the usual trail distance so a reset cannot advance the player.
+    pub(in crate::scenes::world) fn road_run_reset_spot(&self) -> Option<Spawn> {
+        let leg = self.race_mods.run.as_ref()?.leg.as_ref()?;
+        self.players.lead()?.pending_reset()?;
+        let traffic = self.traffic.as_ref()?;
+        let distance = leg.reset_distance();
+        let (near, _) = leg.route.point_at(traffic.road_graph().0, distance)?;
+        let (at, forward) = traffic.race_reset_spot(&leg.route, leg.route.leg_at(distance), &[], near)?;
+        let facing = space::to_render(forward.to_array());
+        Some(Spawn { position: space::to_render(at.to_array()), heading: facing.y.atan2(facing.x) })
+    }
+
+    /// Start a fresh movement sample after a successful reset. Never sweep a
+    /// gate along the jump. Ordinary teleports still cancel the run.
+    pub(in crate::scenes::world) fn road_run_reset_placed(&mut self, position: Vec3) {
+        let Some(leg) = self.race_mods.run.as_mut().and_then(|r| r.leg.as_mut()) else { return };
+        leg.detour = Default::default();
+        leg.last[0] = Vec3::from(space::to_physics(position));
+        leg.index[0] = leg.route.leg_at(leg.reset_distance());
+    }
+
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn trial_route(&mut self, order: &RoadOrder, start: Goal) -> Option<Route> {
+        let (_, fastest) = self.road_course(order, start)?;
+        if order.blocked == [[0; 2]; 3] {
+            return Some(fastest);
+        }
+        let (displayed, branches) = self.main_road(Arc::new(fastest), order);
+        println!("map {} m, {} alternate roads", displayed.length, branches.len());
+        Some((*displayed).clone())
+    }
+
     #[cfg(test)]
     pub(in crate::scenes::world) fn trial_point(&self, distance: f32) -> Option<(Vec3, Vec3)> {
         let run = self.race_mods.run.as_ref()?;
@@ -175,11 +232,9 @@ impl WorldScene {
         }
     }
 
-    pub(super) fn road_leg(&mut self, order: &RoadOrder, rating: f32) -> Option<Leg> {
+    fn road_course(&mut self, order: &RoadOrder, start: Goal) -> Option<(Vec<Gate>, Route)> {
         let meters = order.meters;
-        let start = pose(self)?;
         let t = self.traffic.as_mut()?;
-        let (_, rival, _) = t.racers().find(|r| r.0 == SLOT)?;
         let lines = self.scenery_groups.active_barriers(t.track_barriers());
         let open = SegmentFilter { open: true, ..Default::default() };
         let mut best = None;
@@ -199,6 +254,7 @@ impl WorldScene {
                 || route.legs.len() != gates.len()
                 || route.legs.iter().any(|l| l.missing() || l.length < 300. || l.length > 1800.)
                 || route.steps.iter().any(|p| !open.allows(graph.segment(p.segment)))
+                || route.steps.iter().any(|p| blocked(order, p.segment, p.node_ind))
             {
                 continue;
             }
@@ -211,9 +267,59 @@ impl WorldScene {
                 break;
             }
         }
-        let (gates, route) = best?;
-        let route = Arc::new(route);
-        t.set_racer_route(SLOT, route.clone());
+        best
+    }
+
+    /// Open-road runs don't own an event's marker list. Use the installed
+    /// shortcut markers and the same branch search as the race grid.
+    pub(super) fn main_road(
+        &self,
+        fastest: Arc<Route>,
+        order: &RoadOrder,
+    ) -> (Arc<Route>, Vec<super::super::shortcuts::Shortcut>) {
+        let Some(t) = self.traffic.as_ref() else { return (fastest, vec![]) };
+        let Some(data) = self.gameplay.as_ref() else { return (fastest, vec![]) };
+        let lines = self.scenery_groups.active_barriers(t.track_barriers());
+        let (main, mut choices) = super::super::shortcuts::plan(t, fastest.clone(), &data.shortcuts, &lines);
+        let net = t.road_graph().0;
+        let open = SegmentFilter { open: true, ..Default::default() };
+        // Markers belong to many events. Closing all of them at once can
+        // send a short leg around an entire district. Walk the search back
+        // to the last legal alternative of comparable length on each leg.
+        let usable = |i: usize, length: f32, steps: &[blackbox_roads::RouteStep]| {
+            let original = fastest.legs[i].length;
+            length <= original + (original * 0.25).min(250.)
+                && steps.iter().all(|s| !blocked(order, s.segment, s.node_ind) && open.allows(net.segment(s.segment)))
+        };
+        choices.retain(|branch| usable(branch.legs[0], branch.line.length, &branch.line.steps));
+        let mut restore = Vec::new();
+        for (i, leg) in main.legs.iter().enumerate() {
+            if usable(i, leg.length, &main.steps[leg.steps.clone()]) {
+                continue;
+            }
+            if let Some(branch) = choices.iter_mut().rev().find(|branch| branch.legs.contains(&i)) {
+                restore.push((i, branch.path.clone()));
+                branch.legs.retain(|&leg| leg != i);
+            } else if let Some(path) = fastest.leg_path(i) {
+                restore.push((i, path));
+            }
+        }
+        if restore.is_empty() {
+            return (main, choices);
+        }
+        choices.retain(|branch| !branch.legs.is_empty());
+        (Arc::new(t.splice_route(&main, &restore)), choices)
+    }
+
+    pub(super) fn road_leg(&mut self, order: &RoadOrder, rating: f32) -> Option<Leg> {
+        let start = pose(self)?;
+        let (gates, route) = self.road_course(order, start)?;
+        let fastest = Arc::new(route);
+        let (route, choices) = self.main_road(fastest.clone(), order);
+        let t = self.traffic.as_mut()?;
+        let (_, rival, _) = t.racers().find(|r| r.0 == SLOT)?;
+        // The driver can still take the original fast line.
+        t.set_racer_route(SLOT, fastest);
         let adaptive = self.career.handle.with(|c| c.settings.adaptive_difficulty()).unwrap_or_default();
         let phase = t.race_catch_up_phases(2)[SLOT];
         let glue = Glue::new(Context::Career { adaptive, boss: false }).with_phase(phase);
@@ -236,6 +342,25 @@ impl WorldScene {
             trace: None,
             finish: [None; 2],
             base_boost: order.base_boost,
+            choices,
+            detour: Default::default(),
+            recovery: recovery::Watch::new(order.recovery_delay),
         })
     }
+}
+
+fn blocked(order: &RoadOrder, segment: u16, toward: usize) -> bool {
+    order.blocked.iter().any(|&[id, mask]| id == segment && mask & (1 << toward) != 0)
+}
+
+#[test]
+fn road_run_closures_only_exclude_the_requested_directions() {
+    let mut order = RoadOrder::new(order::START);
+    assert!(!blocked(&order, 0, 0));
+    order.blocked = [[12, 1], [34, 3], [56, 2]];
+    assert!(blocked(&order, 12, 0));
+    assert!(!blocked(&order, 12, 1));
+    assert!(blocked(&order, 34, 0) && blocked(&order, 34, 1));
+    assert!(!blocked(&order, 56, 0));
+    assert!(blocked(&order, 56, 1));
 }

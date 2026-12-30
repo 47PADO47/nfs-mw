@@ -11,6 +11,49 @@ use nfsmw_modding::abi::road::phase;
 #[test]
 #[ignore = "requires installed data and NFSMW_ROAD_TRIAL_MODS pointing to the built street challenger mod root"]
 fn installed_road_run_autopilot() {
+    road_trials(false);
+}
+
+#[test]
+#[ignore = "requires installed data and NFSMW_ROAD_TRIAL_MODS pointing to the built street challenger mod root"]
+fn installed_road_run_reset() {
+    road_trials(true);
+}
+
+#[test]
+#[ignore = "requires installed Rockport roads"]
+fn installed_road_run_reset_routes() {
+    use blackbox_roads::Goal;
+    use glam::Vec3;
+    use nfsmw_modding::abi::road::{RoadOrder, order};
+
+    let (mut scene, mut renderer) = loaded_world_for("CARRERAGT");
+    if let Some(path) = std::env::var_os("NFSMW_ROAD_TRIAL_DETOUR") {
+        scene.check_road_detour(&std::fs::read_to_string(path).unwrap());
+    }
+    let start = Goal { position: Vec3::new(295.91, 114.15, 2616.), forward: Vec3::NEG_X };
+    for (meters, trap) in [(11400., 4268), (11100., 3665)] {
+        let mut request = RoadOrder::new(order::START);
+        request.meters = meters;
+        // Recreate the alternatives which led into the service road and the detour.
+        request.avoid = [[790., -875., 170.], [1866., -611., 90.]];
+        let original = scene.trial_route(&request, start).unwrap();
+        let hits_trap = |route: &blackbox_roads::Route| route.steps.iter().any(|s| s.segment == trap);
+        println!("route {trap} original {} enters={}", original.length, hits_trap(&original));
+        request.blocked = [[4268, 1], [3665, 3], [1228, 3]];
+        for areas in [request.avoid, [[4800., 930., 200.], [2755., 2195., 150.]]] {
+            request.avoid = areas;
+            let route = scene.trial_route(&request, start).unwrap();
+            println!("route {trap} filtered {} legs={}", route.length, route.legs.len());
+            assert!(route.steps.iter().all(|s| !matches!((s.segment, s.node_ind), (4268, 0) | (3665 | 1228, _))));
+            assert!((route.length - meters).abs() <= meters * 0.1);
+        }
+        assert!(hits_trap(&original));
+    }
+    scene.close(&mut renderer);
+}
+
+fn road_trials(reset: bool) {
     let root = std::env::var_os("NFSMW_ROAD_TRIAL_MODS").expect("folder containing street.challengers");
     let detail = std::env::var_os("NFSMW_ROAD_TRIAL_DETAIL").is_some();
     let list = std::env::var("NFSMW_ROAD_TRIAL_DRIVERS").unwrap_or("Kit,Val,Ace".into());
@@ -50,6 +93,9 @@ fn installed_road_run_autopilot() {
         let mut tail_ticks = 0;
         let mut latest = [0.; 2];
         let mut stopped = [0u32; 2];
+        let mut reset_from = None;
+        let mut rejoined = false;
+        let mut recovered = false;
         for frame in 0u32..30000 {
             if ticks > 0 && !finished && !reference.is_empty() {
                 let (d, speed) = sample_at(&reference, ticks as f32 * STEP);
@@ -70,8 +116,17 @@ fn installed_road_run_autopilot() {
                     scene.players.lead_mut().unwrap().place_reference(point, fwd, speed);
                 }
             }
+            let mut input = ActionState::default();
+            if reset && ticks == 598 {
+                scene.unattended.lend_car(None);
+            }
+            if reset && ticks == 600 {
+                let bindings = crate::input::Bindings::default();
+                input.update_for_test(&bindings, &[], &[], false);
+                input.update_for_test(&bindings, &[bevy_input::keyboard::KeyCode::KeyR], &[], false);
+            }
             mods.frame_start(STEP);
-            scene.update(&mut renderer, &ActionState::default(), STEP);
+            scene.update(&mut renderer, &input, STEP);
             let state = road_feed::state("street.challengers");
             let report = mods.scene_tick(STEP, 1., false);
             assert_eq!(report.faults, 0);
@@ -86,6 +141,9 @@ fn installed_road_run_autopilot() {
                     requested = true;
                 }
                 phase::CRUISING if state.gap <= 30. => {
+                    let mut marks = vec![];
+                    scene.race_blips(&mut marks);
+                    assert!(marks.iter().any(|b| b.style == crate::hud::CHALLENGER));
                     offered += 1;
                     if reference.is_empty() || state.ahead >= 6.8 || offered >= 420 {
                         mods.run_command("challenger", &["go"]).unwrap();
@@ -93,6 +151,22 @@ fn installed_road_run_autopilot() {
                 }
                 phase::RUNNING => {
                     ticks += 1;
+                    let drive = scene.players.lead().unwrap();
+                    if reset && ticks == 601 {
+                        assert!(drive.pending_reset().is_some(), "R did not schedule a reset");
+                        reset_from = Some(state.progress);
+                    }
+                    if drive.waiting_for_road().is_none()
+                        && let Some(before) = reset_from.take()
+                    {
+                        assert!(drive.sim().unwrap().reset_collision_active());
+                        assert_eq!(state.crossed, 0);
+                        assert!(state.progress[0] <= before[0] && state.progress[0] >= before[0] - 18.);
+                        assert!(state.deviation[0] < 25.);
+                        println!("reset {name} {before:?} -> {:?}", state.progress);
+                        scene.unattended.lend_car(Some(Autopilot { after_secs: 0., skill: 1. }));
+                        rejoined = true;
+                    }
                     let current = scene.guide.course_map().expect("fixed course");
                     assert_eq!(&current, course.get_or_insert_with(|| current.clone()));
                     let finish = scene.route_blip().unwrap().position;
@@ -100,8 +174,23 @@ fn installed_road_run_autopilot() {
                     let mut marks = vec![];
                     scene.race_blips(&mut marks);
                     let arrow = marks.iter().find(|m| m.style == crate::hud::RACER).unwrap();
+                    assert!(!marks.iter().any(|b| b.style == crate::hud::CHALLENGER));
                     let nose = scene.traffic.as_ref().unwrap().racer_heading(1).unwrap();
                     assert_eq!(arrow.heading, Some(nose));
+                    // Hold a rival at zero cruise speed to exercise the hidden
+                    // fallback without depending on a random traffic collision.
+                    if reset && ticks > 210 && !recovered {
+                        if latest[1] - state.progress[1] > 15. {
+                            assert!(state.gap >= 110. && state.crossed == 0);
+                            println!("recovered {name} {:?} -> {:?} at gap {}", latest, state.progress, state.gap);
+                            recovered = true;
+                        }
+                        if !recovered {
+                            let driver = scene.traffic.as_mut().unwrap().racer_mut(1).unwrap();
+                            driver.set_goal(None);
+                            driver.set_cruise_speed(0.);
+                        }
+                    }
                     latest = state.progress;
                     let ai_speed = scene.traffic.as_ref().unwrap().racers().next().unwrap().2;
                     if detail {
@@ -190,6 +279,7 @@ fn installed_road_run_autopilot() {
             }
         }
         assert!(finished && ticks > 0);
+        assert!(!reset || (rejoined && recovered));
         scene.close(&mut renderer);
     }
 }
@@ -201,6 +291,9 @@ fn reference_run() -> Vec<(f32, f32)> {
     let mut samples = Vec::new();
     for line in std::fs::read_to_string(path).unwrap().lines().skip(1) {
         let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        if row.get("result").is_some() {
+            continue;
+        }
         samples.push((row["seconds"].as_f64().unwrap() as f32, row["player_m"].as_f64().unwrap() as f32));
         if !row["player_finish"].is_null() {
             break;

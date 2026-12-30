@@ -35,7 +35,7 @@ installed aftermarket parts) and `performance` (0 stock, otherwise a minimum rat
 capped at 0.035 above the player's lowest rating before applying normal race matching). The car also matches any Junkman parts the player has where its catalog allows them.
 The host tries the requested offset first
 and looks for a clear road outside the camera and mirror. A positive `marker_radius` (up to 2000 m)
-shows a racer arrow within that range while cruising and throughout the run. The arrow follows
+shows a mint marker within that range while cruising and a race arrow throughout the run. The arrow follows
 the live car's heading. Zero leaves the marker to the caller. One fixed course feeds both maps, the direction arrow and the road trail.
 The destination is always the finish. Both cars progress through the route independently,
 and closed district roads stay closed.
@@ -54,6 +54,25 @@ START can also supply `avoid`, two optional circles in [map x, map y, radius] or
 A radius of zero disables a circle. Up to 2000 m is allowed. Route selection prefers
 another road when possible. This never changes the road network or closes a district.
 
+Use `blocked` on START to rule out up to three directed segments. Each pair holds a
+road segment id and a direction mask. Use 1 toward node 0, 2 toward node 1, 3 for both
+or 0 to ignore the entry. Only the course selection sees these exclusions. If no
+eligible course exists the run reports FAILED.
+
+The maps and trail use the main roads found by the game's shortcut search.
+The search considers markers from multiple events. When excluding another shortcut
+would add more than 25% or 250 meters to a leg, the guide keeps the last shorter option.
+Marked branches count on the same distance scale. A driver can still reach
+the finish from another road without touching every internal waypoint.
+Only movement across the finish line counts. A reset cannot sweep through it.
+
+On START, `recovery_delay` (6 to 60 seconds, 0 to disable) allows a driver
+making no forward progress to restart behind their current position. Both
+positions must be distant and outside the player's view and mirror.
+The `wrong_level` mask reports cars on a different deck from the course
+(bit 0 player, bit 1 rival). Sustained travel on a wrong deck permits
+recovery after half the delay and cannot earn forward progress.
+
 CLEAR sends the driver away without paying. The driver also leaves after FINISH.
 In free roam, a departing car must stay at least 260 m away and out of view for 1.5 seconds
 before its slot can be reused. Keep submitting orders while cruising and running.
@@ -69,17 +88,20 @@ When a car is present, `position` is the AI car, `gap` is the straight-line sepa
 `ahead` is the signed distance along the player's forward axis (positive ahead)
 and `accepted` indicates a press while the prompt was up. In a run, `length` is the actual road
 distance. `progress` and `deviation` are distances along and away from the route, player first.
-`crossed` latches the first car to touch the destination (1 player, 2 AI, 0 neither).
-A mod may finish early based on a lead or a clock. A teleport beyond the race movement limit cancels the run.
+`crossed` latches the first car across the finish line (1 player, 2 AI, 0 neither).
+A mod may finish early based on a lead or a clock. Resetting the player during a run keeps the
+course, clock and opponent, and places the car back along the route facing the finish.
+A teleport beyond the race movement limit cancels the run.
 The previous GPS guide returns when the driver is released.
 
 ## Optional local timing
 
 Set `NFSMW_ROAD_LOG_DIR` to a directory to record one local JSON Lines file per accepted run.
 The header includes the START title, vehicle ids, skill, performance settings, starting assistance and route length.
-Samples report both positions, speeds, distances and the player's signed lead in meters every
+Samples report both positions, speeds, distances, deviations and the player's signed lead in meters every
 half second, at route transitions, sharp speed drops and each finish crossing. Opponent controls,
 target speed and the last physics step's surface contact (kind and impulse per mass) help explain
 slowdowns. A contact between samples can be missed. A time stays null for a car that never crosses, including an outrun
 that ends early. The second driver has up to 20 seconds to finish after the result.
+On successful FINISH, a separate `result` row records the mod's FINISH line.
 Leaving the world ends timing. No files are created by default.

@@ -10,6 +10,10 @@ pub(super) struct Trace {
 }
 
 impl Trace {
+    pub(super) fn result(&mut self, text: &str) {
+        let _ = writeln!(self.file, "{}", serde_json::json!({"result":text}));
+    }
+
     pub(super) fn open(scene: &WorldScene, spawn: &RoadOrder, start: &RoadOrder, length: f32) -> Option<Self> {
         let dir = std::env::var_os("NFSMW_ROAD_LOG_DIR").filter(|p| !p.is_empty())?;
         let car = scene.players.lead()?;
@@ -53,8 +57,8 @@ impl Trace {
         self.last = leg;
         let [player, rival] = state.progress;
         let row = serde_json::json!({"seconds":time, "player_m":player,"opponent_m":rival,
-            "leg":leg, "finish":scene.route_blip().map(|b| b.position),
-            "player":scene.players.lead().map(|p|p.position().to_array()), "player_mps":state.speed,
+            "leg":leg, "finish":scene.route_blip().map(|b| b.position), "deviation":state.deviation,
+            "wrong_level":state.wrong_level,"player":scene.players.lead().map(|p|p.position().to_array()), "player_mps":state.speed,
             "opponent":space::to_render(position.to_array()).to_array(), "opponent_mps":speed,
             "brake":ai.brake,"gas":ai.throttle,"steering":ai.steering,"target_mps":ai.target_speed,
             "nos":ai.nitrous,"force":ai.catch_up_force,"stand_in":ai.stand_in,"contact":contact,

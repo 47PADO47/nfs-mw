@@ -24,6 +24,8 @@ const SLOT: usize = 1;
 
 mod actor;
 mod course;
+mod progress;
+mod recovery;
 mod trace;
 pub(super) use actor::Departure;
 use course::Leg;
@@ -123,7 +125,11 @@ impl WorldScene {
         if run.leg.is_none() && self.players.lead()?.position().distance(at) > run.spawn.marker_radius {
             return None;
         }
-        Some(super::blips::racer_blip(at, traffic.racer_heading(SLOT)))
+        let mut mark = super::blips::racer_blip(at, traffic.racer_heading(SLOT));
+        if run.leg.is_none() {
+            mark.style = crate::hud::CHALLENGER;
+        }
+        Some(mark)
     }
 
     fn on_road(&self, running: bool) -> bool {
@@ -145,9 +151,14 @@ impl WorldScene {
         {
             return false;
         }
-        let Some(d) = self.players.lead().filter(|d| d.has_sim() && d.waiting_for_road().is_none()) else {
+        let Some(d) = self.players.lead().filter(|d| d.has_sim()) else {
             return false;
         };
+        // Physics queues a reset for a later frame. Only a race already in
+        // progress may keep its slot during that wait.
+        if d.waiting_for_road().is_some() && !(running && d.pending_reset().is_some()) {
+            return false;
+        }
         let Some(t) = self.traffic.as_ref() else { return false };
         if t.is_busted() {
             return false;
@@ -314,6 +325,9 @@ impl WorldScene {
                         }
                         s.heat = heat;
                     }
+                    if let Some(trace) = run.leg.as_mut().and_then(|leg| leg.trace.as_mut()) {
+                        trace.result(c.line.text().unwrap_or_default());
+                    }
                     return Some(false);
                 }
                 _ => {}
@@ -324,6 +338,7 @@ impl WorldScene {
         }
         run.observe(self, s)?;
         if let Some(leg) = run.leg.as_mut() {
+            leg.recover(self, s);
             leg.steer(self)?;
             self.guide.follow_course(s.progress[0]);
         }

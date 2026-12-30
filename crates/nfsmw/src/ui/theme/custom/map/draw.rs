@@ -96,6 +96,7 @@ fn look(kind: MarkKind) -> (Shape, &'static str) {
         MarkKind::Checkpoint => (Shape::Dot(4.0), token_keys::GUIDE),
         MarkKind::SpeedTrap => (Shape::Dot(4.0), token_keys::CAUTION),
         MarkKind::Racer => (Shape::Dot(4.0), token_keys::LINE_MINOR),
+        MarkKind::Challenger => (Shape::Target(10.0), token_keys::SUCCESS),
         MarkKind::Target => (Shape::Diamond(7.0), token_keys::GUIDE),
         MarkKind::Race => (Shape::Diamond(6.0), token_keys::SECONDARY),
         MarkKind::SafeHouse => (Shape::Square(6.0), token_keys::SUCCESS),
@@ -119,7 +120,10 @@ pub fn draw_marks(
     out: &mut Vec<Box<dyn Component>>,
 ) {
     for mark in marks {
-        let projected = stage.view.to_screen(mark.at);
+        let mut projected = stage.view.to_screen(mark.at);
+        if mark.kind == MarkKind::Challenger {
+            projected = crate::hud::offer_position(projected, stage.view.centre, stage.scale);
+        }
         let (held, past) = pin(projected, stage.view.centre, stage.inner);
         let (at, edge) = match mark.kind.pinned() {
             true if mark.kind == MarkKind::SpeedTrap => (held, blackbox_minimap::rim_alpha(past)),
@@ -161,12 +165,14 @@ fn icon_part(
     let Some(icon) = icons::find(art.tree, &name) else { return false };
     let package = [icon.colour[0], icon.colour[1], icon.colour[2], 255];
     let colour = match mark.kind {
+        MarkKind::Challenger => crate::hud::CHALLENGER_TINT,
         MarkKind::NextCheckpoint | MarkKind::Checkpoint | MarkKind::Target => colour(cx, token_keys::GUIDE),
         MarkKind::Cop => icons::tint(mark.kind, mark.variant, art.tick(), cx.skin).unwrap_or(package),
         _ if package[..3] == [255; 3] => icons::tint(mark.kind, mark.variant, art.tick(), cx.skin).unwrap_or(package),
         _ => package,
     };
     let gain = match mark.kind {
+        MarkKind::Challenger => 1.25,
         MarkKind::NextCheckpoint => NEXT_GAIN,
         _ => 1.0,
     };

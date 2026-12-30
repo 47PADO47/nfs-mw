@@ -27,7 +27,7 @@ impl Departure {
 }
 
 impl WorldScene {
-    fn road_car_visible(&self, at: Vec3) -> bool {
+    pub(super) fn road_car_visible(&self, at: Vec3) -> bool {
         let aspect = self.drawn_aspect.max(self.physics_aspect).max(16. / 9.);
         if visible(&self.gameplay_lens(aspect), at) || visible(&self.simulation_lens(aspect), at) {
             return true;

@@ -38,6 +38,7 @@ pub fn object(kind: MarkKind, variant: u8) -> Option<String> {
         MarkKind::SpeedTrap if variant == CAMERA => Some("SPEED_TRAP_CAM_0".to_owned()),
         MarkKind::SpeedTrap => Some(format!("{}0", RACE_ICONS[5])),
         MarkKind::Racer => Some(format!("MMICON_AIRACER_{}", variant % RACER_ICONS)),
+        MarkKind::Challenger => Some("MMICON_AIRACER_0".to_owned()),
         MarkKind::Race => Some(format!("{}0", RACE_ICONS.get(usize::from(variant)).unwrap_or(&RACE_ICONS[0]))),
         MarkKind::SafeHouse => Some("SAFEHOUSEINDICATOR_0".to_owned()),
         MarkKind::Shop => Some(match variant == CAR_LOT {

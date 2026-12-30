@@ -38,6 +38,7 @@ pub enum MarkKind {
     Checkpoint,
     SpeedTrap,
     Racer,
+    Challenger,
     /// The end of the GPS route.
     Target,
     /// A discovered race start.
@@ -140,6 +141,7 @@ fn race(hud: &HudState, out: &mut Vec<Mark>) {
                 MarkKind::SpeedTrap
             }
             style if style == RACER => MarkKind::Racer,
+            crate::hud::CHALLENGER => MarkKind::Challenger,
             _ => continue,
         };
         let is_next = next.is_some_and(|at| distance(at, blip.position) < SAME_PLACE_M);

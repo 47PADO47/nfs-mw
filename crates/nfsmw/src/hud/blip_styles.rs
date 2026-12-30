@@ -7,6 +7,24 @@ use super::cop_blip;
 
 pub const COP: &str = "cop";
 pub const RACER: &str = "racer";
+/// A nearby free-roam driver with an offer. Shares the car icon pool.
+pub const CHALLENGER: &str = "challenger";
+pub const CHALLENGER_TINT: [u8; 4] = [62, 255, 207, 255];
+
+/// Keep an offer readable when the two cars are side by side. Only the
+/// screen-space icon moves, along the bearing to the approaching car.
+pub(crate) fn offer_position(at: glam::Vec2, player: glam::Vec2, scale: f32) -> glam::Vec2 {
+    let delta = at - player;
+    player + delta.try_normalize().unwrap_or(glam::Vec2::Y) * delta.length().max(15. * scale)
+}
+
+#[test]
+fn road_run_offer_stays_clear_of_the_player_arrow() {
+    use glam::Vec2;
+    let origin = Vec2::new(0., 8.);
+    assert_eq!(offer_position(origin + Vec2::X, origin, 1.), origin + 15. * Vec2::X);
+    assert_eq!(offer_position(origin - 30. * Vec2::Y, origin, 1.), origin - 30. * Vec2::Y);
+}
 pub const CHECKPOINT: &str = "checkpoint";
 pub const GPS: &str = "gps";
 pub const HELICOPTER: &str = "helicopter";

@@ -55,6 +55,11 @@ pub struct RoadOrder {
     pub avoid: [[f32; 3]; 2],
     /// START adds this much skill on top of catch-up, ramping in over five seconds.
     pub base_boost: f32,
+    /// START excludes directed road segments [id, mask]. Bits 0 and 1
+    /// block travel toward the corresponding end of the segment.
+    pub blocked: [[u16; 2]; 3],
+    /// START: seconds without forward progress before a hidden recovery, or zero to disable.
+    pub recovery_delay: f32,
 }
 
 impl RoadOrder {
@@ -79,6 +84,8 @@ impl RoadOrder {
             ease_off: 0.,
             avoid: [[0.; 3]; 2],
             base_boost: 0.,
+            blocked: [[0; 2]; 3],
+            recovery_delay: 0.,
         }
     }
 }
@@ -102,6 +109,8 @@ pub struct RoadState {
     pub crossed: u32,
     /// Signed separation along the player's forward axis. Positive is ahead.
     pub ahead: f32,
+    /// Bit 0 player, bit 1 rival. Near the route but on another road level.
+    pub wrong_level: u32,
 }
 
 impl Default for RoadState {
@@ -121,6 +130,7 @@ impl Default for RoadState {
             deviation: [0.; 2],
             crossed: 0,
             ahead: 0.,
+            wrong_level: 0,
         }
     }
 }

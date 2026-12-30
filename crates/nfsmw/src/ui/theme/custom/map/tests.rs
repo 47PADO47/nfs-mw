@@ -279,6 +279,16 @@ fn the_turn_rounds_the_distance_in_the_players_unit() {
 }
 
 #[test]
+fn road_run_offer_has_a_distinct_mark_with_the_live_heading() {
+    let blip = MapBlip { style: crate::hud::CHALLENGER, position: [15., 3.], active: true, heading: Some([1., 0.]) };
+    let shown = marks(&HudState { blips: vec![blip], ..Default::default() });
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].kind, MarkKind::Challenger);
+    assert_eq!(shown[0].heading, blip.heading);
+    assert!(super::icons::object(shown[0].kind, 0).is_some());
+}
+
+#[test]
 fn a_mark_carries_the_variant_and_heading_of_the_games_icon() {
     let place = |kind| NavMarker { kind, position: [1.0, 2.0], name: None, discovered: true };
     let markers = vec![

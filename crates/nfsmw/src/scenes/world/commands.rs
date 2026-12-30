@@ -219,6 +219,10 @@ fn repair(scene: &mut WorldScene) -> Result<String, String> {
 
 fn reset(scene: &mut WorldScene) -> Result<String, String> {
     let drive = scene.players.lead_mut().ok_or("not driving (use the drive command)")?;
+    if scene.guide.course_map().is_some() && drive.request_reset() {
+        scene.view = View::Chase;
+        return Ok("back on the race route".into());
+    }
     let at = drive.position();
     let heading = drive.heading();
     drive.respawn_near([at.x, at.y], Some(heading));

@@ -73,6 +73,8 @@ fn valid(c: &RoadOrder) -> bool {
         }
         order::START => {
             (500.0..=16000.0).contains(&c.meters)
+                && c.blocked.iter().all(|&[_, mask]| mask <= 3)
+                && (c.recovery_delay == 0. || (6.0..=60.).contains(&c.recovery_delay))
                 && c.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r))
         }
         order::FINISH => (0.0..=4.0).contains(&c.heat),
@@ -142,6 +144,9 @@ mod tests {
         assert!(!valid(&run));
         let mut run = RoadOrder::new(order::START);
         run.meters = 8000.;
+        run.blocked[0] = [12, 4];
+        assert!(!valid(&run));
+        run.blocked[0] = [12, 3];
         for boost in [-0.1, 1.1, f32::NAN] {
             run.base_boost = boost;
             assert!(!valid(&run));
