@@ -169,6 +169,10 @@ fn exposed_streaks_ignore_background_motion_only_in_front_of_the_wall() {
     };
     assert_eq!(contrast(&picture, 38), 255, "the exposed stripe stays sharp");
     assert!(contrast(&picture, 204) < 110, "a hidden streak cannot cut a hole in the blur");
+    layer.drifting_streaks.push(0..6);
+    let drifting = with_streaks(&gpu, wish, frame, &layer);
+    assert!(contrast(&drifting, 38) < 110, "drifting embers take the full scene blur");
+    layer.drifting_streaks.clear();
     let wide = with_streaks(&gpu, wish, TemporalFrame { fov_y: 1.0, ..frame }, &layer);
     assert!(contrast(&wide, 38) < 110, "a wide light ribbon lets the road move through it");
 }
@@ -218,4 +222,30 @@ fn a_point_on_the_car_is_found_where_the_car_was() {
     assert!(through(&block.in_car, seen).distance(mark) < 0.02);
     let was = frame.previous.project_point3(before.transform_point3(mark));
     assert!(through(&block.with_car, seen).truncate().distance(was.truncate()) < 1e-3);
+}
+
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn a_jet_without_a_player_keeps_its_bright_root_but_leaves_the_tip_and_road_moving() {
+    let _lock = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let wish = MotionBlur { exposure: 1.0 / 60.0, frame_time: 1.0 / 60.0, camera_turns: 1.0, car: None };
+    let frame = TemporalFrame { reset: false, ..temporal_frame() };
+    let road = blurred(&gpu, wish, frame);
+    let mut layer = blackbox_gfx::EffectLayer::default();
+    // In this identity view the pipe projects to (46, 96) and the tip to (46, 32).
+    let location = Vec3::new(-0.64, 0.0, 0.02);
+    layer.flames.push(blackbox_gfx::FlameVolume {
+        texture: blackbox_gfx::TextureHandle::from_raw(1),
+        to_world: Mat4::from_translation(location) * Mat4::from_scale(Vec3::new(0.35, 1.0, 0.35)),
+        time: 0.0,
+        seed: 0.0,
+        blue: true,
+        intensity: 1.0,
+        appearance: Default::default(),
+    });
+    let jet = with_streaks(&gpu, wish, frame, &layer);
+    let at = |y: usize| y * SIZE.0 as usize + 46;
+    assert!(jet[at(96)][1] > road[at(96)][1] + 30, "the bright stripe at the pipe stays distinct");
+    assert!(jet[..at(48)] == road[..at(48)], "no sharp footprint at or past the tip");
 }

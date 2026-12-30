@@ -29,6 +29,8 @@ struct Source {
     brightness: f32,
     age: f32,
     presented: bool,
+    /// Gas shed by a sustained jet catches the air and takes the scene's motion blur.
+    drifting: bool,
 }
 
 impl Sprays {
@@ -58,6 +60,7 @@ impl Sprays {
             brightness: f32::from(style.brightness) / 100.0,
             age: 0.0,
             presented: false,
+            drifting: false,
         });
     }
 
@@ -68,7 +71,17 @@ impl Sprays {
         }
         self.serial = self.serial.wrapping_add(1);
         let seed = self.serial.wrapping_mul(0x9e37_79b9);
-        self.push(Source { pose, velocity, seed, count, vigour: 1.7, brightness: 1.3, age: 0.0, presented: true });
+        self.push(Source {
+            pose,
+            velocity,
+            seed,
+            count,
+            vigour: 1.7,
+            brightness: 1.3,
+            age: 0.0,
+            presented: true,
+            drifting: true,
+        });
     }
 
     #[cfg(test)]
@@ -195,10 +208,14 @@ impl Enhanced {
         // Fixed-camera captures rebase the displayed car after stepping it.
         let offset = self.visual_position.map_or(Vec3::ZERO, |p| self.pose.w_axis.truncate() - p);
         for source in &self.sparks.live {
+            let start = layer.streaks.len();
             for index in 0..source.count {
                 if let Some(ember) = Ember::sample(source, pipes, index, offset) {
                     ember.draw(world, camera, forward, source.brightness, layer);
                 }
+            }
+            if source.drifting && layer.streaks.len() > start {
+                layer.drifting_streaks.push(start..layer.streaks.len());
             }
         }
     }

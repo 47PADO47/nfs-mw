@@ -1,5 +1,5 @@
-//! Streaks have already integrated their exposure. Jets follow the emitter instead of the road.
-//! Rasterise their footprints into the velocity pass only, leaving the upscaler's vectors alone.
+//! Keep already exposed streaks sharp. Reduce the exposure of hot gas only close to its
+//! nozzle. The underlying scene keeps both its depth and its velocity.
 use blackbox_gfx::{EffectLayer, EffectVertex, FlameVolume};
 use glam::Vec3;
 
@@ -43,8 +43,16 @@ impl Emitters {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: super::FORMAT,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
+                        // Overlapping footprints use the shortest exposure. Never replace the road vector.
+                        blend: Some(wgpu::BlendState {
+                            color: wgpu::BlendComponent::REPLACE,
+                            alpha: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::One,
+                                operation: wgpu::BlendOperation::Min,
+                            },
+                        }),
+                        write_mask: wgpu::ColorWrites::ALPHA,
                     })],
                 }),
                 multiview_mask: None,
@@ -54,31 +62,25 @@ impl Emitters {
         Self { vertices: Vec::new(), buffer: InstanceBuffer::new(device), pipeline }
     }
 
-    pub fn upload(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        layer: &EffectLayer,
-        car: Option<blackbox_gfx::SharpCar>,
-    ) {
+    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layer: &EffectLayer) {
         self.vertices.clear();
-        if let Some(car) = car.filter(|_| !layer.flames.is_empty()) {
-            let local = car.to_world.inverse();
-            for flame in &layer.flames {
-                let nozzle = match flame.appearance.fireball {
-                    Some(ball) => ball.nozzle,
-                    None => flame.to_world.transform_point3(Vec3::NEG_Y * 0.5),
-                };
-                if local.transform_point3(nozzle).abs().cmple(car.half).all() {
-                    jet(&mut self.vertices, flame);
-                }
+        for flame in &layer.flames {
+            jet(&mut self.vertices, flame);
+        }
+        let mut start = 0;
+        for range in &layer.drifting_streaks {
+            if range.start < start || range.end > layer.streaks.len() || range.is_empty() {
+                continue;
             }
+            self.streaks(&layer.streaks[start..range.start]);
+            start = range.end;
         }
-        // Already exposed streaks win over a jet if the two cross.
-        for v in &layer.streaks {
-            self.vertices.push(EffectVertex { detail: [0.0, v.detail[1]], ..*v });
-        }
+        self.streaks(&layer.streaks[start..]);
         self.buffer.upload(device, queue, &self.vertices);
+    }
+
+    fn streaks(&mut self, vertices: &[EffectVertex]) {
+        self.vertices.extend(vertices.iter().map(|v| EffectVertex { detail: [0.0; 2], ..*v }));
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -91,22 +93,22 @@ impl Emitters {
     }
 }
 
-// Cover the bright stream with overlapping discs along its centreline. The whole bounding box
-// would leave a sharp rectangle of road around the much narrower, bending jet.
+// Follow only the first part of the jet, where the flow is still attached to the pipe.
+// Further out the gas and its embers take the same exposure as the passing scene.
 fn jet(vertices: &mut Vec<EffectVertex>, volume: &FlameVolume) {
     let a = &volume.appearance;
     if !volume.blue || volume.intensity <= 0.0 || a.billow.is_some() {
         return;
     }
     let world = volume.to_world;
-    for i in 0..=12 {
-        let t = i as f32 / 12.0;
+    for i in 0..12 {
+        let t = i as f32 / 24.0;
         let (point, radius) = match a.fireball {
             Some(ball) => {
                 if t < ball.back || t > ball.front {
                     continue;
                 }
-                let spread = (t * 3.0).min(1.0);
+                let spread = (t * 1.6).min(1.0);
                 (ball.nozzle + ball.along(t), ball.nozzle_radius + (ball.radius - ball.nozzle_radius) * spread)
             }
             None => {

@@ -34,7 +34,6 @@ const GENERATED: f32 = 0.5;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
     current: [f32; 16],
-    previous: [f32; 16],
     turned: [f32; 16],
     with_car: [f32; 16],
     in_car: [f32; 16],
@@ -221,7 +220,7 @@ impl PostChain {
         layer: &blackbox_gfx::EffectLayer,
     ) {
         if let Some(blur) = &mut self.motion_blur {
-            blur.emitters.upload(device, queue, layer, blur.wish.car);
+            blur.emitters.upload(device, queue, layer);
         }
     }
 
@@ -264,7 +263,6 @@ fn uniforms(
     };
     Uniforms {
         current: frame.unjittered.to_cols_array(),
-        previous: frame.previous.to_cols_array(),
         turned: narrow(previous * direction * to_world),
         with_car,
         in_car,

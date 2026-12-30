@@ -40,10 +40,10 @@ Moving glass and lettering use the part's previous transform in the shared motio
 depth image with opaque depth and keeps the nearest visible layer. Texture gaps leave the background vector intact. The
 lighting passes still use opaque surfaces. Detached parts have their own identities from the frame they break free.
 
-The velocity pass draws the already exposed streaks again to exclude them from the gather. It approximates the player's
-nitrous jet with discs along the visible path. Gas samples only other gas, following the exhaust with a little lag towards
-the tip. The maximum length is 0.5% of the image height. These effect footprints never enter the upscaler's vectors.
-Other particles still use background motion. Rain is drawn after blur because its streaks already include camera motion
+The velocity pass excludes already exposed impact streaks from the gather. For each car, it shortens the exposure
+at the bright core of the nitrous jet, fading smoothly to the full shutter along the flame and across its edges.
+The tip and drifting embers take the scene's motion. The road retains its velocity and depth throughout.
+These exposure changes apply only to Modern blur. Rain is drawn after blur because its streaks already include camera motion
 (`rain_after` in `gpu/post/mod.rs`).
 
 The tiles and the weights follow McGuire et al., *A Reconstruction Filter for Plausible Motion Blur* (2012), and Guertin et al.,
