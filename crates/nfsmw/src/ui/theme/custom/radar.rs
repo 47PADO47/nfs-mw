@@ -21,6 +21,8 @@ use crate::ui::theme::original::{FengSubtree, FrameCell};
 
 /// Dimensions at HUD scale 1, in the 480-unit canvas.
 const HEIGHT: f32 = 22.0;
+/// Enlarge the dial and lights around their shared centre without moving the mirror or race calls.
+const DETECTOR_SCALE: f32 = 1.18;
 const GAP: f32 = 9.8;
 const PITCH: f32 = 4.3;
 const LIGHT_Z: f32 = 53.0;
@@ -223,7 +225,7 @@ fn edge(parts: &Parts<'_>) -> Rgba {
 
 /// The pointer pivots about the centre of this arc, just below the rows.
 fn dial(parts: &mut Parts<'_>, centre: Vec2, tint: Rgba, opacity: f32) {
-    let unit = parts.scale();
+    let unit = parts.scale() * DETECTOR_SCALE;
     let pivot = centre + Vec2::Y * 4.0 * unit;
     for (width, colour, z) in [(1.48, fade(edge(parts), opacity), EDGE_Z), (0.78, tint, LIGHT_Z)] {
         if let Some(line) = arc(pivot, 7.55 * unit, (-82.0, 82.0), width * unit, (colour, z)) {
@@ -233,7 +235,7 @@ fn dial(parts: &mut Parts<'_>, centre: Vec2, tint: Rgba, opacity: f32) {
 }
 
 fn pointer(parts: &mut Parts<'_>, centre: Vec2, angle: f32, tint: Rgba) {
-    let unit = parts.scale();
+    let unit = parts.scale() * DETECTOR_SCALE;
     let bearing = angle.clamp(-45.0, 45.0);
     let at = centre + (Vec2::Y * 4.0 + way(bearing) * 5.7) * unit;
     let shadow = edge(parts);
@@ -247,7 +249,7 @@ fn pointer(parts: &mut Parts<'_>, centre: Vec2, angle: f32, tint: Rgba) {
 /// A camera holds two unbroken lines. A police sweep runs out from the centre, with a shorter lower row.
 /// Within 65 m the outer lights stay dimly lit between sweeps.
 fn lights(parts: &mut Parts<'_>, centre: Vec2, target: RadarTarget, range: Range, reveal: f32, rows: [Rgba; 2]) {
-    let unit = parts.scale();
+    let unit = parts.scale() * DETECTOR_SCALE;
     let columns = range.columns();
     let near = range == Range::VeryClose;
     let ink = edge(parts);
