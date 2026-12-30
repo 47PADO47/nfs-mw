@@ -23,6 +23,7 @@ pub mod phase {
     pub const SAVED: u32 = 5;
     pub const FAILED: u32 = 6;
     pub const BUSY: u32 = 7;
+    pub const DEPARTING: u32 = 8;
 }
 
 #[repr(C)]
@@ -41,6 +42,17 @@ pub struct RoadOrder {
     pub meters: f32,
     pub cash: u32,
     pub heat: f32,
+    /// Zero for stock, 1..=8 select repeatable aftermarket combinations.
+    pub style: u32,
+    /// Match the race equipment to the player's ratings with this minimum.
+    pub performance: f32,
+    /// Idle visibility range for a direction-aware racer marker. Zero disables the marker.
+    pub marker_radius: f32,
+    /// Fractions of normal career catch-up and slowdown, set on START and DISPLAY.
+    pub catch_up: f32,
+    pub ease_off: f32,
+    /// START can prefer routes outside two circles (render x, y, radius in meters). Zero disables a circle.
+    pub avoid: [[f32; 3]; 2],
 }
 
 impl RoadOrder {
@@ -58,6 +70,12 @@ impl RoadOrder {
             meters: 0.,
             cash: 0,
             heat: 0.,
+            style: 0,
+            performance: 0.,
+            marker_radius: 0.,
+            catch_up: 0.,
+            ease_off: 0.,
+            avoid: [[0.; 3]; 2],
         }
     }
 }
@@ -79,6 +97,8 @@ pub struct RoadState {
     pub deviation: [f32; 2],
     /// 0 neither, 1 player, 2 AI.
     pub crossed: u32,
+    /// Signed separation along the player's forward axis. Positive is ahead.
+    pub ahead: f32,
 }
 
 impl Default for RoadState {
@@ -97,6 +117,7 @@ impl Default for RoadState {
             progress: [0.; 2],
             deviation: [0.; 2],
             crossed: 0,
+            ahead: 0.,
         }
     }
 }

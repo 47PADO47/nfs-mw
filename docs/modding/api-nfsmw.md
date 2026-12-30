@@ -11,7 +11,7 @@ including the cop tables: `cop_table_get` reads a wave (a wave a mod set first, 
 `ATTRIBUTES.BIN` once the layers are in place) and `cop_table_set` keeps a wave for the session. A set wave takes effect
 on the next chase that starts; a chase that is running keeps its rows. The chase loads the cop car of every name in the
 waves it uses, the mods' cars too, before the first wave; a car that does not load is logged and its entries are left out
-of that chase. `nfsmw.races` runs over the world's races (see [Races](#races-nfsmwraces-02)). The roadblocks, spikes, the helicopter calls and the rest of the pursuit tables are not wired yet. The
+of that chase. `nfsmw.races` runs over the world's races (see [Races](#races-nfsmwraces-03)). The roadblocks, spikes, the helicopter calls and the rest of the pursuit tables are not wired yet. The
 **career** (cash, bounty, rap sheet, blacklist, milestones, stage, garage, current car) runs over the career being
 played: a call outside career mode answers `BB_ERR_NOT_READY`. The calls with no state behind them (safe houses, shops,
 giving and taking cars, saving, milestone registration) still answer `BB_ERR_UNSUPPORTED`; see [Career](#career-nfsmwcareer).
@@ -23,10 +23,10 @@ sketches below, are in [Original career rules](#original-career-rules). The wire
 |---|---|---|
 | `nfsmw.pursuit` | 0.1 | pursuit state, heat, cops, support, cop tables |
 | `nfsmw.career` | 0.2 | cash, bounty, rap sheet, blacklist, milestones, stage, garage, current car (safe houses and shops not yet) |
-| `nfsmw.races` | 0.2 | race events, custom races, [open-road drivers](road-runs.md) |
+| `nfsmw.races` | 0.3 | race events, custom races, [open-road drivers](road-runs.md) |
 
 The wire numbers and the status of each entry are in [Wire numbers and status](#wire-numbers-and-status-01)
-below (pursuit at 0.1, career and races at 0.2). An entry that is not listed there is not in its interface's version; it
+below (pursuit at 0.1, career at 0.2, races at 0.3). An entry that is not listed there is not in its interface's version; it
 is appended in a later minor once the game can do it.
 
 ## Pursuit and heat (`nfsmw.pursuit`)
@@ -268,13 +268,13 @@ the table is the plan.
 Code: `crates/nfsmw-modding` (`abi`, `host`, `sdk`). Each table is `#[repr(C)]` and starts with `head: BbIface` and `ctx`.
 Its functions are `Option<fn>` slots, so the `n`th function (0 based) sits at byte `16 + 8 n`. Every record and payload
 starts with `size`, the bytes its writer filled in. Functions take `ctx` first and return a `BbStatus`; the statuses are
-the `BB_ERR_*` of `blackbox-modding`. Pursuit and races are at 0.1, career at 0.2. Those are interface versions, not the ABI version.
+the `BB_ERR_*` of `blackbox-modding`. Pursuit is at 0.1, career at 0.2 and races at 0.3. Those are interface versions, not the ABI version.
 
 | Interface | Id | Version | Table size (bytes) |
 |---|---|---|---|
 | Pursuit | `nfsmw.pursuit` | 0.1 | 88 |
 | Career | `nfsmw.career` | 0.2 | 328 |
-| Races | `nfsmw.races` | 0.2 | 120 |
+| Races | `nfsmw.races` | 0.3 | 120 |
 
 Limits the host checks: heat levels `1..=10`; at most 64 cop records in one wave; at most 256 checkpoints in one race.
 Names are inline (`BbName { len: u32, bytes: [u8; 128] }`), so no pointer the host keeps outlives a call.
@@ -370,9 +370,10 @@ lists of `BbRapSheet`, `BbRival` and `BbMilestone` are [unconfirmed] against the
 Not in 0.2: the career events (`BountyChanged`, `CashChanged`, `MilestoneCompleted`, the blacklist, safe-house and shop
 events, the save events) and the cancelable purchase request.
 
-### Races (`nfsmw.races` 0.2)
+### Races (`nfsmw.races` 0.3)
 
 Version 0.2 appends `road_state` and `road_order` for [open-road drivers](road-runs.md).
+Version 0.3 adds appearance, equipment matching, signed distance, live racer arrows, career catch-up controls and departure to those records.
 
 The slots run over the world's races (`modding/backends/races.rs`, `modding/races_feed.rs`, `scenes/world/race/mods.rs`).
 The world publishes the list, the running race and the results each frame; a call reads the last snapshot, so a call

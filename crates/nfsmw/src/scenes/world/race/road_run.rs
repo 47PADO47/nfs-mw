@@ -22,12 +22,11 @@ use std::sync::Arc;
 
 const SLOT: usize = 1;
 
-pub(super) struct Leg {
-    route: Arc<Route>,
-    finish: Gate,
-    last: [Vec3; 2],
-    time: f32,
-}
+mod actor;
+mod course;
+mod trace;
+pub(super) use actor::Departure;
+use course::Leg;
 
 fn pose(scene: &WorldScene) -> Option<Goal> {
     let car = scene.players.lead()?;
@@ -57,113 +56,15 @@ fn along(traffic: &TrafficWorld, start: Goal, meters: f32, seed: u64) -> Option<
     Some(Goal { position: nav.position, forward: nav.forward * sign })
 }
 
-impl WorldScene {
-    pub(super) fn road_aim(&self, skill: f32) -> Option<crate::scenes::world::ai::RaceAim> {
-        let leg = self.race_mods.run.as_ref()?.leg.as_ref()?;
-        Some(crate::scenes::world::ai::RaceAim {
-            goal: Some(leg.finish.centre + leg.finish.forward * 15.),
-            leg: Some(0),
-            route: Some(leg.route.clone()),
-            skill,
-        })
-    }
-
-    fn put_driver(&mut self, model: &str, skill: f32, offset: f32, speed: f32) -> Option<bool> {
-        let start = pose(self)?;
-        let drive = self.players.lead()?;
-        let traffic = self.traffic.as_mut()?;
-        match traffic.racer_model_state(model) {
-            ModelState::Pending => {
-                traffic.request_racer_model(model);
-                return Some(false);
-            }
-            ModelState::Failed => return None,
-            ModelState::Loaded => {}
-        }
-        let spot = along(traffic, start, offset, 0)?;
-        let dir = space::to_render(spot.forward.to_array());
-        let spawn = Spawn { position: space::to_render(spot.position.to_array()), heading: dir.y.atan2(dir.x) };
-        if spot.position.distance(start.position) < 7.
-            || spot.forward.dot(start.forward) < 0.45
-            || traffic.car_census().iter().any(|(_, pos, _, _)| pos.distance(spawn.position) < 7.)
-        {
-            return Some(false);
-        }
-        let spec = RacerSpawn {
-            id: SLOT,
-            model: model.into(),
-            physics: None,
-            spawn,
-            ai: nfsmw_data::pursuit::ai_vehicle(self.physics.database(), model),
-            player: drive.ai_performance(),
-            player_nitrous: drive.nitrous_hardware(),
-            bias: [0.3; 3],
-            base_skill: skill,
-            speed,
-            held: false,
-            person: None,
-        };
-        traffic.spawn_racer(&spec, self.residency.collision(), &self.physics.surfaces).then_some(true)
-    }
-
-    fn road_leg(&mut self, meters: f32) -> Option<Leg> {
-        let start = pose(self)?;
-        let traffic = self.traffic.as_ref()?;
-        let (_, rival, _) = traffic.racers().find(|r| r.0 == SLOT)?;
-        let lines = self.scenery_groups.active_barriers(traffic.track_barriers());
-        // A regular event can lift district barriers. Free roam must keep them, even when
-        // the route search fell back to opening a blocked end. Try a nearer finish first.
-        for (seed, scale) in [(0, 1.), (0, 0.8), (1, 1.), (2, 0.75), (3, 0.6)] {
-            let traffic = self.traffic.as_mut()?;
-            let distance = meters * scale;
-            let Some(goal) = along(traffic, start, distance, seed) else { continue };
-            if goal.position.distance(start.position) < distance * 0.4 {
-                continue;
-            }
-            let finish = Gate::new(goal.position, goal.forward, Vec3::Y, [4., 32., 8.]);
-            let route = traffic.build_race_route(start, std::slice::from_ref(&finish), &lines);
-            // build_race_route clears its temporary barrier flags on return. Restore the
-            // free-roam flags for GPS, police and the next search, including on failure.
-            traffic.mark_road_barriers(lines.clone(), false);
-            let graph = traffic.road_graph().0;
-            let open = SegmentFilter { open: true, ..Default::default() };
-            if route.steps.is_empty()
-                || route.length < distance * 0.6
-                || route.length > distance * 1.5
-                || route.steps.iter().any(|step| !open.allows(graph.segment(step.segment)))
-            {
-                continue;
-            }
-            let target = space::to_render(goal.position.to_array()).truncate().to_array();
-            let route = Arc::new(route);
-            if !self.route_to_within(Some(target), 250.) {
-                continue;
-            }
-            let traffic = self.traffic.as_mut()?;
-            traffic.set_racer_route(SLOT, route.clone());
-            let driver = traffic.racer_mut(SLOT)?;
-            driver.set_goal(Some(goal.position + goal.forward * 15.));
-            driver.set_leg(Some(0));
-            log::info!(
-                "road run: rolling at {:.1} m/s, {:.0} m to {target:?}",
-                self.players.lead()?.speed(),
-                route.length
-            );
-            return Some(Leg { route, finish, last: [start.position, rival], time: 0. });
-        }
-        None
-    }
-}
-
 pub(in crate::scenes::world) struct Run {
     spawn: RoadOrder,
     loaded: bool,
+    rating: f32,
     prompt: Option<Prompt>,
     accepted: bool,
     idle: f32,
     leg: Option<Leg>,
     previous: Option<Guide>,
-    crossed: u32,
 }
 
 fn accepted(card: &crate::hud::InteractPopup, prompt: &Prompt, input: &ActionState) -> bool {
@@ -191,40 +92,40 @@ fn road_run_interact_requires_the_visible_offer() {
 
 impl Run {
     fn new(spawn: RoadOrder) -> Self {
-        Self { spawn, loaded: false, prompt: None, accepted: false, idle: 0., leg: None, previous: None, crossed: 0 }
+        Self { spawn, rating: 1., loaded: false, prompt: None, accepted: false, idle: 0., leg: None, previous: None }
     }
 
     fn observe(&mut self, scene: &WorldScene, s: &mut RoadState) -> Option<()> {
         let t = scene.traffic.as_ref()?;
         let (_, pos, _) = t.racers().find(|r| r.0 == SLOT)?;
-        let player = pose(scene)?.position;
+        let pose = pose(scene)?;
+        let player = pose.position;
+        s.ahead = (pos - player).dot(pose.forward);
         s.gap = player.distance(pos);
         s.position = BbVec3::from_array(space::to_render(pos.to_array()).to_array());
         s.accepted = u32::from(std::mem::take(&mut self.accepted));
         s.phase = phase::CRUISING;
         let Some(leg) = &mut self.leg else { return Some(()) };
         s.phase = phase::RUNNING;
-        leg.time += s.dt;
-        s.length = leg.route.length;
-        for (i, p) in [player, pos].into_iter().enumerate() {
-            let moved = p.distance(leg.last[i]);
-            if moved > super::route::MAX_MOVE && i == 0 {
-                return None;
-            }
-            if moved <= super::route::MAX_MOVE && self.crossed == 0 && leg.finish.touches(leg.last[i], p) {
-                self.crossed = i as u32 + 1;
-            }
-            leg.last[i] = p;
-            let hit = leg.route.locate(t.road_graph().0, p, 0..1)?;
-            s.progress[i] = hit.distance;
-            s.deviation[i] = hit.gap.max(hit.rise.abs());
-        }
-        s.crossed = self.crossed;
-        (leg.time < 600.).then_some(())
+        leg.observe(scene, s, [player, pos])
     }
 }
 
 impl WorldScene {
+    pub(super) fn road_blip(&self) -> Option<crate::hud::MapBlip> {
+        let run = self.race_mods.run.as_ref()?;
+        if !run.loaded || run.spawn.marker_radius <= 0. {
+            return None;
+        }
+        let traffic = self.traffic.as_ref()?;
+        let (_, pos, _) = traffic.racers().find(|r| r.0 == SLOT)?;
+        let at = space::to_render(pos.to_array());
+        if run.leg.is_none() && self.players.lead()?.position().distance(at) > run.spawn.marker_radius {
+            return None;
+        }
+        Some(super::blips::racer_blip(at, traffic.racer_heading(SLOT)))
+    }
+
     fn on_road(&self, running: bool) -> bool {
         if self.race.is_some()
             || self.queued_race.is_some()
@@ -293,18 +194,30 @@ impl WorldScene {
         }
     }
 
-    fn release_driver(&mut self, run: Run) {
-        if let Some(guide) = run.previous {
-            self.guide = guide;
-        }
-        if run.loaded
+    /// The stock grid takes ownership of all race slots when the free-roam scene is replaced.
+    pub(super) fn yield_to_grid(&mut self) {
+        self.clear_road_driver();
+        if self.race_mods.departure.take().is_some()
             && let Some(t) = self.traffic.as_mut()
         {
             t.remove_racer(SLOT);
         }
     }
 
+    fn release_driver(&mut self, run: Run) {
+        if let Some(guide) = run.previous {
+            self.guide = guide;
+        }
+        if run.loaded {
+            self.send_driver_away(run.leg);
+        }
+    }
+
     pub(super) fn step_road(&mut self, dt: f32) {
+        if self.leaving(dt) {
+            let _ = road_feed::take();
+            return road_feed::publish(RoadState { phase: phase::DEPARTING, ..Default::default() });
+        }
         if !road_feed::subscribed() && self.race_mods.run.is_none() {
             return;
         }
@@ -347,11 +260,10 @@ impl WorldScene {
             return Some(false);
         }
         if !run.loaded {
-            let c = &run.spawn;
-            if run.idle > 12. {
+            if run.idle > 24. {
                 return None;
             }
-            if !self.put_driver(c.car.text()?, c.skill, c.offset, c.speed)? {
+            if !self.put_driver(&run.spawn, run.idle, &mut run.rating)? {
                 s.phase = phase::LOADING;
                 return Some(true);
             }
@@ -377,8 +289,12 @@ impl WorldScene {
                 order::CRUISE | order::SPAWN => t.racer_mut(SLOT)?.set_cruise_speed(c.speed),
                 order::START => {
                     run.previous = Some(std::mem::take(&mut self.guide));
-                    run.leg = Some(self.road_leg(c.meters)?);
+                    let mut leg = self.road_leg(&c, run.rating)?;
+                    leg.sample.strength = [c.catch_up, c.ease_off];
+                    leg.trace = trace::Trace::open(self, &run.spawn, &c, leg.route.length);
+                    run.leg = Some(leg);
                 }
+                order::DISPLAY => run.leg.as_mut()?.sample.strength = [c.catch_up, c.ease_off],
                 order::FINISH if run.leg.is_some() => {
                     s.phase = phase::SAVED;
                     if s.career != 0 && (c.cash > 0 || c.heat > 0.) {
@@ -406,12 +322,8 @@ impl WorldScene {
             return None;
         }
         run.observe(self, s)?;
-        if let Some(leg) = &run.leg
-            && self.route_blip().is_none()
-            && s.progress[0] < s.length - 80.
-        {
-            let target = space::to_render(leg.finish.centre.to_array()).truncate().to_array();
-            self.route_to_within(Some(target), 250.);
+        if let Some(leg) = run.leg.as_mut() {
+            leg.guide(self, s.dt)?;
         }
         Some(true)
     }

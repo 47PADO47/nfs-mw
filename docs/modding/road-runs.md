@@ -1,11 +1,11 @@
-# Open-road drivers in nfsmw.races 0.2
+# Open-road drivers in nfsmw.races 0.3
 
 An offline mod can place a driver on a road and give it a GPS destination without moving the player.
 Use this for rolling runs where the traffic, any pursuit that starts during the run, and the world stay live.
 The host supplies the car, navigation, contact with the finish and a single save operation. The mod scores the run.
 This does not register a career event or a race record.
 
-Require `"nfsmw.races" = "0.2"` in `[requires.interfaces]`. In a scene tick, use
+Require `"nfsmw.races" = "0.3"` in `[requires.interfaces]`. In a scene tick, use
 `ctx.nfsmw_races()` with `nfsmw_modding::sdk::NfsmwExt`. The two appended calls are
 `races.road_state()` and `races.road_order(&order)`. Records and constants are in
 `nfsmw_modding::abi::road`. Use `RoadOrder::new(order::SPAWN)` and fill the fields for that action.
@@ -22,14 +22,36 @@ An invalid value gets `Arg`. Other mods see `BUSY` while a driver belongs to ano
 | Phase | What to send |
 |---|---|
 | BLOCKED | Wait for solo free roam, outside entry zones, the prologue, movies, loading, events and pursuits. |
-| READY | SPAWN with a car id, signed road offset (8 to 200 m in magnitude, negative behind), skill (0 to 1) and speed (0 to 100 m/s). |
-| LOADING | Wait for a safe space and the car model. After 12 seconds the host gives up. |
-| CRUISING | CRUISE with speed and lights (0 automatic, 1 off, 2 on). Supply a title and line for an Interact prompt. START chooses a route of approximately `meters` (500 to 8000) ahead. |
+| READY | SPAWN with a car id, signed road offset (8 to 300 m in magnitude, negative behind), skill (0 to 1) and speed (0 to 100 m/s). |
+| LOADING | Wait for a safe space and the car model. After 24 seconds the host gives up. |
+| CRUISING | CRUISE with speed and lights (0 automatic, 1 off, 2 on). Supply a title and line for an Interact prompt. START chooses a route of approximately `meters` (500 to 16000) ahead. |
 | RUNNING | DISPLAY with a title and changing line, or FINISH with cash and added heat (0 to 4). A chase may continue through the finish. |
+| DEPARTING | The previous car is driving away. Wait for READY. |
 | SAVED | The result was consumed. With no career the run is practice and nothing is paid. |
 | FAILED | Model, placement, route or settlement failed. No payment. Wait for READY before retrying. |
 
-CLEAR drops the driver without paying. Keep submitting orders while cruising and running.
+The 0.3 records extend 0.2. SPAWN accepts `style` (0 stock, 1 to 8 stable combinations of
+installed aftermarket parts) and `performance` (0 stock, otherwise a minimum rating up to 1,
+capped at 0.035 above the player's lowest rating before applying normal race matching). The car also matches any Junkman parts the player has where its catalog allows them.
+The host tries the requested offset first
+and looks for a clear road outside the camera and mirror. A positive `marker_radius` (up to 2000 m)
+shows a racer arrow within that range while cruising and throughout the run. The arrow follows
+the live car's heading. Zero leaves the marker to the caller. A long run uses intermediate GPS
+targets. Both cars progress through the route independently, and closed district roads stay closed.
+
+START and DISPLAY accept `catch_up` and `ease_off`. Each is a fraction from 0 (off, the
+default) to 1 (ordinary career strength). Supply both on every DISPLAY. The first scales
+positive help when the driver is behind, the second scales the slowdown when ahead.
+The existing career tables use the active profile's adaptive setting or neutral in practice.
+These orders never update that setting. Both offsets clear at the end of the run.
+
+START can also supply `avoid`, two optional circles in [map x, map y, radius] order.
+A radius of zero disables a circle. Up to 2000 m is allowed. Route selection prefers
+another road when possible. This never changes the road network or closes a district.
+
+CLEAR sends the driver away without paying. The driver also leaves after FINISH.
+In free roam, a departing car must stay at least 260 m away and out of view for 1.5 seconds
+before its slot can be reused. Keep submitting orders while cruising and running.
 Three seconds of silence releases a loaded car. Closing the world or starting another event drops the run.
 A new run cannot claim an old result. A career payment updates cash and the active car's heat in the same
 native profile replacement, even with autosave off. Stored heat is capped at five. The live heat changes
@@ -38,9 +60,19 @@ after a successful save. No save extension is required.
 ## Reading the road
 
 `RoadState` reports `dt` (seconds), player speed (m/s), career presence and live heat.
-When a car is present, `position` is the AI car, `gap` is the straight-line separation in meters
+When a car is present, `position` is the AI car, `gap` is the straight-line separation in meters,
+`ahead` is the signed distance along the player's forward axis (positive ahead)
 and `accepted` indicates a press while the prompt was up. In a run, `length` is the actual road
 distance. `progress` and `deviation` are distances along and away from the route, player first.
 `crossed` latches the first car to touch the destination (1 player, 2 AI, 0 neither).
 A mod may finish early based on a lead or a clock. A teleport beyond the race movement limit cancels the run.
 The previous GPS guide returns when the driver is released.
+
+## Optional local timing
+
+Set `NFSMW_ROAD_LOG_DIR` to a directory to record one local JSON Lines file per accepted run.
+The header includes the START title, vehicle ids, skill, performance settings, starting assistance and route length.
+Samples report both distances and the player's signed lead in meters every five seconds and
+at each finish crossing. A time stays null for a car that never crosses, including an outrun
+that ends early. The second driver has up to 20 seconds to finish after the result.
+Leaving the world ends timing. No files are created by default.

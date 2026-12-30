@@ -50,18 +50,30 @@ pub fn queue(owner: &str, cmd: RoadOrder) -> BackendResult<()> {
 }
 
 fn valid(c: &RoadOrder) -> bool {
-    if !(0.0..=100.0).contains(&c.speed) || c.lights > 2 || c.title.text().is_none() || c.line.text().is_none() {
+    if !(0.0..=1.0).contains(&c.catch_up)
+        || !(0.0..=1.0).contains(&c.ease_off)
+        || !(0.0..=100.0).contains(&c.speed)
+        || c.lights > 2
+        || c.title.text().is_none()
+        || c.line.text().is_none()
+    {
         return false;
     }
     match c.action {
         order::SPAWN => {
             (0.0..=1.0).contains(&c.skill)
-                && (8.0..=200.0).contains(&c.offset.abs())
+                && (0.0..=2000.0).contains(&c.marker_radius)
+                && c.style <= 8
+                && (0.0..=1.0).contains(&c.performance)
+                && (8.0..=300.0).contains(&c.offset.abs())
                 && c.car
                     .text()
                     .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
         }
-        order::START => (500.0..=8000.0).contains(&c.meters),
+        order::START => {
+            (500.0..=16000.0).contains(&c.meters)
+                && c.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r))
+        }
         order::FINISH => (0.0..=4.0).contains(&c.heat),
         order::DISPLAY | order::CRUISE | order::CLEAR => true,
         _ => false,
@@ -114,7 +126,25 @@ mod tests {
 
     #[test]
     fn road_run_rejects_nonfinite_inputs() {
+        let mut spawn = RoadOrder::new(order::SPAWN);
+        spawn.offset = 15.;
+        spawn.car = nfsmw_modding::abi::BbName::new("car").unwrap();
+        for radius in [f32::NAN, f32::INFINITY, -1., 2001.] {
+            spawn.marker_radius = radius;
+            assert!(!valid(&spawn));
+        }
+        let mut run = RoadOrder::new(order::DISPLAY);
+        run.catch_up = 1.01;
+        assert!(!valid(&run));
+        run.catch_up = 1.;
+        run.ease_off = f32::NAN;
+        assert!(!valid(&run));
         let mut run = RoadOrder::new(order::START);
+        run.meters = 8000.;
+        run.avoid[0] = [1., 2., f32::NAN];
+        assert!(!valid(&run));
+        run.avoid[0][2] = 100.;
+        assert!(valid(&run));
         for meters in [f32::NAN, f32::INFINITY, 0., 1e8] {
             run.meters = meters;
             assert!(!valid(&run));

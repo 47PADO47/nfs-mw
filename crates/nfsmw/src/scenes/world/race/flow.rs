@@ -4,7 +4,7 @@ use blackbox_race::{Phase, Race, RaceEvent};
 use glam::Vec3;
 
 use super::wrong_way::{Tick, tick_of};
-use super::{Banner, RaceSession, Stage, setup};
+use super::{Banner, RaceSession, Stage};
 use crate::hud::{Count, LABEL_KMH, game_word};
 use crate::i18n::t;
 use crate::input::{Action, ActionState};
@@ -62,7 +62,7 @@ impl WorldScene {
     /// It runs inside the tick loop, after the physics and the police, so a crossing is tested at the tick it happens
     /// and the race does not depend on how ticks group into frames (`docs/specs/multiplayer/determinism.md`, D2).
     pub(in crate::scenes::world) fn race_tick_with_delta(&mut self, dt: f32) {
-        let Some(mut session) = self.race.take() else { return };
+        let Some(mut session) = self.race.take() else { return self.road_glue() };
         let tick = match session.stage {
             Stage::Running if session.challenge.is_none() => self.race_running(&mut session, dt),
             _ => Tick::Keep,
@@ -261,19 +261,16 @@ impl WorldScene {
         let player = racers[0].percent;
         let half = session.kind == nfsmw_data::gameplay::RaceType::SpeedTrap;
         for (id, racer) in racers.iter().enumerate().skip(1).filter(|(_, r)| !r.done()) {
-            let emulated = traffic.racer_is_emulated(id);
-            if !session.catch_up
-                && !emulated
-                && let Some(state) = traffic.racer_mut(id)
-            {
-                state.glue = 0.0;
-            }
-            let Some(interval) = traffic.racer_decision_interval(id) else { continue };
-            let error = blackbox_race::CatchUp::error(length, player, racer.percent, session.player_top_speed_rating);
-            let Some(state) = traffic.racer_mut(id) else { continue };
-            let skill = session.glue[id].update(error, interval, racer.percent, emulated, session.catch_up);
-            let scaled = setup::scale_glue(skill, state.base_skill, half);
-            state.set_catch_up(if emulated { skill } else { scaled }, session.glue[id].shortcut_output());
+            let sample = super::catch_up::Sample {
+                length,
+                player,
+                rival: racer.percent,
+                rating: session.player_top_speed_rating,
+                speed_trap: half,
+                enabled: session.catch_up,
+                strength: [1.; 2],
+            };
+            session.glue[id].drive(traffic, id, sample);
         }
     }
 
