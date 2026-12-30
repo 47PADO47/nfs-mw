@@ -55,6 +55,10 @@ fn installed_cargo_release_preserves_uploaded_parts_and_world_pose() {
             let mut detached = Vec::new();
             props.fragment_instances(&mut detached);
             assert_eq!(detached.len(), expected_parts.len(), "{name}: released slots must all draw");
+            let mut keys = std::collections::HashSet::new();
+            for item in &detached {
+                assert!(!item.key.is_transient() && keys.insert(item.key), "each released mesh has its own history");
+            }
             let mut unmatched = expected_parts;
             for part in detached {
                 let index = unmatched

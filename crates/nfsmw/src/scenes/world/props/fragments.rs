@@ -95,7 +95,10 @@ impl PropWorld {
             if self.model_instances(id, world, out) {
                 continue;
             }
-            out.extend(fragment.instances.iter().map(|i| Instance::new(i.mesh, world * i.transform)));
+            for (index, item) in fragment.instances.iter().enumerate() {
+                let key = super::super::keys::fragment(id, index);
+                out.push(Instance::keyed(item.mesh, world * item.transform, key));
+            }
         }
     }
 

@@ -65,10 +65,10 @@ impl WorldScene {
         let driven = self.view == View::Chase && !self.extra.freecam && !self.garage_open && sim_dt > 0.0;
         let open = driven && !self.nis.is_playing() && !self.story_movie.is_playing();
         let car = self.players.lead().map(|drive| {
-            let pose = drive.pose();
+            // Use the rendered body, including roll and any network smoothing.
             let (width, length) = drive.half_extents();
             blackbox_gfx::SharpCar {
-                to_world: glam::Mat4::from_rotation_translation(pose.rotation, pose.position),
+                to_world: drive.lamp_frame(),
                 half: glam::Vec3::new(length, width, drive.half_height()) * self.tuning.car_scale + SHARP_MARGIN,
             }
         });

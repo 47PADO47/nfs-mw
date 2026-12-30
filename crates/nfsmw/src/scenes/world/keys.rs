@@ -86,6 +86,12 @@ pub fn car_part(car: u32, part: usize) -> InstanceKey {
     InstanceKey::new(CAR_GROUPS + car, part as u32)
 }
 
+/// A released body can share its original rig with many vehicles. Use the body's unique
+/// prop id and a group per mesh above the character group, independent of the order of drawing.
+pub fn fragment(id: u32, mesh: usize) -> InstanceKey {
+    InstanceKey::new(CHARACTER_GROUP + 1 + mesh as u32, id)
+}
+
 /// The `part`th placement of character `actor` of the playing NIS scene. The actor takes the high 16 bits of the index.
 pub fn character(actor: usize, part: usize) -> InstanceKey {
     InstanceKey::new(CHARACTER_GROUP, ((actor as u32) << 16) | part as u32)
@@ -120,6 +126,9 @@ mod tests {
             character(0, 0),
             character(0, 1),
             character(1, 0),
+            fragment(0xc000_0001, 0),
+            fragment(0xc000_0001, 1),
+            fragment(0xc000_0002, 0),
         ];
         assert_eq!(car_part(first, 0).parts().0, car_part(first, 1).parts().0);
         for (i, a) in keys.iter().enumerate() {

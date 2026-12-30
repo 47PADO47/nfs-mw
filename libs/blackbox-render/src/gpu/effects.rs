@@ -15,6 +15,7 @@ impl Renderer {
         let regions = distortion.map_or(&[][..], |d| d.regions.as_slice());
         self.post.set_distortion(&self.device, view, regions);
         self.effects.upload(&self.device, &self.queue, layer);
+        self.post.set_blur_emitters(&self.device, &self.queue, layer);
         self.rain.upload(layer.rainfall.as_ref(), &self.local_lights, &layer.fog_shelters);
         self.lamp_glare.sources.clone_from(&layer.flares);
         self.effects.upload_light_fog(
