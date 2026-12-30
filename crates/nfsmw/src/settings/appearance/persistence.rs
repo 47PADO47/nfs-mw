@@ -37,7 +37,7 @@ macro_rules! lighting {
 }
 lighting! {
     local_player_beam_reach: f32, local_player_beam_lift: f32,
-    street_optics: bool, vehicle_glare: bool, road_drainage: bool, wet_road_detail: bool,
+    street_optics: bool, vehicle_glare: bool, road_drainage: bool, wet_road_detail: bool, wet_sidewalk_detail: bool,
     enhanced_windows: bool, per_car_environment: bool,
     moving_spill_shadows: bool, heli_searchlight: bool, heli_searchlight_strength: f32, local_city_lights: bool, local_street_variety: bool, local_city_strength: f32,
     enhanced_sky: bool, cloud_shadows: bool, sun_shafts: bool, sun_shaft_strength: f32,

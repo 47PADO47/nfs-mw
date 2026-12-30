@@ -92,6 +92,8 @@ fn wet(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings, d: &Se
         kit::toggle(ui, "Road drainage", &mut o.road_drainage, light.road_drainage, help);
         let help = "Uneven puddles along curbs and in wheel tracks, and darker asphalt at night. Needs Road drainage.";
         kit::toggle(ui, "Detailed wet roads", &mut o.wet_road_detail, light.wet_road_detail, help);
+        let help = "Small puddles and soft lamp streaks on sidewalks in the rain. Needs Road drainage.";
+        kit::toggle(ui, "Detailed wet sidewalks", &mut o.wet_sidewalk_detail, light.wet_sidewalk_detail, help);
         let help = "Gloss outside the puddles: 0 is matte, 1 is nearly standing water.";
         kit::slider(ui, "Wet sheen", &mut o.wet_sheen, 0.0..=1.0, light.wet_sheen, Fmt::NUMBER, help);
         let help = "Lamps, signs and lit windows in the wet road.";

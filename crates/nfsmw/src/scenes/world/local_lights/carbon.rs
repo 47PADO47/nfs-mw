@@ -5,27 +5,60 @@
 use blackbox_hash::bstring_hash;
 use blackbox_solid::Solid;
 use glam::Vec3;
-use nfsmw_data::world::carbon::GLOWS_AT_NIGHT;
+use nfsmw_data::world::carbon::{GLOWS_AT_NIGHT, is_halo};
 
 use super::Fixture;
 use super::city::{self, Style};
-use super::fixtures::group_indices;
+use super::mounted::{self, Facet};
 
 /// The marker type Carbon gives the head of a lamp; this game's types end at 5.
 const LAMP: i32 = 6;
 /// The textures of Carbon's lamp glass.
-const GLASS: [&str; 6] = [
+const GLASS: [&str; 7] = [
     "OBJ_LIGHT_TALLSPOTS_01_D",
     "OBJ_LIGHT_CIRCULAR_01_D",
     "OBJ_LIGHT_MULTI_01_D",
     "OBJ_LIGHT_TUNNEL_01_D",
     "OBJ_LIGHTSTREET_01_D",
     "OBJ_LIGHT_RECTANGLE_01_D",
+    "OBJ_LIGHT_FLUORESCENT_01_D",
 ];
 /// A lamp head this high lights the road; a lower one is a park or path lamp.
 const STREET: f32 = 6.0;
 /// Glass this low is a bollard or a wall lamp: a short pool.
 const LOW: f32 = 2.5;
+/// The lamps of the tunnels, those on walls, and those aimed at something. A mesh can hold the lamps of a whole block.
+const TUNNEL_LAMPS: [&str; 2] = ["XOU_TUNNELLIGHT", "XOU_TUNNELCOLUMN"];
+const WALL_LAMPS: [&str; 2] = ["XOU_WALLLIGHT", "XOU_LOWWALLLIGHT"];
+const AIMED_LAMPS: [&str; 2] = ["XOU_SPOTA", "XOU_GROUNDLIGHT"];
+/// Glass thinner than this from top to bottom lies flat in a ceiling, a lamp to each piece of it.
+const FLAT: f32 = 0.1;
+/// Lamps by name, as against a mast or a crane with a halo on it.
+const LAMPS: [&str; 4] = ["LANTERN", "STREETLIGHT", "HANGINGLIGHT", "LIGHTHANG"];
+/// Models that are nothing but the halo of something else, and signs that only throw back the light that falls on them.
+const HALOS: [&str; 3] = ["XOU_FLARE", "EXOTIC_LIGHTS", "PAN "];
+const ROAD_SIGNS: [&str; 20] = [
+    "CALLBOX",
+    "CAMPGROUND",
+    "CHEVR",
+    "DONOT",
+    "FREEWAYENDS",
+    "HIKING",
+    "MEDIANPOLE",
+    "NOMOTOR",
+    "NOPARKING",
+    "PICNIC",
+    "SHARPTURN",
+    "SLOW",
+    "SPEED",
+    "STEEP",
+    "STOPSIGN",
+    "STRAIGHTTURN",
+    "TRAFAHEAD",
+    "WARN",
+    "WEIGHT",
+    "YIELD",
+];
 /// The flood lights that stand on the ground, and where they point.
 const FLOOD_LIGHT: &str = "XOU_FLOOD";
 const FLOOD_AIM: Vec3 = Vec3::new(0.0, 0.634, 0.773);
@@ -51,10 +84,25 @@ pub(super) fn fixtures(name: &str, solid: &Solid) -> Option<Vec<Fixture>> {
     if !is_carbons(name) {
         return glows.then(|| glow(solid).into_iter().collect());
     }
-    let mut lights = match name.starts_with(FLOOD_LIGHT) {
-        true => glass(solid).iter().filter_map(|pane| flood(name, pane)).collect(),
-        false => lights(&lamps(solid), &glass(solid)),
+    let panes = || glass(solid).iter().map(|pane| mounted::points(pane)).collect::<Vec<_>>();
+    let lamps_of = |light: fn(&[Facet]) -> Option<Fixture>| {
+        glass(solid).into_iter().flat_map(mounted::pieces).filter_map(|lamp| light(&lamp)).collect::<Vec<_>>()
     };
+    if let Some(mut blinkers) = super::roadside::fixtures(name, solid) {
+        blinkers.extend(glows.then(|| glow(solid)).flatten());
+        return Some(blinkers);
+    }
+    let is = |lamps: &[&str]| lamps.iter().any(|lamp| name.starts_with(lamp));
+    let mut lights = match name {
+        _ if name.starts_with(FLOOD_LIGHT) => panes().iter().filter_map(|pane| flood(name, pane)).collect(),
+        _ if is(&TUNNEL_LAMPS) => lamps_of(mounted::tube),
+        _ if is(&WALL_LAMPS) => lamps_of(mounted::wall),
+        _ if is(&AIMED_LAMPS) => lamps_of(mounted::aimed),
+        _ => lights(&lamps(solid), &split(glass(solid))),
+    };
+    if lights.is_empty() {
+        lights = halos(name, solid);
+    }
     if glows {
         lights.extend(glow(solid));
     }
@@ -77,29 +125,60 @@ fn lamps(solid: &Solid) -> Vec<Vec3> {
 }
 
 /// The corners of the triangles of each group of lamp glass.
-fn glass(solid: &Solid) -> Vec<Vec<Vec3>> {
+fn glass(solid: &Solid) -> Vec<Vec<Facet>> {
     let textures: Vec<u32> = GLASS.iter().map(|name| bstring_hash(name)).collect();
     let mut panes = Vec::new();
     for group in &solid.groups {
         if !group.diffuse_texture(solid).is_some_and(|t| textures.contains(&t)) {
             continue;
         }
-        let Some(indices) = group_indices(solid, group) else { continue };
-        let base = group.base_vertex as usize;
-        let points: Option<Vec<Vec3>> = indices
-            .iter()
-            .map(|&i| solid.vertices.get(base + usize::from(i)).map(|v| Vec3::from_array(v.position)))
-            .collect();
-        if let Some(points) = points.filter(|p| !p.is_empty() && p.len() % 3 == 0) {
-            panes.push(points);
-        }
+        panes.push(mounted::facets(solid, group));
     }
+    panes.retain(|pane| !pane.is_empty());
     panes
 }
 
-fn centre(points: &[Vec3]) -> Vec3 {
+/// The glass of each lamp. A ceiling holds many; elsewhere a piece may be part of the pole.
+fn split(panes: Vec<Vec<Facet>>) -> Vec<Vec<Vec3>> {
+    let pieces = |pane: Vec<Facet>| {
+        let (low, high) = extent(&mounted::points(&pane));
+        match high.z - low.z < FLAT {
+            true => mounted::pieces(pane),
+            false => vec![pane],
+        }
+    };
+    panes.into_iter().flat_map(pieces).map(|piece| mounted::points(&piece)).collect()
+}
+
+/// A light in each halo of a lamp whose glass this game cannot pick out.
+fn halos(name: &str, solid: &Solid) -> Vec<Fixture> {
+    if !LAMPS.iter().any(|lamp| name.contains(lamp)) {
+        return Vec::new();
+    }
+    let cards = solid.groups.iter().filter(|group| group.diffuse_texture(solid).is_some_and(is_halo));
+    let light = |halo: &Vec<Facet>| {
+        let at = centre(&mounted::points(halo));
+        bare(if at.z >= STREET { Style::Road } else { Style::Globe }, at)
+    };
+    cards.flat_map(|group| mounted::pieces(mounted::facets(solid, group))).filter_map(|halo| light(&halo)).collect()
+}
+
+/// Whether the sign panels of a model of Carbon's give off light, so that the street gets some of it.
+pub(super) fn sign_shines(name: &str, texture: u32) -> bool {
+    let name = name.to_ascii_uppercase();
+    let sign = name.strip_prefix("XSS_").or_else(|| name.strip_prefix("XSU_"));
+    let reflector = sign.is_some_and(|kind| ROAD_SIGNS.iter().any(|road| kind.starts_with(road)));
+    let lamp = is_halo(texture) && (name.starts_with("XO") || HALOS.iter().any(|halo| name.starts_with(halo)));
+    !reflector && !lamp
+}
+
+fn extent(points: &[Vec3]) -> (Vec3, Vec3) {
     let low = points.iter().copied().fold(Vec3::INFINITY, Vec3::min);
-    let high = points.iter().copied().fold(Vec3::NEG_INFINITY, Vec3::max);
+    (low, points.iter().copied().fold(Vec3::NEG_INFINITY, Vec3::max))
+}
+
+fn centre(points: &[Vec3]) -> Vec3 {
+    let (low, high) = extent(points);
     (low + high) * 0.5
 }
 
@@ -183,7 +262,9 @@ fn flood(name: &str, housing: &[Vec3]) -> Option<Fixture> {
 /// No light, only what makes the placement's lit windows and signs glow at night.
 fn glow(solid: &Solid) -> Option<Fixture> {
     let middle = (Vec3::from_array(solid.bounds_min) + Vec3::from_array(solid.bounds_max)) * 0.5;
-    city::source(Style::Sign, vec![middle])
+    let mut sign = city::source(Style::Sign, vec![middle])?;
+    sign.fixed = true;
+    Some(sign)
 }
 
 /// Whether a group is one of Carbon's that glows at night.

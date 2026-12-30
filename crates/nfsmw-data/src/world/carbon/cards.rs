@@ -50,6 +50,11 @@ const NEON: [&str; 4] =
 /// How far a layer is lifted off the wall it lies on, so that the two do not fight for the same pixels, metres.
 const LIFT: f32 = 0.04;
 
+/// Whether a texture is the halo of a lamp.
+pub fn is_halo(texture: u32) -> bool {
+    FLARES.iter().any(|name| name.starts_with("SFX_FLARE") && bstring_hash(name) == texture)
+}
+
 /// Leaves out the beams, marks the other cards as light of the night and lifts the layers off their
 /// walls.
 pub fn adapt(solid: &mut Solid) {

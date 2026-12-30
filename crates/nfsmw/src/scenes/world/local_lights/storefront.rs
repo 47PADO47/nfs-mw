@@ -18,6 +18,15 @@ const BAY: f32 = 6.0;
 const PANEL: f32 = 9.0;
 /// A sign whose foot is higher above its model's foot does not reach the street.
 const SIGN_HEIGHT: f32 = 14.0;
+/// The smallest triangle of a sign or a window that counts, and of a lamp, square metres.
+const LEAST: f32 = 0.05;
+const LEAST_LENS: f32 = 0.002;
+/// A surface made to glow that is smaller than this is a lamp: bright for its size.
+const LAMP: f32 = 0.8;
+/// How far such a lamp reaches, metres.
+const LAMP_RANGE: f32 = 22.0;
+/// A side of a lamp smaller than this share of its largest one glows, but lights nothing.
+const LAMP_SIDE: f32 = 0.6;
 /// The most lights of a model.
 const MOST: usize = 24;
 
@@ -58,7 +67,7 @@ struct Bay {
     room: Option<Room>,
 }
 
-fn panes(solid: &Solid, group: &ShadingGroup) -> Vec<Pane> {
+fn panes(solid: &Solid, group: &ShadingGroup, least: f32) -> Vec<Pane> {
     let Some(indices) = group_indices(solid, group) else { return Vec::new() };
     let base = group.base_vertex as usize;
     let pane = |triangle: &[u16; 3]| {
@@ -70,7 +79,7 @@ fn panes(solid: &Solid, group: &ShadingGroup) -> Vec<Pane> {
         // The winding of the scenery is not to be trusted where it carries normals.
         let normal = across.try_normalize()? * if facing.dot(across) < 0.0 { -1.0 } else { 1.0 };
         let pane = Pane { p, uv: corners.map(|v| Vec2::from_array(v.uv)), normal, area: across.length() * 0.5 };
-        (pane.area > 0.05 && pane.area.is_finite() && normal.z.abs() < 0.5).then_some(pane)
+        (pane.area > least && pane.area.is_finite() && normal.z.abs() < 0.5).then_some(pane)
     };
     indices.as_chunks::<3>().0.iter().filter_map(pane).collect()
 }
@@ -140,7 +149,7 @@ fn windows(solid: &Solid, swatch: &impl Fn(u32) -> Option<Swatch>) -> Vec<Front>
     let mut glass = Vec::new();
     for group in solid.groups.iter().filter(|group| group.effect_id == GLASS) {
         let Some(swatch) = group.diffuse_texture(solid).and_then(swatch) else { continue };
-        glass.extend(panes(solid, group).into_iter().map(|pane| (pane.mean(&swatch, lit_share).x, pane)));
+        glass.extend(panes(solid, group, LEAST).into_iter().map(|pane| (pane.mean(&swatch, lit_share).x, pane)));
     }
     let foot = glass.iter().map(|(_, pane)| pane.low()).fold(f32::INFINITY, f32::min);
     let mut bays = HashMap::new();
@@ -175,15 +184,19 @@ fn hue(mean: Vec3) -> Vec3 {
 fn signs(solid: &Solid, swatch: &impl Fn(u32) -> Option<Swatch>) -> Fronts {
     let mut bays = HashMap::new();
     let (mut painted, mut area) = (0.0, 0.0);
+    // Palmont draws many small glowing details; only a mod's models have lamps of this kind.
+    let lamps = !carbon::is_carbons(&solid.name) && solid.groups.iter().any(carbon::glows);
+    let least = if lamps { LEAST_LENS } else { LEAST };
     let own = |group: &ShadingGroup| group.diffuse_texture(solid).and_then(shop_signs::sign);
     for group in &solid.groups {
         let glows = carbon::glows(group);
         let sign = own(group);
-        if group.effect_id != 0 || (sign.is_none() && !glows) {
+        let shines = || group.diffuse_texture(solid).is_none_or(|t| carbon::sign_shines(&solid.name, t));
+        if group.effect_id != 0 || (sign.is_none() && !(glows && shines())) {
             continue;
         }
         let Some(swatch) = group.diffuse_texture(solid).and_then(swatch) else { continue };
-        for pane in panes(solid, group) {
+        for pane in panes(solid, group, least) {
             let mean = pane.mean(&swatch, |v| (v.truncate() * v.w).extend(v.w)).truncate();
             if sign.is_some() {
                 painted += mean.dot(Vec3::new(0.299, 0.587, 0.114)) * pane.area;
@@ -195,18 +208,22 @@ fn signs(solid: &Solid, swatch: &impl Fn(u32) -> Option<Swatch>) -> Fronts {
         }
     }
     let foot = solid.bounds_min[2];
+    let largest = bays.values().map(|bay| bay.weight).fold(0.0, f32::max);
+    let lamp = lamps && largest < LAMP;
+    let least = if lamp { largest * LAMP_SIDE } else { LAMP };
     let light = |bay: &Bay| {
         let mean = bay.colour / bay.weight;
-        let size = bay.weight.sqrt();
+        // A lamp shines as a sign of two metres does.
+        let size = if lamp { 2.0 } else { bay.weight.sqrt() };
         Some(Front {
             position: (bay.at / bay.weight).with_z(bay.low) + bay.normal * 0.5,
             direction: (bay.normal.with_z(0.0).normalize_or_zero() - Vec3::Z * 0.8).normalize(),
             colour: hue(mean) * (0.42 * size).clamp(0.5, 1.8) * (mean.max_element() * 2.5).min(1.0),
-            range: (10.0 + 2.0 * size).min(24.0),
+            range: if lamp { LAMP_RANGE } else { (10.0 + 2.0 * size).min(24.0) },
             room: None,
         })
     };
-    let lights = brightest(&bays, 0.8).filter(|bay| bay.low < foot + SIGN_HEIGHT).filter_map(light).collect();
+    let lights = brightest(&bays, least).filter(|bay| bay.low < foot + SIGN_HEIGHT).filter_map(light).collect();
     Fronts { lights, panel: (area > 0.0).then(|| 0.50 / (0.60 + painted / area)) }
 }
 
@@ -225,3 +242,7 @@ impl Fronts {
         self.lights.is_empty() && self.panel.is_none()
     }
 }
+
+#[cfg(test)]
+#[path = "storefront_tests.rs"]
+mod tests;

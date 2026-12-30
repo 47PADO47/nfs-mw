@@ -3,6 +3,7 @@
 use super::{Fixture, city::Style, fixtures::group_indices};
 use crate::scenes::world::environment_lights::BlinkClock;
 use blackbox_gfx::LocalLight;
+use blackbox_hash::bstring_hash;
 use blackbox_solid::Solid;
 use blackbox_tpk::TextureAnim;
 use glam::{Mat4, Vec2, Vec3};
@@ -29,8 +30,14 @@ pub(in crate::scenes::world) fn warning(name: &str, texture: u32) -> Option<Styl
             Some(Style::LaneCross)
         }
         ARROW if name.starts_with("XS_TRAFFICSIGNALARROW_") => Some(Style::LaneArrow),
-        _ => None,
+        _ => blinks(name, texture).then_some(Style::Amber),
     }
+}
+
+/// The amber lamps on the bends and islands of Carbon's city, which blink by the same markers.
+fn blinks(name: &str, texture: u32) -> bool {
+    ["XSS_CHEVR", "XSU_CHEV", "XSS_MEDIANPOLE"].iter().any(|sign| name.starts_with(sign))
+        && ["SFX_BLINKINGHAZARDLIGHT_01_D", "SFX_BLINKORANGELIGHT_01_D"].iter().any(|t| bstring_hash(t) == texture)
 }
 
 /// The cross is an animated surface, independent of the three marker clocks.
@@ -101,6 +108,7 @@ pub(super) fn fixture(style: Style, points: &[Vec3], marker: Option<Vec3>) -> Op
         position,
         direction,
         street: true,
+        fixed: false,
         lens: None,
         lens_half: Vec2::splat(0.16),
         glow_position,
