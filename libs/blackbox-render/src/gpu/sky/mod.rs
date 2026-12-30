@@ -274,9 +274,9 @@ impl Sky {
                     bound_material = Some(handle.raw());
                 }
                 if bound_mesh != Some(cmd.mesh) {
-                    pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                    pass.set_vertex_buffer(0, mesh.geometry.vertices());
                     pass.set_vertex_buffer(2, secondary_uvs.slice(..));
-                    pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                    pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                     bound_mesh = Some(cmd.mesh);
                 }
                 pass.draw_indexed(

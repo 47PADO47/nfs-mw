@@ -213,8 +213,8 @@ impl Renderer {
             for (index, &(mesh, texture, draw)) in draws.iter().enumerate() {
                 let i = index as u32;
                 pass.set_bind_group(1, texture, &[]);
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0, mesh.geometry.vertices());
+                pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                 pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, draw.base_vertex, i..i + 1);
             }
         }

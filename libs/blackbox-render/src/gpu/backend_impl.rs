@@ -361,6 +361,11 @@ impl RenderBackend for Renderer {
         Renderer::create_mesh(self, desc)
     }
 
+    fn create_meshes(&mut self, meshes: &[MeshDesc<'_>]) -> Vec<MeshHandle> {
+        self.touch_scene();
+        self.upload_meshes(meshes)
+    }
+
     fn destroy_mesh(&mut self, handle: MeshHandle) {
         self.touch_scene();
         Renderer::destroy_mesh(self, handle);

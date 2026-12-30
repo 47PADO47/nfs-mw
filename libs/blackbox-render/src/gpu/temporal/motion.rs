@@ -345,8 +345,8 @@ impl MotionPass {
                 continue;
             }
             let Some(mesh) = mesh else { continue };
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+            pass.set_vertex_buffer(0, mesh.geometry.vertices());
+            pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
             for draw in &mesh.draws {
                 if let Shading::Glossy(material) = draw.shading
                     && renderer.glossy.as_ref().is_none_or(|g| !g.has_material(material))

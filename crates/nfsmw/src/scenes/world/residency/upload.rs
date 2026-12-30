@@ -8,6 +8,9 @@ use super::*;
 /// How long a frame uploads while the world is concealed. What it uploads costs the frame's drawing some more.
 const CONCEALED_UPLOAD_TIME: Duration = Duration::from_millis(10);
 
+/// Check between tiles so textures, meshes, props and collision still become resident together.
+const PREFETCH_TIME: Duration = Duration::from_millis(1);
+
 impl Residency {
     /// The bytes of section data to upload this frame. The world is concealed until it has been ready once, so it can
     /// take a bigger share of the frame then than it can while it is shown.
@@ -31,19 +34,38 @@ impl Residency {
     /// Upload arrived sections, the wanted ones first and the oldest first among them, until the frame's byte budget
     /// is spent. In lockstep, all of them in tile order once every request has arrived (`residency/lockstep.rs`).
     pub(super) fn upload_arrived(&mut self, renderer: &mut dyn RenderBackend) {
+        self.upload_until_deadline(renderer, Instant::now() + PREFETCH_TIME);
+    }
+
+    fn upload_until_deadline(&mut self, renderer: &mut dyn RenderBackend, deadline: Instant) {
         if self.arrived.is_empty() && self.begun.is_none() || self.holds_uploads() {
             return;
         }
         let lockstep = self.lockstep_order();
+        // A scripted route has its own lookahead. Preserve the order and timing of those uploads.
+        let timed = self.settled && !lockstep && self.ahead.route.is_empty();
+        let priority = |data: &SectionData| {
+            self.wanted_set.contains(&data.index)
+                || timed && (self.mod_wanted.binary_search(&data.index).is_ok() || !data.collision.is_empty())
+        };
+        let mut urgent = 0;
         if !lockstep {
-            let wanted = &self.wanted_set;
-            self.arrived.make_contiguous().sort_by_key(|data| !wanted.contains(&data.index));
+            let arrivals = self.arrived.make_contiguous();
+            arrivals.sort_by_key(|data| !priority(data));
+            urgent = arrivals.partition_point(priority);
         }
         let mut allowance = Allowance { budget: self.upload_budget(), until: self.upload_until(), spent: 0 };
         if !self.finish_begun(renderer, &mut allowance) {
             return;
         }
-        while let Some(mut data) = self.arrived.pop_front() {
+        let mut uploaded = false;
+        while !self.arrived.is_empty() {
+            // Admit one whole tile even after a slow frame to keep the stream moving.
+            if timed && uploaded && urgent == 0 && Instant::now() >= deadline {
+                break;
+            }
+            urgent = urgent.saturating_sub(1);
+            let mut data = self.arrived.pop_front().unwrap();
             // A tile streamed again because the trees variant changed replaces the resident one (`trees.rs`).
             let refreshing = self.take_refresh(data.index);
             if !refreshing && !matches!(self.tiles.get(&data.index), Some(TileState::Requested)) {
@@ -68,6 +90,7 @@ impl Residency {
             allowance.spent += bytes;
             self.note_progress();
             self.upload_tile(renderer, data, refreshing);
+            uploaded = true;
         }
     }
 
@@ -156,6 +179,72 @@ pub(super) mod tests {
         let mut big = crate::scenes::world::resident::mesh_lifetime_tests::solid("big", hash);
         big.vertices = vec![vertex; bytes / 32];
         big
+    }
+
+    #[test]
+    fn a_late_prefetch_waits_behind_visible_tiles_and_progresses_next_frame() {
+        let (mut residency, mut renderer) = fixture();
+        residency.settled = true;
+        residency.wanted_set.extend([98, 99]);
+        for index in [97, 98, 99] {
+            residency.tiles.insert(index, TileState::Requested);
+            residency.arrived.push_back(arrived_tile(index));
+        }
+        residency.upload_until_deadline(&mut renderer, Instant::now());
+        assert!(residency.pack_resident(98) && residency.pack_resident(99));
+        assert!(!residency.pack_resident(97));
+        assert_eq!(residency.arrived.front().unwrap().index, 97);
+        residency.upload_until_deadline(&mut renderer, Instant::now());
+        assert!(residency.pack_resident(97));
+    }
+
+    #[test]
+    fn a_late_frame_still_installs_every_lockstep_arrival() {
+        let (mut residency, mut renderer) = fixture();
+        residency.settled = true;
+        residency.set_lockstep(true);
+        for index in [99, 98] {
+            residency.tiles.insert(index, TileState::Requested);
+            residency.arrived.push_back(arrived_tile(index));
+        }
+        residency.upload_until_deadline(&mut renderer, Instant::now());
+        assert!(residency.pack_resident(98) && residency.pack_resident(99));
+    }
+
+    #[test]
+    fn an_expired_deadline_keeps_collision_and_map_packs_ahead_of_prefetch() {
+        let (mut residency, mut renderer) = fixture();
+        residency.settled = true;
+        residency.mod_wanted.push(98);
+        for index in [97, 98, 99] {
+            residency.tiles.insert(index, TileState::Requested);
+            let mut tile = arrived_tile(index);
+            if index == 99 {
+                tile.collision.push(blackbox_collision::CollisionPack {
+                    section: 99,
+                    instances: vec![],
+                    articles: vec![],
+                    objects: vec![],
+                });
+            }
+            residency.arrived.push_back(tile);
+        }
+        residency.upload_until_deadline(&mut renderer, Instant::now());
+        assert!(residency.pack_resident(98) && residency.pack_resident(99));
+        assert_eq!(residency.arrived.front().unwrap().index, 97);
+    }
+
+    #[test]
+    fn scripted_lookahead_keeps_the_byte_only_budget() {
+        let (mut residency, mut renderer) = fixture();
+        residency.settled = true;
+        residency.ahead.route.push(super::super::ahead::RoutePlace { at: glam::Vec2::ZERO, half_tangent: None });
+        for index in [97, 98] {
+            residency.tiles.insert(index, TileState::Requested);
+            residency.arrived.push_back(arrived_tile(index));
+        }
+        residency.upload_until_deadline(&mut renderer, Instant::now());
+        assert!(residency.pack_resident(97) && residency.pack_resident(98));
     }
 
     #[test]
