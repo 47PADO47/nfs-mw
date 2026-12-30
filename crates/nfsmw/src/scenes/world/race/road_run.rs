@@ -292,6 +292,7 @@ impl WorldScene {
                     let mut leg = self.road_leg(&c, run.rating)?;
                     leg.sample.strength = [c.catch_up, c.ease_off];
                     leg.trace = trace::Trace::open(self, &run.spawn, &c, leg.route.length);
+                    self.guide.set_course(self.traffic.as_ref()?.road_graph().0, leg.route.clone())?;
                     run.leg = Some(leg);
                 }
                 order::DISPLAY => run.leg.as_mut()?.sample.strength = [c.catch_up, c.ease_off],
@@ -323,7 +324,8 @@ impl WorldScene {
         }
         run.observe(self, s)?;
         if let Some(leg) = run.leg.as_mut() {
-            leg.guide(self, s.dt)?;
+            leg.steer(self)?;
+            self.guide.follow_course(s.progress[0]);
         }
         Some(true)
     }

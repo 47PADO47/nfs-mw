@@ -9,6 +9,13 @@ use crate::scenes::world::ai::racer::RacerState;
 use crate::scenes::world::ai::racers::RaceDriving;
 
 impl crate::scenes::world::ai::TrafficWorld {
+    /// Last physics contact for optional road-run diagnostics, excluding inactive stand-ins.
+    pub(in crate::scenes::world) fn race_contact(&self, id: usize) -> Option<(String, f32)> {
+        let car = self.cars.iter().find(|car| car.racer_id() == Some(id) && car.race_uses_physics())?;
+        let hit = car.sim.step_memo().hit?;
+        Some((format!("{:?}", hit.kind), hit.delta_v))
+    }
+
     /// Only a physical racer can report a contact from this step. Stand-ins retain an inactive car.
     pub(in crate::scenes::world) fn drag_crashes(&self) -> impl Iterator<Item = usize> + '_ {
         self.cars.iter().filter(|car| car.race_uses_physics() && car.sim.drag_crash()).filter_map(AiCar::racer_id)

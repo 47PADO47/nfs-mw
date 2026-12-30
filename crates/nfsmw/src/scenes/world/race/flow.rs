@@ -270,7 +270,7 @@ impl WorldScene {
                 enabled: session.catch_up,
                 strength: [1.; 2],
             };
-            session.glue[id].drive(traffic, id, sample);
+            session.glue[id].drive(traffic, id, sample, 0.);
         }
     }
 

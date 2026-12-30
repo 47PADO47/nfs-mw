@@ -53,6 +53,8 @@ pub struct RoadOrder {
     pub ease_off: f32,
     /// START can prefer routes outside two circles (render x, y, radius in meters). Zero disables a circle.
     pub avoid: [[f32; 3]; 2],
+    /// START adds this much skill on top of catch-up, ramping in over five seconds.
+    pub base_boost: f32,
 }
 
 impl RoadOrder {
@@ -76,6 +78,7 @@ impl RoadOrder {
             catch_up: 0.,
             ease_off: 0.,
             avoid: [[0.; 3]; 2],
+            base_boost: 0.,
         }
     }
 }

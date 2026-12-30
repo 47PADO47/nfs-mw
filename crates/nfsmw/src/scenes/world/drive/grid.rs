@@ -100,6 +100,17 @@ impl Drive {
         (DriveInput { steer, ..input }, true)
     }
 
+    /// A sparse pace recording has no suspension samples. Its interpolated poses
+    /// cannot establish the last supported height for the off-map watch.
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn place_reference(&mut self, road: glam::Vec3, forward: glam::Vec3, speed: f32) {
+        self.fall.reset();
+        self.last_good = None;
+        let sim = self.sim_mut().expect("loaded reference car");
+        sim.begin_reset_collision_grace();
+        sim.place_kinematic(road, forward, speed);
+    }
+
     /// Asks for the car to be put exactly at `spawn` (the race's start), rolling at `speed` m/s (0 for a standing
     /// start). The placement happens when the world around it has loaded, as for any respawn.
     pub fn place_exactly(&mut self, spawn: Spawn, speed: f32) {

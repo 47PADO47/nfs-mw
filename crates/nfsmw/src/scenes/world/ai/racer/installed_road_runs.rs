@@ -26,16 +26,50 @@ fn installed_road_run_autopilot() {
         scene.traffic_manual =
             Some(std::env::var("NFSMW_ROAD_TRIAL_TRAFFIC").ok().and_then(|v| v.parse().ok()).unwrap_or(4));
         equip(&mut scene, &car);
+        let reference = reference_run();
+        let start = std::env::var("NFSMW_ROAD_TRIAL_START").ok().map(|spec| {
+            let v: Vec<f32> = spec.split(',').map(|x| x.parse().unwrap()).collect();
+            let net = scene.traffic.as_ref().unwrap().road_graph().0;
+            let curve = blackbox_roads::centre_line(net, v[0] as u16, 1);
+            let dir = curve.tangent(v[1]).normalize() * v[2];
+            let at = crate::scenes::world::space::to_render(curve.position(v[1]).to_array());
+            crate::scenes::world::road::Spawn { position: at, heading: (-dir.x).atan2(dir.z) }
+        });
         let drive = scene.players.lead_mut().unwrap();
         let package = drive.performance;
-        drive.respawn_near([2617., -296.], None);
+        match start {
+            Some(at) => drive.respawn_at(at),
+            None => drive.respawn_near([2617., -296.], None),
+        }
+        let mut course = None;
+        let mut destination = None;
         let mut requested = false;
+        let mut offered = 0;
         let mut ticks = 0u32;
         let mut finished = false;
         let mut tail_ticks = 0;
         let mut latest = [0.; 2];
         let mut stopped = [0u32; 2];
         for frame in 0u32..30000 {
+            if ticks > 0 && !finished && !reference.is_empty() {
+                let (d, speed) = sample_at(&reference, ticks as f32 * STEP);
+                if let Some((mut point, fwd)) = scene.trial_point(d) {
+                    // The road graph can lie below the collision surface, especially at
+                    // a divided highway. Use a through lane for streaming the reference.
+                    let lane = point + 3.5 * blackbox_roads::right_of(fwd);
+                    if let Some(hit) = crate::scenes::world::drive::drivable_ground_below(
+                        scene.residency.collision(),
+                        lane.x,
+                        lane.z,
+                        lane.y + 4.,
+                        lane.y - 5.,
+                    ) {
+                        point = lane;
+                        point.y = hit.point[1];
+                    }
+                    scene.players.lead_mut().unwrap().place_reference(point, fwd, speed);
+                }
+            }
             mods.frame_start(STEP);
             scene.update(&mut renderer, &ActionState::default(), STEP);
             let state = road_feed::state("street.challengers");
@@ -52,10 +86,17 @@ fn installed_road_run_autopilot() {
                     requested = true;
                 }
                 phase::CRUISING if state.gap <= 30. => {
-                    mods.run_command("challenger", &["go"]).unwrap();
+                    offered += 1;
+                    if reference.is_empty() || state.ahead >= 6.8 || offered >= 420 {
+                        mods.run_command("challenger", &["go"]).unwrap();
+                    }
                 }
                 phase::RUNNING => {
                     ticks += 1;
+                    let current = scene.guide.course_map().expect("fixed course");
+                    assert_eq!(&current, course.get_or_insert_with(|| current.clone()));
+                    let finish = scene.route_blip().unwrap().position;
+                    assert_eq!(finish, *destination.get_or_insert(finish));
                     let mut marks = vec![];
                     scene.race_blips(&mut marks);
                     let arrow = marks.iter().find(|m| m.style == crate::hud::RACER).unwrap();
@@ -130,7 +171,10 @@ fn installed_road_run_autopilot() {
                     println!("trial {name} departed");
                     break;
                 }
-                phase::BLOCKED if ticks > 0 && !finished => panic!("trial {name} lost scene at {ticks} {latest:?}"),
+                phase::BLOCKED if ticks > 0 && !finished => panic!(
+                    "trial {name} lost scene at {ticks} {latest:?} request={:?}",
+                    scene.players.lead().unwrap().waiting_for_road().is_some()
+                ),
                 phase::FAILED => panic!("trial {name} could not place the driver or route"),
                 _ => {}
             }
@@ -148,6 +192,30 @@ fn installed_road_run_autopilot() {
         assert!(finished && ticks > 0);
         scene.close(&mut renderer);
     }
+}
+
+/// Drive the reference car at the logged distance over time. Give it collision
+/// grace so a guessed lateral position cannot punt the real opponent.
+fn reference_run() -> Vec<(f32, f32)> {
+    let Some(path) = std::env::var_os("NFSMW_ROAD_TRIAL_REFERENCE") else { return Vec::new() };
+    let mut samples = Vec::new();
+    for line in std::fs::read_to_string(path).unwrap().lines().skip(1) {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        samples.push((row["seconds"].as_f64().unwrap() as f32, row["player_m"].as_f64().unwrap() as f32));
+        if !row["player_finish"].is_null() {
+            break;
+        }
+    }
+    assert!(samples.len() >= 2);
+    samples
+}
+
+fn sample_at(samples: &[(f32, f32)], time: f32) -> (f32, f32) {
+    let i = samples.partition_point(|(t, _)| *t < time).clamp(1, samples.len() - 1);
+    let (a, x) = samples[i - 1];
+    let (b, y) = samples[i];
+    let speed = (y - x) / (b - a);
+    (x + (time - a) * speed, speed)
 }
 
 fn equip(scene: &mut crate::scenes::world::WorldScene, car: &str) {

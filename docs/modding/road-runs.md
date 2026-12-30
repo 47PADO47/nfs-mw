@@ -36,14 +36,19 @@ capped at 0.035 above the player's lowest rating before applying normal race mat
 The host tries the requested offset first
 and looks for a clear road outside the camera and mirror. A positive `marker_radius` (up to 2000 m)
 shows a racer arrow within that range while cruising and throughout the run. The arrow follows
-the live car's heading. Zero leaves the marker to the caller. A long run uses intermediate GPS
-targets. Both cars progress through the route independently, and closed district roads stay closed.
+the live car's heading. Zero leaves the marker to the caller. One fixed course feeds both maps, the direction arrow and the road trail.
+The destination is always the finish. Both cars progress through the route independently,
+and closed district roads stay closed.
 
 START and DISPLAY accept `catch_up` and `ease_off`. Each is a fraction from 0 (off, the
 default) to 1 (ordinary career strength). Supply both on every DISPLAY. The first scales
 positive help when the driver is behind, the second scales the slowdown when ahead.
 The existing career tables use the active profile's adaptive setting or neutral in practice.
 These orders never update that setting. Both offsets clear at the end of the run.
+
+START accepts `base_boost` from 0 (default) to 1. It adds skill on top of catch-up,
+ramping in over the first five seconds. Skill above 1 feeds the same capped engine,
+drag and downforce assistance used by race drivers. It never sets a car's speed.
 
 START can also supply `avoid`, two optional circles in [map x, map y, radius] order.
 A radius of zero disables a circle. Up to 2000 m is allowed. Route selection prefers
@@ -72,7 +77,9 @@ The previous GPS guide returns when the driver is released.
 
 Set `NFSMW_ROAD_LOG_DIR` to a directory to record one local JSON Lines file per accepted run.
 The header includes the START title, vehicle ids, skill, performance settings, starting assistance and route length.
-Samples report both distances and the player's signed lead in meters every five seconds and
-at each finish crossing. A time stays null for a car that never crosses, including an outrun
+Samples report both positions, speeds, distances and the player's signed lead in meters every
+half second, at route transitions, sharp speed drops and each finish crossing. Opponent controls,
+target speed and the last physics step's surface contact (kind and impulse per mass) help explain
+slowdowns. A contact between samples can be missed. A time stays null for a car that never crosses, including an outrun
 that ends early. The second driver has up to 20 seconds to finish after the result.
 Leaving the world ends timing. No files are created by default.

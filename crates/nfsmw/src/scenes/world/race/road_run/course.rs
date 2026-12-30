@@ -12,8 +12,7 @@ pub(super) struct Leg {
     time: f32,
     pub(super) trace: Option<trace::Trace>,
     finish: [Option<f32>; 2],
-    gps: Option<usize>,
-    retry: f32,
+    base_boost: f32,
 }
 
 /// Follow the straighter exit first. On a closed district boundary, try different turns on the way there.
@@ -86,7 +85,17 @@ impl Leg {
                 return None;
             }
             let i = self.index[seat];
-            let hit = self.route.locate(net, p, i..i + 1)?;
+            // The navigator looks through the gate slightly early. Keep measuring
+            // on the incoming road until the car actually passes the seam.
+            let mut hit = self.route.locate(net, p, i..i + 1)?;
+            if i > 0
+                && hit.distance <= self.route.legs[i].start + 1.
+                && let Some(prev) = self.route.locate(net, p, i - 1..i)
+                && prev.distance >= self.route.legs[i].start - 40.
+                && prev.gap < hit.gap
+            {
+                hit = prev;
+            }
             let end = &self.route.legs[i];
             let touched = moved <= super::super::route::MAX_MOVE && self.gates[i].touches(self.last[seat], p);
             if i + 1 == self.gates.len() {
@@ -116,7 +125,7 @@ impl Leg {
             _ => 0,
         };
         if let Some(trace) = &mut self.trace {
-            trace.sample(self.time, s, self.finish, before != self.finish);
+            trace.sample(scene, self.time, s, self.finish, self.index, before != self.finish);
         }
         (self.time < 600.).then_some(())
     }
@@ -136,23 +145,18 @@ impl Leg {
         driver.set_leg(Some(self.index[1]));
         Some(())
     }
-
-    pub(super) fn guide(&mut self, scene: &mut WorldScene, dt: f32) -> Option<()> {
-        self.steer(scene)?;
-        self.retry -= dt;
-        if self.gps == Some(self.index[0]) && (scene.route_blip().is_some() || self.retry > 0.) {
-            return Some(());
-        }
-        self.retry = 1.;
-        let target = space::to_render(self.gates[self.index[0]].centre.to_array()).truncate().to_array();
-        if scene.route_to_within(Some(target), 250.) {
-            self.gps = Some(self.index[0]);
-        }
-        self.gps.map(|_| ())
-    }
 }
 
 impl WorldScene {
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn trial_point(&self, distance: f32) -> Option<(Vec3, Vec3)> {
+        let run = self.race_mods.run.as_ref()?;
+        let route = &run.leg.as_ref()?.route;
+        let net = self.traffic.as_ref()?.road_graph().0;
+        let (p, fwd) = route.point_at(net, distance)?;
+        Some((p + fwd * (distance - route.length).max(0.), fwd))
+    }
+
     pub(in crate::scenes::world::race) fn road_aim(&self, skill: f32) -> Option<crate::scenes::world::ai::RaceAim> {
         let leg = self.race_mods.run.as_ref()?.leg.as_ref()?;
         Some(crate::scenes::world::ai::RaceAim {
@@ -166,7 +170,8 @@ impl WorldScene {
     pub(in crate::scenes::world::race) fn road_glue(&mut self) {
         let Some(leg) = self.race_mods.run.as_mut().and_then(|r| r.leg.as_mut()) else { return };
         if let Some(t) = self.traffic.as_mut() {
-            leg.glue.drive(t, SLOT, leg.sample);
+            let ramp = (leg.time / 5.).min(1.);
+            leg.glue.drive(t, SLOT, leg.sample, leg.base_boost * ramp);
         }
     }
 
@@ -230,8 +235,7 @@ impl WorldScene {
             time: 0.,
             trace: None,
             finish: [None; 2],
-            gps: None,
-            retry: 0.,
+            base_boost: order.base_boost,
         })
     }
 }

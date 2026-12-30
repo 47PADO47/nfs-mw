@@ -51,6 +51,7 @@ pub fn queue(owner: &str, cmd: RoadOrder) -> BackendResult<()> {
 
 fn valid(c: &RoadOrder) -> bool {
     if !(0.0..=1.0).contains(&c.catch_up)
+        || !(0.0..=1.0).contains(&c.base_boost)
         || !(0.0..=1.0).contains(&c.ease_off)
         || !(0.0..=100.0).contains(&c.speed)
         || c.lights > 2
@@ -141,6 +142,11 @@ mod tests {
         assert!(!valid(&run));
         let mut run = RoadOrder::new(order::START);
         run.meters = 8000.;
+        for boost in [-0.1, 1.1, f32::NAN] {
+            run.base_boost = boost;
+            assert!(!valid(&run));
+        }
+        run.base_boost = 1.;
         run.avoid[0] = [1., 2., f32::NAN];
         assert!(!valid(&run));
         run.avoid[0][2] = 100.;

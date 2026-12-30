@@ -56,7 +56,13 @@ pub(super) struct Sample {
 
 impl Glue {
     /// Apply the same decision cadence, gap history, skill scaling and force limits to either race source.
-    pub(super) fn drive(&mut self, traffic: &mut super::super::ai::TrafficWorld, id: usize, s: Sample) {
+    pub(super) fn drive(
+        &mut self,
+        traffic: &mut super::super::ai::TrafficWorld,
+        id: usize,
+        s: Sample,
+        base_boost: f32,
+    ) {
         let emulated = traffic.racer_is_emulated(id);
         if !s.enabled
             && !emulated
@@ -70,7 +76,7 @@ impl Glue {
         let raw = self.update(error, interval, s.rival, emulated, s.enabled);
         let skill = if emulated { raw } else { super::setup::scale_glue(raw, state.base_skill, s.speed_trap) };
         let weight = s.strength[usize::from(skill < 0.)];
-        state.set_catch_up(skill * weight, self.shortcut_output() * weight);
+        state.set_catch_up(skill * weight + base_boost, self.shortcut_output() * weight);
     }
 
     pub fn new(context: Context) -> Self {
