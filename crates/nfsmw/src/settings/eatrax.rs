@@ -58,7 +58,7 @@ impl Mode {
     }
 
     /// The number the file keeps (the original's profile value).
-    fn code(self) -> i64 {
+    pub(crate) fn code(self) -> i64 {
         match self {
             Self::Off => 0,
             Self::Menu => 1,
@@ -67,7 +67,7 @@ impl Mode {
         }
     }
 
-    fn from_code(code: i64) -> Option<Self> {
+    pub(crate) fn from_code(code: i64) -> Option<Self> {
         match code {
             0 => Some(Self::Off),
             1 => Some(Self::Menu),
@@ -78,7 +78,7 @@ impl Mode {
     }
 
     /// The mode a song's `DefPlay` gives: `playable` is (front end, in game).
-    fn default_for((menu, game): (bool, bool)) -> Self {
+    pub(crate) fn default_for((menu, game): (bool, bool)) -> Self {
         match (menu, game) {
             (true, true) => Self::Both,
             (true, false) => Self::Menu,
@@ -138,6 +138,12 @@ impl Jukebox {
     #[cfg(test)]
     pub fn mode_of(&self, song: usize) -> Option<Mode> {
         self.entries.iter().find(|e| e.song == song).map(|e| e.mode)
+    }
+
+    pub(crate) fn set_all(&mut self, mode: Mode) {
+        for entry in &mut self.entries {
+            entry.mode = mode;
+        }
     }
 
     /// Advances the mode of the entry at table position `pos` (the mode button). Does nothing past the table.

@@ -30,6 +30,9 @@ pub enum Setting {
     SpeechVolume,
     AudioOutput,
     SpeakerTest,
+    OpenMusic,
+    ChooseMusic,
+    ForgetMusic,
     MovieSurround,
     Vsync,
     MaxFps,
@@ -342,7 +345,7 @@ impl Setting {
                 s.audio_output.step(forward);
                 changed.audio_output = Some(s.audio_output);
             }
-            Setting::SpeakerTest => return false,
+            Setting::SpeakerTest | Setting::OpenMusic | Setting::ChooseMusic | Setting::ForgetMusic => return false,
             Setting::MovieSurround => toggle!(s, changed, movie_surround),
             Setting::SpeechVolume => {
                 s.speech_volume = nudge(s.speech_volume, forward);

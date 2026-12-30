@@ -42,6 +42,7 @@ impl HintArea {
 pub type Hint = (Vec<Prompt>, HintLabel, Option<Action>);
 
 mod labels;
+mod music;
 pub use labels::HintLabel;
 
 /// `CSHOP_CLEAR`, the cart's Clear All: the garage's own footer is told apart by it (`garage_ui::prompts::hide_legacy`).
@@ -122,30 +123,8 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
                 (prompts::pair(bindings, Action::MenuTriggerLeft, Action::MenuTriggerRight, device), L::Device, None),
             ];
         }
-        Footer::Jukebox { reorder, has_songs } => {
-            let mut hints = vec![back, accept];
-            if has_songs {
-                let label = match reorder {
-                    true => L::Move,
-                    false => L::Select,
-                };
-                hints.push((prompts::pair(bindings, Action::MenuUp, Action::MenuDown, device), label, None));
-                if !reorder {
-                    hints.push((
-                        prompts::pair(bindings, Action::MenuLeft, Action::MenuRight, device),
-                        L::ChangeMode,
-                        None,
-                    ));
-                }
-                hints.push((action(Action::JukeboxGrab), L::Grab, Some(Action::JukeboxGrab)));
-                hints.push((action(Action::MenuButton2), L::Preview, Some(Action::MenuButton2)));
-            }
-            hints.push((
-                prompts::pair(bindings, Action::MenuTriggerLeft, Action::MenuTriggerRight, device),
-                L::Order,
-                None,
-            ));
-            return hints;
+        Footer::MusicSource | Footer::ExtraSong | Footer::Jukebox { .. } => {
+            return music::hints(footer, bindings, device);
         }
         Footer::ChallengeSeries { can_accept, has_tutorial } => {
             let mut hints = vec![back];

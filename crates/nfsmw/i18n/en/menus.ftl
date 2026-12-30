@@ -94,6 +94,12 @@ menus-tagline-second = to the top
 
 ## The EA Trax jukebox (frontend/jukebox.rs).
 
+menus-jukebox-filter = Source
+menus-jukebox-all = All Songs
+menus-jukebox-mine = My Music
+menus-jukebox-group = Play Entire Group
+menus-jukebox-on = On
+menus-jukebox-some = Some
 menus-jukebox-no-songs = No EA Trax songs in this install
 # The Remastered list's line about the playlist.
 menus-jukebox-order-random = Random order

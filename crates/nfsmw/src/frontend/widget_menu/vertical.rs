@@ -64,6 +64,11 @@ impl WidgetMenu {
         // The title of the section the selection is in stays in view with the selected row when the window slides up.
         let title = self.with_title(self.selected);
         self.top = window_start(window_start(self.top, title, self.rows.len()), self.selected, self.rows.len());
+        if let Some(picker) = &self.folders {
+            self.entries = picker.entries();
+            self.note = picker.note();
+            return;
+        }
         self.entries = self.rows.iter().map(|row| entry_of(cx, row)).collect();
         let running = Running::now(&cx.caps);
         let help = |row: &Row| options_about::help(row.setting, cx.settings, &running);

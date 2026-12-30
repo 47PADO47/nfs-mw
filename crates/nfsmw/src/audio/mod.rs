@@ -102,6 +102,7 @@ pub use interactive::{MusicInput, PursuitFeed};
 pub use menu_ambience::MenuRoom;
 pub use plugin::AudioPlugin;
 pub use radio::NowPlaying;
+pub(crate) use radio::catalog as music_library;
 pub use silent::request_silent_output;
 pub use volume::{Group, Volumes};
 

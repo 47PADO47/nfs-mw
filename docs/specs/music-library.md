@@ -3,6 +3,23 @@
 This extends [custom music](custom-music.md) and [the jukebox](eatrax-jukebox.md) section 12.
 It supersedes the older limits on showing custom tracks and refreshing folders.
 
+## Using EA Trax
+
+1. Under **Options → Audio**, choose **Open Music Folder** and put files directly in that
+   folder. **Link Music Folder** also lets you browse to another folder with the arrow keys
+   or D-pad. Open a directory with Right and select **Use This Folder** to link it. Back cancels.
+2. Open **Options → EA Trax**. The first row filters songs by source when additional music is
+   available. Move Left or Right to pick a source. The next row turns that whole group off
+   with Left or enables it in both contexts with Right.
+3. On a song, use Left and Right for **Off**, **Menu**, **Racing** or **All**. Racing includes free
+   roam. Preview works even for disabled songs. On an imported song, the Source shortcut
+   returns to the filter. Reopen EA Trax after adding files.
+4. Linking Palmont also enables the Carbon songs. **Unlink Music Folder** only removes the
+   extra folder link. The profile folder and linked game remain available.
+
+The default location is `Music` next to the profile's `config.toml`. The separate
+`music_library.toml` holds the additional folder link and song modes.
+
 ## The player's library [design]
 
 * Audio options open the profile's Music folder and let the player choose an additional

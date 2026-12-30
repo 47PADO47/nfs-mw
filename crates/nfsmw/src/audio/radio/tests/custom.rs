@@ -133,3 +133,36 @@ fn a_config_with_no_tracks_leaves_the_songs_alone() {
     assert_eq!(title(&radio), Some("B"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn extra_preview_keeps_history_and_returns_to_the_menu() {
+    let dir = folder("extra-preview");
+    write_wav(&dir, "import", RATE, 1, RATE);
+    let (mut radio, mut mixer) = radio_with(&dir, CustomMode::Mix);
+    radio.update_held(false, true, false, true, &mut mixer);
+    let history = radio.history.clone();
+    let key = radio.custom.library.tracks[0].key.clone();
+    radio.preview_extra(&key, &mut mixer).unwrap();
+    assert_eq!(title(&radio), Some("import"));
+    assert_eq!(radio.history, history);
+    radio.end_preview();
+    assert_eq!(title(&radio), Some("A"));
+}
+
+#[test]
+fn removal_after_scanning_recovers_even_in_replace_mode() {
+    let dir = folder("vanished");
+    let file = write_wav(&dir, "missing", RATE, 1, RATE);
+    let (mut radio, mut mixer) = radio_with(&dir, CustomMode::Replace);
+    std::fs::remove_file(file).unwrap();
+    radio.update(true, true, &mut mixer);
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        mixer.run(10);
+        radio.update(true, true, &mut mixer);
+        if title(&radio) == Some("B") {
+            return;
+        }
+    }
+    panic!("failed to fall back to the original songs");
+}

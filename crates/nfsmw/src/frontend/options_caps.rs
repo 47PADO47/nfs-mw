@@ -49,6 +49,7 @@ impl Setting {
             Setting::Renderer(RendererSetting::UpscaleQuality) => {
                 return unless(s.upscaler.upscaler().is_temporal(), Need::TemporalUpscaler);
             }
+            Setting::ForgetMusic => crate::audio::music_library::folder().is_some(),
             Setting::EnhancedExhaust => s.exhaust_flames,
             Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
             Setting::Custom(row) => crate::frontend::custom_race::options::enabled(row),

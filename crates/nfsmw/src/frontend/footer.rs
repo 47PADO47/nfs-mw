@@ -22,6 +22,8 @@ pub enum Footer {
         reorder: bool,
         has_songs: bool,
     },
+    MusicSource,
+    ExtraSong,
     /// Only Back: the alias manager, Quick Race and profile list; also the Remastered career and safe house lists.
     BackOnly,
     /// Back then Accept: the original category, career and safe house carousels; the custom race's track list and
