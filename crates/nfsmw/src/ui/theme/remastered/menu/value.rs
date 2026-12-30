@@ -42,7 +42,8 @@ impl Parts<'_, '_> {
             | MenuValue::Result(_)
             | MenuValue::Car(_)
             | MenuValue::Part(_) => {}
-            MenuValue::Choice { text, arrows } => {
+            MenuValue::Choice { text, .. } | MenuValue::Song { text, .. } => {
+                let arrows = matches!(entry.value, MenuValue::Choice { arrows: true, .. });
                 let style = ChoiceStyle {
                     font: keys::FONT_MENU,
                     text: colour,
@@ -50,7 +51,7 @@ impl Parts<'_, '_> {
                     arrow: keys::MENU_ARROW,
                     arrow_colour: keys::MENU_TITLE,
                 };
-                let choice = Choice::new(style, column, &text.to_uppercase(), live && *arrows, facing, self.cx);
+                let choice = Choice::new(style, column, &text.to_uppercase(), live && arrows, facing, self.cx);
                 self.add(choice);
             }
             MenuValue::Slider(percent) => self.slider(*percent, column, colour, live, facing),

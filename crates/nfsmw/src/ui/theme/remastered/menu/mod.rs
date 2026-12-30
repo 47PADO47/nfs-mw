@@ -26,7 +26,7 @@ use crate::i18n::t;
 use crate::ui::input_icons::Glyph;
 use crate::ui::prompts::Prompt;
 use crate::ui::raster_text::{RASTER_MENU_FONT_KEY, width_units};
-use crate::ui::theme::{MenuEntry, MenuHint, MenuList, MenuListCell, MenuNudge, MenuStyle};
+use crate::ui::theme::{MenuEntry, MenuHint, MenuList, MenuListCell, MenuNudge, MenuStyle, MenuValue};
 
 /// The picture of an entry, when the theme shows pictures: its size, and the space between it and the text.
 const ICON_SIZE: f32 = 22.0;
@@ -239,7 +239,10 @@ impl<'a, 'b> Parts<'a, 'b> {
             self.push(Image::raw(icon.texture).with_uv(icon.uv).with_tint(tint), rect);
         }
         let at = (left + place::TEXT_LEFT + shift, y);
-        let label = entry.label.to_uppercase();
+        let label = match &entry.value {
+            MenuValue::Song { source: Some(source), .. } => format!("{source}  /  {}", entry.label).to_uppercase(),
+            _ => entry.label.to_uppercase(),
+        };
         // A long label shrinks to stop short of the values.
         let scale = match wide {
             true => fitted(&label, place::ENTRY_SCALE, place::LABEL_LIMIT),

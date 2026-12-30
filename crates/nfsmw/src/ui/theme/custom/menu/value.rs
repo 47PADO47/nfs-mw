@@ -57,7 +57,10 @@ impl Parts<'_, '_> {
     /// Draws the value of `entry` in its window on the row at `y`. `nudge` is `(forward, age)` of the last press on
     /// this row, and `come` how far the row has come in.
     pub(super) fn value(&mut self, entry: &MenuEntry, selected: bool, y: f32, nudge: Option<(bool, f32)>, come: f32) {
-        let column = self.frame().value_column(y);
+        let column = match entry.value {
+            MenuValue::Song { .. } => super::jukebox::mode_column(self.frame(), y),
+            _ => self.frame().value_column(y),
+        };
         let shown = Shown { selected, enabled: entry.enabled, come };
         let keyed = matches!(entry.value, MenuValue::Keys { .. });
         if selected && !keyed && entry.value != MenuValue::None {
@@ -74,6 +77,11 @@ impl Parts<'_, '_> {
             | MenuValue::Car(_)
             | MenuValue::Part(_) => {}
             MenuValue::Choice { text, arrows: true } => self.choice(text, column, shown, nudge),
+            MenuValue::Song { text, .. } => {
+                let inset = PAD * self.frame().scale();
+                let mode = value_text(text).fitted(column.w - 2.0 * inset, self.frame().sizing());
+                self.text(mode.opacity(shown.text()), (column.max_x() - inset, y), Align::Right);
+            }
             MenuValue::Choice { text, arrows: false } => {
                 let right = column.max_x() - PAD * self.frame().scale();
                 self.text(value_text(text).opacity(shown.text()), (right, y), Align::Right);
