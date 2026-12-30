@@ -97,8 +97,8 @@ fn colours_brighter_than_white_survive() {
     let sky = |upscaler, brightness: f32| {
         let mut renderer = headless()?;
         let mut look = settings(upscaler, UpscaleQuality::Native);
-        look.post.tonemap = blackbox_gfx::Tonemap::Aces;
-        look.post.exposure = 0.5;
+        look.post.picture.look = blackbox_gfx::PictureLook::Natural;
+        look.post.picture.strength = 1.0;
         renderer.apply_graphics(&look);
         let built = SceneId::Grid.build(&mut renderer, [SIZE.0, SIZE.1]);
         let camera = Camera::new(Vec3::new(0.0, -6.0, 4.5), Vec3::new(0.0, 14.0, 0.0));
