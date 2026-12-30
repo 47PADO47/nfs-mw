@@ -465,7 +465,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // Only reflected sources that stay bright at night (lit windows, lamp heads, signs) take the light boost; dim
     // surroundings and a daylit background stay as they are.
     let bright = smoothstep(0.08,0.5,dot(source*sqrt(night_linear),vec3(0.2126,0.7152,0.0722)));
-    var env = source*mix(1.0,light_boost,bright)*reflectance*occlusion*select(0.0,1.0,light.reflection.x>0.0);
+    // The boost makes up for a thin film; no mirror is brighter than what it shows.
+    let mirrored = min(mix(1.0,light_boost,bright)*reflectance*occlusion,1.0);
+    var env = source*mirrored*select(0.0,1.0,light.reflection.x>0.0);
     env *= 1.0-0.60*dark;
     // Oil on the water film breaks the reflection into thin-film colours (`road_variation.wgsl`).
     if road_oil > 0.0 {

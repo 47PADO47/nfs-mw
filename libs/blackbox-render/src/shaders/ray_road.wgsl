@@ -44,6 +44,11 @@ fn rt_hit_environment(position:vec3<f32>,direction:vec3<f32>,roughness:f32)->vec
     return road_probe_at(position,direction,roughness);
 }
 
-// Road reflections keep their tuned hit lighting (`reflection_ray_car.wgsl` lights car hits for the night).
-fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->vec3<f32> { return lit; }
+// At night a hit is lit as the raster lights it: the tint over the sky, then the lamps around it. Without this a dark
+// building that no pixel shows is brighter in a puddle than it is itself.
+fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->vec3<f32> {
+    let level=shadow_data.local_options.w;
+    if level<=0.0 { return lit; }
+    return rt_own_light(lit*mix(vec3(1.0),vec3(0.30,0.35,0.45),level)+albedo*local_lighting(position,n));
+}
 fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> { return lit; }
