@@ -10,11 +10,15 @@ fn view_layer(flags: &[&str]) -> Partial {
 }
 
 #[test]
-fn every_effect_is_off_by_default_and_asks_the_renderer_for_nothing() {
+fn every_effect_is_off_by_default_except_the_dither() {
     let defaults = Settings::from(Partial::default());
     assert_eq!(defaults.post_aa, PostAa::Off);
-    assert_eq!(post_effects(&defaults), PostSettings::default());
+    // Only the dither of the last step stays on; the original PC style rounds as the original did.
+    assert_eq!(post_effects(&defaults), PostSettings { dither: true, ..PostSettings::default() });
     assert!(post_effects(&defaults).effects().is_empty());
+    let mut original = defaults;
+    original.appearance.style = crate::settings::VisualStyle::OriginalPc;
+    assert_eq!(post_effects(&original), PostSettings::default());
 }
 
 #[test]
