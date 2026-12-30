@@ -228,10 +228,17 @@ impl Career {
     }
 
     /// The native profile replacement commits both fields. Restore the live record on any pre-commit error.
-    pub(crate) fn save_road_reward(&mut self, profiles: &super::ProfileDir, cash: u32, heat: f32) -> Result<()> {
+    pub(crate) fn save_road_reward(
+        &mut self,
+        profiles: &super::ProfileDir,
+        credit: u32,
+        debit: u32,
+        heat: f32,
+    ) -> Result<()> {
         let slot = self.stable.career_index_for_handle(self.settings.car_handle).context("no driven career car")?;
         let before = (self.settings.cash, self.stable.careers[slot].heat);
-        self.settings.add_cash(cash);
+        self.settings.cash = self.settings.cash.checked_sub(debit).context("not enough cash for the wager")?;
+        self.settings.add_cash(credit);
         self.stable.careers[slot].heat = heat;
         let bytes = self.profile_bytes();
         if let Err(error) = profiles.write(&self.alias, &bytes) {

@@ -62,7 +62,7 @@ impl WorldScene {
     /// It runs inside the tick loop, after the physics and the police, so a crossing is tested at the tick it happens
     /// and the race does not depend on how ticks group into frames (`docs/specs/multiplayer/determinism.md`, D2).
     pub(in crate::scenes::world) fn race_tick_with_delta(&mut self, dt: f32) {
-        let Some(mut session) = self.race.take() else { return self.road_glue() };
+        let Some(mut session) = self.race.take() else { return self.road_glue(dt) };
         let tick = match session.stage {
             Stage::Running if session.challenge.is_none() => self.race_running(&mut session, dt),
             _ => Tick::Keep,

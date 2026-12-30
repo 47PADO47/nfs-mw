@@ -73,11 +73,18 @@ fn valid(c: &RoadOrder) -> bool {
         }
         order::START => {
             (500.0..=16000.0).contains(&c.meters)
+                && (c.countdown == 0. || c.countdown == 3.)
+                && (0.0..=4.0).contains(&c.heat)
+                && (c.stake == 0 || (c.countdown == 3. && c.cash > 0))
                 && c.blocked.iter().all(|&[_, mask]| mask <= 3)
                 && (c.recovery_delay == 0. || (6.0..=60.).contains(&c.recovery_delay))
-                && c.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r))
+                && (0.0..=10.).contains(&c.turn_penalty)
+                && c.avoid
+                    .iter()
+                    .chain([&c.extra_avoid])
+                    .all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r))
         }
-        order::FINISH => (0.0..=4.0).contains(&c.heat),
+        order::FINISH => (0.0..=4.0).contains(&c.heat) && (c.stake == 0 || c.cash == 0),
         order::DISPLAY | order::CRUISE | order::CLEAR => true,
         _ => false,
     }
@@ -88,6 +95,11 @@ pub fn subscribed() -> bool {
 }
 pub fn take() -> Option<RoadOrder> {
     FEED.with_borrow_mut(|f| f.pending.take())
+}
+
+/// A quit can land between the mod submitting FINISH and the next scene update.
+pub(crate) fn pending_finish() -> Option<RoadOrder> {
+    FEED.with_borrow(|f| f.pending.filter(|c| c.action == order::FINISH))
 }
 pub fn publish(state: RoadState) {
     FEED.with_borrow_mut(|f| {

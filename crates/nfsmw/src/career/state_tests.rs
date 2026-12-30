@@ -240,12 +240,12 @@ fn road_run_reward_commits_cash_and_heat_or_neither() {
     career.settings.car_handle = 42;
     career.stable.cars[0] = CarRecord { handle: 42, flags: 0xF_0002, career_index: 0, ..CarRecord::free() };
     career.stable.careers[0] = CareerRecord::new(0);
-    career.save_road_reward(&dir, 900, 2.25).unwrap();
+    career.save_road_reward(&dir, 900, 0, 2.25).unwrap();
     let bytes = dir.read("RUN").unwrap();
     let back = Career::from_profile_bytes("RUN", &bytes, data()).unwrap();
     assert_eq!((back.cash(), back.stable.careers[0].heat, back.stage()), (900, 2.25, 16));
     let blocked = crate::career::ProfileDir::new(dir.path("RUN"));
-    assert!(career.save_road_reward(&blocked, 1234, 4.).is_err());
+    assert!(career.save_road_reward(&blocked, 1234, 0, 4.).is_err());
     assert_eq!((career.cash(), career.stable.careers[0].heat), (900, 2.25));
     assert_eq!(dir.read("RUN").unwrap(), bytes);
     assert_eq!(career.profile_bytes(), bytes);
@@ -405,4 +405,63 @@ fn a_tutorial_that_played_is_remembered_by_the_save() {
     let back = Career::from_profile_bytes("mwo", &career.profile_bytes(), data()).unwrap();
     assert!(back.settings.flags.contains(seen), "the drag and tollbooth movies do not play again");
     assert!(!back.settings.flags.intersects(nfsmw_career::settings::Flags(0x80)), "the speed trap movie still may");
+}
+#[test]
+fn road_run_wager_is_one_shot_and_crash_safe() {
+    use nfsmw_career::stable::{CarRecord, CareerRecord};
+    let root = autosave_test_folder();
+    let dir = crate::career::ProfileDir::new(&root);
+    let mut career = Career::new("BET", data(), &NewCareer::default()).unwrap();
+    career.settings.car_handle = 42;
+    career.stable.cars[0] = CarRecord { handle: 42, flags: 0xF_0002, career_index: 0, ..CarRecord::free() };
+    career.stable.careers[0] = CareerRecord::new(0);
+    career.save_road_reward(&dir, 900, 0, 1.).unwrap();
+    let handle = crate::career::CareerHandle::default();
+    handle.set(career);
+    let wallet = || {
+        let back = Career::from_profile_bytes("BET", &dir.read("BET").unwrap(), data()).unwrap();
+        (back.cash(), back.stable.careers[0].heat)
+    };
+    assert!(handle.begin_wager(&dir, 500, 901, 1., 1.).is_err());
+    let start = || handle.begin_wager(&dir, 500, 200, 0.5, 1.).unwrap();
+    start();
+    assert_eq!(wallet(), (900, 1.)); // no pre-debit
+    assert_eq!(handle.settle_wager(None).unwrap(), None);
+    assert_eq!(wallet(), (900, 1.));
+    start();
+    handle.cancel_wager();
+    assert_eq!(handle.forfeit_wager(), None);
+    assert_eq!(wallet(), (900, 1.));
+    start();
+    assert_eq!(handle.settle_wager(Some(true)).unwrap(), Some(1.5));
+    assert_eq!(handle.settle_wager(Some(true)).unwrap(), None);
+    assert_eq!(wallet(), (1400, 1.5));
+    handle.begin_wager(&dir, 500, 200, 0.5, 1.5).unwrap();
+    handle.settle_wager(Some(false)).unwrap();
+    assert_eq!(wallet(), (1200, 2.));
+    // The result was queued just before Quit. Do not turn that win into a loss.
+    use crate::modding::road_feed;
+    use nfsmw_modding::abi::road::{RoadOrder, RoadState, order, phase};
+    road_feed::reset();
+    handle.begin_wager(&dir, 500, 300, 0.5, 2.).unwrap();
+    road_feed::publish(RoadState { phase: phase::RUNNING, ..Default::default() });
+    let mut finish = RoadOrder::new(order::FINISH);
+    finish.cash = 500;
+    finish.heat = 0.5;
+    road_feed::queue("test", finish).unwrap();
+    assert_eq!(handle.forfeit_wager(), Some(2.5));
+    assert_eq!(wallet(), (1700, 2.5));
+    road_feed::reset();
+    handle.begin_wager(&dir, 500, 500, 0., 2.).unwrap();
+    handle.settle_wager(Some(false)).unwrap();
+    let blocked = crate::career::ProfileDir::new(dir.path("BET"));
+    handle.begin_wager(&blocked, 500, 300, 1., 2.).unwrap();
+    assert!(handle.settle_wager(Some(false)).is_err());
+    assert_eq!(handle.with(|c| c.cash()), Some(1200));
+    assert_eq!(wallet(), (1200, 2.));
+    handle.begin_wager(&dir, 500, 1200, 1., 2.).unwrap();
+    handle.end_play();
+    assert_eq!(handle.forfeit_wager(), None);
+    assert_eq!(wallet(), (0, 3.));
+    std::fs::remove_dir_all(root).unwrap();
 }

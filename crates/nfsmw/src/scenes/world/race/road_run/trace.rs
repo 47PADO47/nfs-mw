@@ -7,6 +7,8 @@ pub(super) struct Trace {
     next: f32,
     last: [usize; 2],
     speed: f32,
+    pub(super) sim_seconds: f32,
+    pub(super) recovered: bool,
 }
 
 impl Trace {
@@ -28,7 +30,7 @@ impl Trace {
             "tuning": car.tuning.profiles.get(car.tuning.active as usize), "meters": length
         });
         writeln!(file, "{info}").ok()?;
-        Some(Self { file, next: 0., last: [0; 2], speed: 0. })
+        Some(Self { file, next: 0., last: [0; 2], speed: 0., sim_seconds: 0., recovered: false })
     }
 
     pub(super) fn sample(
@@ -44,20 +46,25 @@ impl Trace {
         let Some((_, position, speed)) = t.racers().find(|r| r.0 == SLOT) else { return };
         let drop = self.speed - speed;
         self.speed = speed;
-        let contact = t.race_contact(SLOT);
+        let step = t.race_step(SLOT);
+        let contact = step.and_then(|m| m.hit);
+        let recovered = std::mem::take(&mut self.recovered);
         if !crossed
+            && !recovered
             && leg == self.last
             && drop < 2.
             && time < self.next
-            && contact.as_ref().is_none_or(|(_, dv)| *dv < 2.)
+            && contact.is_none_or(|hit| hit.delta_v < 2.)
         {
             return;
         }
         let Some((_, ai)) = t.racers_driving().find(|r| r.0 == SLOT) else { return };
         self.last = leg;
         let [player, rival] = state.progress;
+        let contact = contact.map(|hit| (format!("{:?}", hit.kind), hit.delta_v));
         let row = serde_json::json!({"seconds":time, "player_m":player,"opponent_m":rival,
-            "leg":leg, "finish":scene.route_blip().map(|b| b.position), "deviation":state.deviation,
+            "sim_seconds":self.sim_seconds, "recovered":recovered, "gear":ai.gear,
+            "step_mps":step.map(|m| [m.speed_before, m.speed_after]), "leg":leg, "finish":scene.route_blip().map(|b| b.position), "deviation":state.deviation,
             "wrong_level":state.wrong_level,"player":scene.players.lead().map(|p|p.position().to_array()), "player_mps":state.speed,
             "opponent":space::to_render(position.to_array()).to_array(), "opponent_mps":speed,
             "brake":ai.brake,"gas":ai.throttle,"steering":ai.steering,"target_mps":ai.target_speed,

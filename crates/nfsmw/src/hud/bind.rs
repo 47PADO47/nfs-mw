@@ -274,7 +274,7 @@ impl HudBinding {
             cooldown: chase.is_some_and(|p| p.cooldown_shown()),
             race: s.race_board() && !s.race_info_hidden,
             trial: s.trial.is_some(),
-            countdown: s.race.is_some_and(|r| r.count.is_some()),
+            countdown: s.road_count.is_some() || s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
             milestones: s.milestone_board.is_some() && chase.is_some(),
@@ -303,7 +303,10 @@ impl HudBinding {
         self.tachometer(rt, s);
         self.speedbreaker.update(rt, s.speedbreaker, s.speedbreaker_active);
         self.pursuit(rt, s);
-        self.race.apply(rt, s.race);
+        match s.road_count {
+            Some(count) => self.race.count(rt, Some(count)),
+            None => self.race.apply(rt, s.race),
+        }
         self.leaderboard.apply(rt, s);
         self.pursuit_meter.apply(rt, chase);
         self.hiding_mark.apply(rt, chase.is_some_and(|p| p.hiding_shown()));

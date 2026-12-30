@@ -41,6 +41,9 @@ impl WorldScene {
     /// entered again (no autosave at the event start, no roaming autosave) and nothing is paid: the result is applied
     /// only when a race finishes, and this one did not. `false` when there is no race to restart.
     pub(in crate::scenes::world) fn restart_race_now(&mut self) -> bool {
+        if self.forfeit_road() {
+            return true;
+        }
         // A race that is only asked for starts from its grid anyway.
         if self.race.is_none() {
             return self.queued_race.is_some();
@@ -64,6 +67,9 @@ impl WorldScene {
     /// The pause menu's Quit to Free Roam: the race in progress ends with no result where the car stands. After a bust the
     /// police go too, as they do for a restart. `false` when no race is in progress.
     pub(in crate::scenes::world) fn quit_race_to_free_roam(&mut self) -> bool {
+        if self.forfeit_road() {
+            return true;
+        }
         if !self.race_in_progress() {
             return false;
         }

@@ -1,4 +1,5 @@
 //! A single free-roam encounter, driven by the host's scene tick.
+mod economy;
 mod offer;
 mod rules;
 #[cfg(test)]
@@ -82,14 +83,21 @@ impl Encounter {
         if s.career == 0 {
             return "Practice".into();
         }
-        let risk = match self.driver.hot {
-            true => " / +1 heat win or lose",
-            false => "",
-        };
-        format!("Win ${}{risk}", self.driver.cash)
+        let d = &self.driver;
+        format!("Win ${} / Lose ${} / +{} heat", d.cash, d.stake, d.heat)
     }
 
     fn race(&mut self, s: RoadState) -> RoadOrder {
+        if s.countdown > 0. {
+            let mut c = RoadOrder::new(order::DISPLAY);
+            c.title = name(&format!("{} / {}", self.driver.name, self.driver.kind()));
+            c.line = name(match (s.countdown > 3., self.driver.stake > 0) {
+                (true, _) => "Line up",
+                (_, true) => "Quit after GO and lose your stake",
+                _ => "Follow the route",
+            });
+            return c;
+        }
         self.time += s.dt;
         // A parallel road or an unmarked shortcut is still a valid way to
         // the finish. Warn only when the player is also making no headway.
@@ -107,8 +115,11 @@ impl Encounter {
             if result == ResultLine::Win {
                 c.cash = d.cash;
             }
-            if d.hot && result != ResultLine::Draw {
-                c.heat = 1.;
+            if result == ResultLine::Loss {
+                c.stake = d.stake;
+            }
+            if result != ResultLine::Draw {
+                c.heat = d.heat;
             }
             return c;
         }
@@ -127,14 +138,16 @@ impl Encounter {
     }
 
     fn result_text(&self, career: bool) -> String {
-        let risk = match career && self.driver.hot {
-            true => " / +1 heat",
-            false => "",
+        let d = &self.driver;
+        let risk = match career && d.heat > 0. {
+            true => format!(" / +{} heat", d.heat),
+            false => String::new(),
         };
         match self.result {
             Some(ResultLine::Win) if career => format!("Won ${}{risk}", self.driver.cash),
             Some(ResultLine::Win) => "Practice win".into(),
-            Some(ResultLine::Loss) => format!("{} wins{risk}", self.driver.name),
+            Some(ResultLine::Loss) if career => format!("Lost ${}{risk}", d.stake),
+            Some(ResultLine::Loss) => format!("{} wins", d.name),
             _ => "Draw".into(),
         }
     }
@@ -170,7 +183,7 @@ impl Challengers {
     fn choose(&mut self, requested: Option<String>, s: RoadState) -> Option<Encounter> {
         let forced = requested.is_some();
         let rare = self.roll().is_multiple_of(18);
-        let eligible = |d: &Driver| !d.hot || s.heat <= 4. || s.career == 0;
+        let eligible = |d: &Driver| d.eligible(s);
         let again = self.rematch.filter(|&i| eligible(&self.roster[i]) && self.last != Some(i));
         let index = match requested.as_deref() {
             Some("") => 0,
@@ -198,9 +211,8 @@ impl Challengers {
             return None;
         }
         let rematch = self.rematch == Some(index);
+        driver.quote(s, rematch);
         if rematch {
-            driver.cash = driver.cash.saturating_add(driver.cash / 2);
-            driver.skill = (driver.skill + 0.12).min(1.);
             self.rematch = None;
         }
         self.last = Some(index);
@@ -280,6 +292,12 @@ impl Challengers {
                 _ => 300.,
             };
             let request = self.console.borrow_mut().now.take();
+            if s.career != 0 && s.balance == 0 {
+                if request.is_some() {
+                    tell(ctx, "Need cash to race");
+                }
+                return Ok(());
+            }
             if request.is_none() && (self.elapsed < interval * self.cooldown || s.speed < 7.) {
                 return Ok(());
             }

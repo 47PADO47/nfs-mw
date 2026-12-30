@@ -71,7 +71,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, calls: &Calls, cx: &LayoutCx<'_>) -> D
         false => feed.frame(),
     };
     let mut parts = Parts::new(cx, hud_box, &feed.settings);
-    let count = hud.race.and_then(|race| race.count);
+    let count = hud.road_count.or_else(|| hud.race.and_then(|race| race.count));
     // The top-left column: the intro card until the countdown starts, else the discovery chips.
     let introduced = frame.mode() == HudMode::RaceIntro && count.is_none();
     let intro =

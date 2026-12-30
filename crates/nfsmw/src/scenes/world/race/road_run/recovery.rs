@@ -6,19 +6,30 @@ pub(super) struct Watch {
     delay: f32,
     best: f32,
     previous: f32,
+    moving: f32,
+    ticks: f32,
     elapsed: f32,
     wrong_level: f32,
 }
 
 impl Watch {
     pub(super) fn new(delay: f32) -> Self {
-        Self { delay, best: 0., previous: 0., elapsed: 0., wrong_level: 0. }
+        Self { delay, best: 0., previous: 0., moving: 0., ticks: 0., elapsed: 0., wrong_level: 0. }
     }
-    fn check(&mut self, progress: f32, dt: f32, wrong: bool) -> bool {
-        if self.delay == 0. {
+    pub(super) fn tick(&mut self, dt: f32) {
+        self.ticks += dt;
+    }
+    fn check(&mut self, progress: f32, wrong: bool) -> bool {
+        // The shared driver only gets to reverse on physics ticks. A slow
+        // motion shot or extra rendered frame must not spend that time.
+        let dt = std::mem::take(&mut self.ticks);
+        if self.delay == 0. || dt <= 0. {
             return false;
         }
-        let advancing = progress - self.previous > 2. * dt;
+        self.moving = match progress - self.previous > 2. * dt {
+            true => 0.75,
+            false => (self.moving - dt).max(0.),
+        };
         self.previous = progress;
         self.wrong_level = match wrong {
             true => self.wrong_level + dt,
@@ -32,7 +43,7 @@ impl Watch {
         self.elapsed += dt;
         // The normal driver may already be recovering after a long reverse,
         // even though it has yet to reach its old high point.
-        if (!wrong && advancing) || (self.elapsed < self.delay && self.wrong_level < self.delay * 0.5) {
+        if (!wrong && self.moving > 0.) || (self.elapsed < self.delay && self.wrong_level < self.delay * 0.5) {
             return false;
         }
         self.elapsed = self.delay - 0.5;
@@ -43,7 +54,7 @@ impl Watch {
 
 impl Leg {
     pub(super) fn recover(&mut self, scene: &mut WorldScene, s: &RoadState) {
-        if s.crossed != 0 || !self.recovery.check(s.progress[1], s.dt, s.wrong_level & 2 != 0) || s.gap < 110. {
+        if s.crossed != 0 || !self.recovery.check(s.progress[1], s.wrong_level & 2 != 0) || s.gap < 110. {
             return;
         }
         let old = space::to_render(self.last[1].to_array());
@@ -81,6 +92,9 @@ impl Leg {
         if !t.place_road_driver(SLOT, at, forward, &ground) {
             return;
         }
+        if let Some(trace) = &mut self.trace {
+            trace.recovered = true;
+        }
         self.index[1] = index;
         self.last[1] = at;
         self.recovery = Watch::new(self.recovery.delay);
@@ -88,20 +102,44 @@ impl Leg {
     }
 }
 
+#[cfg(test)]
+impl Watch {
+    fn step(&mut self, progress: f32, dt: f32, wrong: bool) -> bool {
+        self.tick(dt);
+        self.check(progress, wrong)
+    }
+}
+
+#[test]
+fn road_run_stall_waits_for_simulation_and_leaves_a_recovering_driver_alone() {
+    let mut watch = Watch::new(12.);
+    assert!(!watch.step(1726., 0.02, false));
+    assert!(!watch.step(1726., 3., false));
+    for _ in 0..360 {
+        assert!(!watch.check(1726., false));
+    }
+    assert!(!watch.step(1680., 2., false)); // reverse
+    assert!(!watch.step(1683., 6.9, false));
+    assert!(!watch.step(1698., 0.2, false)); // gaining ground below the old high point
+    assert!(!watch.check(1698., false)); // extra frame at the same position
+    assert!(!watch.step(1698., 0.1, false));
+    assert!(watch.step(1698., 1., false)); // stuck again
+}
+
 #[test]
 fn road_run_reverse_and_circling_do_not_reset_the_stall_clock() {
     let mut watch = Watch::new(12.);
-    assert!(!watch.check(5795., 0.1, false));
+    assert!(!watch.step(5795., 0.1, false));
     for d in [5763., 5795., 5700., 5600., 5512.] {
-        assert!(!watch.check(d, 2., false));
+        assert!(!watch.step(d, 2., false));
     }
-    assert!(watch.check(5512., 2., false));
-    assert!(!watch.check(5817., 0.1, false));
-    assert!(!watch.check(5817., 10., false));
-    assert!(!watch.check(5700., 1., false));
-    assert!(!watch.check(5720., 2., false)); // the shared driver recovered
-    assert!(!Watch::new(0.).check(0., 100., true));
+    assert!(watch.step(5512., 2., false));
+    assert!(!watch.step(5817., 0.1, false));
+    assert!(!watch.step(5817., 10., false));
+    assert!(!watch.step(5700., 1., false));
+    assert!(!watch.step(5720., 2., false)); // the shared driver recovered
+    assert!(!Watch::new(0.).step(0., 100., true));
     let mut bridge = Watch::new(12.);
-    assert!(!bridge.check(5100., 3., true));
-    assert!(bridge.check(5350., 3., true));
+    assert!(!bridge.step(5100., 3., true));
+    assert!(bridge.step(5350., 3., true));
 }

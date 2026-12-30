@@ -15,7 +15,7 @@ supported = ["nfsmw"]
 "bb.commands" = "1.0"
 "bb.settings" = "1.0"
 "bb.hud" = "1.0"
-"nfsmw.races" = "0.3"
+"nfsmw.races" = "0.4"
 
 [library]
 windows = "street_challengers.dll"

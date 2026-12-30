@@ -74,6 +74,7 @@ fn installed_road_run_offer_return() {
     let mut following = None;
     let mut hidden = false;
     let mut pressed = false;
+    let mut station = 0.;
     for frame in 0..4000 {
         let mut input = ActionState::default();
         if let Some(gap) = following {
@@ -106,9 +107,36 @@ fn installed_road_run_offer_return() {
             mods.run_command("challenger", &["Kit"]).unwrap();
             requested = true;
         }
+        if state.phase == phase::RUNNING && state.countdown > 0. {
+            assert!(pressed && scene.guide.course_map().is_some());
+            following = None;
+            // Keep driving after Enter, now on the actual GPS line.
+            station += 16.67 * STEP;
+            let (at, direction) = scene.trial_point(station).unwrap();
+            scene.players.lead_mut().unwrap().place_reference(at, direction, 16.67);
+            if frame % 60 == 0 {
+                let t = scene.traffic.as_ref().unwrap();
+                let rival = t.racers().find(|r| r.0 == 1).unwrap();
+                let ai = t.racers_driving().find(|r| r.0 == 1).unwrap().1;
+                println!(
+                    "count {:.2} gap {:.1} player {:.1} ahead {:.1} rival {:.1}/{:.1} gear {:?} at {:?}, contact {:?}",
+                    state.countdown,
+                    state.gap,
+                    state.speed,
+                    state.ahead,
+                    rival.2,
+                    ai.target_speed,
+                    ai.gear,
+                    rival.1,
+                    t.race_step(1).and_then(|m| m.hit)
+                );
+            }
+            continue;
+        }
         if state.phase == phase::RUNNING {
             assert!(pressed && state.speed > 1. && state.length > 0.);
-            println!("second offer accepted, {:.0} m sprint", state.length);
+            assert_eq!(state.progress, [0.; 2]);
+            println!("second offer accepted, {:.0} m sprint, gap {:.1} m", state.length, state.gap);
             scene.close(&mut renderer);
             return;
         }
@@ -125,6 +153,14 @@ fn installed_road_run_offer_return() {
         std::thread::sleep(FRAME_FOR_LOADERS);
     }
     panic!("offer did not return or start the race");
+}
+
+#[test]
+#[ignore = "requires installed Rockport roads"]
+fn installed_road_run_turn_survey() {
+    let (mut scene, mut renderer) = loaded_world_for("SUPRA");
+    scene.survey_road_turns();
+    scene.close(&mut renderer);
 }
 
 fn road_trials(reset: bool) {
@@ -222,6 +258,10 @@ fn road_trials(reset: bool) {
                     if reference.is_empty() || state.ahead >= 6.8 || offered >= 420 {
                         mods.run_command("challenger", &["go"]).unwrap();
                     }
+                }
+                phase::RUNNING if state.countdown > 0. => {
+                    assert!(scene.guide.course_map().is_some());
+                    assert_eq!(state.progress, [0.; 2]);
                 }
                 phase::RUNNING => {
                     ticks += 1;

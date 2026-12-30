@@ -23,9 +23,12 @@ use std::sync::Arc;
 const SLOT: usize = 1;
 
 mod actor;
+mod bends;
 mod course;
 mod progress;
 mod recovery;
+mod rolling;
+mod settlement;
 mod trace;
 pub(super) use actor::Departure;
 use course::Leg;
@@ -67,6 +70,9 @@ pub(in crate::scenes::world) struct Run {
     idle: f32,
     leg: Option<Leg>,
     previous: Option<Guide>,
+    start: Option<RoadOrder>,
+    roll: rolling::Roll,
+    at_risk: bool,
 }
 
 fn accepted(card: &crate::hud::InteractPopup, prompt: &Prompt, input: &ActionState) -> bool {
@@ -94,7 +100,19 @@ fn road_run_interact_requires_the_visible_offer() {
 
 impl Run {
     fn new(spawn: RoadOrder) -> Self {
-        Self { spawn, rating: 1., loaded: false, prompt: None, accepted: false, idle: 0., leg: None, previous: None }
+        Self {
+            spawn,
+            rating: 1.,
+            loaded: false,
+            prompt: None,
+            accepted: false,
+            idle: 0.,
+            leg: None,
+            previous: None,
+            start: None,
+            roll: rolling::Roll::default(),
+            at_risk: false,
+        }
     }
 
     fn observe(&mut self, scene: &WorldScene, s: &mut RoadState) -> Option<()> {
@@ -207,6 +225,7 @@ impl WorldScene {
 
     /// The stock grid takes ownership of all race slots when the free-roam scene is replaced.
     pub(super) fn yield_to_grid(&mut self) {
+        self.forfeit_road();
         self.clear_road_driver();
         if self.race_mods.departure.take().is_some()
             && let Some(t) = self.traffic.as_mut()
@@ -216,6 +235,12 @@ impl WorldScene {
     }
 
     fn release_driver(&mut self, run: Run) {
+        if run.at_risk {
+            self.career.handle.cancel_wager();
+        }
+        if run.roll.enabled {
+            self.nis.end_countdown_audio();
+        }
         if let Some(guide) = run.previous {
             self.guide = guide;
         }
@@ -232,12 +257,20 @@ impl WorldScene {
         if !road_feed::subscribed() && self.race_mods.run.is_none() {
             return;
         }
-        let cmd = road_feed::take();
         let running = self.race_mods.run.as_ref().is_some_and(|r| r.leg.is_some());
         if !self.on_road(running) {
+            if running
+                && (self.queued_race.is_some()
+                    || self.garage_open
+                    || self.traffic.as_ref().is_some_and(|t| t.is_busted()))
+            {
+                self.forfeit_road();
+            }
             self.clear_road_driver();
+            let _ = road_feed::take();
             return road_feed::publish(RoadState::default());
         }
+        let cmd = road_feed::take();
         let mut state = RoadState {
             phase: phase::READY,
             dt,
@@ -246,6 +279,10 @@ impl WorldScene {
             career: u32::from(self.career.handle.is_active()),
             ..Default::default()
         };
+        if let Some((stage, cash)) = self.career.handle.with(|c| (c.stage(), c.cash())) {
+            state.stage = u32::from(stage.clamp(1, 16));
+            state.balance = cash;
+        }
         if let Some(c) = cmd.filter(|c| c.action == order::SPAWN)
             && self.race_mods.run.is_none()
         {
@@ -268,6 +305,9 @@ impl WorldScene {
     fn drive_road(&mut self, run: &mut Run, cmd: Option<RoadOrder>, s: &mut RoadState) -> Option<bool> {
         run.idle += s.dt;
         if cmd.is_some_and(|c| c.action == order::CLEAR) {
+            if run.at_risk {
+                self.pay_forfeit();
+            }
             return Some(false);
         }
         if !run.loaded {
@@ -302,29 +342,20 @@ impl WorldScene {
                     run.previous = Some(std::mem::take(&mut self.guide));
                     let mut leg = self.road_leg(&c, run.rating)?;
                     leg.sample.strength = [c.catch_up, c.ease_off];
-                    leg.trace = trace::Trace::open(self, &run.spawn, &c, leg.route.length);
+                    if c.stake > s.balance {
+                        return None;
+                    }
+                    run.start = Some(c);
+                    run.roll.enabled = c.countdown > 0.;
+                    if !run.roll.enabled {
+                        leg.trace = trace::Trace::open(self, &run.spawn, &c, leg.route.length);
+                    }
                     self.guide.set_course(self.traffic.as_ref()?.road_graph().0, leg.route.clone())?;
                     run.leg = Some(leg);
                 }
                 order::DISPLAY => run.leg.as_mut()?.sample.strength = [c.catch_up, c.ease_off],
                 order::FINISH if run.leg.is_some() => {
-                    s.phase = phase::SAVED;
-                    if s.career != 0 && (c.cash > 0 || c.heat > 0.) {
-                        let heat = (s.heat + c.heat).min(5.).max(s.heat);
-                        let profiles = self.career.profiles.as_ref()?;
-                        let result = self
-                            .career
-                            .handle
-                            .with(|career| career.save_road_reward(profiles, c.cash, heat.min(5.)))?;
-                        if let Err(e) = result {
-                            log::warn!("open road: reward not saved: {e:#}");
-                            return None;
-                        }
-                        if c.heat > 0. {
-                            t.set_live_heat(heat);
-                        }
-                        s.heat = heat;
-                    }
+                    run.settle(self, s, c)?;
                     if let Some(trace) = run.leg.as_mut().and_then(|leg| leg.trace.as_mut()) {
                         trace.result(c.line.text().unwrap_or_default());
                     }
@@ -337,10 +368,10 @@ impl WorldScene {
             return None;
         }
         run.observe(self, s)?;
-        if let Some(leg) = run.leg.as_mut() {
-            leg.recover(self, s);
-            leg.steer(self)?;
+        if run.leg.is_some() {
             self.guide.follow_course(s.progress[0]);
+            run.roll_update(self, s)?;
+            run.arm(self, s)?;
         }
         Some(true)
     }

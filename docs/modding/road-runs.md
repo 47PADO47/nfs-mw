@@ -1,11 +1,11 @@
-# Open-road drivers in nfsmw.races 0.3
+# Open-road drivers in nfsmw.races 0.4
 
 An offline mod can place a driver on a road and give it a GPS destination without moving the player.
 Use this for rolling runs where the traffic, any pursuit that starts during the run, and the world stay live.
 The host supplies the car, navigation, contact with the finish and a single save operation. The mod scores the run.
 This does not register a career event or a race record.
 
-Require `"nfsmw.races" = "0.3"` in `[requires.interfaces]`. In a scene tick, use
+Require `"nfsmw.races" = "0.4"` in `[requires.interfaces]`. In a scene tick, use
 `ctx.nfsmw_races()` with `nfsmw_modding::sdk::NfsmwExt`. The two appended calls are
 `races.road_state()` and `races.road_order(&order)`. Records and constants are in
 `nfsmw_modding::abi::road`. Use `RoadOrder::new(order::SPAWN)` and fill the fields for that action.
@@ -71,7 +71,9 @@ making no forward progress to restart behind their current position. Both
 positions must be distant and outside the player's view and mirror.
 The `wrong_level` mask reports cars on a different deck from the course
 (bit 0 player, bit 1 rival). Sustained travel on a wrong deck permits
-recovery after half the delay and cannot earn forward progress.
+recovery after half the delay and cannot earn forward progress. Only simulated
+driving time counts toward the delay. The fallback yields when the driver is
+making progress again, including while recovering ground after reversing.
 
 CLEAR sends the driver away without paying. The driver also leaves after FINISH.
 In free roam, a departing car must stay at least 260 m away and out of view for 1.5 seconds
@@ -94,6 +96,34 @@ course, clock and opponent, and places the car back along the route facing the f
 A teleport beyond the race movement limit cancels the run.
 The previous GPS guide returns when the driver is released.
 
+## Rolling starts and stakes in 0.4
+
+The records are size-prefixed. The new fields default to zero for existing callers.
+`RoadState.stage` is the current Blacklist bin (15 early to 1 late) and `balance`
+is cash on hand. Both are zero outside career mode.
+
+Set `RoadOrder.countdown` to 3 on START for a rolling start. The line appears
+immediately. During RUNNING, `RoadState.countdown` is 4 while matching pace,
+then counts down from 3. Keep sending DISPLAY. Wait until it reaches 0 to score.
+At GO both progress counters start at zero. Distances are relative to each
+driver's starting station and share the remaining length to the physical finish.
+Failing to line up or driving off course during the countdown cancels without cost.
+
+For a paid run, advertise the terms before accepting. START must include
+`cash` (net prize), `stake` (cash lost), `heat` (increase on either result)
+and the countdown. A stake must be affordable at acceptance and at GO.
+On FINISH send exactly the agreed prize and heat for a win, or the agreed
+stake and heat for a loss. Send zeros for a draw. A second settlement is refused.
+After GO a deliberate exit, restart, CLEAR, entry into another event, loading a
+profile or getting busted forfeits the wager. The game makes no advance debit.
+A process crash, failed start, missing driver or failed save creates no debt.
+An instant start has no stake. The older reward-only FINISH remains available.
+
+START can use a third preference circle in `extra_avoid` and set `turn_penalty`
+(0 to 10) to weight sharp turns on the driver's line. A candidate incurs this
+cost for each bend of at least 70 degrees in 30 m after a straight approach.
+If every road has a tight bend the search still chooses a route.
+
 ## Optional local timing
 
 Set `NFSMW_ROAD_LOG_DIR` to a directory to record one local JSON Lines file per accepted run.
@@ -101,7 +131,10 @@ The header includes the START title, vehicle ids, skill, performance settings, s
 Samples report both positions, speeds, distances, deviations and the player's signed lead in meters every
 half second, at route transitions, sharp speed drops and each finish crossing. Opponent controls,
 target speed and the last physics step's surface contact (kind and impulse per mass) help explain
-slowdowns. A contact between samples can be missed. A time stays null for a car that never crosses, including an outrun
+slowdowns. A contact between samples can be missed. The contact magnitude is an impact notification,
+not necessarily speed lost. Object notifications without a surface label can report PropRigid.
+Compare `step_mps` (speed before and after the last physical step), `gear`, `sim_seconds`
+(physics time) and `recovered` (off-screen placement since the last sample). A time stays null for a car that never crosses, including an outrun
 that ends early. The second driver has up to 20 seconds to finish after the result.
 On successful FINISH, a separate `result` row records the mod's FINISH line.
 Leaving the world ends timing. No files are created by default.

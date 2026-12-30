@@ -17,8 +17,14 @@ and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
   recover out of sight after 12 seconds without progress, or 6 seconds on the wrong bridge level.
 - **Outrun** by the lead on the card (625 or 750 m) within 3½ minutes. A tie at the time limit or
   the end of the available road is a draw.
-- A **+1 heat** offer pays more. Win or lose, that car gains heat, up to five.
-  Only wins pay cash. Declines and draws cost nothing. Free roam outside a career is practice.
+- Accept to see GPS right away. Match pace for the countdown. Both cars start at zero
+  progress on GO. A bad lineup cancels without charging you.
+- **Career stakes** are shown before you accept. Winning adds the prize and losing
+  costs the stake. Hot drivers add the displayed heat either way. After GO, quitting,
+  restarting, switching events, loading a save or getting busted counts as a loss.
+  Declines and draws are free. Outside a career it's practice.
+- Rewards follow the ordinary race prize at your Blacklist stage. A smaller wallet
+  reduces both sides proportionally. With no cash, career offers wait until you have some.
 - A beaten driver can return after another encounter, with more skill and 50% more cash.
   Rematches last for this play session. Ace is a rare draw.
 
@@ -29,7 +35,7 @@ Open the console with F12 and enter `challenger` for a nearby driver, or use
 ## Install and tune
 
 Build this package as a release library. Place the library beside `mod.toml` in
-a mod folder with `presets/racers.toml`. Requires the game's `nfsmw.races` 0.3.
+a mod folder with `presets/racers.toml`. Requires the game's `nfsmw.races` 0.4.
 Edit the roster and restart to change names, cars, skill, stakes and distances.
 Set `difficulty` at the top of the file to scale all skill ratings and boosts together (1.0 by default).
 Each driver's `base_boost` adds skill over the first five seconds (0 to 1).
@@ -39,7 +45,12 @@ ahead. Both default to normal career strength (1.0). Set either to 0 to turn it 
 Outruns fade both settings to zero over the first minute or by a quarter of the target gap,
 whichever comes first. This gives both cars room to build a winning lead.
 
-The two `avoid` circles tell the route search to favor roads that bypass tricky intersections.
+The two `avoid` circles and `extra_avoid` favor roads that bypass tricky intersections.
+`turn_penalty` discourages tight turns on a fast approach.
+The schedule uses the ordinary [career prizes](../../docs/specs/career-economy-flows.md)
+for each bin. `win_percent` and `loss_percent` set each driver's share.
+The three tuning bands set heat increase, maximum offered heat, skill,
+performance floor and boost for early, middle and late careers.
 Use a radius of zero to disable a circle.
 The `blocked` entries exclude the narrow service road in one direction and the short
 detour in both directions. These affect challenge courses only.
