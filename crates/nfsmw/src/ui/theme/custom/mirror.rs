@@ -37,7 +37,7 @@ const STRIPS: usize = 10;
 const GLASS_Z: f32 = 54.8;
 const RIM_Z: f32 = 54.4;
 
-/// Clearance below the glass for the detector, including its soft shade.
+/// Clearance below the glass for the detector.
 const DETECTOR: f32 = 19.0;
 
 /// The glass in `frame`.

@@ -79,6 +79,12 @@ fn the_two_rows_grow_and_brighten_at_the_same_distances_for_both_targets() {
         let trap = built(&feed(camera(0.0, metres)));
         let blocks = lights_of(&police, art::RADAR_LAMP);
         let lines = lights_of(&trap, art::RADAR_STRIP);
+        assert!(
+            police
+                .iter()
+                .chain(&trap)
+                .all(|n| !matches!(n.kind, NodeKind::Image { texture: art::SHADE | art::GLOW, .. }))
+        );
         assert_eq!(blocks.len(), 4 * columns - 2);
         assert_eq!(lines.len(), 4);
         assert!(lights_of(&police, art::RADAR_STRIP).is_empty());

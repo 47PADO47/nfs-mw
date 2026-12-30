@@ -7,7 +7,7 @@ light reveal and clicks. The Custom HUD has no timer or sound of its own.
 ## 1. Reading the detector
 
 A faint arc stays at the top centre while the road ahead is clear. On contact a narrow arrow points along the
-bearing, up to 45 degrees either side of straight ahead. A soft shade behind the two rows helps them stand out
+bearing, up to 45 degrees either side of straight ahead. Each mark has a narrow dark edge to keep it legible
 against the sky. The rows stay symmetrical as the arrow turns.
 
 - Police use short blue blocks. The lower row ends one block earlier on each side. The lights sweep from the
@@ -18,7 +18,7 @@ against the sky. The rows stay symmetrical as the arrow turns.
   between sweeps.
 
 The patterns and widths distinguish the targets and distances in every palette. Reduced motion keeps the rows
-fully lit. High contrast darkens the shade and brightens the idle arc.
+fully lit. High contrast darkens the edges and brightens the idle arc.
 
 ## 2. Visibility
 
