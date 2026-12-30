@@ -79,7 +79,9 @@ fn denoise_xe(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let pixel=ao_pixel(p);
-    let center=view_at(vec2<f32>(pixel),data.y);
+    // Use the same scene depth as the neighbours in depth_normal. Rounding just the centre
+    // to FP16 can tilt a flat surface enough for the upsampler to reject every tap at 4K.
+    let center=position_at(pixel);
     let normal=normal_at(pixel,center);
     if params.tuning.z>0.5 {
         textureStore(filtered_ao,id.xy,vec4<f32>(sum/weight,data.y,pack_ao_normal(normal),packed_bent));
