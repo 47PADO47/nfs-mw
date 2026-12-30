@@ -202,7 +202,7 @@ fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer(
     // car's width.
     for x in [2.25, -2.25] {
         let row: Vec<_> = (0..7).map(|step| place(0.0, [x, 0.2 * step as f32], 2.0, [1.0, 0.5, 0.5])[0]).collect();
-        assert!(row.windows(2).all(|w| w[1] <= w[0]) && row[0] > row[4].saturating_add(20), "{x}: {row:?}");
+        assert!(row.windows(2).all(|w| w[1] <= w[0]) && row[0] > 10 && row[4] < row[0] / 3, "{x}: {row:?}");
         assert!(row[6] <= place(0.0, [x, 0.0], 0.0, full)[0].saturating_add(1), "{x}: {row:?}");
     }
     let mut draw = |dampness: f32, y: f32, flux: f32, gains: [f32; 3]| place(dampness, [0.0, y], flux, gains);
