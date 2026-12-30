@@ -94,9 +94,9 @@ fn fixture(data: &PhysicsData, placed: &Placed) -> Strike {
     let primitives = &physics.geometry.as_ref().unwrap().body.primitives;
     let base = glam::Quat::from_mat3(&mast.axes);
     let mut attempted = 0;
-    // Derive contact poses from actual car primitives and mast faces. Small yaw,
-    // height and overlap choices avoid relying on the assembly's broad root box.
-    for yaw in [0.0, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, -std::f32::consts::FRAC_PI_2] {
+    // A centred approach can clip outside a narrow mast when both boxes are
+    // aligned. Sample its edges too, with the same low and high speed checks.
+    for yaw in (0..24).map(|i| (i as f32 * 15.0).to_radians()) {
         let orientation = base * glam::Quat::from_rotation_y(yaw);
         for primitive in primitives.iter().filter(|p| p.collides(bounds_flags::PRIM_VS_OBJECTS)) {
             let axes = glam::Mat3::from_quat(orientation * primitive.rotation);
@@ -111,10 +111,12 @@ fn fixture(data: &PhysicsData, placed: &Placed) -> Strike {
                 (mast.axes.z_axis, mast.half.z),
                 (-mast.axes.z_axis, mast.half.z),
             ] {
-                for height in [0.0, 0.15, -0.15] {
+                for (height, side) in [(0.0, 0.0), (0.15, 0.0), (-0.15, 0.0), (0.0, -radius), (0.0, radius)] {
                     for overlap in [0.08, 0.2, 0.4] {
                         attempted += 1;
-                        let mut centre = mast.centre + outward * (radius + support(outward) - overlap);
+                        let mut centre = mast.centre
+                            + outward * (radius + support(outward) - overlap)
+                            + outward.cross(Vec3::Y) * side;
                         centre.y = mast_bottom + support(Vec3::Y) + height;
                         let candidate = Strike {
                             position: centre - orientation * primitive.centre,

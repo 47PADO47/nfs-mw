@@ -5,15 +5,15 @@ const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 /// `v` rounded to the millimetre, as stored.
 fn q(v: f32) -> f32 {
-    (v * 1000.0).round() / 1000.0
+    (v * 1000.0).round() * 0.001
 }
 
 fn node(flags: u16, position: [f32; 3], half: [f32; 3]) -> Bounds {
     Bounds {
         orientation: IDENTITY,
-        position,
+        position: position.map(q),
         flags,
-        half_dimensions: half,
+        half_dimensions: half.map(q),
         child_count: 0,
         point_cloud: None,
         pivot: [q(position[0] + 0.25), q(position[1] + 0.5), q(position[2] - 0.125)],
@@ -24,7 +24,7 @@ fn node(flags: u16, position: [f32; 3], half: [f32; 3]) -> Bounds {
     }
 }
 
-/// Every length is a whole number of millimetres, so reading the written bytes gives these exact values back.
+/// Use the reader’s millimetre representation to test exact round trips. Radii are stored as floats.
 fn sample(name_hash: u32) -> BoundsSet {
     let mut root = node(flags::BOX, [0.0; 3], [0.934, 0.621, 2.271]);
     root.child_count = 3;

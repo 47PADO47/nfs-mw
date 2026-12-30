@@ -186,7 +186,7 @@ fn resting_scenery_fragments_stop_their_countdown_but_vehicle_parts_keep_their_m
         ids.push(id);
     }
     let ground = FlatGround::new(0.0);
-    for _ in 0..12 {
+    for _ in 0..20 {
         world.update_lifetimes(&ground, Mat4::IDENTITY, 1.0 / 60.0);
     }
     assert!(world.colliders[&ids[0]].body.as_ref().unwrap().lifetime.active);
@@ -214,8 +214,10 @@ fn visible_dropout_waits_for_looking_away_instead_of_disabling_cleanup_forever()
     }
     assert!(life.active && !life.sinking);
     visible.visible = false;
-    assert!(matches!(life.tick(&spec, visible, 1.0 / 60.0), Change::Keep));
-    assert!(life.sinking, "the pending dropout starts when visibility permits it");
+    for _ in 0..10 {
+        assert!(matches!(life.tick(&spec, visible, 1.0 / 60.0), Change::Keep));
+    }
+    assert!(life.sinking, "the next rest check starts the pending dropout");
 }
 
 #[test]
@@ -231,4 +233,25 @@ fn an_untouched_attachment_rearms_on_the_second_rest_check_without_sinking() {
             assert!(!life.sinking);
         }
     }
+}
+
+#[test]
+fn world_queries_follow_body_ticks_and_fresh_contacts_override_the_wait() {
+    let spec = spec([0.0; 2], 0.0);
+    let mut life = Lifetime::default();
+    life.activate(&spec);
+    assert!(!life.check_world(0.0, true));
+    for tick in 0..=260 {
+        assert_eq!(life.check_world(3.99, false), tick % 4 == 0);
+        assert_eq!(life.check_world(4.0, false), tick % 2 == 0);
+        assert_eq!(life.check_world(224.99, false), tick % 2 == 0);
+        assert!(life.check_world(225.0, false));
+        assert!(life.check_world(0.0, true));
+        life.finish_world_step();
+        life.activate(&spec);
+    }
+    assert!(!life.check_world(1.0, false));
+    life.active = false;
+    life.activate(&spec);
+    assert!(life.check_world(1.0, false));
 }

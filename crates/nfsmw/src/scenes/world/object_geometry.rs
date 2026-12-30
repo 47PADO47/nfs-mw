@@ -23,7 +23,7 @@ pub struct ObjectGeometry {
 
 pub fn primitive_at(p: &BodyPrimitive, pose: BodyPose) -> Obb {
     let rotation = Mat3::from_quat(pose.1);
-    Obb { centre: pose.0 + rotation * p.centre, axes: rotation * Mat3::from_quat(p.rotation), half: p.half }
+    Obb { centre: pose.0 + rotation * p.centre, axes: Mat3::from_quat(pose.1 * p.rotation), half: p.half }
 }
 
 /// A barrier as the volume bodies meet: a box as wide and high as the barrier, without thickness.
@@ -42,6 +42,69 @@ pub fn barrier_shape(world: &WorldBarrier) -> ObjectGeometry {
         shape: Shape::Box,
         travel: Vec3::ZERO,
         surface: world.surface_hash,
+    }
+}
+
+/// World collision order is fixed boxes, then barriers. The callback applies each correction
+/// and answers the contact before the next pair. See docs/specs/prop-world-barriers.md.
+pub(super) fn visit_world_contacts(
+    frame: BodyGeometryFrame<'_>,
+    (mut centre, orientation): BodyPose,
+    world: &blackbox_collision::CollisionWorld,
+    barriers: &[WorldBarrier],
+    stops: impl Fn(&WorldBarrier, Shape, Vec3) -> bool,
+    mut respond: impl FnMut(ObbContact, Option<&WorldBarrier>),
+) {
+    let primitives = || frame.geometry.primitives.iter().filter(|p| p.collides(bounds_flags::PRIM_VS_WORLD));
+    for fixed in world.grid().into_iter().flat_map(|grid| &grid.track_boxes) {
+        let volume = ObjectGeometry {
+            bounds: Obb {
+                axes: Mat3::from_cols_array_2d(&fixed.axes),
+                centre: Vec3::from_array(fixed.centre),
+                half: Vec3::from_array(fixed.half),
+            },
+            shape: Shape::Box,
+            travel: Vec3::ZERO,
+            surface: 0,
+        };
+        for primitive in primitives() {
+            let reach = primitive.centre.length() + primitive.half.length() + volume.bounds.half.length();
+            if centre.distance_squared(volume.bounds.centre) > reach * reach {
+                continue;
+            }
+            let shape = moving_shape(primitive, (centre, orientation), frame.previous);
+            let Some(hit) = shape.contact(&volume) else { continue };
+            centre += hit.normal * hit.overlap;
+            respond(hit, None);
+        }
+    }
+    if barriers.is_empty() {
+        return;
+    }
+    for primitive in primitives() {
+        let mut shape = moving_shape(primitive, (centre, orientation), frame.previous);
+        for barrier in barriers {
+            let Some(hit) = shape.contact(&barrier_shape(barrier)) else { continue };
+            if !stops(barrier, primitive.shape, hit.normal) {
+                continue;
+            }
+            let push = hit.normal * hit.overlap;
+            centre += push;
+            shape.bounds.centre += push;
+            // Keep the original sweep start for the next barrier's face selection.
+            shape.travel += push;
+            respond(hit, Some(barrier));
+        }
+    }
+}
+
+fn moving_shape(primitive: &BodyPrimitive, pose: BodyPose, previous: BodyPose) -> ObjectGeometry {
+    let bounds = primitive_at(primitive, pose);
+    ObjectGeometry {
+        travel: bounds.centre - primitive_at(primitive, previous).centre,
+        bounds,
+        shape: primitive.shape,
+        surface: primitive.surface,
     }
 }
 

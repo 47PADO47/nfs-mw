@@ -18,19 +18,25 @@ within each box visit axes in order right, forward, up (0, 2, 1).
 Treat the visited box as the reference and the other as the incident box. Orient
 the reference axis toward the reference minus incident **previous** centre;
 an exactly zero projection keeps the positive axis. Find the incident support
-point along this axis. Each incident extent contributes positively/negatively
-for a strictly positive/negative projection; exactly parallel extents contribute
-zero, producing a face centre rather than an arbitrary corner.
+point along this axis. First store each incident axis times its half length
+as a single-precision vector. Project that stored extent in single precision.
+The sign of this same projection selects the positive or negative extent for
+the support point. An exact zero contributes nothing. Two nominally parallel
+boxes can have a nonzero projection after scaling, so using the unscaled
+axis for this sign can change which edge is clipped.
 
 Signed overlap is the current centre difference projected onto the oriented
 axis, minus the reference half dimension and the three absolute projections of
 incident extents. Reject the pair when any signed overlap is positive. Score
 each axis by signed overlap minus relative travel projected onto that axis.
-Keep the greatest score, comparing the extended intermediate with the stored
-single-precision score. Subtract each extent projection with a single-precision
-store between subtractions; rounding can break mathematically equal scores.
-Keep its
-current overlap, oriented normal, support point and owning reference box.
+Keep the greatest score, retaining the first face on an exact tie. The
+live PC game uses single precision throughout the face test, including
+products, sums and the winning comparison. For the oriented centre dot
+product add Z, Y, X. For the incident extent projections add X, Y, Z.
+For the travel term add Z, X, Y. Subtract the half dimension and each
+absolute projection separately. The isolated extended-precision harness
+can break ties differently. Keep the winning overlap, oriented normal,
+support point and owning reference box.
 The output normal points toward the first box. The output point belongs to the
 incident box; its identity must survive normal reversal.
 
@@ -120,3 +126,11 @@ Regression tests use synthetic measurements. Randomized private comparison
 checks hit/miss, point, normal, penetration and point ownership, with tolerances
 for x87 versus Rust arithmetic. This does not establish live gameplay parity,
 ground/wall parity, or agreement for an entire compound body interaction.
+
+## Primitive preparation
+
+Convert signed millimetres and signed quaternion components by multiplying
+with their stored single-precision reciprocal scales. For a rotated local
+box compose the body and local quaternions, retaining the precision of the
+authored orientation, before expanding their product to a basis. Local
+offsets still rotate with the parent alone.
