@@ -35,21 +35,33 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     let q=vec2(dot(p,axis),dot(p,left));
     let z=dot(p,up);
     let edge=abs(q)-half;
-    let corner=edge+vec2(0.40);
-    let sd=length(max(corner,vec2(0.0)))+min(max(corner.x,corner.y),0.0)-0.40;
+    // Between the wheels the outline runs straight along the sills. Past them each end closes in one round bow, so what
+    // shows below a bumper is centred on the car and stays within its width.
+    let front=q.x>0.5*(wheels.x+wheels.y);
+    let bow=max(half.x-select(-wheels.y,wheels.x,front)-radius,0.45);
+    let cap=max(vec2(edge.x+bow,abs(q.y))/vec2(bow,half.y),vec2(0.001));
+    let middle=1.0-min(cap.y*cap.y,1.0);
+    // A splitter reaches out over the light in front, so there the middle comes a little further forward. Behind the
+    // car it stays close to the bumper.
+    let reach=vec2(bow+select(-0.045,0.10,front)*middle,half.y);
+    let bent=vec2(cap.x*bow/reach.x,cap.y);
+    let round=length(bent);
+    let sd=(round-1.0)*round/length(bent/reach);
     if sd>1.6 { return out; }
     // Each side's share, by how near it is. With all sides on they add up to one everywhere.
     let along=max(edge.x,0.0); let across=max(edge.y,0.0);
     let ahead=q.x-half.x; let back=q.x+half.x;
     let away=vec3(0.12)+vec3(along*along+edge.y*edge.y,ahead*ahead+across*across,back*back+across*across);
     let near=1.0/(away*away);
-    let share=near/(near.x+near.y+near.z);
+    let end=smoothstep(0.0,0.7,cap.x);
+    let share=mix(near/(near.x+near.y+near.z),vec3(0.0,select(vec2(0.0,1.0),vec2(1.0,0.0),front)),end);
     var gain=dot(share,gains.xyz);
     let sweep=(q.x-gains.w)/0.75;
     if gains.w<100.0 { gain*=0.05+1.15*exp(-sweep*sweep); }
+    // Strongest in the middle of an end, weaker towards its corners.
+    gain*=mix(1.0,0.40+1.15*middle,end);
     let peak=max(flux.r,max(flux.g,flux.b));
     if peak*gain<=0.0 { return out; }
-    let front=q.x>0.5*(wheels.x+wheels.y);
     let wheel=vec2(select(wheels.y,wheels.x,front),select(wheels.w,wheels.z,front));
     if car {
         // The body stays dark against the glow. Only its underside right at the bottom edge catches it, and through
@@ -68,7 +80,7 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     // In the air the light spreads and thins out.
     let spread=1.0+2.2*lift;
     let ends=1.0-share.x;
-    let fall=soft_step((sd-mix(-0.08,-0.07,ends)*spread)/(mix(0.085,0.11,ends)*spread))*(1.0-smoothstep(0.6,1.2,sd));
+    let fall=soft_step((sd-mix(-0.08,-0.07,ends)*spread)/(select(0.085,mix(0.085,0.11,ends),front)*spread))*(1.0-smoothstep(0.6,1.2,sd));
     let outward=q-clamp(q,-0.75*half,0.75*half);
     let out_dir=(axis*outward.x+left*outward.y)/max(length(outward),0.05);
     let upward=dot(n,up);

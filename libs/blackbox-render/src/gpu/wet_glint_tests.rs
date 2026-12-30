@@ -175,13 +175,13 @@ fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer(
     // Test quads sit at z=0.5. Sample the same receiver on every draw.
     let at = Vec3::Z * 0.5;
     let eye = Vec3::new(0.0, -6.0, 1.7);
-    let mut draw = |dampness: f32, y: f32, flux: f32, gains: [f32; 3]| {
+    let mut place = |dampness: f32, [x, y]: [f32; 2], flux: f32, gains: [f32; 3]| {
         f.camera_position = eye;
         f.view = glam::camera::rh::view::look_at_mat4(eye, at, Vec3::Z);
         r.set_local_lights(&[]);
         if flux > 0.0 {
             r.set_underbody_lights(&[blackbox_gfx::UnderbodyLight {
-                center: [0.0, y, 0.62],
+                center: [x, y, 0.62],
                 axis: Vec3::X.to_array(),
                 up: Vec3::Z.to_array(),
                 half: [2.2, 0.9],
@@ -198,6 +198,14 @@ fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer(
         r.read_output().unwrap().unwrap().pixel(80, 80).unwrap()
     };
     let full = [1.0, 0.85, 0.85];
+    // Just past either bumper: strongest in the middle, only ever weaker towards the corners, and nothing past the
+    // car's width.
+    for x in [2.25, -2.25] {
+        let row: Vec<_> = (0..7).map(|step| place(0.0, [x, 0.2 * step as f32], 2.0, [1.0, 0.5, 0.5])[0]).collect();
+        assert!(row.windows(2).all(|w| w[1] <= w[0]) && row[0] > 10 && row[4] < row[0] / 3, "{x}: {row:?}");
+        assert!(row[6] <= place(0.0, [x, 0.0], 0.0, full)[0].saturating_add(1), "{x}: {row:?}");
+    }
+    let mut draw = |dampness: f32, y: f32, flux: f32, gains: [f32; 3]| place(dampness, [0.0, y], flux, gains);
     let dark = draw(0.0, 0.0, 0.0, full);
     for flux in [1.0, 2.0, 3.3] {
         // From the middle of the car to well outside: no peak on the way (under the floor the ends may add a level or
