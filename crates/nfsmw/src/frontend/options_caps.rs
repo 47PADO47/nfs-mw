@@ -41,11 +41,15 @@ impl Setting {
             }
             // The upscalers that sharpen: FSR 1 (its RCAS pass) and FSR 3 (the RCAS of its own pipeline).
             Setting::UpscaleSharpness => {
-                return unless(matches!(s.upscaler, UpscaleMode::Fsr1 | UpscaleMode::Fsr3), Need::Fsr);
+                return unless(
+                    matches!(s.upscaler, UpscaleMode::Fsr1 | UpscaleMode::Fsr3 | UpscaleMode::Fsr4),
+                    Need::Fsr,
+                );
             }
             Setting::Renderer(RendererSetting::UpscaleQuality) => {
                 return unless(s.upscaler.upscaler().is_temporal(), Need::TemporalUpscaler);
             }
+            Setting::ForgetMusic => crate::audio::music_library::folder().is_some(),
             Setting::EnhancedExhaust => s.exhaust_flames,
             Setting::Autosave => crate::career::CareerHandle::shared().is_loaded(),
             Setting::Custom(row) => crate::frontend::custom_race::options::enabled(row),

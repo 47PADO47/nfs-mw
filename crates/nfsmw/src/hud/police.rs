@@ -89,8 +89,8 @@ impl Binding {
         self.radar.advance(dt);
     }
 
-    pub fn radar_beat(&self) -> f32 {
-        self.radar.beat()
+    pub fn radar_reveal(&self) -> f32 {
+        self.radar.reveal()
     }
 
     pub fn apply(&mut self, rt: &mut Runtime, state: &HudState, mirror: bool) {

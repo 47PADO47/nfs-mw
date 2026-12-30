@@ -2,6 +2,10 @@
 
 use crate::{RenderError, UiTextureId};
 
+/// Complete a copy of the next rendered frame on a worker thread. Call once after submitting
+/// the frame, or concurrently with the renderer. The result is display-sized SDR including UI.
+pub type FrameReadback = Box<dyn FnOnce() -> Result<RgbaImage, RenderError> + Send>;
+
 /// A tightly packed RGBA8 image, top row first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RgbaImage {

@@ -293,3 +293,26 @@ fn gear_and_clutch_bindings_come_from_the_config_file() {
     assert_eq!(value(&bindings, &s, Action::Clutch), 0.0, "the config replaced the default Z key");
     assert_eq!(value(&Bindings::default(), &s, Action::Clutch), 1.0, "Z is the default clutch key");
 }
+
+#[test]
+fn screenshot_with_throttle_and_nitrous_keeps_both_and_can_be_rebound() {
+    let mut bindings = Bindings::default();
+    let mut state = ActionState::default();
+    let mut s = Snapshot::default();
+    s.pad_buttons.insert(GamepadButton::East);
+    s.pad_triggers.insert(GamepadButton::RightTrigger2, 1.0);
+    state.update(&bindings, &s, false);
+    assert!(!state.pressed(Action::Screenshot));
+    s.keys.insert(KeyCode::PrintScreen);
+    state.update(&bindings, &s, false);
+    assert!(state.just_pressed(Action::Screenshot));
+    assert!(state.pressed(Action::Throttle) && state.pressed(Action::Nos));
+    state.update(&bindings, &s, true);
+    assert!(state.pressed(Action::Screenshot) && !state.just_pressed(Action::Screenshot));
+    bindings.rebind_key(Action::Screenshot, KeyCode::F2);
+    state.update(&bindings, &s, false);
+    assert!(!state.pressed(Action::Screenshot));
+    s.keys.insert(KeyCode::F2);
+    state.update(&bindings, &s, true);
+    assert!(state.just_pressed(Action::Screenshot));
+}

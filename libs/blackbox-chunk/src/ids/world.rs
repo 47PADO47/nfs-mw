@@ -2,6 +2,8 @@
 
 /// `TrackStreamingSections`: the streaming index in the track metadata file.
 pub const TRACK_STREAMING_SECTIONS: u32 = 0x0003_4110;
+/// Free-standing fixed collision boxes in the track metadata.
+pub const TRACK_OBB: u32 = 0x0003_4191;
 pub const SCENERY_SECTION: u32 = 0x8003_4100;
 /// Named render parts (`docs/formats/model-hierarchies.md`).
 pub const MODEL_HIERARCHY_TREE: u32 = 0x8003_410B;

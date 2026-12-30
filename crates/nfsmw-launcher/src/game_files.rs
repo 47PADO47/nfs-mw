@@ -1,6 +1,7 @@
 //! Which folder holds the player's own copy of the game: look for likely ones, and say in plain words what a folder is and what it
 //! lacks. The files are only read.
 
+use crate::i18n::t;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,7 @@ pub enum Verdict {
     NotTheGame,
     /// It cannot be read.
     Unreadable(String),
+    MissingFolder,
 }
 
 /// A folder and what it is.
@@ -40,22 +42,23 @@ impl Install {
     /// The verdict in a sentence for the player.
     pub fn told(&self) -> String {
         match &self.verdict {
-            Verdict::Ready => "Everything the game needs is here.".to_owned(),
+            Verdict::Ready => t!("files-complete"),
             Verdict::Incomplete(missing) => {
-                let rest = if missing.len() > 3 { format!(" and {} more", missing.len() - 3) } else { String::new() };
-                let named = missing.iter().take(3).copied().collect::<Vec<_>>().join(", ");
-                format!(
-                    "This is Most Wanted, but files are missing: {named}{rest}. Repair or reinstall the game, or pick another copy."
-                )
+                let files = missing.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+                match missing.len().saturating_sub(3) {
+                    0 => t!("files-missing", files = files),
+                    count => t!("files-missing-more", files = files, count = count),
+                }
             }
+            Verdict::OtherGame("a copy for the Xbox 360") => t!("files-xbox-copy"),
             Verdict::OtherGame(name) => {
-                format!("This is {name}. Pick the folder of Need for Speed: Most Wanted (2005) for PC.")
+                t!("files-other-game", name = *name)
             }
             Verdict::NotTheGame => {
-                "Need for Speed: Most Wanted (2005) is not in this folder. Pick the folder that has speed.exe in it."
-                    .to_owned()
+                t!("files-wrong-folder")
             }
-            Verdict::Unreadable(error) => format!("This folder cannot be read: {error}"),
+            Verdict::MissingFolder => t!("files-missing-folder"),
+            Verdict::Unreadable(error) => t!("files-unreadable", error = error),
         }
     }
 }
@@ -80,11 +83,7 @@ pub fn assess(dir: &Path) -> Install {
         return verdict(Verdict::OtherGame(name));
     }
     if quick.len() == SPEC.required_files.len() && !dir.join("speed.exe").is_file() {
-        return verdict(if dir.is_dir() {
-            Verdict::NotTheGame
-        } else {
-            Verdict::Unreadable("it does not exist".into())
-        });
+        return verdict(if dir.is_dir() { Verdict::NotTheGame } else { Verdict::MissingFolder });
     }
     // Where names are case-sensitive the quick look is not enough; the game's own check is.
     match GameDir::open(dir).map(|found| found.missing_files(&SPEC)) {
@@ -204,7 +203,7 @@ pub mod tests {
         std::fs::remove_file(game.join("TRACKS/L2RA.BUN")).unwrap();
         assert_eq!(assess(&game).verdict, Verdict::Incomplete(vec!["TRACKS/L2RA.BUN"]));
         assert_eq!(assess(&root).verdict, Verdict::NotTheGame);
-        assert!(matches!(assess(&root.join("nowhere")).verdict, Verdict::Unreadable(_)));
+        assert_eq!(assess(&root.join("nowhere")).verdict, Verdict::MissingFolder);
         let carbon = root.join("Carbon/TRACKS");
         std::fs::create_dir_all(&carbon).unwrap();
         std::fs::write(carbon.join("STREAML5RA.BUN"), b"x").unwrap();

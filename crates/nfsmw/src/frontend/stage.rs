@@ -51,7 +51,7 @@ impl Look {
     /// The stage the look stands on.
     pub fn stage(&self) -> Stage {
         match self {
-            Look::SafeHouse(_) => Stage::SafeHouse,
+            Look::SafeHouse(_) | Look::SafeHouseShowcase(_) => Stage::SafeHouse,
             Look::Customization(_) => Stage::Customization,
             Look::Backroom(_) => Stage::Backroom,
             Look::CarLot(_) | Look::LotShowcase(_) => Stage::CarLot,
@@ -66,7 +66,7 @@ impl Look {
         match self {
             Look::Main => Some("main_fe"),
             Look::EmptyCars | Look::Car(_) | Look::Showcase(_) => Some("career_manager"),
-            Look::SafeHouse(_) => Some("career_safehouse"),
+            Look::SafeHouse(_) | Look::SafeHouseShowcase(_) => Some("career_safehouse"),
             Look::Customization(_) => Some("customization_shop"),
             Look::Backroom(_) => Some("backroom"),
             Look::CarLot(_) | Look::LotShowcase(_) => Some("car_lot"),

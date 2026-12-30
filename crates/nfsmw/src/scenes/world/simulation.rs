@@ -299,7 +299,6 @@ impl WorldScene {
             traffic.note_primary_target(primary.0);
             traffic.begin_step_with_delta(dt, focus, collision, props, surfaces, terrain);
         }
-        props.resolve_native_pairs();
         // The car the police follow takes the traffic's player contacts (the lead outside co-op); the others collide
         // with the traffic as guests.
         let (lead, mut guests) = self.players.lead_and_guests_mut();

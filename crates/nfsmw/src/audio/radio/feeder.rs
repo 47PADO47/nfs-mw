@@ -90,6 +90,15 @@ pub fn feed<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &SyncS
 }
 
 fn feed_once<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &SyncSender<Block>) -> bool {
+    stream(mpf, source, chain, |block| tx.send(block).is_ok())
+}
+
+pub(super) fn stream<S: ReadAt + ?Sized>(
+    mpf: &Mpf,
+    source: &S,
+    chain: &Chain,
+    mut send: impl FnMut(Block) -> bool,
+) -> bool {
     let mut sent = false;
     let mut reader = match ChainReader::new(mpf, source, chain) {
         Ok(reader) => reader,
@@ -111,7 +120,7 @@ fn feed_once<S: ReadAt + ?Sized>(mpf: &Mpf, source: &S, chain: &Chain, tx: &Sync
             }
         }
         let chunk = Pcm { sample_rate, channels, samples: std::mem::take(&mut samples), loop_range: None };
-        if tx.send(pcm::frames(&chunk)).is_err() {
+        if !send(pcm::frames(&chunk)) {
             return false;
         }
         sent = true;

@@ -279,7 +279,7 @@ impl CarSelect {
     }
 
     fn showcase(&mut self, cx: &mut Cx) {
-        if self.entry().is_some_and(|entry| !entry.locked) {
+        if !self.lan && self.entry().is_some_and(|entry| !entry.locked) {
             self.leave(cx, Leave::Showcase);
         }
     }
@@ -400,6 +400,7 @@ impl ScreenLogic for CarSelect {
 
     fn footer(&self) -> Footer {
         match self.entry() {
+            Some(entry) if self.lan && !entry.locked => Footer::BackAccept,
             Some(entry) if !entry.locked => Footer::CarSelect,
             _ => Footer::CarSelectLocked,
         }

@@ -29,7 +29,8 @@ pub enum PlayerDevice {
 }
 
 /// Keys that stay with the first player when a pad holds their seat: the system keys (back out, console, function keys).
-const SYSTEM_KEYS: [KeyCode; 13] = [
+const SYSTEM_KEYS: [KeyCode; 14] = [
+    KeyCode::PrintScreen,
     KeyCode::Escape,
     KeyCode::F1,
     KeyCode::F2,

@@ -2,10 +2,9 @@
 
 use kira::track::TrackHandle;
 
-use super::custom::Library;
+use super::catalog;
 use super::{Control, NowPlaying, Radio};
 use crate::audio::Audio;
-use crate::settings::CustomMusic;
 use crate::settings::eatrax::Jukebox;
 
 /// The radio of an [`Audio`]: not loaded yet, failed to load, or ready.
@@ -35,6 +34,12 @@ impl Audio {
         radio.preview(song, music)
     }
 
+    pub(in crate::audio) fn preview_extra(&mut self, key: &str) -> Result<(), String> {
+        let (radio, music) = self.radio_and_music()?;
+        let music = music.ok_or_else(|| "there is no sound device".to_owned())?;
+        radio.preview_extra(key, music)
+    }
+
     /// Updates a loaded radio immediately; an unloaded one reads the saved table on first use.
     pub fn apply_jukebox(&mut self, jukebox: &Jukebox) {
         if let RadioSlot::Ready(radio) = &mut self.radio {
@@ -57,7 +62,10 @@ impl Audio {
             };
         }
         match &mut self.radio {
-            RadioSlot::Ready(radio) => Ok(radio),
+            RadioSlot::Ready(radio) => {
+                radio.install(catalog::snapshot());
+                Ok(radio)
+            }
             RadioSlot::Failed(e) => Err(format!("the radio could not be loaded: {e}")),
             RadioSlot::Unloaded => Err("the radio is not loaded".into()),
         }
@@ -73,9 +81,7 @@ impl Audio {
         let mus = self.dir.resolve(STREAMS).ok_or_else(|| format!("{STREAMS} is not in the install"))?;
         let jukebox = Jukebox::load(&Jukebox::defaults_for(&songs));
         let mut radio = Radio::from_files(songs, &map, mus.to_path_buf())?;
-        let config = CustomMusic::load();
-        radio.set_custom(&config, Library::build(&config));
-        // After the custom sources: the jukebox's order flag is the EA Trax order, and it wins over `shuffle`.
+        radio.install(catalog::snapshot());
         radio.set_jukebox(&jukebox);
         Ok(radio)
     }

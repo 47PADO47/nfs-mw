@@ -84,6 +84,8 @@ pub trait RenderBackend {
     fn set_local_lights_with_tails(&mut self, lights: &[crate::LocalLight], _tails: std::ops::Range<usize>) {
         self.set_local_lights(lights);
     }
+    /// Replace the line emitters after setting the local lights. The next local lights submission clears them.
+    fn set_light_strips(&mut self, _strips: &[crate::LightStrip]) {}
     /// Override the scene night blend; None uses the manual night option.
     fn set_night_blend(&mut self, _blend: Option<f32>) {}
     /// Optional hardware reflection geometry, including objects outside the camera view.
@@ -317,6 +319,12 @@ pub trait RenderBackend {
 
     /// Draw `instances` and present. Instances of the same mesh should be adjacent.
     fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<FrameStatus, RenderError>;
+
+    /// Copy the next call to [`Self::render`] before presentation, without redrawing the scene.
+    /// The returned readback waits for the GPU and belongs on a worker thread.
+    fn capture_next_frame(&mut self) -> Result<crate::capture::FrameReadback, RenderError> {
+        Err(RenderError::Device("display readback unavailable on this backend".into()))
+    }
 
     /// Start rendering one frame off-screen at `size` (width, height); poll the result with
     /// [`poll_capture`](Self::poll_capture). The scene is drawn like on screen, UI included.

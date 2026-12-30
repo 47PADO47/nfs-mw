@@ -52,6 +52,7 @@ pub fn capabilities_with_ray_tracing(
         radial_blur: true,
         frame_generation: false,
         reflex: false,
+        anti_lag: false,
         local_reflections: false,
         projected_reflections: false,
         ambient_occlusion: false,

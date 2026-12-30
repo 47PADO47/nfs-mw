@@ -22,9 +22,7 @@ fn draw(r: &mut Renderer, mesh: MeshHandle, water: SurfaceWater, vertical: bool)
 #[test]
 #[ignore = "requires Vulkan hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
 fn vulkan_rt_reflects_offscreen_textures_and_updates_removed_instances() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         eprintln!("Vulkan hardware RT test requires explicit opt-in");
         return;
     }

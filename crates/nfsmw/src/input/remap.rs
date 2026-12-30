@@ -6,7 +6,7 @@ use toml::{Table, Value};
 
 use super::{
     Action, Bindings,
-    bindings::Binding,
+    bindings::{Binding, Source},
     source::{self, Family},
 };
 use crate::settings::Settings;
@@ -125,12 +125,21 @@ fn parse_override(name: &str, value: &Value) -> Result<(Action, Vec<Binding>), S
     if inputs.len() > 32 {
         return Err("at most 32 inputs per action".into());
     }
-    let bindings = inputs
+    let mut bindings = inputs
         .iter()
         .map(|input| {
             let text = input.as_str().ok_or("expected an input string")?;
             source::parse(action, text)
         })
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?;
+    // Saving any control used to serialize the whole default table, including an invisible
+    // second Sell button. Remove only that old pad pair. A player who assigned LB alone keeps it.
+    if action == Action::MenuButton1 {
+        use bevy_input::gamepad::GamepadButton::{LeftTrigger, North};
+        let pad = bindings.iter().filter(|b| source::family(b.source) == Family::Gamepad).map(|b| b.source);
+        if pad.eq([Source::PadButton(North), Source::PadButton(LeftTrigger)]) {
+            bindings.retain(|b| b.source != Source::PadButton(LeftTrigger));
+        }
+    }
     Ok((action, bindings))
 }

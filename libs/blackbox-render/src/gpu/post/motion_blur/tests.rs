@@ -74,7 +74,7 @@ fn paint(gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, scene: &FrameTargets) {
         label: None,
         color_attachments: &[attach(&scene.color_view), attach(&motion.view)],
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &scene.depth_view,
+            view: &motion.depth,
             depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
             stencil_ops: None,
         }),
@@ -87,9 +87,14 @@ fn paint(gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, scene: &FrameTargets) {
 }
 
 fn blurred(gpu: &Gpu, wish: MotionBlur, frame: TemporalFrame) -> Vec<[u8; 4]> {
+    with_streaks(gpu, wish, frame, &blackbox_gfx::EffectLayer::default())
+}
+
+fn with_streaks(gpu: &Gpu, wish: MotionBlur, frame: TemporalFrame, layer: &blackbox_gfx::EffectLayer) -> Vec<[u8; 4]> {
     let mut chain = PostChain::new(&gpu.device, None);
     assert!(chain.set_motion_blur(&gpu.device, Some(wish)), "it comes into the chain");
     assert!(!chain.set_motion_blur(&gpu.device, Some(wish)), "and stays");
+    chain.set_blur_emitters(&gpu.device, &gpu.queue, layer);
     assert_eq!(chain.names(), [super::NAME]);
     let scene = FrameTargets::with_motion(&gpu.device, HDR_FORMAT, SIZE);
     gpu.picture(SIZE, |encoder, view, format| {
@@ -144,6 +149,34 @@ fn a_still_thing_stays_sharp_in_front_of_a_streaked_wall() {
     }
 }
 
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn exposed_streaks_ignore_background_motion_only_in_front_of_the_wall() {
+    let _lock = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let wish = MotionBlur { exposure: 1.0 / 60.0, frame_time: 1.0 / 60.0, camera_turns: 1.0, car: None };
+    // A telephoto view makes the thin test stripe wide enough to measure several bars.
+    let frame = TemporalFrame { reset: false, fov_y: 0.04, ..temporal_frame() };
+    let mut layer = blackbox_gfx::EffectLayer::default();
+    for (x, z) in [(-0.65, 0.02), (0.65, 0.0005)] {
+        let corners = [(-0.2, -0.3), (0.2, -0.3), (0.2, 0.3), (-0.2, 0.3)];
+        blackbox_gfx::EffectLayer::quad(&mut layer.streaks, corners.map(|(dx, y)| Vec3::new(x + dx, y, z)), [255; 4]);
+    }
+    let picture = with_streaks(&gpu, wish, frame, &layer);
+    let contrast = |picture: &[[u8; 4]], x: usize| {
+        let stripe = picture[64 * SIZE.0 as usize + x..][..12].iter().map(|p| p[1]);
+        stripe.clone().max().unwrap() - stripe.min().unwrap()
+    };
+    assert_eq!(contrast(&picture, 38), 255, "the exposed stripe stays sharp");
+    assert!(contrast(&picture, 204) < 110, "a hidden streak cannot cut a hole in the blur");
+    layer.drifting_streaks.push(0..6);
+    let drifting = with_streaks(&gpu, wish, frame, &layer);
+    assert!(contrast(&drifting, 38) < 110, "drifting embers take the full scene blur");
+    layer.drifting_streaks.clear();
+    let wide = with_streaks(&gpu, wish, TemporalFrame { fov_y: 1.0, ..frame }, &layer);
+    assert!(contrast(&wide, 38) < 110, "a wide light ribbon lets the road move through it");
+}
+
 fn block(frame: &TemporalFrame, turns: f32, car: Option<(Mat4, Mat4)>) -> super::Uniforms {
     let wish = MotionBlur {
         exposure: 1.0 / 120.0,
@@ -189,4 +222,30 @@ fn a_point_on_the_car_is_found_where_the_car_was() {
     assert!(through(&block.in_car, seen).distance(mark) < 0.02);
     let was = frame.previous.project_point3(before.transform_point3(mark));
     assert!(through(&block.with_car, seen).truncate().distance(was.truncate()) < 1e-3);
+}
+
+#[test]
+#[ignore = "needs a Vulkan GPU"]
+fn a_jet_without_a_player_keeps_its_bright_root_but_leaves_the_tip_and_road_moving() {
+    let _lock = crate::gpu::test_support::serial();
+    let gpu = Gpu::new(wgpu::Backends::VULKAN);
+    let wish = MotionBlur { exposure: 1.0 / 60.0, frame_time: 1.0 / 60.0, camera_turns: 1.0, car: None };
+    let frame = TemporalFrame { reset: false, ..temporal_frame() };
+    let road = blurred(&gpu, wish, frame);
+    let mut layer = blackbox_gfx::EffectLayer::default();
+    // In this identity view the pipe projects to (46, 96) and the tip to (46, 32).
+    let location = Vec3::new(-0.64, 0.0, 0.02);
+    layer.flames.push(blackbox_gfx::FlameVolume {
+        texture: blackbox_gfx::TextureHandle::from_raw(1),
+        to_world: Mat4::from_translation(location) * Mat4::from_scale(Vec3::new(0.35, 1.0, 0.35)),
+        time: 0.0,
+        seed: 0.0,
+        blue: true,
+        intensity: 1.0,
+        appearance: Default::default(),
+    });
+    let jet = with_streaks(&gpu, wish, frame, &layer);
+    let at = |y: usize| y * SIZE.0 as usize + 46;
+    assert!(jet[at(96)][1] > road[at(96)][1] + 30, "the bright stripe at the pipe stays distinct");
+    assert!(jet[..at(48)] == road[..at(48)], "no sharp footprint at or past the tip");
 }

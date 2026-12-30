@@ -77,7 +77,7 @@ impl WidgetMenu {
 
     /// Selects the row `index` (one the selection can be on) and scrolls the window to keep it, and the title above it, in
     /// view.
-    fn go_to(&mut self, cx: &mut Cx, index: usize) {
+    pub(super) fn go_to(&mut self, cx: &mut Cx, index: usize) {
         self.selected = index;
         let title = self.with_title(index);
         if title < self.top {
@@ -154,6 +154,16 @@ impl WidgetMenu {
         self.nudge = Some((self.selected, forward, self.clock));
         if row.setting == options::Setting::AdvancedGraphics {
             return self.open_advanced(cx);
+        }
+        use crate::audio::music_library;
+        match row.setting {
+            options::Setting::OpenMusic => return music_library::open_folder(),
+            options::Setting::ChooseMusic => return self.choose_folder(cx, forward),
+            options::Setting::ForgetMusic => {
+                music_library::set_folder(None);
+                return self.draw_visible(cx);
+            }
+            _ => {}
         }
         if row.setting.opens() {
             cx.send(Command::OpenGraphics);

@@ -1,6 +1,7 @@
 //! Installed geometry integration, distinct from an original trajectory comparison.
 
 use super::*;
+use crate::scenes::world::object_geometry::primitive_at;
 use blackbox_attrib::vlt_hash;
 use blackbox_collision::read_collision_packs;
 use blackbox_scenery::{layout::MOST_WANTED, read_object_spawners};

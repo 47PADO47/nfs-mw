@@ -153,8 +153,14 @@ impl RigidBody {
 
     /// Places the body: awake, given pose, velocities and accumulators cleared.
     pub fn place(&mut self, position: Vec3, orientation: Quat) {
+        self.place_with_stored_rotation(position, orientation.normalize());
+    }
+
+    /// Like `place`, retaining an already unit-length rotation exactly. Scenery can
+    /// carry rounding from the placement matrix into its first primitive contacts.
+    pub fn place_with_stored_rotation(&mut self, position: Vec3, orientation: Quat) {
         self.position = position;
-        self.orientation = orientation.normalize();
+        self.orientation = if orientation.is_normalized() { orientation } else { orientation.normalize() };
         self.linear_velocity = Vec3::ZERO;
         self.angular_velocity = Vec3::ZERO;
         self.force = Vec3::ZERO;

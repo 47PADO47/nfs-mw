@@ -1,6 +1,7 @@
 //! Keep earlier copies beside the mods root. Nothing in that history is discovered as a mod.
 //! Restoring a copy goes through the same review, staging and validation as adding it.
 
+use crate::i18n::t;
 use crate::{mod_files::Found, safe_path};
 use anyhow::{Context, Result, bail, ensure};
 use blackbox_modding::host::{MANIFEST_FILE, Manifest, config, parse};
@@ -18,12 +19,12 @@ pub(crate) fn read(dir: &Path) -> Result<Manifest> {
 pub fn compare(dir: &Path, found: &Found) -> Result<String> {
     let current = read(dir)?;
     ensure!(current.id == found.id, "the installed mod changed");
-    let change = match found.manifest.version.cmp_precedence(&current.version) {
-        std::cmp::Ordering::Less => "Older than",
-        std::cmp::Ordering::Equal => "Same version as",
-        std::cmp::Ordering::Greater => "Newer than",
-    };
-    Ok(format!("{change} the installed {}. You can restore the old copy.", current.version))
+    let version = current.version.to_string();
+    Ok(match found.manifest.version.cmp_precedence(&current.version) {
+        std::cmp::Ordering::Less => t!("mod-version-older", version = version),
+        std::cmp::Ordering::Equal => t!("mod-version-same", version = version),
+        std::cmp::Ordering::Greater => t!("mod-version-newer", version = version),
+    })
 }
 
 fn history(root: &Path, id: &str) -> Result<PathBuf> {
@@ -85,9 +86,9 @@ pub fn install(
     source: Option<&crate::sources::Install>,
 ) -> Result<PathBuf> {
     let incoming = read(staged)?;
-    ensure!(incoming == *found.manifest, "the mod changed since it was selected. Select it again");
+    ensure!(incoming == *found.manifest, t!("versions-mod-changed"));
     if let Some(file) = incoming.library.file_for(std::env::consts::OS) {
-        ensure!(staged.join(file).is_file(), "the library {file} is missing");
+        ensure!(staged.join(file).is_file(), t!("versions-library-missing", file = file.to_string()));
     }
     let mut existing = None;
     for entry in fs::read_dir(root)? {
@@ -95,7 +96,7 @@ pub fn install(
         if let Ok(old) = read(&path)
             && old.id == incoming.id
         {
-            ensure!(existing.is_none(), "multiple folders have the ID {}. Resolve the duplicate first", incoming.id);
+            ensure!(existing.is_none(), t!("versions-duplicate-id", id = incoming.id.as_str()));
             existing = Some((path, old));
         }
     }
@@ -103,8 +104,7 @@ pub fn install(
         let target = root.join(safe_path::relative(&incoming.id).context("unsafe mod id")?);
         ensure!(
             matches!(target.symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound),
-            "{} is in the way",
-            target.display()
+            t!("versions-in-the-way", path = target.display().to_string())
         );
         if let Some(request) = source {
             request.approve(staged, None, progress)?;
@@ -114,7 +114,7 @@ pub fn install(
             && let Err(error) = alt.activate(&incoming.id)
         {
             fs::rename(&target, staged).with_context(|| format!("Could not undo installation after {error}"))?;
-            return Err(error.context("Could not switch copies. Nothing installed."));
+            return Err(error.context(t!("versions-switch-failed")));
         }
         return Ok(target);
     };
@@ -158,12 +158,14 @@ fn swap(before: &Path, staged: &Path, backup: &Path) -> Result<()> {
     fs::rename(before, backup).context("keeping the old copy")?;
     if let Err(error) = fs::rename(staged, before) {
         if let Err(rollback) = fs::rename(backup, before) {
-            bail!(
-                "install failed ({error}). Could not put the old copy back ({rollback}). It is safe at {}",
-                backup.display()
-            );
+            bail!(t!(
+                "versions-lost",
+                error = error.to_string(),
+                rollback = rollback.to_string(),
+                path = backup.display().to_string()
+            ));
         }
-        bail!("install failed ({error}). The old copy is back in place");
+        bail!(t!("versions-restored", error = error.to_string()));
     }
     Ok(())
 }

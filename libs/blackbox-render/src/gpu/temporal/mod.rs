@@ -103,7 +103,8 @@ fn jitter_matrix(ndc: Vec2) -> Mat4 {
 impl Renderer {
     /// Whether FSR 3 is the upscaler and this renderer can run it.
     pub(super) fn temporal_wanted(&self) -> bool {
-        matches!(self.upscaler(), Upscaler::Fsr3 | Upscaler::Dlss) && self.caps.upscalers.contains(self.upscaler())
+        matches!(self.upscaler(), Upscaler::Fsr3 | Upscaler::Fsr4 | Upscaler::Dlss)
+            && self.caps.upscalers.contains(self.upscaler())
     }
 
     /// Decide whether the frame about to be drawn is a temporal one, and if so jitter it. `onscreen` is false
@@ -119,6 +120,15 @@ impl Renderer {
             let settings = self.graphics;
             let fallback = blackbox_gfx::RenderBackend::apply_graphics(self, &settings);
             log::warn!("DLSS evaluation failed; using {:?}", fallback.effective.upscaler);
+        }
+        #[cfg(windows)]
+        if self.upscaler() == Upscaler::Fsr4
+            && self.ffx.as_ref().is_some_and(|runtime| runtime.failed.load(std::sync::atomic::Ordering::Acquire))
+        {
+            self.caps.upscalers.remove(Upscaler::Fsr4);
+            let settings = self.graphics;
+            let fallback = blackbox_gfx::RenderBackend::apply_graphics(self, &settings);
+            log::warn!("FSR 4 failed; using {:?}", fallback.effective.upscaler);
         }
         if !onscreen {
             self.temporal.frame = None;
@@ -204,7 +214,7 @@ impl Renderer {
             Some(pass) => pass,
             None => MotionPass::new(&self.device, &self.shared.bindings.texture_layout, self.pipeline_cache.as_ref()),
         };
-        pass.encode(self, encoder, (&motion.view, &scene.depth_view), &frame, instances, &history);
+        pass.encode(self, encoder, (&motion.view, &scene.depth_view, Some(&motion.depth)), &frame, instances, &history);
         self.temporal.motion = Some(pass);
         self.temporal.history = Some(history);
     }

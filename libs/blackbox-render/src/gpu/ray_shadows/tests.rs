@@ -6,9 +6,7 @@ use glam::{Mat4, Vec3};
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn hidden_casters_toggle_and_move_without_history_or_reflections() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _gpu = test_support::serial();
@@ -106,9 +104,7 @@ fn hidden_casters_toggle_and_move_without_history_or_reflections() {
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn cutout_families_and_range_fade_match_the_shadow_contract() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _gpu = test_support::serial();

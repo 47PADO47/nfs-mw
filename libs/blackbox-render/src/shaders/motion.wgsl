@@ -1,4 +1,4 @@
-// Motion vectors for the temporal upscaler: where each opaque surface point was in the previous frame, minus
+// Motion vectors for the temporal upscaler: where each visible surface point was in the previous frame, minus
 // where it is now, in normalised device coordinates (y up). Drawn after the scene, against its finished depth
 // buffer, so each pixel gets the vector of the surface the colour pass left visible.
 //
@@ -93,10 +93,7 @@ fn vs_fill(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 
 // The camera's motion of the surface the depth buffer holds at this pixel. The world position comes from the
 // jittered matrix the depth was drawn with; both frames then project it without jitter, as the object draws do.
-@fragment
-fn fs_fill(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let texel = vec2<i32>(frag.xy);
-    let depth = textureLoad(depth_texture, texel, 0);
+fn camera_motion(frag: vec4<f32>, depth: f32) -> vec4<f32> {
     let size = vec2<f32>(textureDimensions(depth_texture));
     let ndc = vec2<f32>(frag.x / size.x * 2.0 - 1.0, 1.0 - frag.y / size.y * 2.0);
     let h = camera.inverse * vec4<f32>(ndc, depth, 1.0);
@@ -112,6 +109,36 @@ fn fs_fill(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
     let world = vec4<f32>(h.xyz / h.w, 1.0);
     return motion_between(camera.current * world, camera.previous * world);
+}
+
+@fragment
+fn fs_fill(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+    return camera_motion(frag, textureLoad(depth_texture, vec2<i32>(frag.xy), 0));
+}
+
+struct Seed {
+    @location(0) motion: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn fs_seed(@builtin(position) frag: vec4<f32>) -> Seed {
+    let depth = textureLoad(depth_texture, vec2<i32>(frag.xy), 0);
+    return Seed(camera_motion(frag, depth), depth);
+}
+
+// Keep the motion of the underlying surface in the clear gaps of lettering and at faint mip fringes.
+// A glossy draw uses material alpha instead of vertex alpha (often zero on glass).
+@fragment
+fn fs_blended(in: Out) -> @location(0) vec4<f32> {
+    if textureSampleBias(image, image_sampler, in.uv, camera.bias.x).a * in.alpha < 0.1 { discard; }
+    return motion_vector(in);
+}
+
+@fragment
+fn fs_glossy_blended(in: Out) -> @location(0) vec4<f32> {
+    if textureSampleBias(image, image_sampler, in.uv, camera.bias.x).a < 0.1 { discard; }
+    return motion_vector(in);
 }
 
 @fragment

@@ -1,0 +1,15 @@
+table-category-cars = Машины
+table-category-traffic = Трафик
+table-category-police = Полиция
+table-category-world = Мир
+table-category-textures = Текстуры
+table-category-effects = Эффекты
+table-category-sound = Звук
+table-category-interface = Интерфейс и видео
+table-category-gameplay = Игровой процесс
+table-category-other = Прочее
+table-filter-all = Все
+table-filter-on = Вкл.
+table-filter-off = Выкл.
+table-filter-problems = Проблемы
+table-filter-restart = Перезапуск

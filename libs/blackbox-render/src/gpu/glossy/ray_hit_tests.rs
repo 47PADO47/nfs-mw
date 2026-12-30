@@ -6,9 +6,7 @@ use glam::{Mat4, Vec3};
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn secondary_car_hit_respects_material_colour_metal_and_live_slot_reuse() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _serial = test_support::serial();

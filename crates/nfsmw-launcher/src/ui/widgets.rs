@@ -19,6 +19,14 @@ pub fn slanted(ui: &Ui, text: &str, font: FontId, colour: Color32) -> Arc<Galley
     ui.painter().layout_job(LayoutJob::single_section(text.to_uppercase(), format))
 }
 
+fn fit_slanted(ui: &Ui, text: &str, size: f32, colour: Color32, width: f32) -> Arc<Galley> {
+    let galley = slanted(ui, text, theme::display(size), colour);
+    if galley.size().x <= width || width <= 0.0 {
+        return galley;
+    }
+    slanted(ui, text, theme::display((size * width / galley.size().x).max(12.0)), colour)
+}
+
 /// The corners of a slanted bar.
 fn corners(rect: Rect) -> [Pos2; 4] {
     let lean = rect.height() * LEAN;
@@ -51,7 +59,8 @@ pub fn bar_blend(painter: &Painter, rect: Rect, from: Color32, to: Color32) {
 }
 
 /// A page's title with a brush stroke under it.
-pub fn title(ui: &mut Ui, text: &str) {
+pub fn title(ui: &mut Ui, text: impl AsRef<str>) {
+    let text = text.as_ref();
     let galley = slanted(ui, text, theme::display(40.0), TEXT);
     let size = galley.size();
     let (rect, _) = ui.allocate_exact_size(vec2(size.x.max(120.0) + 20.0, size.y + 12.0), Sense::hover());
@@ -71,13 +80,16 @@ pub fn title(ui: &mut Ui, text: &str) {
 }
 
 /// The name of a part of a page.
-pub fn section(ui: &mut Ui, text: &str) {
+pub fn section(ui: &mut Ui, text: impl AsRef<str>) {
+    let text = text.as_ref();
     ui.add_space(4.0);
-    let galley = slanted(ui, text, theme::display(20.0), SIGNAL);
+    let galley = fit_slanted(ui, text, 20.0, SIGNAL, ui.available_width() - 14.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), galley.size().y + 2.0), Sense::hover());
     let end = rect.left() + galley.size().x + 12.0;
     ui.painter().galley(rect.min, galley, SIGNAL);
-    ui.painter().hline(end..=rect.right(), rect.center().y, Stroke::new(1.0, theme::rule()));
+    if end < rect.right() {
+        ui.painter().hline(end..=rect.right(), rect.center().y, Stroke::new(1.0, theme::rule()));
+    }
 }
 
 pub fn text(ui: &mut Ui, text: impl Into<String>) {
@@ -140,7 +152,8 @@ impl Mark {
 }
 
 /// A line with a mark in front of it.
-pub fn marked(ui: &mut Ui, mark: Mark, line: &str) {
+pub fn marked(ui: &mut Ui, mark: Mark, line: impl AsRef<str>) {
+    let line = line.as_ref();
     ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
         mark.paint(ui.painter(), rect.center());
@@ -158,18 +171,19 @@ pub enum Tone {
     Danger,
 }
 
-pub fn button(ui: &mut Ui, tone: Tone, label: &str) -> Response {
+pub fn button(ui: &mut Ui, tone: Tone, label: impl AsRef<str>) -> Response {
     button_sized(ui, tone, label, 18.0)
 }
 
-pub fn button_sized(ui: &mut Ui, tone: Tone, label: &str, size: f32) -> Response {
+pub fn button_sized(ui: &mut Ui, tone: Tone, label: impl AsRef<str>, size: f32) -> Response {
+    let label = label.as_ref();
     let enabled = ui.is_enabled();
     let ink = match (tone, enabled) {
         (Tone::Main, true) => INK,
         (Tone::Danger, true) => theme::DANGER,
         _ => TEXT,
     };
-    let galley = slanted(ui, label, theme::display(size), ink);
+    let galley = fit_slanted(ui, label, size, ink, ui.max_rect().width() - size * 2.4);
     let wanted = vec2(galley.size().x + size * 2.4, galley.size().y + size * 0.72);
     let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());
     let lit = enabled && (response.hovered() || response.has_focus());
@@ -224,7 +238,11 @@ pub fn menu_item(ui: &mut Ui, label: &str, selected: bool, note: Option<Mark>) -
         bar_outline(painter, around, Stroke::new(1.5, TEXT));
     }
     let colour = if selected { INK } else { TEXT };
-    let galley = slanted(ui, label, theme::display(27.0), colour);
+    let margin = match note.is_some() && !selected {
+        true => 40.0,
+        false => 10.0,
+    };
+    let galley = fit_slanted(ui, label, 27.0, colour, rect.width() - 38.0 - margin);
     painter.galley(pos2(rect.left() + 38.0, rect.center().y - galley.size().y / 2.0), galley, colour);
     if let Some(mark) = note.filter(|_| !selected) {
         mark.paint(painter, pos2(rect.right() - 24.0, rect.center().y));
@@ -249,7 +267,8 @@ pub fn switch(ui: &mut Ui, label: &str, on: bool) -> bool {
 }
 
 /// A switch with its label and what it does.
-pub fn switch_row(ui: &mut Ui, label: &str, help: &str, on: bool) -> bool {
+pub fn switch_row(ui: &mut Ui, label: impl AsRef<str>, help: impl AsRef<str>, on: bool) -> bool {
+    let (label, help) = (label.as_ref(), help.as_ref());
     let row = ui.horizontal(|ui| {
         let pressed = switch(ui, label, on);
         strong(ui, label);
@@ -266,11 +285,13 @@ pub fn choices<'a>(ui: &mut Ui, labels: impl Iterator<Item = &'a str>, chosen: O
     let mut pressed = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
+        let max_width = ui.available_width().max(36.0);
         for (index, label) in labels.enumerate() {
             let on = chosen == Some(index);
             let colour = if on { INK } else { TEXT };
-            let galley = ui.painter().layout_no_wrap(label.to_owned(), theme::strong(15.5), colour);
-            let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 34.0, 30.0), Sense::click());
+            let galley = ui.painter().layout(label.to_owned(), theme::strong(15.5), colour, max_width - 34.0);
+            let size = vec2(galley.size().x + 34.0, (galley.size().y + 8.0).max(30.0));
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
             let lit = response.hovered() || response.has_focus();
             match on {
                 true => bar_blend(ui.painter(), rect, SIGNAL, EMBER),
@@ -281,6 +302,42 @@ pub fn choices<'a>(ui: &mut Ui, labels: impl Iterator<Item = &'a str>, chosen: O
             }
             ui.painter().galley(rect.center() - galley.size() / 2.0, galley, colour);
             named(&response, eframe::egui::WidgetType::RadioButton, label);
+            if response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand).clicked() && !on {
+                pressed = Some(index);
+            }
+        }
+    });
+    pressed
+}
+
+/// Top-level tabs beside a page title. Gives the one that was pressed.
+pub fn tabs<'a>(ui: &mut Ui, labels: impl Iterator<Item = &'a str>, chosen: usize) -> Option<usize> {
+    let mut pressed = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        let max_width = ui.available_width().max(120.0);
+        for (index, label) in labels.enumerate() {
+            let on = chosen == index;
+            let colour = if on { INK } else { TEXT };
+            let galley = fit_slanted(ui, label, 15.5, colour, max_width - 28.0);
+            let size = vec2(galley.size().x + 28.0, (galley.size().y + 10.0).max(32.0));
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+            let lit = response.hovered() || response.has_focus();
+            let painter = ui.painter();
+            match on {
+                true => bar_blend(painter, rect, SIGNAL, EMBER),
+                false => {
+                    bar(painter, rect, if lit { SIGNAL.gamma_multiply(0.25) } else { theme::raised() });
+                    bar_outline(painter, rect, Stroke::new(1.1, if lit { SIGNAL } else { theme::rule() }));
+                }
+            }
+            if response.has_focus() {
+                bar_outline(painter, rect.expand(1.5), Stroke::new(1.5, TEXT));
+            }
+            painter.galley(rect.center() - galley.size() / 2.0, galley, colour);
+            response.widget_info(|| {
+                eframe::egui::WidgetInfo::selected(eframe::egui::WidgetType::RadioButton, true, on, label)
+            });
             if response.on_hover_cursor(eframe::egui::CursorIcon::PointingHand).clicked() && !on {
                 pressed = Some(index);
             }

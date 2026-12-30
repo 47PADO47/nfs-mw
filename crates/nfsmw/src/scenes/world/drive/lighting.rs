@@ -6,6 +6,26 @@ use crate::scenes::world::{
 use glam::Mat4;
 
 impl Drive {
+    pub(in crate::scenes::world) fn light_mount(&self) -> Option<crate::garage::light_kit::Mount> {
+        use crate::garage::light_kit::Mount;
+        use crate::scenes::world::car_lights::Kind;
+        let mut mount = Mount::body(self.rig.model(), self.lamp_frame())?;
+        let lamps = self.rig.lights();
+        let broken = self.sim.as_ref().map_or(0, |s| s.lamp_damage());
+        if self.lights_dark() {
+            return None;
+        }
+        // A whole damaged end loses its tube. Cars without lamp markers
+        // and a single cracked lens both keep their chassis lighting.
+        let working = |kind| {
+            let mut end = lamps.lamps().iter().filter(|l| l.kind == kind && l.flags != 0).peekable();
+            end.peek().is_none() || end.any(|l| broken & l.flags == 0)
+        };
+        mount.front = working(Kind::Head);
+        mount.rear = working(Kind::Tail);
+        Some(mount)
+    }
+
     pub(in crate::scenes::world) fn lamp_frame(&self) -> Mat4 {
         self.render_pose().transform() * Mat4::from_quat(self.body_tilt())
     }

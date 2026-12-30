@@ -1,6 +1,7 @@
 //! Partial reads address only pinned DEFLATE payloads. Validate decoded sizes
 //! and SHA-256 independently. Never extract a name supplied by the archive.
 use super::{Entry, Pack};
+use crate::i18n::t;
 use crate::{
     job::Progress,
     sources::net::{Fetch, Github},
@@ -12,12 +13,15 @@ use std::{
     fs::{self, File},
     io::Read,
     path::Path,
+    time::Duration,
 };
 use zip::ZipArchive;
 
 trait Source {
     fn range(&self, pack: &Pack, file: &Entry) -> Result<Option<Box<dyn Read>>>;
     fn full(&self, pack: &Pack) -> Result<Box<dyn Read>>;
+    /// One file of a set that is not served as a ZIP.
+    fn file(&self, pack: &Pack, file: &Entry) -> Result<Box<dyn Read>>;
 }
 impl Source for Github {
     fn range(&self, pack: &Pack, file: &Entry) -> Result<Option<Box<dyn Read>>> {
@@ -25,6 +29,10 @@ impl Source for Github {
     }
     fn full(&self, pack: &Pack) -> Result<Box<dyn Read>> {
         self.open(&pack.url, true)
+    }
+    fn file(&self, pack: &Pack, file: &Entry) -> Result<Box<dyn Read>> {
+        // AMD's upscaler is one file of 58 MB, so a slow line needs longer than the usual limit.
+        Github::within(Duration::from_secs(30 * 60)).open(&format!("{}{}", pack.url, file.path), false)
     }
 }
 
@@ -55,7 +63,7 @@ fn save(dir: &Path, file: &Entry, input: impl Read, p: &Progress) -> Result<()> 
         out.write_all(&buf[..n])?;
     }
     drop(out);
-    ensure!(file.valid(dir), "Downloaded file did not match the release.");
+    ensure!(file.valid(dir), t!("download-mismatch"));
     Ok(())
 }
 
@@ -72,7 +80,20 @@ fn partial(pack: &Pack, dir: &Path, p: &Progress, source: &dyn Source, terms: bo
     Ok(())
 }
 
+fn loose(pack: &Pack, dir: &Path, p: &Progress, source: &dyn Source, terms: bool) -> Result<()> {
+    let selected = || pack.files.iter().filter(|e| !terms || e.name.ends_with(".txt"));
+    p.set_total(selected().map(|e| e.size).sum());
+    for entry in selected() {
+        ensure!(!p.stopped(), "Cancelled");
+        save(dir, entry, Meter(source.file(pack, entry)?, p), p)?;
+    }
+    Ok(())
+}
+
 fn download(pack: &Pack, dir: &Path, p: &Progress, source: &dyn Source) -> Result<()> {
+    if pack.loose {
+        return loose(pack, dir, p, source, false);
+    }
     if partial(pack, dir, p, source, false).is_ok() {
         return Ok(());
     }
@@ -87,7 +108,7 @@ fn download(pack: &Pack, dir: &Path, p: &Progress, source: &dyn Source) -> Resul
     p.set_total(pack.size);
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     copy(source.full(pack)?, tmp.as_file_mut(), pack.size, p)?;
-    ensure!(hash(tmp.path())? == pack.sha256, "The archive checksum did not match.");
+    ensure!(hash(tmp.path())? == pack.sha256, t!("download-checksum"));
     p.set_total(0);
     let mut zip = ZipArchive::new(tmp.reopen()?)?;
     for entry in &pack.files {
@@ -110,7 +131,11 @@ pub(super) fn fetch(pack: &Pack, dir: &Path, p: &Progress) -> Result<()> {
 pub(super) fn terms(pack: &Pack, p: &Progress) -> Result<String> {
     // Reading terms before accepting must never request the full SDK.
     let temp = tempfile::tempdir()?;
-    partial(pack, temp.path(), p, &Github::new(), true)?;
+    let source = Github::new();
+    match pack.loose {
+        true => loose(pack, temp.path(), p, &source, true)?,
+        false => partial(pack, temp.path(), p, &source, true)?,
+    }
     let mut text = String::new();
     for file in pack.files.iter().filter(|e| e.name.ends_with(".txt")) {
         let bytes = fs::read(temp.path().join(&file.name))?;

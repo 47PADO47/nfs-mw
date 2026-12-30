@@ -316,6 +316,7 @@ fn only_loaded_events_can_throw_embers_and_the_particles_cool_in_flight() {
         let mut layer = blackbox_gfx::EffectLayer::default();
         fx.embers(&[Mat4::IDENTITY], &world, Vec3::new(17.0, 29.0, 1.0), Vec3::X, &mut layer);
         assert_eq!(layer.streaks.len(), layer.glows.len());
+        assert!(layer.drifting_streaks.is_empty(), "a shift burst keeps its own exposure");
         layer.streaks
     };
     let mut fx = effect();
@@ -365,6 +366,12 @@ fn a_fireball_lights_follows_the_look_and_burns_out_after_release() {
     let ball = first.iter().find_map(|v| v.appearance.fireball).unwrap();
     assert!(ball.front < 0.5, "it grows out of the pipe");
     assert!(first.iter().any(|v| v.appearance.billow.is_some()) && !effect.sparks.is_empty(), "smoke and sparks fly");
+    effect.advance_visual(0.06, state(true).to_world);
+    let mut layer = blackbox_gfx::EffectLayer::default();
+    let world = blackbox_collision::CollisionWorld::default();
+    effect.embers(&pipes, &world, Vec3::new(17.0, 29.0, 1.0), Vec3::X, &mut layer);
+    assert!(!layer.streaks.is_empty());
+    assert!(layer.drifting_streaks.iter().cloned().flatten().eq(0..layer.streaks.len()));
     let steady = frames(&mut effect, true, 60);
     let is_fire = |v: &&FlameVolume| v.appearance.fireball.is_some();
     assert_eq!(steady.iter().filter(is_fire).count(), 1, "one flame a pipe");

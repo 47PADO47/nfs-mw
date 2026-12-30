@@ -76,8 +76,9 @@ impl Bounds {
     }
 
     fn decode(r: &Reader<'_>, at: usize) -> Result<Self> {
-        let q = |o: usize| r.i16(at + o).map(|v| f32::from(v) / QUAT_SCALE);
-        let m = |o: usize| r.i16(at + o).map(|v| f32::from(v) / VECTOR_SCALE);
+        // The stored reciprocal matters for nearly parallel box contacts.
+        let q = |o: usize| r.i16(at + o).map(|v| f32::from(v) * (1.0 / QUAT_SCALE));
+        let m = |o: usize| r.i16(at + o).map(|v| f32::from(v) * (1.0 / VECTOR_SCALE));
         let pc = r.u8(at + 0x17)? as i8;
         Ok(Self {
             orientation: [q(0)?, q(2)?, q(4)?, q(6)?],

@@ -370,7 +370,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,lamp_normal(n, drops),
             select(0.0, drop_lobe(lobe, drops), gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0));
         let coat_fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);
-        out.rgb += tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
+        out.rgb += local.returned*mix(0.5,1.0,occlusion) + tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
             + local.glint*lamp_share(lobe, drops)*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
     }
     if panel { out.rgb = max(out.rgb, panel_light(tex.rgb, in.uv, shadow_data.local_options.w)); }
@@ -487,7 +487,7 @@ fn original_pixel(in: VsOut, tex: vec4<f32>) -> Shaded {
     if material.surface.w<=11.5 { raw *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w); }
     if globals.fog_range.w < 0.5 {
         let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,0.0,0.0,0.0,vec2(0.0));
-        raw += tex.rgb*clamp(material.diffuse_min.rgb+material.diffuse_range.rgb*0.5,vec3(0.05),vec3(1.0))*local.diffuse + spec.rgb*local.specular;
+        raw += local.returned + tex.rgb*clamp(material.diffuse_min.rgb+material.diffuse_range.rgb*0.5,vec3(0.05),vec3(1.0))*local.diffuse + spec.rgb*local.specular;
     }
     out.rgb = clamp(raw,vec3(0.0),vec3(1.0));
     if globals.camera_pos.w>1.5 { out.rgb=max(raw,vec3(0.0)); }

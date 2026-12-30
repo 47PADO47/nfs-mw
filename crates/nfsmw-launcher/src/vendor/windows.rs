@@ -1,6 +1,7 @@
 //! Adapter discovery and the extra publisher check on the pinned DLLs.
 #![allow(unsafe_code, reason = "DXGI enumeration and Windows Authenticode verification")]
 use super::{Adapter, Kit};
+use crate::i18n::t;
 use anyhow::{Result, ensure};
 use std::path::Path;
 use windows::{
@@ -18,13 +19,13 @@ use windows::{
 pub(super) fn detect() -> Adapter {
     // SAFETY: the factory and adapter interfaces own their COM references.
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return Adapter::Unknown };
-    let mut result = Adapter::Unknown;
+    let mut cards = Vec::new();
     let mut failed = false;
     for index in 0..64 {
         // SAFETY: DXGI reports the end with DXGI_ERROR_NOT_FOUND.
         let adapter = match unsafe { factory.EnumAdapters1(index) } {
             Ok(adapter) => adapter,
-            Err(e) if e.code() == DXGI_ERROR_NOT_FOUND && !failed => return result,
+            Err(e) if e.code() == DXGI_ERROR_NOT_FOUND && !failed => return super::kind(&cards),
             Err(_) => return Adapter::Unknown,
         };
         // SAFETY: the adapter remains live while its descriptor is copied.
@@ -37,10 +38,10 @@ pub(super) fn detect() -> Adapter {
         }
         let end = desc.Description.iter().position(|&n| n == 0).unwrap_or(desc.Description.len());
         let name = String::from_utf16_lossy(&desc.Description[..end]);
-        if super::is_rtx(desc.VendorId, &name) {
+        cards.push((desc.VendorId, name, desc.DedicatedVideoMemory));
+        if super::kind(&cards) == Adapter::Rtx {
             return Adapter::Rtx;
         }
-        result = Adapter::Other;
     }
     Adapter::Unknown
 }
@@ -70,13 +71,14 @@ pub(super) fn signature(kit: Kit, path: &Path) -> Result<()> {
         let publisher = match kit {
             Kit::Nvidia => "NVIDIA Corporation",
             Kit::DirectX => "Microsoft Corporation",
+            Kit::Amd => "Advanced Micro Devices",
         };
         let matches = status == 0 && signer(&trust).as_deref() == Some(publisher);
         trust.dwStateAction = WTD_STATEACTION_CLOSE;
         WinVerifyTrust(HWND::default(), &mut policy, std::ptr::from_mut(&mut trust).cast());
         matches
     };
-    ensure!(valid, "The publisher signature could not be verified.");
+    ensure!(valid, t!("download-signature"));
     Ok(())
 }
 

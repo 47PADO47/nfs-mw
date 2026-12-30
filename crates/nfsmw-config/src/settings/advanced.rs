@@ -14,7 +14,7 @@ pub struct Group {
     pub settings: &'static [Setting],
 }
 
-const SMART: &[&str] = &["auto", "dlss", "fsr3"];
+const SMART: &[&str] = &["auto", "dlss", "fsr3", "fsr4"];
 const SIMPLE: &[&str] = &["auto", "bilinear", "fsr1"];
 
 pub const GROUPS: &[Group] = &[
@@ -25,12 +25,13 @@ pub const GROUPS: &[Group] = &[
             Setting {
                 key: "upscaler",
                 label: "Upscaler",
-                help: "Draws fewer pixels and fills in the rest. Auto takes DLSS on an NVIDIA RTX card and FSR 3 on most others.",
+                help: "Draws fewer pixels and fills in the rest. Auto takes DLSS on an NVIDIA RTX card, FSR 4 on a recent Radeon under DirectX 12, and FSR 3 on most others. Choosing FSR 4 uses DirectX 12.",
                 choices: &[
                     choice("auto", "Auto"),
                     choice("bilinear", "None"),
                     choice("fsr1", "FSR 1"),
                     choice("fsr3", "FSR 3"),
+                    choice("fsr4", "FSR 4"),
                     choice("dlss", "DLSS"),
                 ],
                 ..PLAIN
@@ -53,7 +54,7 @@ pub const GROUPS: &[Group] = &[
             Setting {
                 key: "post_aa",
                 label: "Anti-aliasing",
-                help: "SMAA is the better one. DLSS and FSR 3 do this themselves.",
+                help: "SMAA is the better one. DLSS, FSR 3 and FSR 4 do this themselves.",
                 choices: &[choice("off", "Off"), choice("fxaa", "FXAA"), choice("smaa", "SMAA")],
                 needs: Some(Needs { key: "upscaler", values: SIMPLE, told: "" }),
                 ..PLAIN

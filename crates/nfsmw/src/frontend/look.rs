@@ -61,6 +61,8 @@ pub enum Look {
     Car(CarLook),
     /// The career car in the safe house interior: the safe house menu and the screens it opens.
     SafeHouse(CarLook),
+    /// The selected owned car in the safe house with the inspection camera active.
+    SafeHouseShowcase(CarLook),
     /// The selected car in the customization shop's installed room.
     Customization(CarLook),
     /// The selected car in the shop's backroom, where marker upgrades are fitted.

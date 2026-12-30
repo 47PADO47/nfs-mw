@@ -1,5 +1,6 @@
 //! Starting the game, and saying what went wrong when it does not come up.
 
+use crate::i18n::t;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -46,16 +47,23 @@ pub struct Running {
 /// How a run ended badly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
-    /// What happened, in a sentence.
-    pub told: String,
+    starting: bool,
+    code: Option<i32>,
     /// The end of what the game wrote.
     pub lines: Vec<String>,
     /// The folder with the whole log.
     pub folder: PathBuf,
 }
 
+impl Failure {
+    pub fn told(&self) -> String {
+        told(self.code, self.starting, &self.lines)
+    }
+}
+
 /// The game's command line and surroundings. `rays`: ask for ray tracing whatever the settings file says.
-fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command {
+/// `directx`: launch under DirectX 12 while keeping `backend = "auto"` in the config file.
+fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool, directx: bool) -> Command {
     let mut command = Command::new(&paths.game);
     command.arg("play").current_dir(&paths.build);
     crate::vendor::configure(&mut command, &paths.build);
@@ -69,21 +77,20 @@ fn command(paths: &Paths, own: &Own, game: Option<&Path>, rays: bool) -> Command
     if rays {
         command.env("BLACKBOX_RT_REFLECTIONS", "1").env("BLACKBOX_RT_SHADOWS", "1");
     }
+    if directx {
+        command.env("NFSMW_BACKEND", "dx12");
+    }
     command
 }
 
 /// Start the game. `hidden` keeps it off the screen and silent, for a run that takes pictures of the launcher.
-pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, hidden: bool) -> Result<Running> {
-    ensure!(
-        paths.game.is_file(),
-        "{} is not beside the launcher. Unpack the whole download into one folder.",
-        name(&paths.game)
-    );
+pub fn start(paths: &Paths, own: &Own, game: Option<&Path>, directx: bool, hidden: bool) -> Result<Running> {
+    ensure!(paths.game.is_file(), t!("play-missing-exe", name = name(&paths.game)));
     std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
     let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
     let rays = config::read(&paths.config).is_ok_and(|config| own.asks_for_rays(&config));
-    let mut command = command(paths, own, game, rays);
+    let mut command = command(paths, own, game, rays, directx);
     if hidden {
         // The game stays off the screen only for a run of a set length.
         command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
@@ -113,9 +120,9 @@ impl Running {
         if lines.is_empty() {
             lines = tail(&self.log);
         }
-        let told = told(status.code(), self.since.elapsed() < START, &lines);
+        let starting = self.since.elapsed() < START;
         let folder = self.output.parent().map(Path::to_path_buf).unwrap_or_default();
-        Some(Err(Failure { told, lines, folder }))
+        Some(Err(Failure { starting, code: status.code(), lines, folder }))
     }
 }
 
@@ -148,23 +155,26 @@ fn plain(line: &str) -> String {
 
 /// What went wrong, in the game's own words when it gave any.
 fn told(code: Option<i32>, starting: bool, lines: &[String]) -> String {
-    let when = if starting { "The game did not start." } else { "The game stopped with an error." };
+    let when = match starting {
+        true => t!("play-did-not-start"),
+        false => t!("play-stopped-with-error"),
+    };
     let error = lines.iter().rev().find_map(|line| line.strip_prefix("Error: ").or(line.strip_prefix("error: ")));
     if let Some(error) = error {
-        return format!("{when} It says: {error}");
+        return t!("play-logged-error", when = when, error = error);
     }
     if lines.iter().any(|line| line.contains("panicked at")) {
-        return format!("{when} This is a fault in the game, not in your files. The log below helps to fix it.");
+        return t!("play-panic", when = when);
     }
     match code.map(|code| code as u32) {
         Some(0xC000_0135) => {
-            format!("{when} A file (DLL) it needs is missing. Unpack the whole download into one folder.")
+            t!("play-missing-dll", when = when)
         }
         Some(code) if code >= 0xC000_0000 => {
-            format!("{when} Windows ended it (code {code:#010X}). Often an update of the graphics driver helps.")
+            t!("play-windows-error", when = when, code = format!("{code:#010X}"))
         }
-        Some(code) => format!("{when} It ended with code {code}."),
-        None => when.to_owned(),
+        Some(code) => t!("play-exit-code", when = when, code = code.to_string()),
+        None => when,
     }
 }
 
@@ -198,12 +208,14 @@ mod tests {
             build: "b".into(),
         };
         let mut own = Own::read(&toml::Table::new(), &crate::updates::Build::default());
-        assert_eq!(command(&paths, &own, None, false).get_args().collect::<Vec<_>>(), ["play"]);
+        assert_eq!(command(&paths, &own, None, false, false).get_args().collect::<Vec<_>>(), ["play"]);
         own.mods_dir = Some("my mods".into());
-        let command = command(&paths, &own, Some(Path::new("chosen")), true);
+        let command = command(&paths, &own, Some(Path::new("chosen")), true, true);
         let game = command.get_envs().find(|(name, _)| *name == SPEC.env_var).and_then(|(_, value)| value);
+        let backend = command.get_envs().find(|(name, _)| *name == "NFSMW_BACKEND").and_then(|(_, value)| value);
         assert_eq!(game, Some("chosen".as_ref()), "the game follows the launcher's choice");
+        assert_eq!(backend, Some("dx12".as_ref()), "Automatic launches under DirectX 12 when needed");
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["play", "--mods-dir", "my mods"]);
-        assert_eq!(command.get_envs().count(), 3);
+        assert_eq!(command.get_envs().count(), 4);
     }
 }

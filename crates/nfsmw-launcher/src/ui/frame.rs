@@ -1,5 +1,6 @@
 //! The window's own edge: the title, the buttons, and moving and sizing it.
 
+use crate::i18n::t;
 use eframe::egui::viewport::ResizeDirection;
 use eframe::egui::{Align2, CursorIcon, Id, Rect, Sense, Stroke, Ui, ViewportCommand, pos2, vec2};
 
@@ -68,7 +69,7 @@ pub fn name(ui: &mut Ui) {
     ui.painter().text(
         rect.min + vec2(4.0, line * 2.0 + 14.0),
         Align2::LEFT_TOP,
-        "R E M A K E   L A U N C H E R",
+        t!("brand-subtitle"),
         theme::strong(12.0),
         QUIET,
     );

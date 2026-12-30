@@ -11,7 +11,14 @@ impl Setting {
     /// Whether the row opens something, and so has no values to step through.
     pub fn opens(self) -> bool {
         use crate::frontend::graphics_page::PageSetting;
-        matches!(self, Setting::AdvancedGraphics | Setting::Page(PageSetting::AllSettings))
+        matches!(
+            self,
+            Setting::OpenMusic
+                | Setting::ChooseMusic
+                | Setting::ForgetMusic
+                | Setting::AdvancedGraphics
+                | Setting::Page(PageSetting::AllSettings)
+        )
     }
 }
 

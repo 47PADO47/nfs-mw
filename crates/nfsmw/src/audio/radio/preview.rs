@@ -15,6 +15,24 @@ impl Radio {
         }
         let selected = self.songs.get(song).ok_or_else(|| format!("no song {song}"))?;
         self.backend.chain(selected.event)?;
+        self.preview_entry(super::Entry::Song(song), music)
+    }
+
+    pub(super) fn preview_extra(&mut self, key: &str, music: &mut impl Player) -> Result<(), String> {
+        if self.held {
+            return Err("EA Trax is held for pursuit music".into());
+        }
+        let n = self
+            .custom
+            .library
+            .tracks
+            .iter()
+            .position(|t| t.key == key)
+            .ok_or_else(|| "that song is no longer available".to_owned())?;
+        self.preview_entry(super::Entry::Custom(n), music)
+    }
+
+    fn preview_entry(&mut self, entry: super::Entry, music: &mut impl Player) -> Result<(), String> {
         if self.preview.is_none() {
             if let Some(playing) = &self.playing {
                 playing.handle.set_paused(true);
@@ -22,7 +40,7 @@ impl Radio {
             self.preview = Some(Snapshot { playing: self.playing.take(), now: self.now.take(), paused: self.paused });
         }
         self.stop();
-        if let Err(error) = self.start(song, music) {
+        if let Err(error) = self.start_entry(entry, music) {
             self.end_preview();
             return Err(error);
         }

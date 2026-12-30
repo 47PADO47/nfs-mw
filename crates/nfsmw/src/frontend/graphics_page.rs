@@ -144,7 +144,7 @@ impl PageSetting {
             Self::MotionBlurStrength => unless(s.motion_blur, Need::MotionBlur),
             Self::Resolution => unless(s.window_mode != WindowMode::Borderless, Need::OwnWindowSize),
             Self::DlssModel => unless(s.upscaler == UpscaleMode::Dlss, Need::Dlss),
-            Self::Reflex => unless(running.caps.reflex, Need::NvidiaCard)
+            Self::Reflex => unless(running.caps.reflex || running.caps.anti_lag, Need::LowLatency)
                 .or_else(|| unless(s.frame_generation.0 == 0, Need::NoGeneration)),
             Self::HdrBrightness => unless(running.hdr, Need::HdrScreen)
                 .or_else(|| unless(s.appearance.display.mode != DisplayMode::Off, Need::Hdr)),

@@ -14,6 +14,7 @@ pub fn label(action: Action) -> Option<String> {
         Action::MapZoomOut => "keys-action-map-zoom-out",
         Action::MapOrientation => "keys-action-map-orientation",
         Action::ToggleHud => "keys-action-toggle-hud",
+        Action::Screenshot => "keys-action-screenshot",
         Action::DismissNotification => "keys-action-dismiss-notification",
         _ => return None,
     };
@@ -35,6 +36,7 @@ mod tests {
             Action::MapZoomOut,
             Action::MapOrientation,
             Action::ToggleHud,
+            Action::Screenshot,
             Action::DismissNotification,
         ];
         for action in named {

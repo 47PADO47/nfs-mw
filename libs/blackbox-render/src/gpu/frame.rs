@@ -21,6 +21,8 @@ impl Renderer {
     /// Instances of the same mesh should be adjacent: each run becomes one instanced draw per range.
     pub fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<bool, RenderError> {
         let _trace = blackbox_trace::scope("Renderer: frame");
+        // Drop the sender on a skipped frame. A later scene must never satisfy this request.
+        let copy = self.captures.output.take();
         self.refresh_display(false);
         self.warm_new();
         // A still frame shows the kept scene image and draws only the UI (`reuse.rs`).
@@ -62,6 +64,9 @@ impl Renderer {
             Recorded::Acquired(acquired) => Some(acquired),
             Recorded::Skipped => return Ok(false),
         };
+        if let (Some(send), Some(image)) = (copy, presented.as_ref()) {
+            let _ = send.send(self.stage_output(image.view().texture()));
+        }
         // A late acquire waited in the middle of the recording; that wait is not recording time.
         let waited = match late {
             true => self.performance.acquire_wait_ms,

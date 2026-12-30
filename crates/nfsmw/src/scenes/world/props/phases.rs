@@ -35,17 +35,13 @@ impl PropWorld {
             }
             active.push(id);
         }
+        if active.is_empty() {
+            self.sweep_x = false;
+        }
         active.sort_unstable();
         for &id in &active {
             self.regrid(id);
         }
-        self.active_scratch = active;
-    }
-
-    /// Resolve prop pairs after every participating car and prop has integrated.
-    pub(in crate::scenes::world) fn resolve_native_pairs(&mut self) {
-        let active = std::mem::take(&mut self.active_scratch);
-        self.collide_props(&active);
         self.active_scratch = active;
     }
 
@@ -63,6 +59,7 @@ impl PropWorld {
     }
 
     fn finish_contacts(&mut self, ground: &dyn Ground, world: Option<&super::super::drive::WorldGround<'_>>, dt: f32) {
+        self.resolve_native_pairs();
         let mut ids = std::mem::take(&mut self.active_scratch);
         ids.clear();
         ids.extend(self.colliders.iter().filter_map(|(&id, c)| {
@@ -148,6 +145,13 @@ impl PropWorld {
         for &id in &ids {
             self.regrid(id);
         }
+        // Advance active placements too, even if they are still attached or waiting to sleep.
+        for id in &self.live_lifetimes {
+            if let Some(b) = self.colliders.get_mut(id).and_then(|c| c.body.as_mut()) {
+                b.lifetime.finish_world_step();
+            }
+        }
+        ids.clear();
         self.active_scratch = ids;
     }
 }

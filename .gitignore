@@ -70,6 +70,7 @@
 !/crates/nfsmw-launcher/src/vendor/pins.json
 # The rewrite's own translation catalogue (docs/decisions/0012-localization.md). Never game text.
 !/crates/nfsmw/i18n/*/*.ftl
+!/crates/nfsmw-launcher/i18n/*/*.ftl
 # Patched copies of crates.io crates (vendor/README.md).
 !/vendor/README.md
 !/vendor/wgpu-hal/Cargo.toml
@@ -86,6 +87,7 @@
 # Mods (ADR 0005 section 8): manifests, sources and translation catalogues only; a built library is never committed
 !/mods/*/Cargo.toml
 !/mods/*/mod.toml
+!/mods/*/light-kit.toml
 !/mods/*/README.md
 !/mods/*/src/**/*.rs
 !/mods/*/tests/**/*.rs

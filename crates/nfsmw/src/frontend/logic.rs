@@ -214,6 +214,8 @@ pub enum Command {
     RemapController(Control, usize),
     /// Preview a licensed song, or stop preview when leaving the jukebox.
     JukeboxPreview(Option<usize>),
+    /// A stable library key survives a rescan between the input and audio frames.
+    JukeboxExtra(String),
     /// Apply edited song modes to the live radio.
     JukeboxChanged(crate::settings::eatrax::Jukebox),
     /// The boot flow goes on to its next step.

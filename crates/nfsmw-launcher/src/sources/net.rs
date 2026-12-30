@@ -1,6 +1,7 @@
 //! Public GitHub reads only. URLs are built from validated components. Never follow a redirect automatically.
 
 use super::Repo;
+use crate::i18n::t;
 use crate::job::Progress;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -32,6 +33,10 @@ impl Github {
         ))
     }
     pub fn new() -> Self {
+        Self::within(Duration::from_secs(180))
+    }
+    /// `total` bounds one whole request. A connection that stops sending still fails after ten seconds.
+    pub fn within(total: Duration) -> Self {
         let config = Agent::config_builder()
             .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
             .https_only(true)
@@ -40,7 +45,7 @@ impl Github {
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(Duration::from_secs(15)))
             .timeout_per_read(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(180)))
+            .timeout_global(Some(total))
             .user_agent("nfsmw-launcher")
             .build();
         Self(Agent::new_with_config(config))
@@ -72,7 +77,7 @@ impl Fetch for Folder {
         let path = url
             .strip_prefix("https://raw.githubusercontent.com/")
             .and_then(|rest| rest.splitn(4, '/').nth(3))
-            .context("The local list has no releases")?;
+            .with_context(|| t!("source-no-releases"))?;
         ensure!(super::relative(path), "Invalid file name in the local list");
         Ok(Box::new(File::open(self.0.join(path)).with_context(|| format!("Missing in the local list: {path}"))?))
     }
@@ -81,10 +86,10 @@ impl Fetch for Folder {
 fn status(code: u16) -> Result<()> {
     match code {
         200 => Ok(()),
-        403 | 429 => bail!("GitHub rate limit or access restriction. Try again later."),
-        404 => bail!("This source or file is private or unavailable."),
-        300..=399 => bail!("Unexpected redirect. Use the repository's current address."),
-        n => bail!("GitHub returned HTTP {n}."),
+        403 | 429 => bail!(t!("source-rate-limit")),
+        404 => bail!(t!("source-private")),
+        300..=399 => bail!(t!("source-redirect")),
+        n => bail!(t!("source-http", status = n)),
     }
 }
 
@@ -108,7 +113,7 @@ impl Github {
             if let Some((start, end, _)) = range {
                 request = request.header("Range", format!("bytes={start}-{end}")).header("Accept-Encoding", "identity");
             }
-            request.call().map_err(|_| anyhow::anyhow!("Cannot reach GitHub. Check your connection and try again."))
+            request.call().map_err(|_| anyhow::anyhow!(t!("source-offline")))
         };
         let mut response = request(url)?;
         if release && matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
@@ -161,7 +166,30 @@ pub(super) fn bytes(source: &dyn Fetch, url: &str, max: u64, progress: &Progress
     Ok(data)
 }
 
+/// The newest commit. GitHub's API answers an address sixty times an hour without an account; what git itself asks has no
+/// such limit, so that is the second way.
 pub(super) fn head(repo: &Repo, source: &dyn Fetch, progress: &Progress) -> Result<String> {
+    api_head(repo, source, progress).or_else(|error| {
+        check(progress)?;
+        git_head(repo, source).map_err(|_| error)
+    })
+}
+
+fn git_head(repo: &Repo, source: &dyn Fetch) -> Result<String> {
+    let url = format!("https://github.com/{}/info/refs?service=git-upload-pack", repo.slug);
+    let mut start = Vec::new();
+    source.open(&url, false)?.take(512).read_to_end(&mut start)?;
+    advertised(&start).context("No commit found")
+}
+
+/// The first reference of git's list (`gitprotocol-http`): four digits of length, the commit, and the name `HEAD`.
+fn advertised(list: &[u8]) -> Option<String> {
+    let first = list.strip_prefix(b"001e# service=git-upload-pack\n0000")?.get(4..)?;
+    let sha = std::str::from_utf8(first.get(..40)?).ok()?;
+    (first.get(40..46)? == b" HEAD\0" && sha.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sha.to_owned())
+}
+
+fn api_head(repo: &Repo, source: &dyn Fetch, progress: &Progress) -> Result<String> {
     let url = format!("https://api.github.com/repos/{}/commits?per_page=1", repo.slug);
     let data = bytes(source, &url, 1024 * 1024, progress)?;
     let json: serde_json::Value = serde_json::from_slice(&data)?;
@@ -173,6 +201,35 @@ pub(super) fn head(repo: &Repo, source: &dyn Fetch, progress: &Progress) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SHA: &str = "d6839e3e6c5d7d7febde3d6bf38cd7401486c478";
+
+    /// The API is out of requests; git's own list is what the field holds, or not there.
+    struct Limited(Option<String>);
+
+    impl Fetch for Limited {
+        fn open(&self, url: &str, _release: bool) -> Result<Box<dyn Read>> {
+            match &self.0 {
+                Some(list) if url == "https://github.com/a/b/info/refs?service=git-upload-pack" => {
+                    Ok(Box::new(Cursor::new(list.clone())))
+                }
+                _ => bail!("rate limit"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_spent_api_limit_leaves_gits_own_list() {
+        let repo = Repo::parse("https://github.com/a/b").unwrap();
+        let ask = |list: Option<String>| head(&repo, &Limited(list), &Progress::default());
+        let list = |first: &str| format!("001e# service=git-upload-pack\n00000159{first}multi_ack\n");
+        assert_eq!(ask(Some(list(&format!("{SHA} HEAD\0")))).unwrap(), SHA);
+        let bad = [list(&format!("{} capabilities^{{}}\0", "0".repeat(40))), list("d6839 HEAD\0"), "<html>".into()];
+        for list in bad.into_iter().map(Some).chain([None]) {
+            assert_eq!(ask(list).unwrap_err().to_string(), "rate limit", "the first error is the one to tell");
+        }
+    }
+
     #[test]
     fn only_a_single_github_asset_hop_is_permitted() {
         assert!(asset("https://release-assets.githubusercontent.com/github-production-release-asset/a?x=1"));

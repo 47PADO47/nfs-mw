@@ -7,6 +7,7 @@
 //! off; L1 and R1 set the order to random or sequential; Preview (PAD_BUTTON4) plays the selected song; Back leaves for
 //! the audio options. The recorded modded reference supplies the Preview/Grab controls (spec section 12).
 
+mod sources;
 use std::sync::OnceLock;
 
 use blackbox_feng::ids::{
@@ -79,6 +80,7 @@ pub enum Action {
     Saved,
     /// Preview this song's index in the installed list, independently of table order and enabled mode.
     Preview(usize),
+    PreviewExtra(usize),
     /// Leave for the audio options.
     Leave,
 }
@@ -210,6 +212,7 @@ pub fn order_word(random: bool) -> Text {
 /// Shows the jukebox and passes the package's messages to [`State`].
 pub struct JukeboxLogic {
     songs: &'static [Song],
+    sources: sources::Sources,
     state: State,
     /// Whether a list look draws the playlist (`Cx::screen_list_look`), and the song its window starts at.
     vertical: bool,
@@ -222,7 +225,14 @@ impl JukeboxLogic {
     pub fn new() -> Self {
         let songs: &'static [Song] = SONGS.get().map_or(&[], Vec::as_slice);
         let defaults = Jukebox::defaults_for(songs);
-        Self { songs, state: State::new(Jukebox::load(&defaults)), vertical: false, top: 0, leaving: false }
+        Self {
+            songs,
+            sources: sources::Sources::default(),
+            state: State::new(Jukebox::load(&defaults)),
+            vertical: false,
+            top: 0,
+            leaving: false,
+        }
     }
 
     fn fill(&self, cx: &mut Cx) {
@@ -232,17 +242,14 @@ impl JukeboxLogic {
         }
         for slot in 0..ROWS {
             let pos = first + slot;
-            let entry = self.state.jukebox.entries().get(pos).copied();
-            let song = entry.and_then(|e| self.songs.get(e.song));
-            match (entry, song) {
-                (Some(entry), Some(song)) => {
+            match self.details(pos) {
+                Some(row) => {
                     let selected = pos == self.state.selected;
-                    set_text(cx, NUMBER[slot], &number(pos));
-                    set_text(cx, ARTIST[slot], &song.artist);
-                    let mark = selected && self.state.reorder;
-                    set_text(cx, TITLE[slot], &title_line(&song.title, &mode_text(entry.mode), mark));
-                    set_text(cx, ALBUM[slot], &song.album);
-                    set_text(cx, MODE[slot], &mode_text(entry.mode));
+                    set_text(cx, NUMBER[slot], &row.number);
+                    set_text(cx, ARTIST[slot], &row.artist);
+                    set_text(cx, TITLE[slot], &row.title);
+                    set_text(cx, ALBUM[slot], &row.album);
+                    set_text(cx, MODE[slot], &row.value);
                     script(cx, TITLE[slot], if selected { SCRIPT_HIGHLIGHT } else { SCRIPT_UNHIGHLIGHT });
                 }
                 _ => {
@@ -253,7 +260,17 @@ impl JukeboxLogic {
             }
         }
         set_text(cx, ORDER_LINE, &order_word(self.state.jukebox.random).show());
+        if self.sources.active() {
+            let slot = self.state.selected.saturating_sub(first) + 1;
+            cx.script(0x0674_5352, blackbox_feng::fe_hash_upper(&format!("POS{slot}")));
+        }
         self.scrollbar(cx);
+    }
+
+    // Keep list construction bounded even with thousands of songs. The pointer uses
+    // the same offset to translate the theme's row back into the full library.
+    fn offset(&self) -> usize {
+        self.top.saturating_sub(48).min(self.count().saturating_sub(128)).min(self.state.selected)
     }
 
     fn scrollbar(&self, cx: &mut Cx) {
@@ -271,7 +288,7 @@ impl JukeboxLogic {
             return;
         };
         let range = (size.y.abs() - handle_size.y.abs()).max(0.0);
-        let last = self.state.jukebox.len().saturating_sub(ROWS);
+        let last = self.count().saturating_sub(ROWS);
         let fraction = if last == 0 { 0.0 } else { self.state.first as f32 / last as f32 };
         cx.rt.set_position_xy(handle, pos.x, pos.y - range * 0.5 + range * fraction);
     }
@@ -305,13 +322,18 @@ impl ScreenLogic for JukeboxLogic {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        crate::audio::music_library::refresh();
+        self.sync_sources();
         self.vertical = cx.screen_list_look(ListScreen::Jukebox);
         self.fill(cx);
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.vertical = cx.screen_list_look(ListScreen::Jukebox);
-        self.top = window_start(self.top, self.state.selected, self.state.jukebox.len());
+        if !self.leaving && self.sync_sources() {
+            self.fill(cx);
+        }
+        self.top = window_start(self.top, self.state.selected, self.count());
     }
 
     fn vertical(&self) -> bool {
@@ -319,17 +341,18 @@ impl ScreenLogic for JukeboxLogic {
     }
 
     fn footer(&self) -> Footer {
-        Footer::Jukebox { reorder: self.state.reorder, has_songs: !self.state.jukebox.is_empty() }
+        self.hints()
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
-        if self.leaving || self.state.reorder || self.state.jukebox.is_empty() {
+        if self.leaving || self.state.reorder || self.count() == 0 {
             return;
         }
-        self.state.selected = row.min(self.state.jukebox.len() - 1);
+        self.state.selected = (row + self.offset()).min(self.count() - 1);
         self.state.follow();
         match pick {
             Pick::Hover => self.fill(cx),
+            Pick::Press(super::logic::Way::Back, _) => self.act_pointer(cx, PAD_LEFT),
             Pick::Press(..) => self.act_pointer(cx, PAD_RIGHT),
         }
     }
@@ -338,23 +361,15 @@ impl ScreenLogic for JukeboxLogic {
         if !self.vertical {
             return None;
         }
-        let entries = self
-            .state
-            .jukebox
-            .entries()
-            .iter()
-            .map(|entry| {
-                let label = self
-                    .songs
-                    .get(entry.song)
-                    .map_or_else(String::new, |song| format!("{} - {}", song.artist, song.title));
-                MenuEntry {
-                    label,
-                    enabled: true,
-                    value: MenuValue::Choice { text: mode_text(entry.mode), arrows: false },
-                    icon: None,
-                    flags: crate::ui::theme::EntryFlags::ROW,
-                }
+        let offset = self.offset();
+        let entries = (offset..self.count().min(offset + 128))
+            .filter_map(|pos| self.details(pos))
+            .map(|row| MenuEntry {
+                label: row.label,
+                enabled: true,
+                value: MenuValue::Choice { text: row.value, arrows: row.arrows },
+                icon: None,
+                flags: crate::ui::theme::EntryFlags::ROW,
             })
             .collect();
         let order = match self.state.jukebox.random {
@@ -370,8 +385,8 @@ impl ScreenLogic for JukeboxLogic {
             title: "EA Trax".into(),
             message,
             entries,
-            selected: self.state.selected,
-            first: self.top,
+            selected: self.state.selected - offset,
+            first: self.top - offset,
             hints: Vec::new(),
             style: MenuStyle::Sub,
             nudge: None,
@@ -428,7 +443,7 @@ impl JukeboxLogic {
             self.leaving = true;
             return;
         }
-        match self.state.press(message) {
+        match self.handle(message) {
             Action::Nothing => {}
             Action::Moved => self.fill(cx),
             Action::Saved => {
@@ -437,6 +452,7 @@ impl JukeboxLogic {
                 self.fill(cx);
             }
             Action::Preview(song) => cx.send(Command::JukeboxPreview(Some(song))),
+            Action::PreviewExtra(i) => cx.send(Command::JukeboxExtra(self.sources.key(i))),
             Action::Leave => self.return_to_categories(cx),
         }
     }

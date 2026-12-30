@@ -75,7 +75,7 @@ pub enum UpscaleMode {
     Fsr4,
     /// NVIDIA DLSS Super Resolution: RTX GPUs under Vulkan or DX12.
     Dlss,
-    /// DLSS where the renderer has it, else FSR 3, else none. What a new profile starts with.
+    /// DLSS where the renderer has it, else FSR 4, else FSR 3, else none. What a new profile starts with.
     Auto,
 }
 

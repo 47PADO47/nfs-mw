@@ -3,12 +3,15 @@
 pub mod about;
 pub mod advanced;
 pub mod art;
+mod carbon;
 pub mod dialog;
 pub mod files;
 pub mod frame;
 pub mod home;
+mod language;
 pub mod mod_page;
 pub mod mods;
+mod mw2012;
 pub mod pictures;
 mod profiles;
 pub mod quality;

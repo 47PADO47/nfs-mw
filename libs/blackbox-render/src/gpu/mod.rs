@@ -3,6 +3,8 @@
 mod acquire;
 mod activity;
 mod adapters;
+#[cfg(windows)]
+mod antilag;
 pub(crate) mod ao;
 mod backend_impl;
 mod bounce;
@@ -23,6 +25,8 @@ mod dx12_compiler;
 mod effect_shadow_tests;
 mod effects;
 mod errors;
+#[cfg(windows)]
+mod ffx;
 mod filtering;
 #[cfg(test)]
 mod flame_tests;
@@ -38,6 +42,7 @@ mod headless_tests;
 mod init;
 mod instances;
 mod lamp_glare;
+mod latency;
 #[cfg(test)]
 mod lean_tests;
 #[cfg(test)]
@@ -157,6 +162,7 @@ pub struct Renderer {
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,
+    light_strips: Vec<blackbox_gfx::LightStrip>,
     local_lights: Vec<blackbox_gfx::LocalLight>,
     tail_lights: std::ops::Range<usize>,
     night_blend: Option<f32>,
@@ -182,6 +188,12 @@ pub struct Renderer {
     upscale: upscale::Upscale,
     /// The jitter, motion vectors and history of the temporal upscaler (FSR 3).
     temporal: temporal::Temporal,
+    /// AMD's FidelityFX upscaler, where this adapter and this folder have it.
+    #[cfg(windows)]
+    ffx: Option<ffx::Runtime>,
+    /// AMD Anti-Lag 2, where the driver has it.
+    #[cfg(windows)]
+    anti_lag: Option<antilag::AntiLag>,
     shared: resources::Shared,
     pipelines: pipelines::Pipelines,
     /// Builds the pipelines of the scene's shaders, on threads of its own for those that may wait.

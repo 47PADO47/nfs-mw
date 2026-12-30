@@ -12,6 +12,7 @@ use crate::settings::eatrax::Jukebox;
 
 enum Request {
     Preview(Option<usize>),
+    Extra(String),
     Changed(Jukebox),
 }
 
@@ -23,6 +24,12 @@ fn requests() -> &'static Mutex<Vec<Request>> {
 pub fn request(song: Option<usize>) {
     if let Ok(mut queue) = requests().lock() {
         queue.push(Request::Preview(song));
+    }
+}
+
+pub fn extra(key: String) {
+    if let Ok(mut queue) = requests().lock() {
+        queue.push(Request::Extra(key));
     }
 }
 
@@ -47,7 +54,12 @@ fn service(mut audio: NonSendMut<Audio>, frontend: Option<Res<Frontend>>) {
                     log::warn!("EA Trax preview: {error}");
                 }
             }
-            Request::Preview(_) => {}
+            Request::Extra(key) if active => {
+                if let Err(error) = audio.preview_extra(&key) {
+                    log::warn!("EA Trax preview: {error}");
+                }
+            }
+            Request::Preview(_) | Request::Extra(_) => {}
         }
     }
     if !active {

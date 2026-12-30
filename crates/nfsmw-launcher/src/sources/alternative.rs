@@ -1,6 +1,7 @@
 //! A publisher may give a public copy a different ID. Keep the original in place.
 //! Only a declared conflict and matching titles can offer the switch to a new ID.
 use super::Entry;
+use crate::i18n::t;
 use crate::library::{Item, Library};
 use anyhow::{Context, Result, ensure};
 use blackbox_modding::host::{MANIFEST_FILE, parse};
@@ -44,11 +45,8 @@ impl Alternative {
     }
 
     pub fn notice(&self) -> String {
-        let from = self.source.as_deref().unwrap_or("a local folder or ZIP");
-        format!(
-            "Switches off {} v{} from {from}. Its files stay in place. The new copy keeps its on/off choice.",
-            self.id, self.version
-        )
+        let from = self.source.clone().unwrap_or_else(|| t!("sources-local"));
+        t!("sources-replace-id", id = &self.id, version = &self.version, from = from)
     }
 
     pub(super) fn check(&self, staged: &Path, item: &Entry) -> Result<()> {
@@ -56,16 +54,16 @@ impl Alternative {
         let incoming = parse(&std::fs::read_to_string(staged.join(MANIFEST_FILE))?)?;
         ensure!(
             current.id == self.id && current.version.to_string() == self.version && self.id != item.id,
-            "The installed copy changed. Review it again."
+            t!("conflict-copy-changed")
         );
         ensure!(
             incoming.conflicts.iter().any(|c| c.id == self.id && c.requirement.matches(&current.version)),
-            "The package does not declare the listed conflict. Nothing installed."
+            t!("conflict-undeclared")
         );
         for (dir, id) in [(self.dir.as_path(), &self.id), (staged, &item.id)] {
-            let doc = nfsmw_config::modding::manager::metadata(dir, id).context("Cannot read mod information")?;
+            let doc = nfsmw_config::modding::manager::metadata(dir, id).with_context(|| t!("conflict-unreadable"))?;
             let title = nfsmw_config::modding::manager::title(&doc, id);
-            ensure!(title.eq_ignore_ascii_case(&item.name), "The mod title changed. Review it again.");
+            ensure!(title.eq_ignore_ascii_case(&item.name), t!("conflict-title-changed"));
         }
         Ok(())
     }
@@ -78,9 +76,9 @@ impl Alternative {
             return Ok(());
         }
         let current = nfsmw_config::modding::policy::policy(&settings);
-        ensure!(current.allows(&self.id) == self.enabled, "The old switch changed. Review it again.");
-        let (_, off) = switched(&settings, &self.id, false).context("Mods are off")?;
-        let (key, next) = switched(&off, id, self.enabled).context("Mods are off")?;
+        ensure!(current.allows(&self.id) == self.enabled, t!("conflict-switch-changed"));
+        let (_, off) = switched(&settings, &self.id, false).with_context(|| t!("conflict-mods-off"))?;
+        let (key, next) = switched(&off, id, self.enabled).with_context(|| t!("conflict-mods-off"))?;
         let list = match key {
             ALLOWLIST_KEY => next.allowlist,
             _ => next.disabled,

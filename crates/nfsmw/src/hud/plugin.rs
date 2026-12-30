@@ -353,7 +353,7 @@ fn present(
         bindings: bindings.as_deref(),
         input: input.as_deref(),
         card_age,
-        radar_beat: 0.0,
+        radar_reveal: 1.0,
         map_face: None,
         total_bounty: None,
     };

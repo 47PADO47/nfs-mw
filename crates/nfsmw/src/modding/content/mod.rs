@@ -68,6 +68,7 @@ pub fn plan(loaded: &[String], candidates: &[Candidate]) -> Vec<ModDir> {
 /// music library. `dir` is the install with the mods' layers in place, which says which car files a mod supplies.
 pub fn register(dir: &GameDir, mods: &[ModDir]) {
     career_mods::register(mods);
+    crate::garage::light_kit::register(mods);
     manufacturers::register(mods);
     cars::register(dir, mods);
     music::register(mods);

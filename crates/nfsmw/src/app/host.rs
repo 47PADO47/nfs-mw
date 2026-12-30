@@ -30,6 +30,7 @@ pub struct Host {
     pub pending_capture: Option<(CaptureId, PathBuf, bool)>,
     /// A picture asked for while the game runs.
     pub picture: Option<super::screenshot::Picture>,
+    pub(crate) screenshots: super::screenshots::Screenshots,
     /// The window size the renderer was last resized to.
     pub size: (u32, u32),
     pub limiter: FrameLimiter,
@@ -107,6 +108,7 @@ impl Host {
             graphics: Applied::default(),
             pending_capture: None,
             picture: None,
+            screenshots: Default::default(),
             size: (0, 0),
             limiter: FrameLimiter::new(),
             static_frames: Default::default(),

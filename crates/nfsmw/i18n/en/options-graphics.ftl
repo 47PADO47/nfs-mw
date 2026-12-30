@@ -14,7 +14,7 @@ options-monitor = Monitor
 options-monitor-current = Current
 options-monitor-primary = Primary
 # NVIDIA Reflex, which shortens the time from a press to the picture.
-options-reflex = NVIDIA Reflex
+options-reflex = Reflex / Anti-Lag 2
 options-reflex-boost = On + Boost
 options-frame-limit = Frame Limit
 options-frame-limit-unlocked = Unlocked

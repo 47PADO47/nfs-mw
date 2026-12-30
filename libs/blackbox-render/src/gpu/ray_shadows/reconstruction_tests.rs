@@ -30,9 +30,7 @@ fn error(a: &[u8], reference: &[u8]) -> f64 {
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn four_ray_plane_filter_improves_reference_error_and_history_never_recurses() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _gpu = test_support::serial();

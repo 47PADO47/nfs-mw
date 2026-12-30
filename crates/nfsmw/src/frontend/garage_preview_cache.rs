@@ -17,7 +17,7 @@ const PARKED_LIMIT: usize = 2;
 
 #[derive(Default)]
 pub(super) struct Previews {
-    current: Option<Selection>,
+    pub(super) current: Option<Selection>,
     parked: VecDeque<Parked>,
 }
 
@@ -30,24 +30,31 @@ struct Parked {
 
 /// Whether `next` assembles the same car as `previous`: the car, its parts and its colour.
 pub(super) fn matches(previous: &Selection, next: &Selection) -> bool {
-    previous.car == next.car && previous.parts == next.parts && previous.color == next.color
+    previous.car == next.car
+        && previous.color == next.color
+        && (previous.parts == next.parts
+            || crate::garage::light_kit::active().is_some_and(|kit| kit.same_geometry(&previous.parts, &next.parts)))
 }
 
 impl GarageBackdrop {
     /// Restore a previously uploaded geometry selection before doing any disk read or assembly.
     pub(crate) fn restore_preview(&mut self, renderer: &mut dyn RenderBackend, selection: &Selection) -> bool {
         self.assembly = None;
-        if self.previews.current.as_ref().is_some_and(|key| matches(key, selection)) && self.scene.car.is_some() {
+        if let Some(shown) = self.previews.current.as_mut().filter(|key| matches(key, selection))
+            && self.scene.car.is_some()
+        {
+            shown.parts.slots.clone_from(&selection.parts.slots);
             return true;
         }
         let Some(index) = self.previews.parked.iter().position(|preview| matches(&preview.key, selection)) else {
             return false;
         };
-        let Parked { key, car, rest, intro } = self.previews.parked.remove(index).expect("found parked preview");
+        let Parked { mut key, car, rest, intro } = self.previews.parked.remove(index).expect("found parked preview");
         let continued = self.continued_cut(selection);
         let previous = self.scene.car.replace(car);
         self.park_preview(renderer, previous, self.scene.rest, self.scene.intro);
         (self.scene.rest, self.scene.intro) = (rest, intro);
+        key.parts.slots.clone_from(&selection.parts.slots);
         self.previews.current = Some(key);
         self.resume_preview(renderer, continued);
         true

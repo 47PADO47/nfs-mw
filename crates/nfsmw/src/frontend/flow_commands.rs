@@ -97,6 +97,7 @@ impl Frontend {
             Command::RemapController(control, slot) => {
                 crate::frontend::controller_remap::begin(self, control, slot, true)
             }
+            Command::JukeboxExtra(key) => crate::audio::eatrax_preview::extra(key),
             Command::JukeboxPreview(song) => crate::audio::eatrax_preview::request(song),
             Command::JukeboxChanged(jukebox) => crate::audio::eatrax_preview::changed(jukebox),
             Command::AliasCreate(alias) => self.alias_create(&alias, host, env),

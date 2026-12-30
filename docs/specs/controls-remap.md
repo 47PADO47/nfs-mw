@@ -102,6 +102,19 @@ Suppress the complete old PC Back hint when composing its replacement, including
 Controller reassignment/page switching now has a separate remake implementation contract in
 [controller-remap-ui](controller-remap-ui.md), with its own physical-input and original-page acceptance limits.
 
+### Player screenshots (remake)
+
+Print Screen takes the next composed frame in the native renderer, including menus, movies,
+HUD and upscaling. This is the game frame supplied for presentation, before driver interpolation.
+The action works while driving with a controller and leaves controller prompts selected. Rebind
+Screenshot in Remastered or Custom Controls, or use `bind screenshot key:F2` and `bind-save`.
+The original package keeps its eight fixed rows. Windows can still use the same shortcut.
+
+A worker converts HDR output to SDR, copies the image to the clipboard and writes a timestamped
+PNG in Pictures/NFS Most Wanted. Filenames use Windows local time at capture (UTC on other
+platforms), with milliseconds and a numeric suffix on collisions. The short result notice stays
+out of subsequent captures.
+
 ## 5. Open questions
 
 - Does the original reject a key bound to another action, or move it as this rewrite does?

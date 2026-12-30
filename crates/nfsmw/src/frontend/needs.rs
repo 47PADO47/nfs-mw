@@ -23,7 +23,8 @@ pub enum Need {
     /// An upscaler that does not smooth the edges itself.
     PlainUpscaler,
     GenerationCard,
-    NvidiaCard,
+    /// Reflex or Anti-Lag 2.
+    LowLatency,
     NoGeneration,
     NoVsync,
     OwnWindowSize,
@@ -61,7 +62,7 @@ impl Need {
             Self::Fsr => t!("options-needs-fsr"),
             Self::PlainUpscaler => t!("options-needs-plain-upscaler"),
             Self::GenerationCard => t!("options-needs-generation-card"),
-            Self::NvidiaCard => t!("options-needs-nvidia-card"),
+            Self::LowLatency => t!("options-needs-low-latency"),
             Self::NoGeneration => t!("options-needs-no-generation"),
             Self::NoVsync => t!("options-needs-no-vsync"),
             Self::OwnWindowSize => t!("options-needs-own-window-size"),
