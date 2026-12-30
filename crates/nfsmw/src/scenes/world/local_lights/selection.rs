@@ -69,7 +69,8 @@ pub(super) fn admits(fixture: &Fixture, switches: &Switches, powered: impl FnOnc
     if !fixture.street {
         return switches.lamps;
     }
-    switches.street && up.normalize_or_zero().dot(Vec3::Z) >= UPRIGHT_COS && powered()
+    let upright = fixture.fixed || up.normalize_or_zero().dot(Vec3::Z) >= UPRIGHT_COS;
+    switches.street && upright && powered()
 }
 
 /// The light and bulb of `fixture` placed by `transform`, seen from `camera`.

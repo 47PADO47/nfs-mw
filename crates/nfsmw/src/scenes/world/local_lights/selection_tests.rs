@@ -20,6 +20,7 @@ fn fixture(street: bool) -> Fixture {
         position: Vec3::new(0.0, 0.0, 8.0),
         direction: Vec3::NEG_Z,
         street,
+        fixed: false,
         lens: None,
         lens_half: Vec2::splat(0.3),
         glow_position: Vec3::new(0.0, 0.0, 8.0),

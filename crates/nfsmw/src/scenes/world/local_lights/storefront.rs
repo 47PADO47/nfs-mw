@@ -191,7 +191,8 @@ fn signs(solid: &Solid, swatch: &impl Fn(u32) -> Option<Swatch>) -> Fronts {
     for group in &solid.groups {
         let glows = carbon::glows(group);
         let sign = own(group);
-        if group.effect_id != 0 || (sign.is_none() && !glows) {
+        let shines = || group.diffuse_texture(solid).is_none_or(|t| carbon::sign_shines(&solid.name, t));
+        if group.effect_id != 0 || (sign.is_none() && !(glows && shines())) {
             continue;
         }
         let Some(swatch) = group.diffuse_texture(solid).and_then(swatch) else { continue };

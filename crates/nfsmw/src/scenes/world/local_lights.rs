@@ -22,6 +22,7 @@ mod fixtures;
 mod lamp_state;
 pub(super) mod lantern;
 mod light_bars;
+mod mounted;
 mod profile;
 pub(super) mod roadside;
 #[cfg(test)]

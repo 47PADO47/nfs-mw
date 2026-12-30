@@ -52,6 +52,16 @@ Carbon is always night; its lamp light is baked in the vertex colours, which are
 - A model without lamp markers but with `OBJ_LIGHT_` glass gets a light per piece of glass. With its top at 2.5 m or more
   it is a globe light, at the head when the pole is on the same texture. Glass between 0.5 and 2.5 m is a bollard, whose
   faint light hangs a metre above it so that it does not burn the ground; the rest is a wall or ceiling lamp.
+- A pane that lies flat in a ceiling holds many lamps; each piece of it gets its own light.
+- The lamps on walls (`XOu_WallLight...`, `XOu_LowWallLight...`) shine down and away from the wall their glass faces from. The
+  lamps of a whole block can be merged in one mesh (`..._DEINST...`): every separate piece of glass in it is a lamp.
+- The lamps in tunnels (`XOu_TunnelLight...`, `XOu_TunnelColumn...`) shine the way their glass faces, by day as well. The small
+  spots and ground lights (`XOu_SpotA...`, `XOu_GroundLight...`) do so at night. None of these counts as knocked over when it
+  is placed at an angle.
+- A lamp that Carbon only gives a halo card (lanterns, historic street lights) gets its light in the middle of the halo. The
+  halo of a lamp that has its own light adds none, and neither do loose halo cards and far backdrops.
+- Road signs glow like other signs but only throw back light, so the street gets none from them.
+- The amber lamps on bends and islands blink with the marker clock and light the road like Rockport's.
 - The flood lights on the ground (`XOu_Flood...`, about 800) point up at 51 degrees. Carbon paints their beam on see-through
   cards; here the cards are left out and a real light of 16 m shines along the same line, blue for the blue ones and warm
   for the others.

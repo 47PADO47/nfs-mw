@@ -10,6 +10,8 @@ pub(in crate::scenes::world) struct Fixture {
     pub position: Vec3,
     pub direction: Vec3,
     pub street: bool,
+    /// It hangs at any angle, so a tilt does not mean that it was knocked over.
+    pub fixed: bool,
     /// Local triangle list of the verified lens group, shared across placements.
     pub lens: Option<Arc<[Vec3]>>,
     pub lens_half: glam::Vec2,
@@ -23,6 +25,9 @@ impl Fixture {
         let name = solid.name.to_ascii_uppercase();
         // Only catalogued models with independently inspected mesh groups are eligible.
         if let Some(lights) = super::carbon::fixtures(&name, solid) {
+            return lights;
+        }
+        if let Some(lights) = super::mounted::strips(&name, solid) {
             return lights;
         }
         let lens_indices = super::catalog::lens_indices(&name);
@@ -133,6 +138,7 @@ impl Fixture {
                     position,
                     direction,
                     street,
+                    fixed: false,
                     lens,
                     lens_half,
                     glow_position,

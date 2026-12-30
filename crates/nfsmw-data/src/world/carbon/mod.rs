@@ -27,6 +27,7 @@ mod track;
 mod walls;
 mod zones;
 
+pub use cards::is_halo;
 pub use install::{SPEC, open_install};
 pub use model::GLOWS_AT_NIGHT;
 pub use races::{CityRaces, REGION};
