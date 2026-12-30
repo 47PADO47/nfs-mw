@@ -6,6 +6,8 @@ use blackbox_gfx::{
 
 /// A vertex no draw has used yet in [`classify`].
 const UNSEEN: u8 = u8::MAX;
+/// Glass: no shadow, and only rays that ask for it stop there.
+const UNSOLID: u8 = 6;
 
 pub(super) fn classify(
     mesh: &mut Draft,
@@ -23,14 +25,12 @@ pub(super) fn classify(
     let mut copies = FastMap::default();
     let mut at = 0;
     for ((draw, layer), surface) in desc.draws.iter().zip(layers).zip(surfaces) {
-        if layer.is_none()
-            || !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest)
-            || matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
-        {
+        if layer.is_none() || !super::mesh::included(draw) {
             continue;
         }
-        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world.
+        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 not solid.
         let mode: u8 = match (draw.blend, draw.shading) {
+            (BlendMode::AlphaBlend, _) => UNSOLID,
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
             (

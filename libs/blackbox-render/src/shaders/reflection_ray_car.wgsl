@@ -1,15 +1,19 @@
 // One geometry ray for sharp car reflections. Rough lobes retain their filtered probe.
 fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,probe:vec3<f32>)->vec3<f32> {
     let fallback=env_lights(env_scale*probe);
-    let bend=length(fwidth(normal))/max(length(fwidth(world)),1e-6);
+    let turn=length(fwidth(normal));
+    let bend=turn/max(length(fwidth(world)),1e-6);
     if material.lighting.x > 0.5 { return fallback; }
     // Preserve the reconstructed Original PC response and its optional SSR setting.
     if material.specular_min.w>0.5 { return fallback; }
     if globals.fog_range.w>0.5 || rt_control.scene.x==0u || rt_control.tuning.z<=0.0 { return fallback; }
     let ray=normalize(direction);
+    // A pixel on a bent panel sees a wide cone: its own angle and twice the turn of the panel. Read the textures it
+    // hits that coarsely, or they shimmer. The hit allows for 0.004 already.
+    if rt_part(RT_CARS) { rt_spread=clamp((0.001+2.0*turn)/0.004,1.0,48.0); }
     let result=trace_environment(world,normal,ray,0.015,rt_control.tuning.w);
     // A bent panel mirrors like a convex mirror: the image stands close behind it, however far the object is.
-    let reach=select(RT_OPEN,result.distance,result.found);
+    let reach=result.distance;
     rt_guide=vec4(reach/(1.0+2.0*bend*reach),-1.0,0.0,1.0);
     if !result.found { return fallback; }
     // Consistent hit shading on and off screen avoids a visibility-dependent lighting switch. At night a mirrored lamp

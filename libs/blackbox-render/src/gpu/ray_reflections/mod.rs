@@ -57,6 +57,7 @@ pub(super) struct Scene {
     detail_target: std::collections::HashSet<usize>,
     quality: u32,
     camera: glam::Vec3,
+    frame: u32,
     ranked_at: Option<glam::Vec3>,
     pub bindings: Bindings,
     /// The groups of `bindings`, made again whenever those change resources; the TLAS is rebuilt in place.
@@ -101,6 +102,7 @@ impl Scene {
             detail_target: Default::default(),
             quality: 1,
             camera: glam::Vec3::ZERO,
+            frame: 0,
             ranked_at: None,
             bindings,
             groups,
@@ -458,6 +460,10 @@ impl Renderer {
         if changed {
             rt.groups = rt.bindings.groups(&self.device, &self.shared.bindings.globals);
         }
+        // The parts that are on, and a frame count that gives every frame other rays (`ray_reflection.wgsl`).
+        rt.frame = rt.frame.wrapping_add(1);
+        let word = self.experiments.ray_parts.bits() | rt.frame << 8;
+        self.queue.write_buffer(&rt.bindings.control, 12, bytemuck::bytes_of(&word));
         self.queue.write_buffer(
             &rt.bindings.control,
             16,

@@ -88,7 +88,7 @@ pub enum DevtoolsCommand {
 /// The commands for `help` and Tab: usage and description.
 pub const DEV_COMMANDS: [(&str, &str); 13] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
-    ("rays <all|off|[distance]>", "switch the parts of the ray-traced reflections to compare them"),
+    ("rays <all|off|[distance] [cars]>", "switch the parts of the ray-traced reflections to compare them"),
     (
         "night <all|off|[signs] [lamps] [glow] [road]>",
         "switch the lights of the city at night to compare them (F8, Lighting and Sky)",
@@ -168,12 +168,12 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
 
 /// `rays all`, `rays off`, or the parts that stay on.
 fn rays(args: &[&str]) -> Result<DevCommand, String> {
-    const PARTS: [&str; 3] = ["all", "off", "distance"];
+    const PARTS: [&str; 4] = ["all", "off", "distance", "cars"];
     if args.is_empty() || args.iter().any(|word| !PARTS.contains(word)) {
-        return Err("usage: rays <all|off|[distance]>".into());
+        return Err("usage: rays <all|off|[distance] [cars]>".into());
     }
     let on = |part| args.contains(&"all") || args.contains(&part);
-    Ok(DevCommand::Rays(blackbox_gfx::experiments::RayParts { distance: on("distance") }))
+    Ok(DevCommand::Rays(blackbox_gfx::experiments::RayParts { distance: on("distance"), cars: on("cars") }))
 }
 
 /// `night all`, `night off`, or the parts that stay on.
@@ -275,7 +275,7 @@ mod tests {
         use blackbox_gfx::experiments::RayParts;
         assert_eq!(ok("rays", &["all"]), DevCommand::Rays(RayParts::default()));
         assert_eq!(ok("rays", &["off"]), DevCommand::Rays(RayParts::NONE));
-        assert_eq!(ok("rays", &["distance"]), DevCommand::Rays(RayParts { distance: true }));
+        assert_eq!(ok("rays", &["cars"]), DevCommand::Rays(RayParts { cars: true, ..RayParts::NONE }));
         assert!(parse("rays", &[]).unwrap().is_err());
         assert!(parse("rays", &["paint"]).unwrap().is_err());
     }

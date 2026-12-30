@@ -1,6 +1,6 @@
 //! Preserve each normal material's UV translation and normal source in hit vertices.
 use super::mesh::Draft;
-use blackbox_gfx::{BlendMode, MeshDesc, NormalMaterialDesc, Shading};
+use blackbox_gfx::{MeshDesc, NormalMaterialDesc};
 use std::collections::HashMap;
 
 type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
@@ -14,10 +14,7 @@ pub(super) fn apply(
     let mut at = 0;
     let mut remapped = FastMap::default();
     for ((draw, layer), surface) in desc.draws.iter().zip(layers).zip(surfaces) {
-        if layer.is_none()
-            || !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest)
-            || matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
-        {
+        if layer.is_none() || !super::mesh::included(draw) {
             continue;
         }
         let end = at + draw.index_count as usize / 3;

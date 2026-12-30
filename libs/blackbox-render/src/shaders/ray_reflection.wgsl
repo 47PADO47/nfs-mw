@@ -97,6 +97,20 @@ fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32
 // The guide of this pixel's reflection (`ray_guide.wgsl`). A ray into the open sky counts as very far.
 var<private> rt_guide: vec4<f32> = vec4<f32>(0.0);
 const RT_OPEN = 5000.0;
+// How many times wider than a flat mirror's the view of one pixel opens after the reflection.
+var<private> rt_spread: f32 = 1.0;
+// The parts of `RayParts`, which the console switches.
+const RT_CARS = 2u;
+fn rt_part(part: u32) -> bool { return (rt_control.scene.w & part) != 0u; }
+// The light of a lit lamp, linear: `glossy.wgsl` draws the same on the car itself.
+fn rt_lamp(kind: u32, tex: vec3<f32>, night: f32) -> vec3<f32> {
+    let source = rt_linear(tex);
+    let strength = smoothstep(0.22, 0.7, max(source.r, max(source.g, source.b)));
+    if kind == 12u { return source * strength * mix(0.6, 1.25, night); }
+    let day = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
+    let lens = smoothstep(0.04, 0.30, tex.r - max(tex.g, tex.b)) * smoothstep(0.09, 0.59, source.r);
+    return vec3<f32>(1.0, 0.015, 0.005) * source.r * mix(day, lens, night) * mix(0.4, select(0.94, 0.42, kind == 14u), night);
+}
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
     let origin=world+normal*bias;
@@ -119,12 +133,18 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         }
         let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
         if family>=4u && family!=RT_GLASS && rt_materials[family-4u].live.x<0.5 { continue; }
+        if (triangle.w&(1u<<24u))!=0u && rt_vertices[triangle.x].surface>>28u==6u {
+            if family>=4u && rt_part(RT_CARS) && rt_materials[family-4u].surface.w==6.0 {
+                rayQueryConfirmIntersection(&query);
+            }
+            continue;
+        }
         let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
         if (triangle.w&(1u<<24u))!=0u && rt_tex(triangle,bary,0.0).a<0.5 { continue; }
         rayQueryConfirmIntersection(&query);
     }
     let hit=rayQueryGetCommittedIntersection(&query);
-    if hit.kind==0u { return RtHit(vec3(0.0),world,0.0,false,false); }
+    if hit.kind==0u { return RtHit(vec3(0.0),world,RT_OPEN,false,false); }
     let position=origin+ray*hit.t;
     // An exact current-frame raster hit already contains its complete material and lighting.
     // Resolve it before texture/normal/shadow work that would be overwritten by screen reuse.
@@ -135,7 +155,7 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     let a=rt_vertices[triangle.x]; let b=rt_vertices[triangle.y]; let c=rt_vertices[triangle.z];
     let colour=unpack4x8unorm(a.colour)*bary.x+unpack4x8unorm(b.colour)*bary.y+unpack4x8unorm(c.colour)*bary.z;
     var local_n=rt_normal(a.normal)*bary.x+rt_normal(b.normal)*bary.y+rt_normal(c.normal)*bary.z;
-    let lod=log2(max(hit.t*0.004,0.0001));
+    let lod=log2(max(hit.t*0.004*rt_spread,0.0001));
     let normal_map=a.surface&0x0fffffffu;
     if normal_map!=0u {
         let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
@@ -177,6 +197,10 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         let body=rt_materials[kind-4u];
         radiance=rt_glossy_hit(body,tex.rgb,colour,n,-ray,position);
         passive=body.surface.w<11.5;
+        if !passive && body.surface.w<14.5 && rt_part(RT_CARS) {
+            let night=saturate(shadow_data.local_options.w);
+            radiance=rt_encoded(rt_linear(radiance)+rt_linear(rt_own_light(rt_encoded(rt_lamp(u32(body.surface.w+0.1),tex.rgb,night)))));
+        }
     }
     return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive);
 }
