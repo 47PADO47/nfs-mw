@@ -246,6 +246,10 @@ Two corrections keep overhead structures from darkening the surfaces around them
   The depth normal is computed from steps measured in pixel footprints. In world units the product of two steps on
   ground close to a low camera is too small at 4K, so it used to count as degenerate and fall back to the view
   direction, which the guard then took over: a dark band on open ground (`an_open_floor_near_a_low_camera_stays_unoccluded_at_4k`).
+  The final XeGTAO denoise pass reconstructs the centre and adjacent positions from the same scene depth.
+  At 4K the rounding error in the half-precision centre depth can exceed the depth change across a pixel.
+  Using that rounded centre with full-precision neighbours tilted the normal and left bright rows where
+  the upsampler rejected all samples (`xe_contact_stays_continuous_on_a_sloping_receiver`).
 - **Thin occluders (XeGTAO).** Intel's thin occluder compensation stretches a tap's view-space depth offset by
   `1 + thin_occluders` (0.5) before the falloff, so a blocker well in front of the receiver, such as a duct below the
   ceiling, fades out sooner. The reference default is 0; the `gtao` method already used a fixed 1.3 stretch.
