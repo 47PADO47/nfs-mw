@@ -167,6 +167,7 @@ impl Default for Appearance {
                 street_optics: true,
                 vehicle_glare: true,
                 road_drainage: true,
+                layered_paint: true,
                 ..Default::default()
             },
         }

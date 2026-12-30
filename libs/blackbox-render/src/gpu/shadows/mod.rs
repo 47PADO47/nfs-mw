@@ -230,7 +230,8 @@ impl Renderer {
             u8::from(settings.car_skylight && self.supports_irradiance()) as f32,
             settings.sky_strength * settings.indirect_strength,
             settings.ground_strength * settings.indirect_strength,
-            u8::from(settings.paint_response) as f32,
+            // 2: the layered paint of `paint_layers.wgsl`.
+            f32::from(u8::from(settings.paint_response) * (1 + u8::from(settings.layered_paint))),
         ];
         params.world = [
             u8::from(settings.world_ambient && stats.supported) as f32,

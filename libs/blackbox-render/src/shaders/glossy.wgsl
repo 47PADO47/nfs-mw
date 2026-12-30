@@ -55,7 +55,7 @@ struct Material {
     diffuse_min: vec4<f32>,
     diffuse_range: vec4<f32>,
     specular_min: vec4<f32>, // w = arithmetic family: custom0 / vertex-lit1 / shadowed2
-    specular_range: vec4<f32>,
+    specular_range: vec4<f32>, // w = clear cover over its own artwork (paint_layers.wgsl)
     // x = specular power, y = envmap min, z = envmap range, w = envmap power
     params: vec4<f32>,
     surface: vec4<f32>, // roughness, coat scale, reflection intensity, SurfaceKind
@@ -208,10 +208,10 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     let diff = covered_diffuse(material.diffuse_min + material.diffuse_range * f, film);
     let spec = material.specular_min.xyz + material.specular_range.xyz * pow(f, material.params.x);
     let panel = material.surface.w == 15.0;
-    let surface = select(covered_surface(film), vec4<f32>(0.0), panel);
+    let surface = select(layered_surface(film), vec4<f32>(0.0), panel);
     let emissive = surface.w > 11.5;
     let finish_on = surface.w > 0.5 && shadow_data.environment.w > 0.5 && !emissive;
-    let layered = finish_on && surface.w > 1.5 && !emissive;
+    let layered = finish_on && (surface.w > 1.5 || layered_paint_on());
     var diffuse_rgb = occlusion * light * diff.rgb * tex.rgb;
     if finish_on && material.lighting.x < 0.5 {
         diffuse_rgb = surface_diffuse(occlusion * direct * diff.rgb * tex.rgb,
@@ -292,7 +292,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
                 layer_sharp = mix(sharp_env, through, smoothstep(0.03, 0.3, drops.cover));
             }
         }
-        let color = layered_material(layer_normal, saturate(dot(n,v)), v, sun, diffuse_rgb, layer_albedo, diff.a,
+        let color = car_layers(layer_normal, saturate(dot(n,v)), v, sun, diffuse_rgb, layer_albedo, diff.a,
             visibility, occlusion, specular_ao, in.local_position, layer_sharp, in.world, layer_ray, coat_width, surface);
         let pane = drops_on_glass(color, drops, n, v);
         out.rgb = pane.rgb;
@@ -328,7 +328,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     }
     if water > 0.001 {
         drops = car_water(n, in.seen_from, in.local_position, globals.water.x, in.runoff.xyz, false);
-        let satin = select(0.0, 1.0 - film, rough_paint);
+        let satin = select(0.0, 1.0 - film, rough_paint || (layered && surface.w == 1.0 && surface.x >= 0.45));
         out.rgb = drops_on_paint(out.rgb, drops, n, v, in.world, sun, visibility, occlusion, reflection_intensity,
             smoothstep(0.0, 0.25, water), satin * (1.0 - drops.cover));
     }
@@ -367,10 +367,11 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         let roughness = select(0.3, surface.x, finish_on);
         let gloss = 1.0 - smoothstep(0.15, 0.55, roughness);
         let lobe = select(mix(48.0, 384.0, gloss), 1.0/(1.0/mix(48.0, 1600.0, gloss*gloss) + variance), finish_on);
-        let local = surface_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,lamp_normal(n, drops),
+        let lamp = lamp_response(clamp(spec, vec3(0.0), vec3(1.0)), diff.rgb * tex.rgb, surface.w);
+        let local = surface_lights(in.world,n,globals.camera_pos.xyz-in.world,lamp.w,lamp_normal(n, drops),
             select(0.0, drop_lobe(lobe, drops), gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0),true);
         let coat_fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);
-        out.rgb += local.returned*mix(0.5,1.0,occlusion) + tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
+        out.rgb += local.returned*mix(0.5,1.0,occlusion) + tex.rgb*diff.rgb*local.diffuse + lamp.rgb*diff.a*occlusion*local.specular
             + local.glint*lamp_share(lobe, drops)*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
     }
     if panel { out.rgb = max(out.rgb, panel_light(tex.rgb, in.uv, shadow_data.local_options.w)); }

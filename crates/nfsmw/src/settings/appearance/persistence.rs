@@ -13,7 +13,7 @@ macro_rules! lighting {
             local_traffic_headlight_strength: Option<f32>,
             $($field: $kind,)*
         }
-        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, ..Default::default() }) } }
+        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, layered_paint: true, ..Default::default() }) } }
         impl From<RenderExperiments> for Lighting {
             fn from(v: RenderExperiments) -> Self {
                 Self {
@@ -57,7 +57,7 @@ lighting! {
     ray_car_reflections: bool, ray_car_range: f32, ray_car_blend: f32,
     ray_road_reflections: bool, ray_road_blend: f32, ray_road_screen_reuse: f32,
     sky_wind_speed: f32, sky_sun_size: f32, sky_sun_brightness: f32, sky_brightness: f32, sky_sunset_warmth: f32,
-    original_world_materials: bool, sun_shadows: bool, cascade_temporal: bool, far_shadows: bool, far_shadow_scale: f32, contact_shadows: bool, screen_space_shadows: bool, clearcoat: bool, paint_response: bool,
+    original_world_materials: bool, sun_shadows: bool, cascade_temporal: bool, far_shadows: bool, far_shadow_scale: f32, contact_shadows: bool, screen_space_shadows: bool, clearcoat: bool, paint_response: bool, layered_paint: bool,
     local_reflection_correction: bool, weather_car_lighting: bool,
     car_skylight: bool, world_ambient: bool, world_ambient_share: f32, world_ambient_tint: f32,
     world_skylight: bool, world_skylight_strength: f32, texture_variation: bool,

@@ -90,7 +90,7 @@ fn the_advanced_page_opens_on_the_quality_choices_and_groups_the_rest() {
     assert!(under(&page, "Extras").contains(&Setting::Metrics));
     let heading_at = page.iter().position(|row| row.setting.is_heading()).unwrap();
     assert!(page[..7].iter().all(|row| matches!(row.setting, Setting::Page(PageSetting::Level(_)))));
-    assert_eq!(heading_at, 14, "seven quality choices, then distances, filtering, shadows and wet roads");
+    assert_eq!(heading_at, 15, "seven quality choices, then distances, filtering, shadows, wet roads and car paint");
 }
 
 #[test]

@@ -322,3 +322,71 @@ fn water_on_paint_gathers_runs_with_the_wind_and_leaves_it_dry_as_before() {
     assert_eq!(soaked, capture(1.0, 3.0, 0.0), "drops on a car that stands still hold on");
     assert!(changed(&capture(1.0, 0.0, 60.0), &capture(1.0, 0.03, 60.0)) > 50, "at speed they run back");
 }
+
+/// What the layered paint of `paint_layers.wgsl` promises, one paint beside the other under the same light.
+#[test]
+#[ignore = "needs a GPU"]
+fn layered_paints_differ_keep_their_hue_and_stay_black_without_light() {
+    let _serial = test_support::serial();
+    let Some(mut r) = test_support::headless(SIZE) else { return };
+    let options = RenderExperiments { clearcoat: true, layered_paint: true, ..Default::default() };
+    r.set_render_experiments(options);
+    let paint = |kind, roughness, coat| GlossyMaterial {
+        diffuse_min: [0.7, 0.15, 0.1, 1.0],
+        wettable: true,
+        ..layer(kind, roughness, coat)
+    };
+    let paints = [
+        paint(SurfaceKind::Coated, 0.24, 1.0),
+        paint(SurfaceKind::Metallic, 0.32, 0.9),
+        paint(SurfaceKind::Pearl, 0.30, 0.9),
+        paint(SurfaceKind::Legacy, 0.52, 0.25),
+    ];
+    let mut seen = Vec::new();
+    for desc in paints {
+        let instances = mesh(&mut r, desc);
+        environment(&mut r, 0);
+        rig(&mut r, 0.0);
+        assert_eq!(center(&r.capture(96, 96, &frame(), &instances).unwrap()), 0, "no light, no colour");
+        environment(&mut r, 170);
+        // From the side, so that the mirror image of the light is not in the sample.
+        r.set_lighting_rig(&LightingRig {
+            lights: [
+                DirectionalLight::new(Vec3::new(0.8, 0.0, 0.6), Vec3::splat(0.8)),
+                DirectionalLight::new(Vec3::Z, Vec3::ZERO),
+                DirectionalLight::new(Vec3::Z, Vec3::ZERO),
+            ],
+            ambient: Vec3::ZERO,
+            ..Default::default()
+        });
+        let picture = r.capture(96, 96, &frame(), &instances).unwrap();
+        let at = (48 * 96 + 48) * 4;
+        let [red, green, blue] = [picture[at], picture[at + 1], picture[at + 2]].map(i32::from);
+        assert!(red > green + 25 && red > blue + 25, "the paint keeps its red: {:?}", &picture[at..at + 4]);
+        assert!(!seen.contains(&picture), "every paint has its own look");
+        seen.push(picture);
+        // The older response is one switch away and ignores the new marker on covers.
+        r.set_render_experiments(RenderExperiments { layered_paint: false, ..options });
+        let older = r.capture(96, 96, &frame(), &instances).unwrap();
+        assert_ne!(Some(&older), seen.last());
+        r.set_render_experiments(options);
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_clear_cover_changes_only_with_layered_paint() {
+    let _serial = test_support::serial();
+    let Some(mut r) = test_support::headless(SIZE) else { return };
+    environment(&mut r, 200);
+    rig(&mut r, 0.6);
+    let plain = GlossyMaterial { surface: None, ..material(0.2) };
+    let plain_mesh = mesh(&mut r, plain);
+    let cover_mesh = mesh(&mut r, GlossyMaterial { clear_cover: true, ..plain });
+    let options = RenderExperiments { clearcoat: true, ..Default::default() };
+    for layered in [false, true] {
+        r.set_render_experiments(RenderExperiments { layered_paint: layered, ..options });
+        let [a, b] = [&plain_mesh, &cover_mesh].map(|m| r.capture(96, 96, &frame(), m).unwrap());
+        assert_eq!(a == b, !layered);
+    }
+}

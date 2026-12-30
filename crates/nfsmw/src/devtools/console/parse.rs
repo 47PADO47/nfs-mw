@@ -47,7 +47,7 @@ pub enum Command {
 }
 
 /// Names of the built-in commands, for `help` and tab completion.
-pub const BUILT_IN: [(&str, &str); 85] = [
+pub const BUILT_IN: [(&str, &str); 86] = [
     ("trace start [seconds]|stop|mark [label]|status", "performance trace; F9 record/stop, F10 bookmark"),
     ("bind <action> <input>", "replace one device family's action assignments; keys lists action names"),
     ("addbind <action> <input>", "add another physical input to an action"),
@@ -95,6 +95,7 @@ pub const BUILT_IN: [(&str, &str); 85] = [
     ("colour_look_strength <0..100>", "strength of the visual treatment"),
     ("brighter_nights <on|off>", "lift the dark parts of a night"),
     ("highlight_roll_off <on|off>", "keep the detail in bright parts with the original and subtle looks"),
+    ("layered_car_paint <on|off>", "car paint, metal and glass in physical layers, or the enhanced paint from before"),
     (
         "upscale_quality <auto|native|quality|balanced|performance|ultra_performance>",
         "render size of the temporal upscalers",
@@ -148,7 +149,7 @@ pub const BUILT_IN: [(&str, &str); 85] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-pub(super) const SET_SHORTHANDS: [&str; 57] = [
+pub(super) const SET_SHORTHANDS: [&str; 58] = [
     "fps",
     "renderer",
     "vsync",
@@ -196,6 +197,7 @@ pub(super) const SET_SHORTHANDS: [&str; 57] = [
     "colour_look_strength",
     "brighter_nights",
     "highlight_roll_off",
+    "layered_car_paint",
     "post_aa",
     "visual_treatment",
     "upscale_quality",

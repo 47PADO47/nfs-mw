@@ -3,7 +3,7 @@ use crate::frontend::graphics_page::PageSetting;
 use crate::frontend::options::{Setting, shown};
 use crate::settings::{look, test_caps};
 
-const ALL: [Switch; 13] = [
+const ALL: [Switch; 14] = [
     Switch::RayReconstruction,
     Switch::RayReflections,
     Switch::RayShadows,
@@ -14,6 +14,7 @@ const ALL: [Switch; 13] = [
     Switch::ContactShadows,
     Switch::WetRoads,
     Switch::RoadReflections,
+    Switch::LayeredCarPaint,
     Switch::SunShafts,
     Switch::LitFog,
     Switch::HighlightRollOff,
