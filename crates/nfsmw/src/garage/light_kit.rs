@@ -7,7 +7,9 @@ use serde::Deserialize;
 use std::sync::OnceLock;
 
 mod emit;
+mod tubes;
 pub(crate) use emit::Mount;
+pub(crate) use tubes::{Lamp, fit};
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Catalog {
@@ -16,6 +18,9 @@ pub(crate) struct Catalog {
     colors: Vec<Entry<Swatch>>,
     brightness: Vec<Entry<Power>>,
     placement: Vec<Entry<Layout>>,
+    /// What the lamps under the car look like. A catalog without it has tubes and no choice.
+    #[serde(default)]
+    styles: Vec<Entry<Style>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -42,6 +47,8 @@ enum Effect {
     Breathe,
     Scan,
     Fade,
+    Cycle,
+    Chase,
 }
 #[derive(Debug, Deserialize)]
 struct Swatch {
@@ -56,6 +63,17 @@ struct Power {
 struct Layout {
     strips: Vec<Strip>,
 }
+#[derive(Debug, Deserialize)]
+struct Style {
+    look: Look,
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Look {
+    #[default]
+    Tube,
+    Led,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Strip {
@@ -67,6 +85,9 @@ enum Strip {
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
 const TYPE: &str = "light_type";
 pub(crate) const COLOR: &str = "light_color";
+/// The front and rear lamps' own color, one of the same swatches. Without it they follow the sides.
+pub(crate) const ENDS: &str = "light_color_ends";
+const STYLE: &str = "light_style";
 const POWER: &str = "light_brightness";
 const LAYOUT: &str = "light_placement";
 
@@ -117,6 +138,9 @@ impl Catalog {
         check(&kit.colors)?;
         check(&kit.brightness)?;
         check(&kit.placement)?;
+        if !kit.styles.is_empty() {
+            check(&kit.styles)?;
+        }
         for (i, t) in kit.types.iter().enumerate() {
             ensure!((i == 0) == (t.data.effect == Effect::Off), "first type must be the only Off choice");
             ensure!(t.data.price <= 100_000 && (i != 0 || t.data.price == 0), "invalid price");
@@ -133,7 +157,7 @@ impl Catalog {
     pub fn same_geometry(&self, before: &Selection, after: &Selection) -> bool {
         let mut old = before.clone();
         let mut new = after.clone();
-        for key in [TYPE, COLOR, POWER, LAYOUT] {
+        for key in [TYPE, COLOR, ENDS, POWER, LAYOUT, STYLE] {
             old.slots.remove(key);
             new.slots.remove(key);
         }
@@ -147,20 +171,44 @@ impl Catalog {
     pub fn accepts(&self, key: &str, id: &str) -> bool {
         match key {
             TYPE => self.types.iter().any(|v| v.id == id),
-            COLOR => self.colors.iter().any(|v| v.id == id),
+            COLOR | ENDS => self.colors.iter().any(|v| v.id == id),
             POWER => self.brightness.iter().any(|v| v.id == id),
             LAYOUT => self.placement.iter().any(|v| v.id == id),
+            STYLE => self.styles.iter().any(|v| v.id == id),
             _ => false,
         }
     }
 
-    pub fn slots(&self, parts: &Selection) -> [Slot; 4] {
-        [
+    pub fn slots(&self, parts: &Selection) -> Vec<Slot> {
+        let mut ends = self.slot(parts, ENDS, "Front and Rear Color", &self.colors, |_| 0);
+        for (choice, color) in ends.choices.iter_mut().zip(&self.colors) {
+            choice.value = Value::Component(color.id.clone());
+        }
+        let same = Choice {
+            id: "same".into(),
+            label: "Same as Sides".into(),
+            price: Some(0),
+            tier: 0,
+            blocked: None,
+            value: Value::Stock,
+        };
+        ends.choices.insert(0, same);
+        ends.current = self.ends_color(parts).map_or(0, |at| at + 1);
+        let mut slots = vec![
             self.slot(parts, TYPE, "Type", &self.types, |p| p.price),
             self.slot(parts, COLOR, "Color", &self.colors, |_| 0),
+            ends,
             self.slot(parts, POWER, "Brightness", &self.brightness, |_| 0),
             self.slot(parts, LAYOUT, "Placement", &self.placement, |_| 0),
-        ]
+        ];
+        if !self.styles.is_empty() {
+            slots.push(self.slot(parts, STYLE, "Style", &self.styles, |_| 0));
+        }
+        slots
+    }
+
+    fn ends_color(&self, parts: &Selection) -> Option<usize> {
+        parts.slots.get(ENDS).and_then(|id| self.colors.iter().position(|c| c.id == *id))
     }
 
     fn slot<T>(

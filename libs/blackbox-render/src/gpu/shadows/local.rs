@@ -201,7 +201,10 @@ impl Renderer {
             params.colors[at] = Vec3::from_array(light.color).extend(light.half[1]).to_array();
             params.uppers[at] = Vec3::from_array(light.up).extend(-2.0).to_array();
             params.positions[at + 1] = [front[0], rear[0], front[1], rear[1]];
-            params.directions[at + 1] = Vec3::from_array(light.gains).extend(light.sweep.unwrap_or(1000.0)).to_array();
+            // One moving light at a time: a place along the car, or from 200 the angle of one that runs around it.
+            let moving = light.chase.map(|angle| 200.0 + angle).or(light.sweep).unwrap_or(1000.0);
+            params.directions[at + 1] = Vec3::from_array(light.gains).extend(moving).to_array();
+            params.uppers[at + 1] = Vec3::from_array(light.ends).extend(0.0).to_array();
             params.colors[at + 1] = [light.wheel_radius, light.clearance, 0.0, 0.0];
         }
         params.tuning[1] = grid.origin.x;

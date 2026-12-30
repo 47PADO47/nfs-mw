@@ -26,6 +26,21 @@ impl Drive {
         Some(mount)
     }
 
+    /// The lamps of a fitted light kit, seen from below.
+    pub(in crate::scenes::world) fn draw_light_kit(
+        &self,
+        parts: &nfsmw_data::car::customization::Selection,
+        time: f32,
+        camera: glam::Vec3,
+    ) -> Option<blackbox_gfx::EffectLayer> {
+        let kit = crate::garage::light_kit::active().filter(|_| !self.reset.blink.hidden())?;
+        let mount = self.light_mount()?;
+        let shine = kit.shine(parts, &mount, time, 1.0)?;
+        let mut layer = blackbox_gfx::EffectLayer::default();
+        kit.draw_lamps(&shine, self.rig.lamps_below(), &mount, camera, &mut layer);
+        Some(layer)
+    }
+
     pub(in crate::scenes::world) fn lamp_frame(&self) -> Mat4 {
         self.render_pose().transform() * Mat4::from_quat(self.body_tilt())
     }

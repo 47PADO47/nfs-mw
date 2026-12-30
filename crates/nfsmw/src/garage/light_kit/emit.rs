@@ -1,8 +1,8 @@
 //! The light follows the assembled body, including a replacement body kit. The same local coordinates work on the
 //! showroom stand and on a moving, tilted car.
-use super::{COLOR, Catalog, Effect, LAYOUT, POWER, Strip, TYPE, current};
+use super::{COLOR, Catalog, Effect, LAYOUT, Look, POWER, STYLE, Strip, TYPE, current};
 use blackbox_gfx::{RenderBackend, UnderbodyLight};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use nfsmw_data::car::{CarModel, customization::Selection, slot};
 
 pub(crate) struct Mount {
@@ -50,29 +50,90 @@ fn linear(rgb: [u8; 3]) -> Vec3 {
     (Vec3::from_array(rgb.map(f32::from)) / 255.0).powf(1.4)
 }
 
+/// What a kit gives off at one moment. The light on the road and the lamps under the car both come from this.
+pub(crate) struct Shine {
+    sides: Vec3,
+    ends: Vec3,
+    /// Brightness of the light over the lamps' own: it fades in daylight, a lit lamp does not.
+    light: f32,
+    gains: [f32; 3],
+    /// Where along the car a scanning light is.
+    sweep: Option<f32>,
+    /// How far around the car a chasing light is.
+    chase: Option<f32>,
+    pub(super) look: Look,
+}
+
+impl Shine {
+    pub(super) fn gain(&self, strip: Strip) -> f32 {
+        self.gains[strip as usize]
+    }
+
+    /// The color of a lamp at `at`, relative to the middle of the body. Matches `underbody.wgsl`.
+    pub(super) fn lamp(&self, strip: Strip, at: Vec2, mount: &Mount) -> Vec3 {
+        let color = if strip == Strip::Sides { self.sides } else { self.ends };
+        let sweep = self.sweep.map_or(1.0, |x| 0.05 + 1.15 * (-((at.x - x) / 0.75).powi(2)).exp());
+        let chase = self.chase.map_or(1.0, |head| {
+            let turn = std::f32::consts::TAU;
+            let behind = (head - (at / Vec2::from_array(mount.half)).to_angle()).rem_euclid(turn);
+            0.05 + 1.15 * (-behind / 1.1).exp().max((-(turn - behind) / 0.25).exp())
+        });
+        color * (sweep * chase)
+    }
+}
+
+/// A full, even hue circle.
+fn hue(turn: f32) -> Vec3 {
+    Vec3::new(0.0, 4.0, 2.0).map(|o| (((turn.fract() * 6.0 + o).rem_euclid(6.0) - 3.0).abs() - 1.0).clamp(0.0, 1.0))
+}
+
 impl Catalog {
     pub fn submit(&self, renderer: &mut dyn RenderBackend, parts: &Selection, mount: &Mount, time: f32, darkness: f32) {
         renderer.set_underbody_lights(self.light(parts, mount, time, darkness).as_slice());
     }
 
-    pub(super) fn light(&self, parts: &Selection, mount: &Mount, time: f32, darkness: f32) -> Option<UnderbodyLight> {
+    pub(crate) fn shine(&self, parts: &Selection, mount: &Mount, time: f32, darkness: f32) -> Option<Shine> {
         let program = &self.types[current(&self.types, parts, TYPE)].data;
         if program.effect == Effect::Off {
             return None;
         }
-        let color = &self.colors[current(&self.colors, parts, COLOR)].data;
+        let sides = current(&self.colors, parts, COLOR);
+        let ends = self.ends_color(parts).unwrap_or(sides);
         let power = self.brightness[current(&self.brightness, parts, POWER)].data.gain;
         let layout = &self.placement[current(&self.placement, parts, LAYOUT)].data.strips;
-        let phase = (time / program.period.unwrap_or(1.0) * std::f32::consts::TAU).cos();
+        let turn = time / program.period.unwrap_or(1.0);
+        let phase = (turn * std::f32::consts::TAU).cos();
         let wave = 0.5 + 0.5 * phase;
-        let base = linear(color.rgb);
-        let tint = match program.effect {
-            Effect::Breathe => base * (0.14 + 0.86 * wave),
-            Effect::Pulse => base * (0.10 + 0.90 * wave.powi(4)),
-            Effect::Fade => base.lerp(linear(color.fade), wave),
-            _ => base,
-        } * (power * (0.12 + 1.85 * darkness.clamp(0.0, 1.0)));
+        let tint = |at: usize| {
+            let color = &self.colors[at].data;
+            let base = linear(color.rgb);
+            match program.effect {
+                Effect::Breathe => base * (0.14 + 0.86 * wave),
+                Effect::Pulse => base * (0.10 + 0.90 * wave.powi(4)),
+                Effect::Fade => base.lerp(linear(color.fade), wave),
+                Effect::Cycle => hue(turn),
+                _ => base,
+            }
+        };
         let gain = |strip, works: bool, gain| if works && layout.contains(&strip) { gain } else { 0.0 };
+        Some(Shine {
+            sides: tint(sides) * power,
+            ends: tint(ends) * power,
+            light: 0.12 + 1.85 * darkness.clamp(0.0, 1.0),
+            // The bumper tubes sit deeper behind the valance than the ones along the sills.
+            gains: [
+                gain(Strip::Sides, true, 1.0),
+                gain(Strip::Front, mount.front, 0.5),
+                gain(Strip::Rear, mount.rear, 0.5),
+            ],
+            sweep: (program.effect == Effect::Scan).then_some(phase * mount.half[0]),
+            chase: (program.effect == Effect::Chase).then(|| turn.rem_euclid(1.0) * std::f32::consts::TAU),
+            look: self.styles.get(current(&self.styles, parts, STYLE)).map_or(Look::Tube, |s| s.data.look),
+        })
+    }
+
+    pub(super) fn light(&self, parts: &Selection, mount: &Mount, time: f32, darkness: f32) -> Option<UnderbodyLight> {
+        let shine = self.shine(parts, mount, time, darkness)?;
         Some(UnderbodyLight {
             center: mount.transform.transform_point3(mount.center).to_array(),
             axis: mount.transform.transform_vector3(Vec3::X).normalize_or_zero().to_array(),
@@ -81,14 +142,11 @@ impl Catalog {
             clearance: mount.clearance,
             wheels: mount.wheels,
             wheel_radius: mount.wheel_radius,
-            // The bumper tubes sit deeper behind the valance than the ones along the sills.
-            gains: [
-                gain(Strip::Sides, true, 1.0),
-                gain(Strip::Front, mount.front, 0.5),
-                gain(Strip::Rear, mount.rear, 0.5),
-            ],
-            sweep: (program.effect == Effect::Scan).then_some(phase * mount.half[0]),
-            color: tint.to_array(),
+            gains: shine.gains,
+            sweep: shine.sweep,
+            chase: shine.chase,
+            color: (shine.sides * shine.light).to_array(),
+            ends: (shine.ends * shine.light).to_array(),
         })
     }
 }
@@ -122,7 +180,7 @@ mod tests {
         for (id, multiplier) in [("dim", 0.5), ("bright", 1.65)] {
             parts.slots.insert(POWER.into(), id.into());
             let light = kit.light(&parts, &mount, 0.0, 1.0).unwrap();
-            assert_eq!(light, UnderbodyLight { color: light.color, ..medium });
+            assert_eq!(light, UnderbodyLight { color: light.color, ends: light.ends, ..medium });
             assert!((light.color[2] - medium.color[2] * multiplier).abs() < 0.0001);
         }
     }

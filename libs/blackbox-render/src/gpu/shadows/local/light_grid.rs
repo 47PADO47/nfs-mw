@@ -106,7 +106,9 @@ mod tests {
             wheel_radius: 0.33,
             gains: [1.0; 3],
             sweep: None,
+            chase: None,
             color: [1.0; 3],
+            ends: [1.0; 3],
         };
         assert!(car.valid());
         assert!(!blackbox_gfx::UnderbodyLight { half: [f32::NAN, 0.9], ..car }.valid());

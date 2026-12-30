@@ -6,6 +6,8 @@ types = [
     { id = "breathe", name = "Breathing", effect = "breathe", period = 3.8, price = 750 },
     { id = "scan", name = "Scanner", effect = "scan", period = 2.4, price = 1000 },
     { id = "fade", name = "Color Fade", effect = "fade", period = 5.2, price = 1200 },
+    { id = "cycle", name = "Color Cycle", effect = "cycle", period = 9.0, price = 1500 },
+    { id = "chase", name = "Chase", effect = "chase", period = 1.8, price = 1500 },
 ]
 # Color Fade cycles between each pair. The first color is used by the other kits.
 colors = [
@@ -32,4 +34,8 @@ placement = [
     { id = "sides", name = "Sides", strips = ["sides"] },
     { id = "ends", name = "Front and Rear", strips = ["front", "rear"] },
     { id = "rear", name = "Rear", strips = ["rear"] },
+]
+styles = [
+    { id = "tube", name = "Neon Tubes", look = "tube" },
+    { id = "led", name = "LED Strips", look = "led" },
 ]

@@ -241,7 +241,17 @@ impl WorldScene {
         let car = drive.position();
         let lamps_near = &self.street_glows[..self.street_glows.len().min(12)];
         let smoke_light = super::smoke_body::SmokeLight { night, lamps: lamps_near };
+        let fitted = &self.garage.applied;
+        let lamps_below = match drive.car_name == fitted.car {
+            true => drive.draw_light_kit(&fitted.parts, self.clock, position),
+            false => None,
+        };
         let layer = drive.effects.build(position, forward, &smoke_light);
+        if let Some(lamps) = lamps_below {
+            layer.surfaces.extend(lamps.surfaces);
+            layer.streaks.extend(lamps.streaks);
+            layer.glows.extend(lamps.glows);
+        }
         if show_route && let Some(traffic) = self.traffic.as_ref() {
             let sun = self.sun.visible() * (1.0 - night) * (1.0 - 2.0 * weather).max(0.0);
             self.guide.draw_trail(car, traffic, self.residency.collision(), sun, &mut layer.surfaces);

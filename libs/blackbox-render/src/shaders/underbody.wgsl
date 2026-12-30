@@ -24,7 +24,6 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     let up=shadow_data.local_uppers[i].xyz;
     let left=cross(up,axis);
     let half=vec2(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w);
-    let flux=shadow_data.local_colors[i].rgb;
     // Second record: wheels (front x, rear x, outer face front and rear), gains (sides, front, rear) and sweep, tyre
     // radius and the floor's height over level ground.
     let wheels=shadow_data.local_positions[i+1u];
@@ -55,9 +54,17 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     let near=1.0/(away*away);
     let end=smoothstep(0.0,0.7,cap.x);
     let share=mix(near/(near.x+near.y+near.z),vec3(0.0,select(vec2(0.0,1.0),vec2(1.0,0.0),front)),end);
+    let flux=mix(shadow_data.local_uppers[i+1u].rgb,shadow_data.local_colors[i].rgb,share.x);
     var gain=dot(share,gains.xyz);
     let sweep=(q.x-gains.w)/0.75;
     if gains.w<100.0 { gain*=0.05+1.15*exp(-sweep*sweep); }
+    if gains.w>=200.0 && gains.w<300.0 {
+        // A light that runs around the car, with a soft tail behind it.
+        let turn=6.2831853;
+        let ahead=gains.w-200.0-atan2(q.y/half.y,q.x/half.x);
+        let behind=ahead-turn*floor(ahead/turn);
+        gain*=0.05+1.15*max(exp(-behind/1.1),exp(-(turn-behind)/0.25));
+    }
     // Strongest in the middle of an end, weaker towards its corners.
     gain*=mix(1.0,0.40+1.15*middle,end);
     let peak=max(flux.r,max(flux.g,flux.b));
@@ -72,7 +79,12 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
         let face=smoothstep(0.60,0.95,dot(n,left)*sign(q.y));
         let inside=smoothstep(0.07,0.15,depth)*(1.0-smoothstep(0.74*radius,0.84*radius,length(hub)))
             *(1.0-smoothstep(0.35,0.55,depth))*(1.0-0.75*face)*(0.22+0.78*saturate(dot(n,normalize(-sign(q.x)*axis-0.7*up))));
-        out.body=flux*(gain*(0.055*lip+0.42*inside));
+        // The floor around the tubes, seen when the car is in the air.
+        let along_sill=(1.0-end)*exp(-pow((edge.y+0.20)/0.16,2.0));
+        let across_end=gains.y*select(0.0,1.0,front)+gains.z*select(1.0,0.0,front);
+        let across_ends=across_end*exp(-pow((edge.x+0.35)/0.18,2.0))*(1.0-smoothstep(-0.35,-0.10,edge.y));
+        let floor=smoothstep(0.30,0.90,-dot(n,up))*(1.0-smoothstep(0.10,0.28,z));
+        out.body=flux*(gain*(0.055*lip+0.42*inside)+floor*(0.40*gains.x*along_sill+0.50*across_ends));
         return out;
     }
     let drop=-z;
@@ -95,7 +107,7 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     // low look past the bottom edge finds it.
     let between=smoothstep(wheels.y+radius-0.15,wheels.y+radius+0.40,q.x)*(1.0-smoothstep(wheels.x-radius-0.40,wheels.x-radius+0.15,q.x));
     let hot=gains.x*between*soft_step((edge.y+0.05+1.2*clearance)/0.08)
-        +0.14*soft_step((edge.x+0.20+1.4*clearance)/0.16);
+        +end*middle*0.60*soft_step((edge.x+0.10+0.4*clearance)/0.055);
     let tint=flux*(0.62*amount);
     let white=1.50*peak*amount*ground*min(hot,1.0);
     out.pool=tint/(1.0+0.18*peak*amount)+mix(flux/peak,vec3(1.0),0.75)*(white/(1.0+0.30*white));
