@@ -323,7 +323,7 @@ port's record of the choice, `docs/provenance/eatrax-jukebox.md`, pass 4).
   were a presentation mismatch. These names do not change the saved four-mode values.
 - **Radio.** The radio reads the file when it loads and applies edits to already-loaded lists through a frontend
   command. The current normal song finishes; subsequent choices use the edited lists. The jukebox's order flag wins
-  over the config's `shuffle` for EA Trax. Custom tracks are not on the screen.
+  over the config's `shuffle` for EA Trax. [Music library](music-library.md) extends the screen for extra tracks.
 - **Preview.** A preview holds the prior music stream and starts the selected licensed track through the existing
   music decoder/mixer. It does not consume the playlist or history or change the radio's on/off setting. Another
   Preview replaces only the preview. At song end it waits for another request. Closing the jukebox restores the prior

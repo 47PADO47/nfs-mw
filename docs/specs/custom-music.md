@@ -1,5 +1,7 @@
 # Custom music: folders, playlists and the radio
 
+For in-game folder selection, linked sources and per-track modes see [Music library](music-library.md).
+
 Plays the player's own audio files on the radio, next to or instead of the EA Trax songs. Companion of
 [music-graph.md](music-graph.md) (the EA Trax songs and play lists, sections 6 and 7) and
 [interactive-music.md](interactive-music.md) (the pursuit music, which custom tracks do not replace).
