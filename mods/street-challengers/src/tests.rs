@@ -131,13 +131,85 @@ fn stake_matches_the_win_and_loss_orders_and_capped_heat_hides_hot_offers() {
 }
 
 #[test]
-fn drive_past_dismisses_without_settlement() {
-    let mut s = RoadState { gap: 20., dt: 0.1, ..Default::default() };
+fn prompt_stays_while_close_even_after_a_late_approach_and_pacing_timeout() {
+    let mut s = RoadState { gap: 65., speed: 29., dt: 1., ..Default::default() };
     let mut a = game().choose(Some("Rae".into()), s).unwrap();
+    for _ in 0..64 {
+        assert_eq!(a.cruise(s, false).title.text(), Some(""));
+    }
+    s.gap = 20.;
+    let first = a.cruise(s, false);
+    assert!(first.title.text().unwrap().contains("Rae"));
+    for _ in 0..65 {
+        let c = a.cruise(s, false);
+        assert_eq!(c.action, order::CRUISE);
+        assert_eq!(c.title.text(), first.title.text());
+        assert_eq!(c.line.text(), first.line.text());
+    }
+    assert_eq!(a.cruise(s, true).action, order::START);
+}
+
+#[test]
+fn following_restores_the_same_offer_and_enter_starts_a_rolling_race() {
+    let mut s = RoadState { gap: 40., speed: 30., dt: 0.5, ..Default::default() };
+    let mut a = game().choose(Some("Kit".into()), s).unwrap();
+    let first = a.cruise(s, false);
+    s.gap = 72.;
+    assert_eq!(a.cruise(s, false).title.text(), first.title.text());
+    s.gap = 100.;
+    s.ahead = 95.;
+    for _ in 0..38 {
+        let hidden = a.cruise(s, true);
+        assert_eq!(hidden.action, order::CRUISE);
+        assert_eq!(hidden.title.text(), Some(""));
+        assert!(hidden.speed < s.speed);
+    }
+    s.gap = 55.;
+    assert_eq!(a.cruise(s, false).title.text(), Some(""));
+    s.gap = 44.;
+    s.ahead = 42.;
+    let again = a.cruise(s, false);
+    assert_eq!(again.title.text(), first.title.text());
+    assert_eq!(again.line.text(), first.line.text());
+    assert_eq!(again.lights, 0);
+    s.accepted = 1;
+    assert_eq!(a.cruise(s, false).action, order::START);
+    assert_eq!(a.offer.windows, 2);
+}
+
+#[test]
+fn only_sustained_separation_ends_the_offer_and_restarts_the_normal_wait() {
+    let mut game = game();
+    let mut s = RoadState { gap: 20., dt: 1., ..Default::default() };
+    let mut a = game.choose(Some("Rae".into()), s).unwrap();
     assert_eq!(a.cruise(s, false).action, order::CRUISE);
-    s.gap = 90.;
+    s.gap = 410.;
+    s.ahead = -400.;
+    assert_eq!(a.cruise(s, false).action, order::CRUISE);
+    s.gap = 30.;
+    assert!(a.cruise(s, false).title.text().unwrap().contains("Rae"));
+    s.gap = 190.;
+    for _ in 0..4 {
+        assert_eq!(a.cruise(s, false).action, order::CRUISE);
+    }
     let cancel = a.cruise(s, false);
     assert_eq!((cancel.action, cancel.cash, cancel.heat), (order::CLEAR, 0, 0.));
+    game.active = Some(a);
+    game.elapsed = 500.;
+    game.retire();
+    assert!(game.active.is_none() && game.cooldown >= 1. && game.elapsed == 0.);
+}
+
+#[test]
+fn a_missed_offer_expires_after_thirty_seconds_out_of_reach() {
+    let mut s = RoadState { gap: 12., dt: 1., ..Default::default() };
+    let mut a = game().choose(Some("Kit".into()), s).unwrap();
+    a.cruise(s, false);
+    s.gap = 90.;
+    for _ in 0..29 {
+        assert_eq!(a.cruise(s, false).action, order::CRUISE);
+    }
+    assert_eq!(a.cruise(s, false).action, order::CLEAR);
 }
 
 #[test]
