@@ -84,8 +84,8 @@ impl Catalog {
             // The bumper tubes sit deeper behind the valance than the ones along the sills.
             gains: [
                 gain(Strip::Sides, true, 1.0),
-                gain(Strip::Front, mount.front, 0.72),
-                gain(Strip::Rear, mount.rear, 0.72),
+                gain(Strip::Front, mount.front, 0.5),
+                gain(Strip::Rear, mount.rear, 0.5),
             ],
             sweep: (program.effect == Effect::Scan).then_some(phase * mount.half[0]),
             color: tint.to_array(),

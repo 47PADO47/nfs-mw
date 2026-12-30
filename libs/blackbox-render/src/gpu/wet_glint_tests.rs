@@ -201,16 +201,16 @@ fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer(
     let dark = draw(0.0, 0.0, 0.0, full);
     for flux in [1.0, 2.0, 3.3] {
         // From the middle of the car to well outside: no peak on the way (under the floor the ends may add a level or
-        // two), and nothing left past a meter and a half.
+        // two), and nothing left well short of a meter outside.
         let row: Vec<_> = (0..14).map(|step| draw(0.0, 0.2 * step as f32, flux, full)).collect();
         let rises = |from: usize, slack: u8| {
             row[from..].windows(2).any(|w| (0..2).any(|c| w[1][c] > w[0][c].saturating_add(slack)))
         };
         assert!(!rises(0, 2) && !rises(4, 0), "{flux}: {row:?}");
-        assert_eq!(row[13], dark);
+        assert_eq!(row[8], dark, "gone within three quarters of a meter");
         assert!(row[4][0] > dark[0].saturating_add(40), "bright at the outline: {row:?}");
         // White lies deep under the car, the light that gets out keeps its color.
-        assert!(row[0][1] > dark[1].saturating_add(20) && row[6][0] / 3 > row[6][1], "{row:?}");
+        assert!(row[0][1] > dark[1].saturating_add(20) && row[5][0] / 3 > row[5][1], "{row:?}");
     }
     assert!(draw(0.0, 1.0, 2.0, [0.0, 0.0, 0.85])[0] < draw(0.0, 1.0, 2.0, full)[0] / 5);
     let wet = draw(1.0, 1.9, 0.0, full)[0];

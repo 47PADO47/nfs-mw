@@ -68,7 +68,7 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     // In the air the light spreads and thins out.
     let spread=1.0+2.2*lift;
     let ends=1.0-share.x;
-    let fall=soft_step((sd-mix(0.03,0.02,ends)*spread)/(mix(0.15,0.20,ends)*spread))*(1.0-smoothstep(0.9,1.5,sd));
+    let fall=soft_step((sd-mix(-0.08,-0.07,ends)*spread)/(mix(0.085,0.11,ends)*spread))*(1.0-smoothstep(0.6,1.2,sd));
     let outward=q-clamp(q,-0.75*half,0.75*half);
     let out_dir=(axis*outward.x+left*outward.y)/max(length(outward),0.05);
     let upward=dot(n,up);
@@ -84,8 +84,8 @@ fn underbody_light(i:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,g:vec3<f32>,wet
     let between=smoothstep(wheels.y+radius-0.15,wheels.y+radius+0.40,q.x)*(1.0-smoothstep(wheels.x-radius-0.40,wheels.x-radius+0.15,q.x));
     let hot=gains.x*between*soft_step((edge.y+0.05+1.2*clearance)/0.08)
         +0.14*soft_step((edge.x+0.20+1.4*clearance)/0.16);
-    let tint=flux*(0.76*amount);
-    let white=2.40*peak*amount*ground*min(hot,1.0);
+    let tint=flux*(0.62*amount);
+    let white=1.50*peak*amount*ground*min(hot,1.0);
     out.pool=tint/(1.0+0.18*peak*amount)+mix(flux/peak,vec3(1.0),0.75)*(white/(1.0+0.30*white));
     if wet.x>0.0 && ground>0.0 && drop>0.0 {
         // The lit gap under the car mirrored in the film: follow the reflected look to the outline and see whether it
