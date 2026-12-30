@@ -25,6 +25,8 @@ pub struct Driver {
     pub catch_up: f32,
     #[serde(default = "career_strength")]
     pub ease_off: f32,
+    #[serde(default)]
+    pub base_boost: f32,
     pub seconds_to_accept: f32,
     pub meters: u32,
     #[serde(default)]
@@ -54,6 +56,7 @@ impl Roster {
         }
         for driver in &mut self.driver {
             driver.avoid = self.avoid;
+            driver.base_boost = (driver.base_boost * self.difficulty).min(1.);
             driver.skill = (driver.skill * self.difficulty).min(1.);
         }
         Some(self.driver)
@@ -87,6 +90,7 @@ impl Driver {
             && (0.0..=1.0).contains(&self.performance)
             && (0.0..=1.0).contains(&self.catch_up)
             && (0.0..=1.0).contains(&self.ease_off)
+            && (0.0..=1.0).contains(&self.base_boost)
             && (1..=8).contains(&self.style)
             && (5.0..=45.0).contains(&self.seconds_to_accept)
             && (1000..=16000).contains(&self.meters)

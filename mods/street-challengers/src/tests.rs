@@ -35,7 +35,12 @@ fn game() -> Challengers {
 fn roster_difficulty_is_fixed_at_load_and_caps_skill() {
     let mut r: Roster = toml::from_str(include_str!("../presets/racers.toml")).unwrap();
     r.difficulty = 1.5;
-    assert!(r.drivers().unwrap().iter().all(|d| d.skill == 1.));
+    r.driver[0].base_boost = 0.2;
+    r.driver[1].base_boost = 1.;
+    let drivers = r.drivers().unwrap();
+    assert!(drivers.iter().all(|d| d.skill == 1.));
+    assert_eq!(drivers[0].base_boost, 0.3);
+    assert_eq!(drivers[1].base_boost, 1.);
 }
 
 #[test]

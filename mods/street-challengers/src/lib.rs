@@ -112,6 +112,7 @@ impl Encounter {
             c.action = order::START;
             c.meters = d.meters as f32;
             c.avoid = d.avoid;
+            c.base_boost = d.base_boost;
             [c.catch_up, c.ease_off] = d.assistance(0., 0.);
             c.lights = 0;
             c.title = name(&format!("{} / {}", d.name, d.kind()));

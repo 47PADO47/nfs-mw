@@ -5,7 +5,7 @@ Press Interact (Enter or D-pad Up by default) to race. Pull away or ignore the o
 The **Street Challengers** section in gameplay settings has an enable switch
 and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
 
-- **Sprint** along the GPS route. The guide advances as you go. Take a shortcut and rejoin the road. Staying
+- **Sprint** along the GPS route. Both maps and the road trail follow the same course to the finish. Take a shortcut and rejoin the road. Staying
   more than 110 m away for eight seconds forfeits the run.
 - **Outrun** by the lead on the card (625 or 750 m) within 3½ minutes. A tie at the time limit or
   the end of the available road is a draw.
@@ -23,7 +23,9 @@ Open the console with F12 and enter `challenger` for a nearby driver, or use
 Build this package as a release library. Place the library beside `mod.toml` in
 a mod folder with `presets/racers.toml`. Requires the game's `nfsmw.races` 0.3.
 Edit the roster and restart to change names, cars, skill, stakes and distances.
-Set `difficulty` at the top of the file to scale all skill ratings together (1.0 by default).
+Set `difficulty` at the top of the file to scale all skill ratings and boosts together (1.0 by default).
+Each driver's `base_boost` adds skill over the first five seconds (0 to 1).
+Skill above 1 adds power and grip through the game's race assistance.
 Each driver's `catch_up` controls help when behind and `ease_off` controls slowing down when
 ahead. Both default to normal career strength (1.0). Set either to 0 to turn it off.
 Outruns fade both settings to zero over the first minute or by a quarter of the target gap,
