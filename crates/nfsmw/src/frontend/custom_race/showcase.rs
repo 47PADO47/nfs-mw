@@ -31,15 +31,31 @@ pub struct Showcase {
     player: u8,
     /// Opened by the car lot: the car is the lot's and the screen returns to the lot with these arguments.
     lot: Option<Args>,
+    /// An owned slot above a retained career selector.
+    owned: Option<u32>,
 }
 
 impl Showcase {
     pub fn new(args: Args) -> Self {
-        Self { car: None, overlay: None, player: args.player, lot: args.safehouse.then_some(args) }
+        Self {
+            car: None,
+            overlay: None,
+            player: args.player,
+            lot: args.safehouse.then_some(args),
+            owned: args.showcase_handle,
+        }
     }
 
     /// The car the car select left chosen: its look, and its logos on the package.
     fn take_car(&mut self, cx: &mut Cx) {
+        if let Some(handle) = self.owned {
+            let look = crate::career::CareerHandle::shared().with(|c| CarLook::of_handle(c, handle));
+            if let Some(look) = look {
+                self.bind_preview(cx, &look.car);
+                self.car = Some(look);
+            }
+            return;
+        }
         if self.lot.is_some() {
             return self.take_lot_car(cx);
         }
@@ -67,16 +83,24 @@ impl Showcase {
     /// The car the car lot sent: its look, and its logos on the package.
     fn take_lot_car(&mut self, cx: &mut Cx) {
         let Some(car) = showcased() else { return };
-        if let Some((item, _)) = pool_car(&car.name) {
+        self.bind_preview(cx, &car.name);
+        self.car = Some(car.look);
+    }
+
+    fn bind_preview(&mut self, cx: &mut Cx, name: &str) {
+        if let Some((item, _)) = pool_car(name) {
             self.bind(cx, &item);
         } else if self.overlay.is_some() {
-            self.overlay = Some(car_card::showcase(car_card::names_of_collection(&car.name)));
+            self.overlay = Some(car_card::showcase(car_card::names_of_collection(name)));
         }
-        self.car = Some(car.look);
     }
 }
 
 impl ScreenLogic for Showcase {
+    fn covers_screens(&self) -> bool {
+        self.owned.is_some()
+    }
+
     fn start(&mut self, cx: &mut Cx) {
         if cx.screen_list_look(ListScreen::Cars) {
             self.overlay = Some(car_card::showcase(Default::default()));
@@ -93,6 +117,9 @@ impl ScreenLogic for Showcase {
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         if matches!(message, PAD_ACCEPT | PAD_BACK) {
+            if self.owned.is_some() {
+                return cx.send(Command::Pop);
+            }
             if let Some(args) = self.lot {
                 return cx.send(Command::Switch(screen::CAR_SELECT.into(), args));
             }
@@ -117,6 +144,9 @@ impl ScreenLogic for Showcase {
 
     fn look(&self) -> Option<Look> {
         let look = self.car.clone()?;
+        if self.owned.is_some() {
+            return Some(Look::SafeHouseShowcase(look));
+        }
         Some(if self.lot.is_some() { Look::LotShowcase(look) } else { Look::Showcase(look) })
     }
 }

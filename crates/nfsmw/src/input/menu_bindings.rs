@@ -9,7 +9,7 @@ use crate::input::Action;
 
 /// Menus: the arrows or WASD and the pad's D-pad or left stick move, Enter or Space accepts, Esc goes back,
 /// P or the pad's Start is Start, Q quits from the main menu. The pad's extra buttons follow NFS-XtendedInput:
-/// `PAD_BUTTON0`/`1` are the right/left bumper, `PAD_BUTTON4` is X, and the triggers are `PAD_RTRIGGER`/`LTRIGGER`.
+/// `PAD_BUTTON0` is RB, `PAD_BUTTON5` is Y, `PAD_BUTTON4` is X, and the triggers are `PAD_RTRIGGER`/`LTRIGGER`.
 pub(super) fn menus() -> Vec<Binding> {
     use Action::*;
     let key = Source::Key;
@@ -42,10 +42,8 @@ pub(super) fn menus() -> Vec<Binding> {
         Binding::new(MenuStart, key(KeyCode::KeyP), 1.0),
         Binding::new(MenuStart, button(GamepadButton::Start), 1.0),
         Binding::new(MenuButton1, key(KeyCode::Digit1), 1.0),
-        // The original's button 5 (Delete, Restart, Sell) is the pad's Y in its footers (owner's pictures of the original
-        // with a pad): Y first, so the footers show it; the left shoulder stays.
+        // Sell, Delete and Restart are on Y. LB must not also send the sale message.
         Binding::new(MenuButton1, button(GamepadButton::North), 1.0),
-        Binding::new(MenuButton1, button(GamepadButton::LeftTrigger), 1.0),
         Binding::new(MenuButton2, key(KeyCode::Digit2), 1.0),
         Binding::new(MenuButton2, button(GamepadButton::West), 1.0),
         Binding::new(MenuButton3, key(KeyCode::Digit3), 1.0),

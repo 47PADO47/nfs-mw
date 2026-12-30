@@ -402,10 +402,10 @@ mod tests {
         assert_eq!(grabbed, [Source::Key(KeyCode::Digit1), Source::PadButton(GamepadButton::North)]);
         assert_eq!(Action::parse("jukebox_grab"), Ok(Action::JukeboxGrab));
         assert!(
-            bindings
+            !bindings
                 .iter()
                 .any(|b| b.action == Action::MenuButton1 && b.source == Source::PadButton(GamepadButton::LeftTrigger)),
-            "other screens retain their existing secondary action"
+            "LB must not double as Y on other screens"
         );
     }
 

@@ -97,7 +97,9 @@ fn buttons(name: &str, footer: Footer) -> Option<&'static [Button]> {
         Footer::RaceResults { .. } if is(screen::POST_RACE_RESULTS) => Some(&RESULTS),
         Footer::SmsMessage { .. } => Some(&MESSAGE),
         Footer::SmsInbox { .. } => Some(&INBOX),
-        Footer::CarSelect | Footer::CarSelectLocked | Footer::FirstCar { .. } if is(screen::CAR_SELECT) => {
+        Footer::CarSelect | Footer::CarSelectLocked | Footer::BackAccept | Footer::FirstCar { .. }
+            if is(screen::CAR_SELECT) =>
+        {
             Some(&CAR_SELECT)
         }
         // Use the bound hint row for the optional career actions.
@@ -203,15 +205,22 @@ fn hide_by_state(tree: &mut UiTree, footer: Footer) {
             hide_subtrees(tree, &hidden);
         }
         Footer::CarSelect => legacy::hide_roots(tree, &CAR_SELECT_UNUSED),
+        // LAN returns the accepted car to the lobby and has no Showcase.
+        Footer::BackAccept => {
+            legacy::hide_roots(tree, &CAR_SELECT_UNUSED);
+            legacy::hide_roots(tree, &[CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
+        }
         // A locked car: Back only.
         Footer::CarSelectLocked => {
             let mut hidden = CAR_SELECT_UNUSED.to_vec();
             hidden.extend([CAR_SELECT[1].keys, CAR_SELECT[1].pad, CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
             legacy::hide_roots(tree, &hidden);
         }
-        Footer::CareerCarSelect { accept, back, .. } => {
+        Footer::CareerCarSelect { accept, back, showcase, .. } => {
             let mut hidden = CAR_SELECT_UNUSED.to_vec();
-            hidden.extend([CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
+            if !showcase {
+                hidden.extend([CAR_SELECT[2].keys, CAR_SELECT[2].pad]);
+            }
             if !back {
                 hidden.push(CAR_SELECT[0].keys);
                 if let Some(back) = button_root(tree, CAR_SELECT[0].pad) {

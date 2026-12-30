@@ -6,7 +6,7 @@ use crate::input::{Action, Bindings, InputDevice};
 use crate::ui::prompts;
 
 pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) -> Option<Vec<Hint>> {
-    let Footer::CareerCarSelect { accept, marker, sell, back } = footer else { return None };
+    let Footer::CareerCarSelect { accept, marker, sell, back, showcase } = footer else { return None };
     let mut hints = Vec::new();
     let action = |a| vec![prompts::for_action(bindings, a, device)];
     if back {
@@ -15,6 +15,9 @@ pub(super) fn hints(footer: Footer, bindings: &Bindings, device: InputDevice) ->
     hints.push((prompts::pair(bindings, Action::MenuLeft, Action::MenuRight, device), L::Select, None));
     if let Some(label) = accept {
         hints.push((action(Action::MenuAccept), L::Game(label), Some(Action::MenuAccept)));
+    }
+    if showcase {
+        hints.push((action(Action::MenuButton3), L::Showcase, Some(Action::MenuButton3)));
     }
     if sell {
         hints.push((

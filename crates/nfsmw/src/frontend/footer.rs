@@ -77,6 +77,7 @@ pub enum Footer {
     CareerCarSelect {
         accept: Option<u32>,
         marker: bool,
+        showcase: bool,
         sell: bool,
         back: bool,
     },

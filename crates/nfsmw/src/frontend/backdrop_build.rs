@@ -70,6 +70,7 @@ fn load_car(dir: &GameDir, look: &Look) -> Option<(CarModel, LoadOptions)> {
         Look::Main => &default,
         Look::Car(look)
         | Look::SafeHouse(look)
+        | Look::SafeHouseShowcase(look)
         | Look::Customization(look)
         | Look::Backroom(look)
         | Look::CarLot(look)

@@ -126,7 +126,7 @@ impl MenuScene {
     /// Lets the player turn the Showcase's camera, as the garage's does. Any other look takes the camera back from where
     /// the player left it.
     fn inspect(&mut self, input: &ActionState, dt: f32) {
-        let showcase = matches!(self.look, Look::Showcase(_) | Look::LotShowcase(_));
+        let showcase = matches!(self.look, Look::Showcase(_) | Look::LotShowcase(_) | Look::SafeHouseShowcase(_));
         self.inspection.set_showcase(showcase);
         self.inspection.set_enabled(showcase && self.rig.user_rotate());
         self.inspection.set_shape(self.rig.screen_angle());
