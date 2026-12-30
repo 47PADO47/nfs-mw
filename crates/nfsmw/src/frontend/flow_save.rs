@@ -72,6 +72,7 @@ impl Frontend {
         if self.save_job.is_some() {
             return;
         }
+        self.career.forfeit_wager();
         // This build's folder first, then the original game's, which is only read (`career/sources.rs`).
         let sources = Sources::with_own(self.profiles.clone());
         let bytes = match sources.read(alias) {

@@ -86,7 +86,7 @@ impl Marks {
         self.heat = mark(self.heat, heat_level(hud), now);
         let cost = heat_level(hud).filter(|_| !hud.score_hidden).map(|_| hud.police_intel.cost_to_state);
         self.cost = mark(self.cost, cost, now);
-        let count = hud.race.and_then(|race| race.count);
+        let count = hud.road_count.or_else(|| hud.race.and_then(|race| race.count));
         if count.is_none() && self.count.is_some_and(|mark| mark.value == Count::Go) {
             self.go_gone = Some(now);
         }

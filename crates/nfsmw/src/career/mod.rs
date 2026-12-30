@@ -31,6 +31,7 @@ mod sources;
 mod start;
 mod state;
 pub(crate) mod ug2_bonus;
+mod wager;
 mod zone_visits;
 pub use jump_point::JumpPoint;
 
@@ -91,6 +92,7 @@ pub struct CareerHandle(Arc<Mutex<Profile>>);
 struct Profile {
     career: Option<Career>,
     playing: bool,
+    wager: Option<wager::Wager>,
     /// The safe house menu stands before the world exists (Resume Career): the menus offer less there.
     prelude: bool,
 }
@@ -116,7 +118,7 @@ impl CareerHandle {
 
     /// Starts playing `career`, replacing the one before.
     pub fn set(&self, career: Career) {
-        *self.lock() = Profile { career: Some(career), playing: true, prelude: false };
+        *self.lock() = Profile { career: Some(career), playing: true, prelude: false, wager: None };
         crate::palmont::progress::career_replaced();
     }
 
@@ -128,6 +130,7 @@ impl CareerHandle {
 
     /// Leaves career mode; the profile stays loaded.
     pub fn end_play(&self) {
+        self.forfeit_wager();
         let mut profile = self.lock();
         profile.playing = false;
         profile.prelude = false;

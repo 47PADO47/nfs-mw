@@ -9,6 +9,36 @@ use crate::scenes::world::ai::racer::RacerState;
 use crate::scenes::world::ai::racers::RaceDriving;
 
 impl crate::scenes::world::ai::TrafficWorld {
+    /// Use the normal traffic-aware cruise controller until the rolling start.
+    /// Seed its road cursor once. A requested neighboring lane can be clipped
+    /// to the same lane on a narrow road. The car itself is never repositioned.
+    pub(in crate::scenes::world) fn pace_road_driver(
+        &mut self,
+        id: usize,
+        leg: usize,
+        speed: f32,
+        line_up: Option<(Vec3, Vec3)>,
+    ) -> Option<()> {
+        let car = self.cars.iter_mut().find(|c| c.racer_id() == Some(id))?;
+        let at = car.race_position();
+        let Role::Racer(racer) = &mut car.role else { return None };
+        racer.set_goal(None);
+        // The idle cruise governor can take several seconds to accelerate
+        // away from walking pace. Seed only its request, never the body.
+        racer.roll_from_grid(speed);
+        racer.set_cruise_speed(speed);
+        if let Some((player, forward)) = line_up {
+            let route = racer.route.as_ref()?;
+            let net = &self.network;
+            let _ = super::super::racer_route::follow_route((net, &self.index), route, leg, &mut car.nav, at, false);
+            let side = blackbox_roads::right_of(forward);
+            let sign = if (at - player).dot(side) >= 0. { 1. } else { -1. };
+            let target = car.nav.position + side * ((player - car.nav.position).dot(side) + 3.6 * sign);
+            let _ = car.nav.snap_offset_at(net, target);
+        }
+        Some(())
+    }
+
     /// Explicit placement for an open-road driver. Keep the existing car,
     /// hardware and race plan, including its remaining nitrous.
     pub(in crate::scenes::world) fn place_road_driver(

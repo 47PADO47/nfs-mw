@@ -423,7 +423,7 @@ impl Binding {
     }
 
     /// Starts the countdown step's script on its group when the step changes.
-    fn count(&mut self, rt: &mut Runtime, count: Option<Count>) {
+    pub(super) fn count(&mut self, rt: &mut Runtime, count: Option<Count>) {
         if count == self.shown_count {
             return;
         }

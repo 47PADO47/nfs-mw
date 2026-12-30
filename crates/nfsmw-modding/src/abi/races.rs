@@ -1,4 +1,4 @@
-//! `nfsmw.races` 0.3: the race list, starts, custom races and the results (catalogue: docs/modding/api-nfsmw.md, "Races").
+//! `nfsmw.races` 0.4: the race list, starts, custom races and the results (catalogue: docs/modding/api-nfsmw.md, "Races").
 //!
 //! See docs/modding/road-runs.md for the two slots added in 0.2. The list of race kinds
 //! ([`BbRaceInfo::kind`]) is [unconfirmed]: it is the `RaceType` of `nfsmw-data/src/gameplay/races.rs`.

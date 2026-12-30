@@ -81,6 +81,7 @@ impl Frontend {
                 self.quit_to(to, host, env);
             }
             Command::QuitGame => {
+                self.career.forfeit_wager();
                 self.save_settings(env.changed);
                 self.quit = true;
             }

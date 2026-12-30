@@ -60,6 +60,12 @@ pub struct RoadOrder {
     pub blocked: [[u16; 2]; 3],
     /// START: seconds without forward progress before a hidden recovery, or zero to disable.
     pub recovery_delay: f32,
+    /// START commits to the loss amount. FINISH repeats it only for a loss.
+    pub stake: u32,
+    pub extra_avoid: [f32; 3],
+    pub turn_penalty: f32,
+    /// START opts into a three-second rolling countdown. Zero keeps an instant start.
+    pub countdown: f32,
 }
 
 impl RoadOrder {
@@ -86,6 +92,10 @@ impl RoadOrder {
             base_boost: 0.,
             blocked: [[0; 2]; 3],
             recovery_delay: 0.,
+            stake: 0,
+            extra_avoid: [0.; 3],
+            turn_penalty: 0.,
+            countdown: 0.,
         }
     }
 }
@@ -111,6 +121,10 @@ pub struct RoadState {
     pub ahead: f32,
     /// Bit 0 player, bit 1 rival. Near the route but on another road level.
     pub wrong_level: u32,
+    pub stage: u32,
+    pub balance: u32,
+    /// 4 while matching pace, 3..0 during the countdown, zero from GO.
+    pub countdown: f32,
 }
 
 impl Default for RoadState {
@@ -131,6 +145,9 @@ impl Default for RoadState {
             crossed: 0,
             ahead: 0.,
             wrong_level: 0,
+            stage: 0,
+            balance: 0,
+            countdown: 0.,
         }
     }
 }

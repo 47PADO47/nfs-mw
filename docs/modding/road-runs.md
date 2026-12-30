@@ -1,11 +1,11 @@
-# Open-road drivers in nfsmw.races 0.3
+# Open-road drivers in nfsmw.races 0.4
 
 An offline mod can place a driver on a road and give it a GPS destination without moving the player.
 Use this for rolling runs where the traffic, any pursuit that starts during the run, and the world stay live.
 The host supplies the car, navigation, contact with the finish and a single save operation. The mod scores the run.
 This does not register a career event or a race record.
 
-Require `"nfsmw.races" = "0.3"` in `[requires.interfaces]`. In a scene tick, use
+Require `"nfsmw.races" = "0.4"` in `[requires.interfaces]`. In a scene tick, use
 `ctx.nfsmw_races()` with `nfsmw_modding::sdk::NfsmwExt`. The two appended calls are
 `races.road_state()` and `races.road_order(&order)`. Records and constants are in
 `nfsmw_modding::abi::road`. Use `RoadOrder::new(order::SPAWN)` and fill the fields for that action.
@@ -95,6 +95,34 @@ A mod may finish early based on a lead or a clock. Resetting the player during a
 course, clock and opponent, and places the car back along the route facing the finish.
 A teleport beyond the race movement limit cancels the run.
 The previous GPS guide returns when the driver is released.
+
+## Rolling starts and stakes in 0.4
+
+The records are size-prefixed. The new fields default to zero for existing callers.
+`RoadState.stage` is the current Blacklist bin (15 early to 1 late) and `balance`
+is cash on hand. Both are zero outside career mode.
+
+Set `RoadOrder.countdown` to 3 on START for a rolling start. The line appears
+immediately. During RUNNING, `RoadState.countdown` is 4 while matching pace,
+then counts down from 3. Keep sending DISPLAY. Wait until it reaches 0 to score.
+At GO both progress counters start at zero. Distances are relative to each
+driver's starting station and share the remaining length to the physical finish.
+Failing to line up or driving off course during the countdown cancels without cost.
+
+For a paid run, advertise the terms before accepting. START must include
+`cash` (net prize), `stake` (cash lost), `heat` (increase on either result)
+and the countdown. A stake must be affordable at acceptance and at GO.
+On FINISH send exactly the agreed prize and heat for a win, or the agreed
+stake and heat for a loss. Send zeros for a draw. A second settlement is refused.
+After GO a deliberate exit, restart, CLEAR, entry into another event, loading a
+profile or getting busted forfeits the wager. The game makes no advance debit.
+A process crash, failed start, missing driver or failed save creates no debt.
+An instant start has no stake. The older reward-only FINISH remains available.
+
+START can use a third preference circle in `extra_avoid` and set `turn_penalty`
+(0 to 10) to weight sharp turns on the driver's line. A candidate incurs this
+cost for each bend of at least 70 degrees in 30 m after a straight approach.
+If every road has a tight bend the search still chooses a route.
 
 ## Optional local timing
 

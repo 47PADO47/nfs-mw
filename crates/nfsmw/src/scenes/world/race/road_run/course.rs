@@ -9,7 +9,8 @@ pub(super) struct Leg {
     gates: Vec<Gate>,
     pub(super) index: [usize; 2],
     pub(super) last: [Vec3; 2],
-    time: f32,
+    pub(super) time: f32,
+    pub(super) rolling_dt: f32,
     pub(super) trace: Option<trace::Trace>,
     pub(super) finish: [Option<f32>; 2],
     base_boost: f32,
@@ -50,7 +51,7 @@ fn markers(t: &TrafficWorld, start: Goal, meters: f32, turn: f32) -> Vec<Gate> {
 fn route_cost(route: &Route, net: &blackbox_roads::RoadNetwork, order: &RoadOrder) -> f32 {
     let meters = order.meters;
     let mut cost = (meters - route.length).abs() / meters;
-    let mut avoid = order.avoid;
+    let mut avoid = [order.avoid[0], order.avoid[1], order.extra_avoid];
     let mut previous = None::<Vec3>;
     for distance in (0..route.length as u32).step_by(50) {
         if let Some((point, forward)) = route.point_at(net, distance as f32) {
@@ -188,7 +189,8 @@ impl WorldScene {
     /// Start a fresh movement sample after a successful reset. Never sweep a
     /// gate along the jump. Ordinary teleports still cancel the run.
     pub(in crate::scenes::world) fn road_run_reset_placed(&mut self, position: Vec3) {
-        let Some(leg) = self.race_mods.run.as_mut().and_then(|r| r.leg.as_mut()) else { return };
+        let Some(run) = self.race_mods.run.as_mut() else { return };
+        let Some(leg) = run.leg.as_mut() else { return };
         leg.detour = Default::default();
         leg.last[0] = Vec3::from(space::to_physics(position));
         leg.index[0] = leg.route.leg_at(leg.reset_distance());
@@ -225,7 +227,12 @@ impl WorldScene {
     }
 
     pub(in crate::scenes::world::race) fn road_glue(&mut self, dt: f32) {
-        let Some(leg) = self.race_mods.run.as_mut().and_then(|r| r.leg.as_mut()) else { return };
+        let Some(run) = self.race_mods.run.as_mut() else { return };
+        let Some(leg) = run.leg.as_mut() else { return };
+        leg.rolling_dt += dt;
+        if !run.roll.ready() {
+            return;
+        }
         if let Some(t) = self.traffic.as_mut() {
             leg.recovery.tick(dt);
             if let Some(trace) = &mut leg.trace {
@@ -236,14 +243,19 @@ impl WorldScene {
         }
     }
 
-    fn road_course(&mut self, order: &RoadOrder, start: Goal) -> Option<(Vec<Gate>, Route)> {
+    pub(super) fn road_course(&mut self, order: &RoadOrder, start: Goal) -> Option<(Vec<Gate>, Route)> {
         let meters = order.meters;
         let t = self.traffic.as_mut()?;
         let lines = self.scenery_groups.active_barriers(t.track_barriers());
         let open = SegmentFilter { open: true, ..Default::default() };
         let mut best = None;
         let mut lowest_cost = f32::INFINITY;
-        for turn in [0., 0.55, -0.55, 1.2, -1.2, 0.28, -0.28] {
+        let mut best_bends = 0;
+        for (index, turn) in [0., 0.55, -0.55, 1.2, -1.2, 0.28, -0.28, 0.12, -0.12, 0.85, -0.85].into_iter().enumerate()
+        {
+            if index >= 7 && best_bends == 0 {
+                break;
+            }
             let gates = markers(t, start, meters, turn);
             if gates.is_empty() {
                 continue;
@@ -262,8 +274,10 @@ impl WorldScene {
             {
                 continue;
             }
-            let cost = route_cost(&route, graph, order);
+            let bends = if order.turn_penalty > 0. { super::bends::turns(graph, &route) } else { 0 };
+            let cost = route_cost(&route, graph, order) + order.turn_penalty * bends as f32;
             if cost < lowest_cost {
+                best_bends = bends;
                 lowest_cost = cost;
                 best = Some((gates, route));
             }
@@ -343,6 +357,7 @@ impl WorldScene {
             index: [0; 2],
             last: [start.position, rival],
             time: 0.,
+            rolling_dt: 0.,
             trace: None,
             finish: [None; 2],
             base_boost: order.base_boost,
