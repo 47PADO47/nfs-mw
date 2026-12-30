@@ -182,7 +182,7 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
                 axis: Vec3::X.to_array(),
                 up: Vec3::Z.to_array(),
                 half_length: 0.8,
-                range: 3.25,
+                range: 1.65,
                 color: [flux, 0.0, 0.0],
             }]);
         }
@@ -195,13 +195,16 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
     let eye = Vec3::new(0.0, -6.0, 1.7);
     let dark = sample(eye, at, 0.0, 0.0, 0.0);
     for flux in [1.0, 2.0, 3.3] {
+        let core = sample(eye, at, 0.0, 0.0, flux);
         let near = sample(eye, at, 0.0, 0.14, flux);
-        let edge = sample(eye, at, 0.0, 0.56, flux);
-        assert!(near > edge && edge > dark, "dry {flux} {near} {edge} {dark}");
-        assert_eq!(sample(eye, at, 0.0, 1.35, flux), dark);
+        assert!(core > near.saturating_add(20), "core {flux} {core} {near}");
+        let edge = sample(eye, at, 0.0, 0.35, flux);
+        assert!(near > edge && edge > dark && edge - dark < (near - dark) / 2, "dry {flux} {near} {edge} {dark}");
+        assert_eq!(sample(eye, at, 0.0, 0.52, flux), dark);
     }
-    let wet = sample(eye, at, 1.0, 1.35, 0.0);
-    let toward = sample(eye, at, 1.0, 1.35, 2.0);
-    let away = sample(eye, at, 1.0, -1.35, 2.0);
+    let wet = sample(eye, at, 1.0, 0.85, 0.0);
+    let toward = sample(eye, at, 1.0, 0.85, 2.0);
+    let away = sample(eye, at, 1.0, -0.85, 2.0);
     assert!(toward > wet.saturating_add(4) && away == wet, "wet {toward} {away} {wet}");
+    assert_eq!(sample(eye, at, 1.0, 1.7, 2.0), wet);
 }

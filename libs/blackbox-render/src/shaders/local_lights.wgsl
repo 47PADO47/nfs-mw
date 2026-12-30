@@ -118,20 +118,21 @@ fn strip_reflection(delta:vec3<f32>, line:vec4<f32>, up:vec3<f32>, v:vec3<f32>,
     let reflection = reflect(-v,g);
     let miss = ray - reflection*dot(ray,reflection);
     let side = dot(miss,across);
-    let width = 0.055+0.055*distance;
+    let width = 0.035+0.035*distance;
     let lateral = 1.0/(1.0+side*side/(width*width));
     let elevation = height/max(0.05,distance)-dot(reflection,up);
-    let vertical = 1.0/(1.0+elevation*elevation*mix(2.6,18.0,wet.y));
-    let fade = smoothstep(0.0,0.23,along)*(1.0-smoothstep(0.35*range,range,distance));
+    let vertical = 1.0/(1.0+elevation*elevation*mix(5.0,22.0,wet.y));
+    let fade = smoothstep(0.0,0.23,along)*(1.0-smoothstep(0.18*range,range,distance));
     // On a film the reflected strip breaks up along the road grain.
     // Pools carry a brighter, narrower image of the whole length.
-    let film = wet.x*(0.24+0.11*wet.y)*grazing*grazing;
+    let film = wet.x*(0.085+0.095*wet.y)*grazing*grazing;
     return film*fade*vertical*vertical*lateral*lateral/(1.0+0.35*along);
 }
 
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
     var result=LocalLights();
+    var strip_core=vec3(0.0);
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
     let glinting=shiny && glint_power>0.0;
@@ -174,17 +175,28 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
             // direct pool tight even when more power is sent to the tube.
             if r2 >= 1.8 { continue; }
             let radial = sqrt(max(r2-height*height,0.0));
-            let radius = clamp(0.50+1.15*height,0.60,1.30);
-            let skirt = 1.0-smoothstep(0.20*radius,radius,radial);
+            // A recessed strip throws a narrow band. Let the beam open
+            // with clearance, then attenuate the fringe before the cutoff.
+            let radius = clamp(0.29+height,0.36,1.15);
+            let skirt = 1.0-smoothstep(0.12*radius,radius,radial);
             let incidence = clamp(dot(n,offset)*inverseSqrt(0.04+r2),0.0,1.0);
             let cover = smoothstep(-0.15,0.12,height);
             let gain = mix(0.12,1.0,cover*mix(0.38,1.0,abs(facing_up)));
-            let falloff = skirt*(1.0-smoothstep(0.70,1.8,r2))/(1.0+4.0*r2);
-            result.diffuse += flux.rgb*(gain*falloff*(mix(0.12,0.86,cover)+0.88*incidence));
+            let falloff = skirt*(1.0-smoothstep(0.70,1.8,r2))/(1.0+8.0*radial*radial+4.0*height*height);
+            let ground = smoothstep(0.50,0.90,facing_up)*smoothstep(0.02,0.13,height);
+            result.diffuse += flux.rgb*(gain*falloff*mix(1.0,0.58,ground)*(mix(0.12,0.86,cover)+0.88*incidence));
+            // The narrow pool directly below a tube needs its own headroom:
+            // compressing it with the outer pool flattens both to the same level.
+            // Keep the receiver's texture and let only the center approach white.
+            let width = 0.075+0.20*max(0.0,height);
+            let focus = width*width/(width*width+radial*radial);
+            let peak = max(flux.r,max(flux.g,flux.b));
+            let hot = flux.rgb*0.68+vec3(peak*0.24*focus);
+            strip_core += hot*(ground*focus*focus*falloff);
             // Broad reflected light catches the underside and vertical lips,
             // including dark paint. Fade by height before the doors.
-            let lip = smoothstep(-0.27,-0.015,height)*(1.0-smoothstep(0.45,0.90,facing_up));
-            result.returned += flux.rgb*(lip*falloff*(0.045+0.065*max(0.0,-facing_up)));
+            let lip = smoothstep(-0.21,-0.015,height)*(1.0-smoothstep(0.45,0.90,facing_up));
+            result.returned += flux.rgb*(lip*falloff*(0.034+0.055*max(0.0,-facing_up)));
             continue;
         }
         let d=sqrt(distance2);
@@ -301,6 +313,7 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
       }
     }
     result.diffuse=result.diffuse/(vec3(1.0)+result.diffuse*0.65);
+    result.diffuse+=strip_core/(vec3(1.0)+strip_core*0.20);
     result.specular=result.specular/(vec3(1.0)+result.specular*0.65)*shadow_data.local_tuning.x;
     result.glint=result.glint/(vec3(1.0)+result.glint*select(0.65,0.2,size>0.0))*shadow_data.local_tuning.x;
     return result;

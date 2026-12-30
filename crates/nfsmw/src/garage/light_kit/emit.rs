@@ -40,7 +40,7 @@ impl Mount {
             half_length: length,
             // Includes the image reflected on a wet surface. The direct
             // light is confined to a much smaller pool by the receiver.
-            range: 3.25,
+            range: 1.65,
             color: color.to_array(),
         }
     }
@@ -74,28 +74,31 @@ impl Catalog {
             Effect::Fade => base.lerp(linear(color.fade), wave),
             _ => base,
         } * (power * (0.12 + 1.85 * darkness.clamp(0.0, 1.0)));
-        let x = mount.half.x.clamp(1.3, 3.0) - 0.12;
-        let y = mount.half.y.clamp(0.62, 1.4) - 0.08;
+        // Mount inboard of the lips. Stop the side tubes before the tires,
+        // including the moving segment at either end of its scan.
+        let x = mount.half.x.clamp(1.3, 3.0) - 0.16;
+        let y = mount.half.y.clamp(0.62, 1.4) - 0.10;
         let scan = program.effect == Effect::Scan;
         let mut lines = Vec::with_capacity(4);
         if layout.contains(&Strip::Sides) {
             let (at, length) = match scan {
-                true => (phase * x * 0.68, x * 0.19),
-                false => (0.0, x * 0.72),
+                true => (phase * x * 0.41, x * 0.15),
+                false => (0.0, x * 0.56),
             };
             for side in [-y, y] {
                 lines.push(mount.line(at, side, Vec3::X, length, tint));
             }
         }
+        // The shorter bumper tubes are recessed behind the valance.
         let gain = |end: f32| match scan {
-            true => 0.06 + 0.94 * (0.5 + 0.5 * end * phase).powi(3),
-            false => 1.0,
+            true => 0.04 + 0.56 * (0.5 + 0.5 * end * phase).powi(3),
+            false => 0.60,
         };
         if layout.contains(&Strip::Front) && mount.front {
-            lines.push(mount.line(x, 0.0, Vec3::Y, y * 0.8, tint * gain(1.0)));
+            lines.push(mount.line(x, 0.0, Vec3::Y, y * 0.74, tint * gain(1.0)));
         }
         if layout.contains(&Strip::Rear) && mount.rear {
-            lines.push(mount.line(-x, 0.0, Vec3::Y, y * 0.8, tint * gain(-1.0)));
+            lines.push(mount.line(-x, 0.0, Vec3::Y, y * 0.74, tint * gain(-1.0)));
         }
         lines
     }
@@ -105,6 +108,32 @@ impl Catalog {
 mod tests {
     use super::*;
     use crate::garage::light_kit::{active, test_catalog};
+
+    #[test]
+    fn side_tubes_stay_between_the_wheels_during_a_scan() {
+        test_catalog(true);
+        let kit = active().unwrap();
+        let body = Mount {
+            transform: Mat4::IDENTITY,
+            center: Vec3::Z * 0.15,
+            half: Vec3::new(2.2, 1.0, 0.65),
+            front: true,
+            rear: true,
+        };
+        let mut parts = Selection::default();
+        parts.slots.insert(LAYOUT.into(), "sides".into());
+        for effect in ["solid", "scan"] {
+            parts.slots.insert(TYPE.into(), effect.into());
+            for time in [0.0, 0.6, 1.2] {
+                let lines = kit.lines(&parts, &body, time, 1.0);
+                assert_eq!(lines.len(), 2);
+                for strip in lines {
+                    assert!(strip.center[0].abs() + strip.half_length <= 1.2);
+                    assert!(strip.center[1].abs() < body.half.y);
+                }
+            }
+        }
+    }
 
     #[test]
     fn strip_height_tracks_clearance_and_brightness_only_changes_flux() {
