@@ -285,6 +285,7 @@ pub fn draw(
         host.cpu_update_ms = host.cpu_work_started.elapsed().as_secs_f32() * 1000.0;
         let reuse = host.static_frames.next(&**renderer, (still, host.scene_changes), &settings, &params, instances);
         renderer.set_scene_reuse(reuse);
+        host.screenshots.submit(renderer.as_mut());
         let rendered: anyhow::Result<()> =
             renderer.render(&params, instances).map(|_| host.frames += 1).map_err(Into::into);
         screenshot::service(&mut host.picture, renderer.as_mut(), &params, instances, host.size, &note);

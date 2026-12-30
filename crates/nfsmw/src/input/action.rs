@@ -144,6 +144,8 @@ pub enum Action {
     AirRoll,
     /// Driving axis, -1..1: right is positive. The same, spinning about the vertical.
     AirYaw,
+    /// Copy the displayed frame to the clipboard and a PNG.
+    Screenshot,
 }
 
 impl Action {
@@ -222,6 +224,7 @@ impl Action {
             "air_pitch",
             "air_roll",
             "air_yaw",
+            "screenshot",
         ];
         NAMES[self.index()]
     }
@@ -233,7 +236,7 @@ impl Action {
             .find(|a| a.name() == name)
             .ok_or_else(|| format!("unknown action {name:?}; use keys to list actions"))
     }
-    pub const ALL: [Action; 73] = [
+    pub const ALL: [Action; 74] = [
         Action::MoveForward,
         Action::MoveRight,
         Action::MoveUp,
@@ -307,11 +310,12 @@ impl Action {
         Action::AirPitch,
         Action::AirRoll,
         Action::AirYaw,
+        Action::Screenshot,
     ];
 
     /// Actions that still work while the UI has the keyboard.
     pub(super) fn works_in_ui(self) -> bool {
-        matches!(self, Action::Cancel | Action::Console | Action::Garage)
+        matches!(self, Action::Cancel | Action::Console | Action::Garage | Action::Screenshot)
     }
 
     pub(super) fn index(self) -> usize {

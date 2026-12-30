@@ -318,6 +318,12 @@ pub trait RenderBackend {
     /// Draw `instances` and present. Instances of the same mesh should be adjacent.
     fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<FrameStatus, RenderError>;
 
+    /// Copy the next call to [`Self::render`] before presentation, without redrawing the scene.
+    /// The returned readback waits for the GPU and belongs on a worker thread.
+    fn capture_next_frame(&mut self) -> Result<crate::capture::FrameReadback, RenderError> {
+        Err(RenderError::Device("display readback unavailable on this backend".into()))
+    }
+
     /// Start rendering one frame off-screen at `size` (width, height); poll the result with
     /// [`poll_capture`](Self::poll_capture). The scene is drawn like on screen, UI included.
     fn request_capture(

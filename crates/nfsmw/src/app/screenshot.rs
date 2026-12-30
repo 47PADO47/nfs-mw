@@ -63,8 +63,12 @@ pub fn save(path: &Path, (width, height): (u32, u32), rgba: &[u8], note: &str) -
     encoder.set_depth(png::BitDepth::Eight);
     // The default setting takes 2 s for a 4K frame, this one 0.05 s for a file 7% larger.
     encoder.set_compression(png::Compression::Fast);
-    crate::devtools::picture::sign(&mut encoder, note)?;
-    encoder.write_header()?.write_image_data(rgba)?;
+    if !note.is_empty() {
+        crate::devtools::picture::sign(&mut encoder, note)?;
+    }
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(rgba)?;
+    writer.finish()?;
     Ok(())
 }
 

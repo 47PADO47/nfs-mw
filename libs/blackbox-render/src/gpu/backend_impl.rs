@@ -171,20 +171,16 @@ impl RenderBackend for Renderer {
     fn info(&self) -> &BackendInfo {
         &self.info
     }
-
     fn capabilities(&self) -> &Capabilities {
         &self.caps
     }
-
     fn resize(&mut self, size: [u32; 2]) {
         Renderer::resize(self, size[0], size[1]);
     }
-
     fn surface_size(&self) -> [u32; 2] {
         let (width, height) = Renderer::surface_size(self);
         [width, height]
     }
-
     fn begin_latency_frame(&mut self, settings: blackbox_gfx::LatencySettings) -> bool {
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         if self.dlss.is_some() {
@@ -443,6 +439,9 @@ impl RenderBackend for Renderer {
         Ok(if presented { FrameStatus::Presented } else { FrameStatus::Skipped })
     }
 
+    fn capture_next_frame(&mut self) -> Result<blackbox_gfx::capture::FrameReadback, RenderError> {
+        self.request_output()
+    }
     /// The frame is drawn and read back before this returns, so the first poll has the image.
     fn request_capture(
         &mut self,

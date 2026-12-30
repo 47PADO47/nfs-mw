@@ -233,3 +233,23 @@ fn authored_surface_and_treatment_keep_highlights_only_in_hdr() {
     assert_eq!(restored, sdr, "SDR retains original arithmetic and clamp");
     r.destroy_mesh(mesh);
 }
+
+#[test]
+#[ignore = "requires a real GPU"]
+fn screenshot_keeps_the_requested_upscaled_frame_and_hud() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((32, 16)).expect("screenshot adapter");
+    r.set_render_scale(0.5);
+    r.update_ui_texture(&UiTexturePatch { id: UiTextureId::from_raw(7), offset: None, size: [1, 1], rgba: &[255; 4] });
+    r.set_ui_layer(layer([255, 0, 0, 255]));
+    let read = blackbox_gfx::RenderBackend::capture_next_frame(&mut r).unwrap();
+    r.render(&frame([0.0, 0.0, 0.5]), &[]).unwrap();
+    let expected = r.read_output().unwrap().unwrap();
+    r.set_ui_layer(UiLayer::default());
+    r.render(&frame([0.0; 3]), &[]).unwrap();
+    let image = std::thread::spawn(read).join().unwrap().unwrap();
+    assert_eq!(image, expected);
+    assert_eq!((image.width, image.height), (32, 16));
+    assert_eq!(image.pixel(4, 4), Some([255, 0, 0, 255]));
+    assert_ne!(image.pixel(24, 12), image.pixel(4, 4));
+}
