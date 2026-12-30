@@ -15,12 +15,14 @@ fn sharp_environment(world:vec3<f32>,normal:vec3<f32>,direction:vec3<f32>,probe:
     // A bent panel mirrors like a convex mirror: the image stands close behind it, however far the object is.
     let reach=result.distance;
     rt_guide=vec4(reach/(1.0+2.0*bend*reach),-1.0,0.0,1.0);
-    if !result.found { return fallback; }
+    // The night boost of bright paint reflections (`env_lights`) would make neon outshine the sign it comes from.
+    let card=result.card*0.6;
+    if !result.found { return fallback+env_lights(env_scale*card); }
     // Consistent hit shading on and off screen avoids a visibility-dependent lighting switch. At night a mirrored lamp
     // or lit window may exceed white, so it can bloom.
     let fade=1.0-smoothstep(rt_control.tuning.w*0.65,rt_control.tuning.w,result.distance);
     let ceiling=mix(1.0,4.0,saturate(shadow_data.local_options.w));
-    let hit=clamp(result.radiance,vec3(0.0),vec3(ceiling));
+    let hit=clamp(result.radiance+card,vec3(0.0),vec3(ceiling));
     let weight=fade*rt_control.tuning.z;
     // A non-emitting vehicle surface has already been lit. Keep its contribution
     // separate from the probe's exposure and the luminance-based lamp boost.

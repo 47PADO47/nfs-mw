@@ -88,7 +88,7 @@ pub enum DevtoolsCommand {
 /// The commands for `help` and Tab: usage and description.
 pub const DEV_COMMANDS: [(&str, &str); 13] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
-    ("rays <all|off|[distance] [cars]>", "switch the parts of the ray-traced reflections to compare them"),
+    ("rays <all|off|[distance] [cars] [signs]>", "switch the parts of the ray-traced reflections to compare them"),
     (
         "night <all|off|[signs] [lamps] [glow] [road]>",
         "switch the lights of the city at night to compare them (F8, Lighting and Sky)",
@@ -168,12 +168,16 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
 
 /// `rays all`, `rays off`, or the parts that stay on.
 fn rays(args: &[&str]) -> Result<DevCommand, String> {
-    const PARTS: [&str; 4] = ["all", "off", "distance", "cars"];
+    const PARTS: [&str; 5] = ["all", "off", "distance", "cars", "signs"];
     if args.is_empty() || args.iter().any(|word| !PARTS.contains(word)) {
-        return Err("usage: rays <all|off|[distance] [cars]>".into());
+        return Err("usage: rays <all|off|[distance] [cars] [signs]>".into());
     }
     let on = |part| args.contains(&"all") || args.contains(&part);
-    Ok(DevCommand::Rays(blackbox_gfx::experiments::RayParts { distance: on("distance"), cars: on("cars") }))
+    Ok(DevCommand::Rays(blackbox_gfx::experiments::RayParts {
+        distance: on("distance"),
+        cars: on("cars"),
+        signs: on("signs"),
+    }))
 }
 
 /// `night all`, `night off`, or the parts that stay on.

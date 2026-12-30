@@ -6,7 +6,7 @@ use blackbox_gfx::{
 
 /// A vertex no draw has used yet in [`classify`].
 const UNSEEN: u8 = u8::MAX;
-/// Glass: no shadow, and only rays that ask for it stop there.
+/// Glass and glowing artwork: no shadow, and only rays that ask for it stop there.
 const UNSOLID: u8 = 6;
 
 pub(super) fn classify(
@@ -30,7 +30,7 @@ pub(super) fn classify(
         }
         // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 not solid.
         let mode: u8 = match (draw.blend, draw.shading) {
-            (BlendMode::AlphaBlend, _) => UNSOLID,
+            (BlendMode::AlphaBlend | BlendMode::Additive, _) => UNSOLID,
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
             (

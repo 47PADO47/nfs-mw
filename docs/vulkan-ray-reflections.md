@@ -123,7 +123,8 @@ passes store the distance to the image and the roughness of the mirror (`ray_gui
 hands them on. Bent panels act as convex mirrors, so their image lies closer than the hit. The write needs
 `SHADER_EARLY_DEPTH_TEST`, which only Vulkan has here; elsewhere Ray Reconstruction works without the guide.
 
-Rays also meet the blended windows of cars, which block no sun or bounce light (`shadow::UNSOLID`). Lit lamps of a
-reflected car glow as on the car itself.
+Rays also meet blended car windows and glowing sign artwork. Windows count as a hit only for car materials, artwork adds
+its light and lets the ray through, and neither blocks sun or bounce light (`shadow::UNSOLID`). Lit lamps of a reflected
+car glow as on the car itself.
 
-`rays <all|off|[distance] [cars]>` in the console switches these parts to compare them.
+`rays <all|off|[distance] [cars] [signs]>` in the console switches these parts to compare them.

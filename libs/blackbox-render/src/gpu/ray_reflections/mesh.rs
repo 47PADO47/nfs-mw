@@ -23,12 +23,14 @@ pub(super) struct Mesh {
     /// shadow-ray hits commit without shader involvement; see [`Draft::finish`].
     pub cutouts: u32,
 }
-/// Whether rays can meet the triangles of a draw. Windows of cars are blended: the shaders that want them
-/// ask for them, and they cast no shadow (`shadow::UNSOLID`).
+/// Whether rays can meet the triangles of a draw. Windows of cars and glowing sign artwork are blended: the shaders that
+/// want them ask for them, and they cast no shadow (`shadow::UNSOLID`).
 pub(super) fn included(draw: &blackbox_gfx::DrawRange) -> bool {
     match (draw.blend, draw.shading) {
         (_, Shading::Sky | Shading::SkyLayer(_)) => false,
-        (BlendMode::Opaque | BlendMode::AlphaTest, _) | (BlendMode::AlphaBlend, Shading::Glossy(_)) => true,
+        (BlendMode::Opaque | BlendMode::AlphaTest, _)
+        | (BlendMode::AlphaBlend, Shading::Glossy(_))
+        | (BlendMode::Additive, Shading::World | Shading::WorldEmissive) => true,
         _ => false,
     }
 }

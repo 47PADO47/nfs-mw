@@ -49,7 +49,7 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
         // Only cutouts get here: the opaque triangles commit by themselves.
         let hit = rayQueryGetCandidateIntersection(&query);
         let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
-        // Glass (`ray_reflections/shadow.rs`).
+        // Glass and glowing artwork (`ray_reflections/shadow.rs`).
         if rt_vertices[t.x].surface >> 28u == 6u { continue; }
         let bary = vec3<f32>(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
         let uv = rt_vertices[t.x].uv * bary.x + rt_vertices[t.y].uv * bary.y + rt_vertices[t.z].uv * bary.z;
