@@ -144,6 +144,10 @@ fn vs_emitter(@location(0) position: vec3<f32>, @location(1) colour: vec4<f32>,
     return out;
 }
 
+// The HLSL pixel shader receives W in SV_Position.w. The width calculation needs
+// reciprocal W, which Vulkan supplies directly in FragCoord.w.
+override DX12_POSITION_W: bool = false;
+
 @fragment
 fn fs_emitter(in: Emitter) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(depths));
@@ -152,7 +156,8 @@ fn fs_emitter(in: Emitter) -> @location(0) vec4<f32> {
     // Only thin streaks own the exposure. A broad translucent ribbon would freeze the road
     // under its whole width. Recover its half-width in metres from the across-strip gradient.
     let across = length(vec2<f32>(dpdx(in.offset.x), dpdy(in.offset.x)));
-    let half_width = 2.0 / max(in.clip.w * blur.lens.y * across, 1e-6);
+    let inv_w = select(in.clip.w, 1.0 / in.clip.w, DX12_POSITION_W);
+    let half_width = 2.0 / max(inv_w * blur.lens.y * across, 1e-6);
     if in.jet == 0.0 && half_width > 0.025 { discard; }
     if in.clip.z < depth || in.alpha < 0.01 { discard; }
     if in.jet > 0.0 {

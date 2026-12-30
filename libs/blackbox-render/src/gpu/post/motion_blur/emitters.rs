@@ -23,6 +23,7 @@ impl Emitters {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2, 3 => Float32x2],
         };
+        let dx12 = device.adapter_info().backend == wgpu::Backend::Dx12;
         let pipeline = blackbox_gpu_passes::compile::render(
             device,
             &wgpu::RenderPipelineDescriptor {
@@ -40,7 +41,10 @@ impl Emitters {
                 fragment: Some(wgpu::FragmentState {
                     module: shader,
                     entry_point: Some("fs_emitter"),
-                    compilation_options: Default::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[("DX12_POSITION_W", f64::from(u8::from(dx12)))],
+                        ..Default::default()
+                    },
                     targets: &[Some(wgpu::ColorTargetState {
                         format: super::FORMAT,
                         // Overlapping footprints use the shortest exposure. Never replace the road vector.
