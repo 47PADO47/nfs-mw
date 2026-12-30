@@ -188,7 +188,7 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
                 false => 0.32,
             };
             let faint = parts.colour(keys::TEXT, alpha);
-            dial(&mut parts, centre, faint);
+            dial(&mut parts, centre, faint, alpha);
         }
     }
     parts.finish()
@@ -202,31 +202,33 @@ fn signal(parts: &mut Parts<'_>, centre: Vec2, radar: RadarHud, reveal: f32) {
     };
     let base = parts.colour(key, 1.0);
     let text = parts.colour(keys::TEXT, 1.0);
-    let unit = parts.scale();
-    let reach = GAP + PITCH * range.columns() as f32;
-    let darkness = match parts.high_contrast() {
-        true => 0.9,
-        false => 0.36,
-    };
-    let ink = parts.colour(keys::INK, darkness);
-    let shade = Rect::new(centre.x, centre.y, (2.5 * reach + 12.0) * unit, 20.0 * unit);
-    parts.shape(Shape::new().upright().at_depth(EDGE_Z + 0.5).texture(art::SHADE, shade, ink));
     let rows = range.rows(base, text);
     let dial_colour = match radar.target {
         RadarTarget::Cop => rows[0],
         RadarTarget::Camera => rows[1],
     };
-    dial(parts, centre, fade(dial_colour, 0.79));
+    dial(parts, centre, fade(dial_colour, 0.85), 1.0);
     pointer(parts, centre, -radar.angle.to_degrees(), mix(base, text, white));
     lights(parts, centre, radar.target, range, reveal, rows);
 }
 
+/// A tight edge follows each mark so the view between the lights stays clear.
+fn edge(parts: &Parts<'_>) -> Rgba {
+    let opacity = match parts.high_contrast() {
+        true => 1.0,
+        false => 0.78,
+    };
+    parts.colour(keys::INK, opacity)
+}
+
 /// The pointer pivots about the centre of this arc, just below the rows.
-fn dial(parts: &mut Parts<'_>, centre: Vec2, tint: Rgba) {
+fn dial(parts: &mut Parts<'_>, centre: Vec2, tint: Rgba, opacity: f32) {
     let unit = parts.scale();
     let pivot = centre + Vec2::Y * 4.0 * unit;
-    if let Some(line) = arc(pivot, 7.55 * unit, (-82.0, 82.0), 0.78 * unit, (tint, LIGHT_Z)) {
-        parts.push(line);
+    for (width, colour, z) in [(1.48, fade(edge(parts), opacity), EDGE_Z), (0.78, tint, LIGHT_Z)] {
+        if let Some(line) = arc(pivot, 7.55 * unit, (-82.0, 82.0), width * unit, (colour, z)) {
+            parts.push(line);
+        }
     }
 }
 
@@ -234,10 +236,10 @@ fn pointer(parts: &mut Parts<'_>, centre: Vec2, angle: f32, tint: Rgba) {
     let unit = parts.scale();
     let bearing = angle.clamp(-45.0, 45.0);
     let at = centre + (Vec2::Y * 4.0 + way(bearing) * 5.7) * unit;
-    let shadow = parts.colour(keys::INK, 0.68);
-    for (offset, colour, z) in [(0.55, shadow, EDGE_Z), (0.0, tint, LIGHT_Z - 0.1)] {
+    let shadow = edge(parts);
+    for (grow, colour, z) in [(1.18, shadow, LIGHT_Z - 0.1), (1.0, tint, LIGHT_Z - 0.2)] {
         let mut arrow = Image::raw(art::CHEVRON).with_tint(colour).with_z(z).with_rotation(bearing.to_radians());
-        arrow.layout(&parts.cx(), Rect::new(at.x, at.y + offset * unit, 6.1 * unit, 7.7 * unit));
+        arrow.layout(&parts.cx(), Rect::new(at.x, at.y, 6.1 * unit * grow, 7.7 * unit * grow));
         parts.push(arrow);
     }
 }
@@ -248,7 +250,7 @@ fn lights(parts: &mut Parts<'_>, centre: Vec2, target: RadarTarget, range: Range
     let unit = parts.scale();
     let columns = range.columns();
     let near = range == Range::VeryClose;
-    let ink = parts.colour(keys::INK, 0.45);
+    let ink = edge(parts);
     let mut edges = Shape::new().upright().at_depth(EDGE_Z);
     let mut lit = Shape::new().upright().at_depth(LIGHT_Z);
     for (row, tint) in rows.into_iter().enumerate() {
@@ -278,7 +280,7 @@ fn lights(parts: &mut Parts<'_>, centre: Vec2, target: RadarTarget, range: Range
             for sign in [-1.0, 1.0] {
                 let pos = centre + Vec2::new(sign * x, y) * unit;
                 let lamp = Rect::new(pos.x, pos.y, width * unit, height * unit);
-                let shadow = Rect::new(pos.x, pos.y + 0.18 * unit, lamp.w + 0.5 * unit, lamp.h + 0.5 * unit);
+                let shadow = Rect::new(pos.x, pos.y + 0.08 * unit, lamp.w + 0.7 * unit, lamp.h + 0.7 * unit);
                 edges = edges.texture(texture, shadow, ink);
                 lit = lit.texture(texture, lamp, colour);
             }
