@@ -35,6 +35,7 @@ pub(super) fn arrow_material(name: &str, groups: &mut [Option<Shading>]) {
 #[derive(Default)]
 pub struct Guide {
     route: Option<Gps>,
+    course: Option<Course>,
     paused: bool,
     trail: trail::Trail,
     max_deviation: f32,
@@ -46,12 +47,41 @@ pub struct Guide {
     sample_clock: f32,
 }
 
+/// The race owns the road sequence. A waypoint along it never becomes a GPS destination.
+struct Course {
+    route: std::sync::Arc<blackbox_roads::Route>,
+    map: crate::hud::RaceRouteHandle,
+    distance: f32,
+}
+
 impl Guide {
+    pub(super) fn set_course(
+        &mut self,
+        net: &blackbox_roads::RoadNetwork,
+        route: std::sync::Arc<blackbox_roads::Route>,
+    ) -> Option<()> {
+        let map = crate::hud::RaceRoute::build(net, &route, (route.legs.len(), false), |p| {
+            space::to_render(p.to_array()).truncate().to_array()
+        })?;
+        self.course = Some(Course { route, map: crate::hud::RaceRouteHandle::new(map), distance: 0. });
+        Some(())
+    }
+
+    pub(super) fn course_map(&self) -> Option<crate::hud::RaceRouteHandle> {
+        self.course.as_ref().map(|course| course.map.clone())
+    }
+
+    pub(super) fn follow_course(&mut self, distance: f32) {
+        if let Some(course) = &mut self.course {
+            course.distance = distance;
+        }
+    }
+
     /// Pause drawing for all seats, keeping each route and its turn animation.
     pub(super) fn set_paused(&mut self, paused: bool) -> bool {
         let changed = self.paused != paused;
         self.paused = paused;
-        changed && (self.route.is_some() || self.guests.iter().any(|(_, g)| g.route.is_some()))
+        changed && (self.course.is_some() || self.route.is_some() || self.guests.iter().any(|(_, g)| g.route.is_some()))
     }
 
     /// The guide of player `id`: the lead's own, or the guest's.
@@ -74,6 +104,9 @@ impl WorldScene {
     /// [`WorldScene::route_to`] with the largest deviation from the route before it is lost, metres; below 0.1 the
     /// GPS's default (`blackbox_roads::MAX_DEVIATION`).
     pub(super) fn route_to_within(&mut self, target: Option<[f32; 2]>, max_deviation: f32) -> bool {
+        if self.guide.course.is_some() {
+            return false;
+        }
         let Some(target) = target else {
             if self.guide.route.take().is_some() {
                 Self::trace_gps_end("cleared");
@@ -115,8 +148,11 @@ impl WorldScene {
 
     /// The minimap blip of the route's target, if a route is set.
     pub(super) fn route_blip(&self) -> Option<MapBlip> {
-        let route = self.guide.route.as_ref()?;
-        let [x, y, _] = space::to_render(route.target().to_array()).to_array();
+        let target = match &self.guide.course {
+            Some(course) => course.route.legs.last()?.to.position,
+            None => self.guide.route.as_ref()?.target(),
+        };
+        let [x, y, _] = space::to_render(target.to_array()).to_array();
         Some(MapBlip { style: GPS, position: [x, y], active: true, heading: None })
     }
 
@@ -137,7 +173,9 @@ impl WorldScene {
             && crate::viewer::camera::original::index_of(self.camera_mode).is_some()
             && self.bike_shot().is_none();
         let guide = self.guide.of_mut(id)?;
-        let route = guide.route.as_ref()?;
+        if guide.course.is_none() && guide.route.is_none() {
+            return None;
+        }
         let drive = self.players.get(id)?;
         let native_angle = if native {
             drive.original_body(true).and_then(|body| self.original_camera.sample(body, true)).map(|s| s.fov_bangle)
@@ -147,8 +185,18 @@ impl WorldScene {
         let origin = arrow::place(lens, picture, native_angle);
         let dt = std::mem::take(&mut guide.undrawn);
         let speed = guide.motion.camera_speed(lens.position, dt, drive.player_view().velocity.length());
-        let at = aim(route, speed);
-        guide.motion.advance((at - origin).truncate(), route.state(), route.deviation(), dt);
+        let (at, state, deviation) = match &guide.course {
+            Some(course) => {
+                let net = self.traffic.as_ref()?.road_graph().0;
+                let (point, _) = course.route.point_at(net, course.distance + (speed * 2.).clamp(25., 105.))?;
+                (space::to_render(point.to_array()), blackbox_roads::GpsState::Tracking, 0.)
+            }
+            None => {
+                let route = guide.route.as_ref()?;
+                (aim(route, speed), route.state(), route.deviation())
+            }
+        };
+        guide.motion.advance((at - origin).truncate(), state, deviation, dt);
         let shadows = ShadowFlags { cast: false, receive: false };
         Some(Instance::new(mesh, guide.motion.transform(origin)).with_shadow(shadows))
     }
@@ -190,6 +238,10 @@ fn engage(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, [x, y]: 
 /// One frame of one car's route: follows the car and clears the route when it ends.
 fn follow(guide: &mut Guide, drive: &Drive, traffic: &ai::TrafficWorld, dt: f32) {
     guide.undrawn += dt;
+    if guide.course.is_some() {
+        guide.trail.advance(dt, blackbox_roads::GpsState::Tracking);
+        return;
+    }
     let Some(route) = guide.route.as_mut() else { return };
     let pose = drive.physics_pose();
     let (net, index) = traffic.road_graph();

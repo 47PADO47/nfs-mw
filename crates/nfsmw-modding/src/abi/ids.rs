@@ -16,7 +16,7 @@ pub const IFACE_CAREER_VERSION: (u16, u16) = (0, 2);
 /// Id of the race interface: the race list, starts and custom races.
 pub const IFACE_RACES: &str = "nfsmw.races";
 /// The version the host implements for [`IFACE_RACES`], as `(major, minor)`.
-pub const IFACE_RACES_VERSION: (u16, u16) = (0, 1);
+pub const IFACE_RACES_VERSION: (u16, u16) = (0, 3);
 
 /// Heat levels. The integer part of a heat value picks the cop wave; a level is `1..=MW_HEAT_LEVELS`.
 pub const MW_HEAT_LEVELS: u32 = 10;

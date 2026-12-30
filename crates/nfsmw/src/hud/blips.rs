@@ -96,7 +96,11 @@ impl BlipBinding {
         let bare = destination.and_then(|to| to.icon_of_its_own(&state.blips));
         for (bi, blip) in state.blips.iter().chain(&bare).enumerate() {
             let sought = destination.is_some_and(|to| to.holds(blip));
-            let Some(index) = self.styles.iter().position(|s| s.name() == blip.style) else {
+            let pool = match blip.style {
+                blip_styles::CHALLENGER => blip_styles::RACER,
+                name => name,
+            };
+            let Some(index) = self.styles.iter().position(|s| s.name() == pool) else {
                 continue;
             };
             let style = self.styles[index].as_ref();
@@ -123,10 +127,21 @@ impl BlipBinding {
             }
             used[index] += 1;
             rt.set_hidden(o, false);
-            rt.set_position_xy(o, centre[0] + placed.offset[0], centre[1] + placed.offset[1]);
+            let mut offset = placed.offset;
+            if blip.style == blip_styles::CHALLENGER {
+                let player = minimap.blip(&view, at.orientation, at.position, direction);
+                offset = blip_styles::offer_position(offset.into(), player.offset.into(), 1.).to_array();
+            }
+            rt.set_position_xy(o, centre[0] + offset[0], centre[1] + offset[1]);
             rt.set_rotation_z(o, (placed.rotation + look.spin).to_radians());
             // The colour's alpha would overwrite the fade, so the colour goes first and the fade last.
-            if let Some(colour) = colour_to_apply(&look, style.fallback_colour(), slot.package) {
+            // Return a reused car arrow to its package tint at race start.
+            let tint = match blip.style {
+                blip_styles::CHALLENGER => Some(blip_styles::CHALLENGER_TINT),
+                blip_styles::RACER => Some(look.colour.unwrap_or(slot.package)),
+                _ => colour_to_apply(&look, style.fallback_colour(), slot.package),
+            };
+            if let Some(colour) = tint {
                 rt.set_colour_rgba(o, colour);
             }
             if !style.keeps_package_alpha() {

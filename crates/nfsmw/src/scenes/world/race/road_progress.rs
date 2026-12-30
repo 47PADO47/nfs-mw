@@ -51,7 +51,7 @@ fn along(position: Vec3, point: RoutePoint) -> f32 {
 
 /// The two paths share their approaches to the fork and their exits from it.
 /// Scale the part between those points, keeping metres on the common roads.
-fn shared_ends(net: &RoadNetwork, main: &[RouteStep], branch: &[RouteStep]) -> (f32, f32) {
+pub(super) fn shared_ends(net: &RoadNetwork, main: &[RouteStep], branch: &[RouteStep]) -> (f32, f32) {
     let same = |(a, b): &(&RouteStep, &RouteStep)| {
         a.segment == b.segment && a.node_ind == b.node_ind && a.from_t == b.from_t && a.to_t == b.to_t
     };
@@ -62,7 +62,7 @@ fn shared_ends(net: &RoadNetwork, main: &[RouteStep], branch: &[RouteStep]) -> (
     (prefix, suffix)
 }
 
-fn equivalent(at: f32, branch: f32, main: f32, (prefix, suffix): (f32, f32)) -> f32 {
+pub(super) fn equivalent(at: f32, branch: f32, main: f32, (prefix, suffix): (f32, f32)) -> f32 {
     let span = branch - prefix - suffix;
     if at <= prefix || span <= 0.0 {
         return at;

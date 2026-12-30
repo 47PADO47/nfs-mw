@@ -60,6 +60,9 @@ impl WorldScene {
         if self.entry.interior.is_inside() {
             return self.update_inside(input, dt);
         }
+        if self.road_card(input, dt) {
+            return;
+        }
         if self.entry.interior.is_outside() {
             return self.update_outside(input, dt);
         }

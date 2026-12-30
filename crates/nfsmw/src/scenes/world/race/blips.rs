@@ -37,6 +37,9 @@ impl WorldScene {
     /// Appends the race's blips: the player's next gate (`MMICON_CHECKPOINT`) and the racers still running
     /// (`MMICON_AIRACER_n`), in the minimap's render space.
     pub(in crate::scenes::world) fn race_blips(&self, out: &mut Vec<MapBlip>) {
+        if let Some(blip) = self.road_blip() {
+            out.push(blip);
+        }
         let Some(engine) = self.race.as_ref().and_then(|s| s.engine.as_ref()) else { return };
         let racers = engine.racers();
         let Some(me) = racers.first() else { return };
@@ -58,10 +61,13 @@ impl WorldScene {
         let Some(traffic) = self.traffic.as_ref() else { return };
         for (id, racer) in racers.iter().enumerate().skip(1).filter(|(_, r)| !r.done()) {
             let at = space::to_render(racer.position.to_array());
-            let heading = traffic.racer_heading(id);
-            out.push(MapBlip { style: RACER, position: [at.x, at.y], active: true, heading });
+            out.push(racer_blip(at, traffic.racer_heading(id)));
         }
     }
+}
+
+pub(super) fn racer_blip(at: Vec3, heading: Option<[f32; 2]>) -> MapBlip {
+    MapBlip { style: RACER, position: [at.x, at.y], active: true, heading }
 }
 
 /// A checkpoint blip at a gate's centre (physics space).

@@ -26,13 +26,35 @@ pub(super) fn path(net: &RoadNetwork, route: &Gps) -> Vec<Option<Bezier>> {
             }
             (None, _) => usize::from(net.segment(ids[i - 1]).nodes.contains(&nodes[0])),
         };
-        let line = centre_line(net, id, direction);
-        let at = |end| offset(&travel_profile(net, id, direction, end));
-        let lane = at(false).zip(at(true)).map(|(a, b)| shifted(line, a, b));
-        lanes.push(lane);
+        lanes.push(directed(net, id, direction));
     }
     join(&mut lanes);
     lanes
+}
+
+fn directed(net: &RoadNetwork, id: u16, direction: usize) -> Option<Bezier> {
+    let line = centre_line(net, id, direction);
+    let at = |end| offset(&travel_profile(net, id, direction, end));
+    at(false).zip(at(true)).map(|(a, b)| shifted(line, a, b))
+}
+
+/// A gate can divide one road into two pieces. Shift and join the whole road just once.
+pub(super) fn course(net: &RoadNetwork, route: &blackbox_roads::Route) -> Vec<Bezier> {
+    let mut roads = Vec::new();
+    let mut indices = Vec::new();
+    for step in &route.steps {
+        let road = (step.segment, step.node_ind);
+        if roads.last() != Some(&road) {
+            roads.push(road);
+        }
+        indices.push(roads.len() - 1);
+    }
+    let mut lines: Vec<_> = roads
+        .into_iter()
+        .map(|(id, dir)| Some(directed(net, id, dir).unwrap_or_else(|| centre_line(net, id, dir))))
+        .collect();
+    join(&mut lines);
+    indices.into_iter().map(|i| lines[i].expect("each road has a centre line")).collect()
 }
 
 fn shifted(line: Bezier, start: f32, end: f32) -> Bezier {

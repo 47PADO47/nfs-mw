@@ -49,8 +49,28 @@ pub fn races_table(backend: Rc<dyn RacesBackend>, owner: &str) -> RacesTable {
         race_set_opponent_skill: Some(race_set_opponent_skill),
         race_set_reward: Some(race_set_reward),
         race_results: Some(race_results),
+        road_state: Some(road_state),
+        road_order: Some(road_order),
     });
     RacesTable { table, _slot: slot }
+}
+
+unsafe extern "C" fn road_state(ctx: *mut c_void, out: *mut crate::abi::road::RoadState) -> BbStatus {
+    guard(|| {
+        // SAFETY: ctx is the slot owned by the calling mod's table.
+        let slot = unsafe { slot_of::<dyn RacesBackend>(ctx)? };
+        let state = slot.backend.road_state(&slot.owner)?;
+        // SAFETY: the caller provides a size-prefixed output.
+        unsafe { put_sized(out, &state) }
+    })
+}
+
+unsafe extern "C" fn road_order(ctx: *mut c_void, raw: *const crate::abi::road::RoadOrder) -> BbStatus {
+    guard(|| {
+        // SAFETY: ctx is the table's slot, raw is a size-prefixed plain record, copied for this call.
+        let (slot, order) = unsafe { (slot_of::<dyn RacesBackend>(ctx)?, read_sized(raw)?) };
+        slot.backend.road_order(&slot.owner, order)
+    })
 }
 
 /// `race_count`.

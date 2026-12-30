@@ -1,0 +1,123 @@
+# difficulty scales every driver's skill and base_boost. 1.0 uses the ratings below. The maximum final skill is 1.
+difficulty = 1.0
+
+# Prefer other roads around two junctions where drivers got stuck (map x, y, radius).
+avoid = [[4800.0, 930.0, 200.0], [2755.0, 2195.0, 150.0]]
+
+# Never enter the narrow service road in reverse. Skip both ends of the looping detour.
+# [road segment, directions] with 1 reverse, 2 forward, 3 both, 0 disabled.
+blocked = [[4268, 1], [3665, 3], [1228, 3]]
+
+# base_boost adds 0..1 to skill over the first five seconds. Excess skill feeds the normal power assist.
+# catch_up and ease_off are separate fractions of career assistance, from 0 to 1.
+# Distances in meters. Styles 1 to 8 keep the same build for rematches. Hot runs raise heat on a win or loss.
+[[driver]]
+name = "Kit"
+car = "RX8"
+label = "RX-8"
+approach = "flash"
+skill = 0.98
+performance = 0.72
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.18
+style = 1
+seconds_to_accept = 17
+meters = 9900
+cash = 5200
+
+[[driver]]
+name = "Rae"
+car = "GTI"
+label = "Golf GTI"
+approach = "cruise"
+skill = 0.90
+performance = 0.61
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.13
+style = 2
+seconds_to_accept = 15
+meters = 8000
+cash = 4100
+
+[[driver]]
+name = "Dom"
+car = "MUSTANGGT"
+label = "Mustang GT"
+approach = "pass"
+skill = 0.96
+performance = 0.79
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.20
+style = 3
+seconds_to_accept = 17
+meters = 11800
+outrun_gap = 625
+cash = 6400
+
+[[driver]]
+name = "June"
+car = "IS300"
+label = "IS 300"
+approach = "cruise"
+skill = 0.93
+performance = 0.75
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.16
+style = 4
+seconds_to_accept = 18
+meters = 9200
+cash = 5900
+
+[[driver]]
+name = "Wes"
+car = "LANCEREVO8"
+label = "Evo VIII"
+approach = "flash"
+skill = 0.99
+performance = 0.91
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.36
+style = 5
+seconds_to_accept = 20
+meters = 12900
+outrun_gap = 750
+cash = 9600
+hot = true
+
+[[driver]]
+name = "Val"
+car = "911TURBO"
+label = "911 Turbo"
+approach = "pass"
+skill = 1.00
+performance = 0.98
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.45
+style = 6
+seconds_to_accept = 19
+meters = 11100
+cash = 9900
+hot = true
+
+[[driver]]
+name = "Ace"
+car = "CARRERAGT"
+label = "Carrera GT"
+approach = "flash"
+skill = 1.00
+performance = 1.00
+catch_up = 1.0
+ease_off = 1.0
+base_boost = 0.51
+style = 7
+seconds_to_accept = 21
+meters = 11400
+cash = 13700
+hot = true
+rare = true

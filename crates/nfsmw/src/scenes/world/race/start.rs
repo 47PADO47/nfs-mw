@@ -81,6 +81,7 @@ impl WorldScene {
         options: RaceOptions,
         course: Option<Course>,
     ) -> Result<String, String> {
+        self.yield_to_grid();
         // A new race takes the screen from the fade of the scene before it.
         self.screen_fade.clear();
         if self.race.is_some() {

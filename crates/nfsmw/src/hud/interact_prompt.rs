@@ -61,6 +61,15 @@ impl InteractPopup {
         std::mem::take(&mut self.entered)
     }
 
+    /// Replace a changing distance while the same card stays up, without replaying its entrance cue.
+    pub fn live_line(&mut self, prompt: Prompt) {
+        if self.hold <= 0. && self.drawn.as_ref().is_some_and(|old| old.title == prompt.title) {
+            self.drawn = Some(prompt.clone());
+            self.offered = Some(prompt.clone());
+        }
+        self.set_target(Some(prompt));
+    }
+
     /// Show `prompt` for `secs` seconds whatever the car is doing (the placeholder after an enter).
     pub fn flash(&mut self, prompt: Prompt, secs: f32) {
         self.target = Some(prompt);

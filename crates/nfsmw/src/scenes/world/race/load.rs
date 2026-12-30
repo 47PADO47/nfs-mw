@@ -220,7 +220,7 @@ impl WorldScene {
 
 /// How far to mix toward each of the rival's own performance axes. The underlying
 /// vehicle still carries the matched hardware, even when a weight is zero.
-fn matching_weights(minimum: f32, player: [f32; 3]) -> [f32; 3] {
+pub(super) fn matching_weights(minimum: f32, player: [f32; 3]) -> [f32; 3] {
     player.map(|rating| {
         if minimum > rating && rating < 1.0 { ((minimum - rating) / (1.0 - rating)).clamp(0.0, 1.0) } else { 0.0 }
     })
@@ -231,11 +231,21 @@ fn matched_racer_physics(data: &PhysicsData, model: &str, human: bool) -> Option
     if human {
         return None;
     }
-    let car_type = model.split(':').next().unwrap_or(model);
-    Some(
-        PerformanceCatalog::read(data.database(), car_type)
-            .and_then(|catalog| data.car_with_performance(car_type, catalog.maximum())),
-    )
+    Some(race_hardware(data, model.split(':').next().unwrap_or(model), 0))
+}
+
+/// Event grids use the normal top package. A matched street car can also fit the
+/// player's bonus upgrades, where its own catalog actually supports them.
+pub(super) fn race_hardware(data: &PhysicsData, model: &str, bonus: u8) -> anyhow::Result<CarPhysics> {
+    let catalog = PerformanceCatalog::read(data.database(), model)?;
+    let mut package = catalog.maximum();
+    for category in nfsmw_data::car::physics::PerformanceCategory::ALL {
+        let bit = 1 << category as u8;
+        if bonus & bit != 0 && catalog.junkman_available(category, package) {
+            package.junkman |= bit;
+        }
+    }
+    data.car_with_performance(model, package)
 }
 
 #[cfg(test)]

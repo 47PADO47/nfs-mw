@@ -13,6 +13,7 @@ impl WorldScene {
     pub(super) fn close_world(&mut self, renderer: &mut dyn RenderBackend) {
         // The player car goes with the world: its live heat goes into its career record.
         self.clear_trial_model(renderer);
+        crate::modding::road_feed::reset();
         self.write_driven_heat();
         // The next scene has set its light by now, so the world does not come back from behind an open shop.
         if let Some(mut backdrop) = self.garage_backdrop.take() {

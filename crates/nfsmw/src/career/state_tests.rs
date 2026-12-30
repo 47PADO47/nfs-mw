@@ -231,6 +231,27 @@ fn batch18_new_profile_autosave_matches_its_runtime_default() {
     assert_eq!(career.profile.profile_buffer()[AUTOSAVE_BYTE], 1);
 }
 
+#[test]
+fn road_run_reward_commits_cash_and_heat_or_neither() {
+    use nfsmw_career::stable::{CarRecord, CareerRecord};
+    let root = autosave_test_folder();
+    let dir = crate::career::ProfileDir::new(&root);
+    let mut career = Career::new("RUN", data(), &NewCareer::default()).unwrap();
+    career.settings.car_handle = 42;
+    career.stable.cars[0] = CarRecord { handle: 42, flags: 0xF_0002, career_index: 0, ..CarRecord::free() };
+    career.stable.careers[0] = CareerRecord::new(0);
+    career.save_road_reward(&dir, 900, 2.25).unwrap();
+    let bytes = dir.read("RUN").unwrap();
+    let back = Career::from_profile_bytes("RUN", &bytes, data()).unwrap();
+    assert_eq!((back.cash(), back.stable.careers[0].heat, back.stage()), (900, 2.25, 16));
+    let blocked = crate::career::ProfileDir::new(dir.path("RUN"));
+    assert!(career.save_road_reward(&blocked, 1234, 4.).is_err());
+    assert_eq!((career.cash(), career.stable.careers[0].heat), (900, 2.25));
+    assert_eq!(dir.read("RUN").unwrap(), bytes);
+    assert_eq!(career.profile_bytes(), bytes);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 fn autosave_test_folder() -> std::path::PathBuf {
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     std::env::temp_dir().join(format!("nfsmw-autosave-option-{}-{nonce}", std::process::id()))
