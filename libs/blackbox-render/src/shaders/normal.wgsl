@@ -225,7 +225,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     reflected *= specular_occlusion(ao,dot(n,v),0.32);
     var surface = 2.0*(tex.rgb*ambient*ao+(tex.rgb*diffuse_light*clamp(d,0.0,1.0)+specular)*q+reflected);
     // A wet receiver walks its local lights once, for the dry terms below and its own glint.
-    var local = LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    var local = LocalLights();
     var local_done = false;
     // A wet receiver applies the night tint itself, to its own lighting only (`wet_surface`).
     if uv_offset.value.z>0.5 && light.wet_tuning.x>0.5 && light.water.x>0.0 {

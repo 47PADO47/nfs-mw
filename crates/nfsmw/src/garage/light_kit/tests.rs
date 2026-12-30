@@ -52,3 +52,32 @@ fn light_kit_programs_animate_and_catalog_rejects_bad_input() {
         assert!(Catalog::parse(&invalid).is_err());
     }
 }
+
+#[test]
+#[ignore = "requires installed car assemblies"]
+fn light_kit_fits_low_skirts_and_taller_stock_cars() {
+    use nfsmw_data::car::{
+        LoadOptions,
+        customization::{Catalog, Category},
+        load_customized_driving,
+    };
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let options = LoadOptions { lod: 'A', all_parts: false, preset: None };
+    let [low, _, high, _] = ["SUPRA", "PUNTO", "CAMARO", "IMPREZAWRX"].map(|name| {
+        let mut parts = Selection::default();
+        if name == "SUPRA" {
+            let catalog = Catalog::load(&dir, name).unwrap();
+            parts.parts[Category::Body as usize] = Some(catalog.choices[Category::Body as usize][1].hash);
+        }
+        let model = load_customized_driving(&dir, name, &options, &parts).unwrap();
+        let body = Mount::body(&model, Mat4::IDENTITY).unwrap();
+        let height = body.center.z + model.floor_height;
+        println!("{name} nominal tube height {height:.3} m, half width {:.3} m", body.half.y);
+        assert!((0.149..=0.341).contains(&height));
+        height
+    });
+    assert!(high > low + 0.05);
+    // A non-customizable vehicle without a body slot must not get strips.
+    let suv = load_customized_driving(&dir, "COPSUV", &options, &Selection::default()).unwrap();
+    assert!(Mount::body(&suv, Mat4::IDENTITY).is_none());
+}

@@ -134,3 +134,74 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
     let pool_span = (0..129).filter(|&y| pool_red(y) > pool_max / 2).count();
     assert!(pool_span < film_span, "pool width {pool_span}, film width {film_span}");
 }
+
+#[test]
+#[ignore = "requires a GPU"]
+fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless((161, 161), test_support::options()).unwrap();
+    let grey = upload(&mut r, [80, 80, 80, 255]);
+    let flat = upload(&mut r, [128, 128, 255, 255]);
+    let mask = upload(&mut r, [255; 4]);
+    let road = r
+        .create_normal_material(&NormalMaterialDesc {
+            model: NormalModel::Reflective,
+            diffuse: grey,
+            normal: flat,
+            specular: mask,
+            reflection: None,
+            roughness: Some(0.86),
+            uv_offset: [0.0; 2],
+            surface: RoadSurface::Asphalt,
+            road: Default::default(),
+        })
+        .unwrap();
+    let mesh = quad(&mut r, [-15.0, -15.0, 15.0, 15.0], [255; 4], grey, Shading::WorldNormal(road));
+    let scene = [Instance::new(mesh, Mat4::IDENTITY)];
+    let mut f = frame();
+    f.surface_light.as_mut().unwrap().reflection_scale = 0.0;
+    f.projection = Projection::PerspectiveInfiniteReverse { fov_y: 0.8, aspect: 1.0, near: 0.1 };
+    r.set_night_blend(Some(1.0));
+    r.set_render_experiments(RenderExperiments {
+        original_world_materials: true,
+        enhanced_wet_surfaces: true,
+        road_drainage: true,
+        local_shadow_count: 0,
+        local_specular_strength: 0.35,
+        wet_light_strength: 1.3,
+        wet_sheen: 1.0,
+        ..Default::default()
+    });
+    let mut sample = |eye: Vec3, at: Vec3, dampness: f32, y: f32, flux: f32| {
+        f.camera_position = eye;
+        f.view = glam::camera::rh::view::look_at_mat4(eye, at, Vec3::Z);
+        r.set_local_lights(&[]);
+        if flux > 0.0 {
+            r.set_light_strips(&[blackbox_gfx::LightStrip {
+                center: [0.0, y, 0.7],
+                axis: Vec3::X.to_array(),
+                up: Vec3::Z.to_array(),
+                half_length: 0.8,
+                range: 3.25,
+                color: [flux, 0.0, 0.0],
+            }]);
+        }
+        r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
+        r.render(&f, &scene).unwrap();
+        r.read_output().unwrap().unwrap().pixel(80, 80).unwrap()[0]
+    };
+    // Test quads sit at z=0.5. The camera looks at exactly the same receiver on every draw.
+    let at = Vec3::Z * 0.5;
+    let eye = Vec3::new(0.0, -6.0, 1.7);
+    let dark = sample(eye, at, 0.0, 0.0, 0.0);
+    for flux in [1.0, 2.0, 3.3] {
+        let near = sample(eye, at, 0.0, 0.14, flux);
+        let edge = sample(eye, at, 0.0, 0.56, flux);
+        assert!(near > edge && edge > dark, "dry {flux} {near} {edge} {dark}");
+        assert_eq!(sample(eye, at, 0.0, 1.35, flux), dark);
+    }
+    let wet = sample(eye, at, 1.0, 1.35, 0.0);
+    let toward = sample(eye, at, 1.0, 1.35, 2.0);
+    let away = sample(eye, at, 1.0, -1.35, 2.0);
+    assert!(toward > wet.saturating_add(4) && away == wet, "wet {toward} {away} {wet}");
+}
