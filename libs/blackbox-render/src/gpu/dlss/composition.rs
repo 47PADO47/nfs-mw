@@ -1,14 +1,17 @@
 //! Write the real frame and a matching premultiplied UI resource in the output colour space.
+use crate::gpu::post::dither::{DITHER_WGSL, noise};
+
 pub(super) struct Composite {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    noise: wgpu::TextureView,
 }
 
 impl Composite {
-    pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub(super) fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("DLSS-G separate scene and UI"),
-            entries: &[0, 1].map(|binding| wgpu::BindGroupLayoutEntry {
+            entries: &[0, 1, 2].map(|binding| wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
@@ -36,9 +39,13 @@ impl Composite {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("DLSS-G UI recomposition"),
             source: wgpu::ShaderSource::Wgsl(
-                [include_str!("../../shaders/fg_composition.wgsl"), include_str!("../../shaders/fg_hdr10.wgsl")]
-                    .concat()
-                    .into(),
+                [
+                    include_str!("../../shaders/fg_composition.wgsl"),
+                    DITHER_WGSL,
+                    include_str!("../../shaders/fg_hdr10.wgsl"),
+                ]
+                .concat()
+                .into(),
             ),
         });
         let pipeline = blackbox_gpu_passes::compile::render(
@@ -65,7 +72,7 @@ impl Composite {
                 cache: None,
             },
         );
-        Self { pipeline, layout }
+        Self { pipeline, layout, noise: noise(device, queue) }
     }
 
     pub(super) fn encode(
@@ -82,6 +89,7 @@ impl Composite {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(scene) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(raw_ui) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.noise) },
             ],
         });
         let attachments: Vec<_> = outputs

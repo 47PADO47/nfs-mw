@@ -24,7 +24,7 @@ fn separate_ui_preserves_scene_alpha_and_additive_composition() {
         );
     }
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    super::composition::Composite::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm).encode(
+    super::composition::Composite::new(&gpu.device, &gpu.queue, wgpu::TextureFormat::Rgba8Unorm).encode(
         &gpu.device,
         &mut encoder,
         &scene.create_view(&Default::default()),
@@ -99,7 +99,7 @@ fn hdr10_preserves_absolute_luminance_gamut_and_separate_ui_alpha() {
         );
     }
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    super::composition::Composite::new(&gpu.device, wgpu::TextureFormat::Rgb10a2Unorm).encode(
+    super::composition::Composite::new(&gpu.device, &gpu.queue, wgpu::TextureFormat::Rgb10a2Unorm).encode(
         &gpu.device,
         &mut encoder,
         &scene.create_view(&Default::default()),
@@ -118,9 +118,9 @@ fn hdr10_preserves_absolute_luminance_gamut_and_separate_ui_alpha() {
         let packed = u32::from_le_bytes(bytes[pixel * 4..][..4].try_into().unwrap());
         ((packed >> (channel * 10)) & 1023) as f64 / 1023.0
     };
-    // ST 2084 reference values, independent of the shader implementation.
+    // ST 2084 reference values, independent of the shader implementation. The dither moves a pixel by up to one step.
     for (pixel, expected) in [0.0, 0.485857, 0.580689, 0.751827].into_iter().enumerate() {
-        assert!((unpack(&final_bytes, pixel, 0) - expected).abs() < 1.0 / 1023.0);
+        assert!((unpack(&final_bytes, pixel, 0) - expected).abs() < 2.0 / 1023.0);
         assert_eq!(&ui_bytes[pixel * 8..][..8], &[0; 8], "empty HUD has no alpha or RGB");
     }
     for pixel in 0..16 {

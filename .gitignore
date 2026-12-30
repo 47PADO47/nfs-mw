@@ -144,4 +144,7 @@ __pycache__/
 
 # Reviewed CC0 asphalt detail field (Poly Haven "Asphalt 03", baked by tools/bake_asphalt_detail.py; no game textures).
 !/assets/road/asphalt-detail.png
+
+# Our own dither noise (tools/bake_blue_noise.py).
+!/libs/blackbox-render/src/gpu/post/blue_noise.txt
 !/assets/road/*.md

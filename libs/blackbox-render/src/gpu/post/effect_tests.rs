@@ -11,6 +11,8 @@ use crate::{Antialiasing, PostSettings};
 mod auto_exposure_tests;
 #[path = "colour_cube_tests.rs"]
 mod colour_cube_tests;
+#[path = "dither_tests.rs"]
+mod dither_tests;
 #[path = "film_tests.rs"]
 mod film_tests;
 #[path = "focus_tests.rs"]

@@ -92,6 +92,8 @@ pub struct PostSettings {
     /// Bloom, as a fraction of its maximum energy-conserving scatter. Zero is off.
     pub physical_bloom: f32,
     pub antialiasing: Antialiasing,
+    /// Hide the bands of slow gradients on an 8-bit output behind noise of one step. The scene is drawn in HDR for it.
+    pub dither: bool,
 }
 
 impl Default for PostSettings {
@@ -107,6 +109,7 @@ impl Default for PostSettings {
             sun_glare: 0.0,
             physical_bloom: 0.0,
             antialiasing: Antialiasing::Off,
+            dither: false,
         }
     }
 }
@@ -134,7 +137,8 @@ impl PostSettings {
     /// Whether an enabled effect needs the scene in HDR (such as bloom). Anti-aliasing works
     /// on display-range colours, so the scene can be drawn in the surface's own format without it.
     pub fn needs_hdr(&self) -> bool {
-        self.auto_exposure.is_some()
+        self.dither
+            || self.auto_exposure.is_some()
             || self.picture.any()
             || self.sun_glare > 0.0
             || self.effects().contains(&PostEffect::Bloom)
@@ -204,6 +208,7 @@ mod tests {
         assert!(!PostSettings::default().needs_hdr());
         let fxaa = PostSettings { antialiasing: Antialiasing::Fxaa, ..PostSettings::default() };
         assert!(!fxaa.needs_hdr());
+        assert!(PostSettings { dither: true, ..fxaa }.needs_hdr());
         assert!(PostSettings { physical_bloom: 0.1, ..fxaa }.needs_hdr());
     }
 
