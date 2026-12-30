@@ -112,7 +112,7 @@ impl Screenshots {
         }
         let worker = self.worker.as_mut().unwrap();
         anyhow::ensure!(worker.pending < LIMIT, "screenshot queue full");
-        let job = Job { time: jiff::Timestamp::now(), read: renderer.capture_next_frame()? };
+        let job = Job { name: capture_stamp(), read: renderer.capture_next_frame()? };
         worker.send.try_send(job).map_err(|_| anyhow::anyhow!("screenshot worker unavailable"))?;
         worker.pending += 1;
         Ok(())
@@ -121,8 +121,25 @@ impl Screenshots {
 
 const LIMIT: usize = 3;
 
+// Record the time at the key press, before the worker waits for the GPU.
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "read the Windows local clock")]
+fn capture_stamp() -> String {
+    // SAFETY: the Windows binding supplies its own output buffer and returns the value by copy.
+    let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}-{:02}-{:02}.{:03}",
+        time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds
+    )
+}
+
+#[cfg(not(windows))]
+fn capture_stamp() -> String {
+    format!("{:.3}", jiff::Timestamp::now()).replace(':', "-")
+}
+
 struct Job {
-    time: jiff::Timestamp,
+    name: String,
     read: FrameReadback,
 }
 
@@ -140,7 +157,7 @@ impl Worker {
             let mut clipboard = None;
             for job in jobs {
                 let message = match (job.read)() {
-                    Ok(image) => deliver(&image, folder(), job.time, |image| copy(&mut clipboard, image)),
+                    Ok(image) => deliver(&image, folder(), &job.name, |image| copy(&mut clipboard, image)),
                     Err(e) => {
                         log::warn!("Screenshot readback failed: {e}");
                         "Screenshot failed"
@@ -183,12 +200,11 @@ fn copy(clipboard: &mut Option<arboard::Clipboard>, image: &RgbaImage) -> Result
 fn deliver(
     image: &RgbaImage,
     folder: Result<PathBuf>,
-    time: jiff::Timestamp,
+    name: &str,
     copy_image: impl FnOnce(&RgbaImage) -> Result<()>,
 ) -> &'static str {
     let copied = copy_image(image);
     let saved = folder.and_then(|folder| {
-        let name = format!("{time:.3}").replace(':', "-");
         let mut path = folder.join(format!("{name}.png"));
         let mut suffix = 1;
         while path.try_exists()? {
@@ -236,16 +252,29 @@ mod tests {
     #[test]
     fn screenshot_sends_the_same_pixels_to_png_and_clipboard() {
         let folder = std::env::temp_dir().join(format!("nfsmw-screenshot-{}", std::process::id()));
-        let time = "2026-03-08T12:34:56.789Z".parse().unwrap();
+        let name = capture_stamp();
+        #[cfg(windows)]
+        {
+            assert_eq!(name.len(), 23);
+            assert_eq!(&name[19..20], ".");
+            assert!(name[20..].bytes().all(|b| b.is_ascii_digit()));
+        }
         let image = RgbaImage::new(2, 1, vec![255, 0, 9, 255, 1, 2, 200, 255]).unwrap();
         let mut copied = None;
-        let msg = deliver(&image, Ok(folder.clone()), time, |img| {
+        let msg = deliver(&image, Ok(folder.clone()), &name, |img| {
             copied = Some(img.clone());
             Ok(())
         });
         assert_eq!(msg, "Screenshot saved");
-        let path = folder.join("2026-03-08T12-34-56.789Z.png");
+        let path = folder.join(format!("{name}.png"));
         let bytes = std::fs::read(&path).unwrap();
+        // Two presses can share even the same millisecond.
+        let second = RgbaImage::new(1, 1, vec![0, 0, 0, 255]).unwrap();
+        assert_eq!(deliver(&second, Ok(folder.clone()), &name, |_| Ok(())), "Screenshot saved");
+        let next = folder.join(format!("{name}-1.png"));
+        assert_ne!(std::fs::read(&next).unwrap(), bytes);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(next).unwrap();
         std::fs::remove_file(path).unwrap();
         let _ = std::fs::remove_dir(folder);
         let mut png = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
