@@ -196,11 +196,16 @@ fn the_detector_clears_the_glass_and_calls_on_wide_windows_at_every_scale() {
                 let nodes = built(&look);
                 let blocks = lights_of(&nodes, art::RADAR_LAMP);
                 assert_eq!(blocks.len(), 30);
+                for n in nodes.iter().filter(|n| n.z <= EDGE_Z) {
+                    let half = (n.world.x_axis.y.abs() + n.world.y_axis.y.abs()) / 2.0;
+                    let y = n.world.w_axis.y;
+                    assert!(y - half > top && y + half < bottom, "{width} {scale} {mirror} {y} {half}");
+                }
                 for n in blocks {
                     let pos = n.world.w_axis;
                     assert!(pos.y > top && pos.y < bottom);
-                    assert!(pos.x.abs() < 45.0 * frame.scale());
-                    assert!((n.world.x_axis.length() - 3.65 * frame.scale()).abs() < 0.001);
+                    assert!(pos.x.abs() < 53.0 * frame.scale());
+                    assert!((n.world.x_axis.length() - 3.65 * frame.scale() * DETECTOR_SCALE).abs() < 0.001);
                 }
             }
         }

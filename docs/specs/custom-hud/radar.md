@@ -29,7 +29,8 @@ appear while the detector is tracking the next camera.
 
 ## 3. Placement and mirror
 
-The detector reserves 22 units at the top of the safe area at HUD scale 1. The same instrument sits just
+At HUD scale 1 the detector reserves 22 units at the top of the safe area. The lit span grows from about 142
+to 232 pixels at 1080p, keeping the arrow centred as the rows fill. The same instrument sits just
 below the glass when the mirror is on. The whole arrangement stays centred on ultrawide windows.
 Race calls clear the detector, or just the mirror during a chase.
 
