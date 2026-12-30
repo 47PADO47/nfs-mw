@@ -30,6 +30,8 @@ and emissive car-lens glow, modulate their ambient term with the settled indirec
 stored in the world-space light cache, and chain up to `diffuse_bounces` (2 or 3)
 specular bounces across smooth car paint/chrome/glass, architectural windows and wet
 asphalt (`bounce-light.md`).
+On Direct3D 12 these pixel shaders are compiled without DXC's optimizer, which otherwise gives shaders that hang the
+GPU (`vendor/README.md`).
 Misses and distant hits blend to the existing environment, using the road range/fade.
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 
