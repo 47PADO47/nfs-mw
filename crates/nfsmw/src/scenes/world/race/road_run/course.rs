@@ -224,9 +224,13 @@ impl WorldScene {
         })
     }
 
-    pub(in crate::scenes::world::race) fn road_glue(&mut self) {
+    pub(in crate::scenes::world::race) fn road_glue(&mut self, dt: f32) {
         let Some(leg) = self.race_mods.run.as_mut().and_then(|r| r.leg.as_mut()) else { return };
         if let Some(t) = self.traffic.as_mut() {
+            leg.recovery.tick(dt);
+            if let Some(trace) = &mut leg.trace {
+                trace.sim_seconds += dt;
+            }
             let ramp = (leg.time / 5.).min(1.);
             leg.glue.drive(t, SLOT, leg.sample, leg.base_boost * ramp);
         }

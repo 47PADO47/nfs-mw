@@ -71,7 +71,9 @@ making no forward progress to restart behind their current position. Both
 positions must be distant and outside the player's view and mirror.
 The `wrong_level` mask reports cars on a different deck from the course
 (bit 0 player, bit 1 rival). Sustained travel on a wrong deck permits
-recovery after half the delay and cannot earn forward progress.
+recovery after half the delay and cannot earn forward progress. Only simulated
+driving time counts toward the delay. The fallback yields when the driver is
+making progress again, including while recovering ground after reversing.
 
 CLEAR sends the driver away without paying. The driver also leaves after FINISH.
 In free roam, a departing car must stay at least 260 m away and out of view for 1.5 seconds
@@ -101,7 +103,10 @@ The header includes the START title, vehicle ids, skill, performance settings, s
 Samples report both positions, speeds, distances, deviations and the player's signed lead in meters every
 half second, at route transitions, sharp speed drops and each finish crossing. Opponent controls,
 target speed and the last physics step's surface contact (kind and impulse per mass) help explain
-slowdowns. A contact between samples can be missed. A time stays null for a car that never crosses, including an outrun
+slowdowns. A contact between samples can be missed. The contact magnitude is an impact notification,
+not necessarily speed lost. Object notifications without a surface label can report PropRigid.
+Compare `step_mps` (speed before and after the last physical step), `gear`, `sim_seconds`
+(physics time) and `recovered` (off-screen placement since the last sample). A time stays null for a car that never crosses, including an outrun
 that ends early. The second driver has up to 20 seconds to finish after the result.
 On successful FINISH, a separate `result` row records the mod's FINISH line.
 Leaving the world ends timing. No files are created by default.
