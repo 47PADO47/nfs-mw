@@ -7,6 +7,7 @@ mod pixels;
 mod tests;
 mod usa;
 
+use crate::i18n::t;
 use std::fs;
 use std::path::Path;
 
@@ -132,7 +133,7 @@ pub fn install(path: &Path, pc: &Path, mods: &Path, part: Part, progress: &Progr
 fn stage_mod(mods: &Path, part: Part, progress: &Progress, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     fs::create_dir_all(mods)?;
     let root = mods.canonicalize()?;
-    let parent = root.parent().context("Choose a mods folder below the drive root")?;
+    let parent = root.parent().with_context(|| t!("xbox-mods-root"))?;
     let temp = tempfile::Builder::new().prefix(".xbox-art-").tempdir_in(parent)?;
     let stage = temp.path().join(part.id());
     fs::create_dir(&stage)?;

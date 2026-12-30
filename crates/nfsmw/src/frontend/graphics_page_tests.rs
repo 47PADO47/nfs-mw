@@ -155,8 +155,12 @@ fn reflex_and_hdr_need_the_card_and_the_screen_for_it() {
         hdr: false,
         hdr_output: false,
     };
-    assert_eq!(PageSetting::Reflex.missing(&s, &none), Some(Need::NvidiaCard));
+    assert_eq!(PageSetting::Reflex.missing(&s, &none), Some(Need::LowLatency));
     assert_eq!(PageSetting::Reflex.missing(&s, &rtx()), None);
+    let mut radeon = none.caps;
+    radeon.anti_lag = true;
+    let radeon = Running { caps: radeon, rays: RaySession::Unsupported, hdr: false, hdr_output: false };
+    assert_eq!(PageSetting::Reflex.missing(&s, &radeon), None, "Anti-Lag 2 takes the row of Reflex");
     s.frame_generation = crate::settings::FrameGeneration(1);
     assert_eq!(PageSetting::Reflex.missing(&s, &rtx()), Some(Need::NoGeneration));
     assert_eq!(PageSetting::HdrBrightness.missing(&s, &none), Some(Need::HdrScreen));

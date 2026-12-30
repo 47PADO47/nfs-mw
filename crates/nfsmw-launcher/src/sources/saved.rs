@@ -4,7 +4,7 @@ use crate::config;
 use std::path::Path;
 use toml::{Table, Value};
 
-const DEFAULT_SOURCE: &str = "https://github.com/meneerprins/nfs-mw-mods";
+pub const DEFAULT_SOURCE: &str = "https://github.com/meneerprins/nfs-mw-mods";
 const ACTIVE: &str = "mods_repository";
 const LIST: &str = "mods_repositories";
 

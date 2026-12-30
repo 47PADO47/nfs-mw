@@ -2,6 +2,7 @@
 
 pub mod advanced;
 pub mod basics;
+pub mod card;
 pub mod known;
 pub mod look;
 pub mod mods;

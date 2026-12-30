@@ -3,6 +3,8 @@
 mod acquire;
 mod activity;
 mod adapters;
+#[cfg(windows)]
+mod antilag;
 pub(crate) mod ao;
 mod backend_impl;
 mod bounce;
@@ -23,6 +25,8 @@ mod dx12_compiler;
 mod effect_shadow_tests;
 mod effects;
 mod errors;
+#[cfg(windows)]
+mod ffx;
 mod filtering;
 #[cfg(test)]
 mod flame_tests;
@@ -39,6 +43,7 @@ mod init;
 mod instances;
 mod lamp_glare;
 #[cfg(test)]
+mod latency;
 mod lean_tests;
 #[cfg(test)]
 mod light_fog_view_tests;
@@ -182,6 +187,12 @@ pub struct Renderer {
     upscale: upscale::Upscale,
     /// The jitter, motion vectors and history of the temporal upscaler (FSR 3).
     temporal: temporal::Temporal,
+    /// AMD's FidelityFX upscaler, where this adapter and this folder have it.
+    #[cfg(windows)]
+    ffx: Option<ffx::Runtime>,
+    /// AMD Anti-Lag 2, where the driver has it.
+    #[cfg(windows)]
+    anti_lag: Option<antilag::AntiLag>,
     shared: resources::Shared,
     pipelines: pipelines::Pipelines,
     /// Builds the pipelines of the scene's shaders, on threads of its own for those that may wait.

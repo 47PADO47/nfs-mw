@@ -24,6 +24,7 @@ fn fixture() -> (Pack, Vec<u8>) {
     };
     let pack = Pack {
         version: "1".into(),
+        loose: false,
         url: String::new(),
         size: bytes.len() as u64,
         sha256: hash(&bytes),
@@ -84,6 +85,9 @@ impl Source for Full {
     fn full(&self, _: &Pack) -> Result<Box<dyn Read>> {
         Ok(Box::new(Cursor::new(self.0.clone())))
     }
+    fn file(&self, _: &Pack, _: &Entry) -> Result<Box<dyn Read>> {
+        self.full(&fixture().0)
+    }
 }
 
 #[test]
@@ -99,6 +103,21 @@ fn altered_archives_wrong_payloads_and_cancel_do_not_publish() {
             _ => pack.files[0].sha256 = "0".repeat(64),
         }
         assert!(download(&pack, dir.path(), &progress, &Full(data)).is_err());
+        assert!(!pack.files[0].valid(dir.path()));
+    }
+}
+
+#[test]
+fn a_set_served_file_by_file_is_checked_like_an_archive() {
+    let (mut pack, _) = fixture();
+    pack.loose = true;
+    let content = b"test payload".to_vec();
+    let dir = tempfile::tempdir().unwrap();
+    download(&pack, dir.path(), &Progress::default(), &Full(content.clone())).unwrap();
+    assert!(pack.files[0].valid(dir.path()));
+    for wrong in [b"test payl0ad".to_vec(), [content.clone(), content].concat()] {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(download(&pack, dir.path(), &Progress::default(), &Full(wrong)).is_err());
         assert!(!pack.files[0].valid(dir.path()));
     }
 }

@@ -1,6 +1,7 @@
 //! Download into a private file, verify before opening the ZIP, then use the regular staged import.
 //! A source is recorded inside the installation so it also travels with the backup and restore.
 
+use crate::i18n::t;
 use anyhow::{Context, Result, ensure};
 use blackbox_modding::host::{MANIFEST_FILE, Manifest};
 use sha2::{Digest, Sha256};
@@ -17,7 +18,6 @@ use crate::{job::Progress, mod_files, safe_path};
 const MARKER: &str = ".nfsmw-source";
 const MAX_FILES: usize = 10_000;
 const MAX_UNPACKED: u64 = 1024 * MIB;
-const CODE: &str = "Contains program code, install by hand.";
 
 pub fn origin(dir: &Path) -> Option<String> {
     let file = dir.join(MARKER);
@@ -52,12 +52,12 @@ fn inspect(folder: &Path, progress: &Progress) -> Result<()> {
         let entry = entry?;
         let path = entry.path();
         let kind = entry.file_type()?;
-        ensure!(!kind.is_symlink(), "Links are not accepted");
+        ensure!(!kind.is_symlink(), t!("package-links"));
         if kind.is_dir() {
             inspect(&path, progress)?;
             continue;
         }
-        ensure!(kind.is_file() && !native(&entry.file_name().to_string_lossy()), "{CODE}");
+        ensure!(kind.is_file() && !native(&entry.file_name().to_string_lossy()), t!("package-has-code"));
         let mut bytes = [0u8; 4];
         let mut file = File::open(&path)?;
         let n = file.metadata()?.len().min(4) as usize;
@@ -66,7 +66,7 @@ fn inspect(folder: &Path, progress: &Progress) -> Result<()> {
             !bytes.starts_with(b"MZ")
                 && &bytes != b"\x7fELF"
                 && !matches!(u32::from_be_bytes(bytes), 0xfeedface | 0xfeedfacf | 0xcefaedfe | 0xcffaedfe),
-            "{CODE}"
+            t!("package-has-code")
         );
     }
     Ok(())
@@ -76,7 +76,7 @@ impl Install {
     fn download(&self, source: &dyn net::Fetch, progress: &Progress, output: &mut File) -> Result<()> {
         let item = &self.entry;
         item.check()?;
-        ensure!(!item.blocked(), "{CODE}");
+        ensure!(!item.blocked(), t!("package-has-code"));
         net::check(progress)?;
         let (url, asset) = match &item.release {
             Some(release) => (
@@ -99,16 +99,13 @@ impl Install {
             if n == 0 {
                 break;
             }
-            remaining = remaining.checked_sub(n as u64).context("Download exceeds its declared size")?;
+            remaining = remaining.checked_sub(n as u64).with_context(|| t!("package-oversize"))?;
             hash.update(&buf[..n]);
             output.write_all(&buf[..n])?;
             progress.add(n as u64);
         }
-        ensure!(remaining == 0, "Download was cut short");
-        ensure!(
-            format!("{:x}", hash.finalize()).eq_ignore_ascii_case(&item.sha256),
-            "SHA-256 mismatch. Nothing installed."
-        );
+        ensure!(remaining == 0, t!("package-short"));
+        ensure!(format!("{:x}", hash.finalize()).eq_ignore_ascii_case(&item.sha256), t!("package-sha"));
         output.flush()?;
         Ok(())
     }
@@ -126,8 +123,8 @@ impl Install {
             let raw = file.name()?.replace('\\', "/");
             let rel = safe_path::relative(&raw).context("Unsafe archive path")?;
             ensure!(rel.components().count() <= 24 && raw.len() <= 600, "Path too deep");
-            ensure!(!file.is_symlink() && !file.encrypted(), "Links and encrypted files are not allowed");
-            ensure!(!native(&raw), "{CODE}");
+            ensure!(!file.is_symlink() && !file.encrypted(), t!("package-links-encrypted"));
+            ensure!(!native(&raw), t!("package-has-code"));
             let top = rel.components().next().context("Missing mod folder")?.as_os_str();
             ensure!(root.get_or_insert_with(|| top.to_owned()).as_os_str() == top, "Expected one mod folder");
             if file.is_dir() {
@@ -145,11 +142,8 @@ impl Install {
         let mut found = mod_files::look(path)?;
         ensure!(found.len() == 1, "Expected one mod");
         let found = found.pop().context("Missing mod")?;
-        ensure!(
-            found.id == self.entry.id && found.version == self.entry.version,
-            "Mod ID or version differs from the index"
-        );
-        ensure!(!found.has_code, "{CODE}");
+        ensure!(found.id == self.entry.id && found.version == self.entry.version, t!("package-differs"));
+        ensure!(!found.has_code, t!("package-has-code"));
         Ok(found)
     }
 
@@ -161,15 +155,15 @@ impl Install {
         progress: &Progress,
     ) -> Result<()> {
         let now = existing.map(|(dir, m)| (m.version.to_string(), origin(dir)));
-        ensure!(now == self.previous, "Installed copy changed. Review it again before replacing.");
+        ensure!(now == self.previous, t!("package-installed-changed"));
         let doc: toml::Table = fs::read_to_string(staged.join(MANIFEST_FILE))?.parse()?;
-        ensure!(!doc.contains_key("library"), "{CODE}");
+        ensure!(!doc.contains_key("library"), t!("package-has-code"));
         if let Some(alternative) = &self.alternative {
-            ensure!(existing.is_none(), "This mod was installed while you were browsing. Review it again.");
+            ensure!(existing.is_none(), t!("package-installed-meanwhile"));
             alternative.check(staged, &self.entry)?;
         }
         inspect(staged, progress)?;
-        let mut marker = File::create_new(staged.join(MARKER)).context("Reserved source file in package")?;
+        let mut marker = File::create_new(staged.join(MARKER)).with_context(|| t!("package-reserved"))?;
         write!(marker, "https://github.com/{}", self.snapshot.repo.slug)?;
         net::check(progress)
     }

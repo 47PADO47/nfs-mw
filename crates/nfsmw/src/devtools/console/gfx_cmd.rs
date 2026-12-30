@@ -67,6 +67,7 @@ fn capability_lines(caps: &Capabilities) -> Vec<String> {
         format!("  soft shadows:  {}", yes_no(caps.soft_shadows)),
         format!("  ambient AO:    {}", yes_no(caps.ambient_occlusion)),
         format!("  ray tracing:   {ray_tracing}"),
+        format!("  anti-lag 2:    {}", yes_no(caps.anti_lag)),
         format!("  render scale:  {:.2} to {:.2}", caps.render_scale.0, caps.render_scale.1),
         format!("  BC textures:   {}", yes_no(caps.compressed_bc)),
         format!("  max anisotropy: {}x", caps.max_texture_anisotropy),

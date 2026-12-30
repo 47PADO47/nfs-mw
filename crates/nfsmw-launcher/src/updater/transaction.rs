@@ -1,6 +1,7 @@
 //! Never rename the live launcher out of the way. A copy of the running version
 //! waits for it to exit and atomically overwrites it last. A journal survives a power loss.
 use super::package::{self, FILES, GAME, LAUNCHER, MANIFEST, Manifest, hash, plain};
+use crate::i18n::t;
 use crate::play::without_terminal;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -93,7 +94,7 @@ fn game_guard(root: &Path) -> Result<File> {
         options.share_mode(1 | 4);
     }
     plain(&root.join(GAME), false)?;
-    options.open(root.join(GAME)).context("Close the game before updating.")
+    options.open(root.join(GAME)).with_context(|| t!("update-close-game"))
 }
 
 fn lock(root: &Path) -> Result<File> {
@@ -102,7 +103,7 @@ fn lock(root: &Path) -> Result<File> {
         plain(&path, false)?;
     }
     let file = OpenOptions::new().create(true).truncate(false).read(true).write(true).open(path)?;
-    file.try_lock().context("Another update is in progress.")?;
+    file.try_lock().with_context(|| t!("update-busy"))?;
     Ok(file)
 }
 
@@ -113,7 +114,7 @@ pub struct Prepared {
 
 pub fn stage(root: &Path) -> Result<TempDir> {
     game_guard(root)?;
-    ensure!(!root.join(PENDING).try_exists()?, "Restart the launcher to finish the previous update.");
+    ensure!(!root.join(PENDING).try_exists()?, t!("update-restart"));
     Ok(tempfile::Builder::new().prefix(PREFIX).rand_bytes(12).tempdir_in(root)?)
 }
 
@@ -143,16 +144,16 @@ impl Prepared {
     pub fn handoff(self) -> Result<()> {
         let root = self.dir.path().parent().context("No install folder")?;
         let exe = self.dir.path().join("old").join(LAUNCHER);
-        ensure!(hash(&exe)? == hash(&std::env::current_exe()?)?, "Please start the installed launcher.");
+        ensure!(hash(&exe)? == hash(&std::env::current_exe()?)?, t!("update-start-installed"));
         let mut cmd = Command::new(exe);
         cmd.arg(WORKER).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut child = without_terminal(&mut cmd).spawn()?;
-        let mut pipe = child.stdin.take().context("Cannot start the update")?;
+        let mut pipe = child.stdin.take().with_context(|| t!("update-cannot-start"))?;
         writeln!(pipe, "{}", serde_json::to_string(&self.record)?)?;
         drop(pipe);
         let mut ok = [0];
         child.stdout.take().context("No reply")?.read_exact(&mut ok)?;
-        ensure!(ok == [1], "The update could not start.");
+        ensure!(ok == [1], t!("update-not-started"));
         let _ = self.dir.keep();
         Ok(())
     }
@@ -161,7 +162,7 @@ impl Prepared {
 fn install(root: &Path, record: &Record) -> Result<()> {
     let new = root.join(&record.folder).join("new");
     plain(&new, true)?;
-    ensure!(hash(&new.join(MANIFEST))? == record.after, "The package changed.");
+    ensure!(hash(&new.join(MANIFEST))? == record.after, t!("update-package-changed"));
     let manifest = Manifest::read(&new)?;
     manifest.verify(&new)?;
     game_guard(root)?;
@@ -275,7 +276,7 @@ fn launch(root: &Path, trial: bool) -> Result<Child> {
 fn switch(root: &Path, record: &Record) -> Result<()> {
     let start = Instant::now();
     while OpenOptions::new().write(true).open(root.join(LAUNCHER)).is_err() {
-        ensure!(start.elapsed() < Duration::from_secs(30), "Close the other launcher window.");
+        ensure!(start.elapsed() < Duration::from_secs(30), t!("update-close-launcher"));
         std::thread::sleep(Duration::from_millis(100));
     }
     install(root, record)?;
@@ -289,12 +290,12 @@ fn switch(root: &Path, record: &Record) -> Result<()> {
             return Ok(());
         }
         if child.try_wait()?.is_some() {
-            bail!("The new launcher could not open.")
+            bail!(t!("update-new-not-opened"))
         }
         if since.elapsed() > Duration::from_secs(45) {
             child.kill()?;
             child.wait()?;
-            bail!("The new launcher did not respond.")
+            bail!(t!("update-new-silent"))
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -314,7 +315,7 @@ pub fn worker() -> Result<()> {
     record.validate(root)?;
     ensure!(old == root.join(&record.folder).join("old") && exe == old.join(LAUNCHER), "Invalid update worker");
     let guard = lock(root)?;
-    ensure!(!root.join(PENDING).try_exists()?, "Another update is in progress");
+    ensure!(!root.join(PENDING).try_exists()?, t!("update-busy-short"));
     plain(old, true)?;
     let manifest = Manifest::read(old)?;
     manifest.verify(old)?;

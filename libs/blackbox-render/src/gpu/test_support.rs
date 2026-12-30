@@ -16,6 +16,11 @@ pub(super) fn test_api() -> Backend {
     name.parse().unwrap_or_else(|e| panic!("BLACKBOX_TEST_API: {e}"))
 }
 
+/// Whether the renderer has ray queries on the API the tests use, given a GPU that can do them.
+pub(super) fn api_has_rays() -> bool {
+    matches!(test_api(), Backend::Vulkan | Backend::Dx12)
+}
+
 pub(super) fn options() -> RendererOptions {
     let fallback = std::env::var("BLACKBOX_GPU_FALLBACK").is_ok_and(|v| !v.is_empty() && v != "0");
     RendererOptions { backend: test_api(), vsync: false, force_fallback_adapter: fallback, pipeline_cache_dir: None }

@@ -6,9 +6,7 @@ use glam::{Mat4, Quat, Vec3};
 #[test]
 #[ignore = "Vulkan RT GPU diagnostic"]
 fn shadow_budget_probe() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _gpu = test_support::serial();

@@ -3,6 +3,9 @@ use super::{
     theme,
     widgets::{self, Mark, Tone},
 };
+use crate::i18n::t;
+use nfsmw_config::settings::card::Card;
+
 use crate::{
     app::App,
     job::{Job, take},
@@ -19,14 +22,17 @@ enum Action {
 }
 struct Outcome {
     state: State,
+    /// The FSR 4 button also fetches the Direct3D 12 files.
+    directx: State,
     result: anyhow::Result<Option<String>>,
 }
 
 pub struct GraphicsFiles {
-    checking: Option<Job<(Adapter, State, State)>>,
+    checking: Option<Job<(Adapter, State, State, State)>>,
     adapter: Adapter,
     nvidia: State,
     directx: State,
+    amd: State,
     work: Option<(Kit, Action, Job<Outcome>)>,
     terms: Option<(Kit, String)>,
     message: Option<(Kit, Mark, String)>,
@@ -36,18 +42,35 @@ pub struct GraphicsFiles {
 impl GraphicsFiles {
     pub fn new(ctx: &Context, root: &Path) -> Self {
         let root = root.to_owned();
-        let checking = cfg!(windows)
-            .then(|| Job::start(ctx, move |_| (vendor::detect(), Kit::Nvidia.state(&root), Kit::DirectX.state(&root))));
+        let checking = cfg!(windows).then(|| {
+            Job::start(ctx, move |_| {
+                (vendor::detect(), Kit::Nvidia.state(&root), Kit::DirectX.state(&root), Kit::Amd.state(&root))
+            })
+        });
         Self {
             checking,
             adapter: Adapter::Unknown,
             nvidia: State::Missing,
             directx: State::Missing,
+            amd: State::Missing,
             work: None,
             terms: None,
             message: None,
             closing: false,
         }
+    }
+
+    /// The card that was found, for the settings that depend on it.
+    pub fn card(&self) -> Card {
+        match self.adapter {
+            Adapter::Rtx => Card::Rtx,
+            Adapter::Radeon => Card::Radeon,
+            Adapter::Other | Adapter::Unknown => Card::Unsure,
+        }
+    }
+
+    pub fn clear_message(&mut self) {
+        self.message = None;
     }
 
     pub fn busy(&self) -> bool {
@@ -58,10 +81,11 @@ impl GraphicsFiles {
     }
 
     pub fn collect(&mut self, ctx: &Context) {
-        if let Some((adapter, nvidia, directx)) = take(&mut self.checking) {
+        if let Some((adapter, nvidia, directx, amd)) = take(&mut self.checking) {
             self.adapter = adapter;
             self.nvidia = nvidia;
             self.directx = directx;
+            self.amd = amd;
         }
         if self.work.is_some() && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::CancelClose);
@@ -78,29 +102,32 @@ impl GraphicsFiles {
             return;
         }
         let Some(done) = result else {
-            self.message = Some((kit, Mark::Caution, "Could not finish. Please try again.".into()));
+            self.message = Some((kit, Mark::Caution, t!("vendor-try-again")));
             return;
         };
+        self.directx = done.directx;
         match kit {
             Kit::Nvidia => self.nvidia = done.state,
             Kit::DirectX => self.directx = done.state,
+            Kit::Amd => self.amd = done.state,
         }
         let (mark, text) = match done.result {
             Ok(Some(terms)) => {
                 self.terms = Some((kit, terms));
                 return;
             }
-            Ok(None) if matches!(action, Action::Remove) => (Mark::Good, "Optional files removed."),
-            Ok(None) => (Mark::Good, "Ready for the next game start."),
-            Err(_) if job.progress.stopped() => (Mark::Off, "Cancelled. Nothing was installed."),
+            Ok(None) if matches!(action, Action::Remove) => (Mark::Good, t!("vendor-removed")),
+            Ok(None) if kit == Kit::Amd => (Mark::Good, t!("vendor-amd-done")),
+            Ok(None) => (Mark::Good, t!("vendor-ready")),
+            Err(_) if job.progress.stopped() => (Mark::Off, t!("vendor-cancelled")),
             Err(e) => {
                 log::warn!("{}: {e:#}", kit.label());
                 let message = match action {
-                    Action::Read => "Could not load the terms. Read the license files on the vendor’s release page.",
+                    Action::Read => t!("vendor-terms-error"),
                     Action::Install => {
-                        "Could not download or verify the files. You can play without them and try again later."
+                        t!("vendor-download-error")
                     }
-                    Action::Remove => "Could not remove the files. Close the game and check the folder.",
+                    Action::Remove => t!("vendor-remove-error"),
                 };
                 (Mark::Caution, message)
             }
@@ -124,43 +151,48 @@ impl GraphicsFiles {
             kit,
             action,
             Job::start(ctx, move |p| {
+                let kits = || kit.with_needed(Kit::DirectX.state(&root));
                 let result = match action {
-                    Action::Read => kit.terms(p).map(Some),
-                    Action::Install => kit.install(&root, p).map(|()| None),
+                    Action::Read => kits()
+                        .into_iter()
+                        .map(|kit| kit.terms(p))
+                        .collect::<anyhow::Result<Vec<_>>>()
+                        .map(|terms| Some(terms.concat())),
+                    Action::Install => kits().into_iter().try_for_each(|kit| kit.install(&root, p)).map(|()| None),
                     Action::Remove => kit.remove(&root).map(|()| None),
                 };
-                Outcome { state: kit.state(&root), result }
+                Outcome { state: kit.state(&root), directx: Kit::DirectX.state(&root), result }
             }),
         ));
     }
 
     pub fn overlay(&mut self, ui: &mut Ui) {
         if let Some((kit, action, job)) = &self.work {
-            widgets::title(ui, kit.label());
+            widgets::title(ui, kit_title(*kit));
             if matches!(action, Action::Remove) {
-                widgets::quiet(ui, "Removing files…");
+                widgets::quiet(ui, t!("vendor-removing"));
                 return;
             }
             let text = match job.progress.part() {
-                Some(part) => format!("Downloading   /   {:.0}%", part * 100.),
-                None if job.progress.phase() > 0 => "Checking files and signatures…".into(),
-                None => "Preparing…".into(),
+                Some(part) => t!("download-percent", percent = format!("{:.0}", part * 100.)),
+                None if job.progress.phase() > 0 => t!("vendor-checking"),
+                None => t!("preparing"),
             };
             widgets::strong(ui, text);
             widgets::progress(ui, job.progress.part());
             if job.progress.stopped() {
-                widgets::quiet(ui, "Cancelling…");
+                widgets::quiet(ui, t!("cancelling"));
                 return;
             }
-            if widgets::button(ui, Tone::Plain, "Cancel").clicked() {
+            if widgets::button(ui, Tone::Plain, t!("cancel")).clicked() {
                 self.close();
             }
             return;
         }
         if let Some((kit, text)) = &self.terms {
-            widgets::title(ui, "License terms");
-            widgets::strong(ui, kit.label());
-            if widgets::button(ui, Tone::Plain, "Back").clicked() {
+            widgets::title(ui, t!("vendor-terms"));
+            widgets::strong(ui, kit_title(*kit));
+            if widgets::button(ui, Tone::Plain, t!("back")).clicked() {
                 self.close();
                 return;
             }
@@ -172,12 +204,29 @@ impl GraphicsFiles {
     }
 }
 
+fn kit_title(kit: Kit) -> String {
+    match kit {
+        Kit::Nvidia => t!("vendor-nvidia"),
+        Kit::DirectX => t!("vendor-directx"),
+        Kit::Amd => t!("vendor-amd"),
+    }
+}
+
+fn download_size(kits: &[Kit]) -> String {
+    let text = format!("{:.1} MB", kits.iter().map(|kit| kit.bytes()).sum::<u64>() as f64 / 1e6);
+    match crate::i18n::current() {
+        crate::i18n::Language::En => text,
+        crate::i18n::Language::Ru => text.replace(" MB", " МБ").replace('.', ","),
+    }
+}
+
 impl App {
     pub(super) fn vendor_row(&mut self, ui: &mut Ui, kit: Kit) {
         let files = &mut self.graphics_files;
         let state = match kit {
             Kit::Nvidia => files.nvidia,
             Kit::DirectX => files.directx,
+            Kit::Amd => files.amd,
         };
         let setup = self.setup.is_some();
         if setup
@@ -185,50 +234,56 @@ impl App {
             && let Some((what, Mark::Good, _)) = &files.message
             && *what == kit
         {
-            widgets::marked(ui, Mark::Good, "NVIDIA DLSS and NVIDIA Reflex are installed.");
+            let ready = match kit {
+                Kit::Amd => t!("vendor-amd-ready"),
+                _ => t!("vendor-nvidia-ready"),
+            };
+            widgets::marked(ui, Mark::Good, ready);
         }
         if files.checking.is_some() || !kit.offered(state, files.adapter, setup) {
             return;
         }
-        widgets::section(ui, kit.label());
+        widgets::section(ui, kit_title(kit));
         if let Some((what, mark, message)) = &files.message
             && *what == kit
         {
             widgets::marked(ui, *mark, message);
         }
         if self.running.is_some() {
-            widgets::quiet(ui, "Close the game to change these files.");
+            widgets::quiet(ui, t!("vendor-close-game"));
             return;
         }
         let mut action = None;
         match state {
             State::Installed | State::Damaged => {
                 match state {
-                    State::Installed => widgets::quiet(ui, "Installed for this copy of the game."),
-                    _ => widgets::marked(ui, Mark::Caution, "The files are incomplete. Remove them to download again."),
+                    State::Installed => widgets::quiet(ui, t!("vendor-installed")),
+                    _ => widgets::marked(ui, Mark::Caution, t!("vendor-incomplete")),
                 }
-                if widgets::button_sized(ui, Tone::Plain, "Remove files", 15.).clicked() {
+                if widgets::button_sized(ui, Tone::Plain, t!("vendor-remove"), 15.).clicked() {
                     action = Some(Action::Remove);
                 }
             }
             State::Missing => {
                 if kit == Kit::Nvidia && files.adapter == Adapter::Unknown {
-                    widgets::quiet(ui, "Requires an NVIDIA RTX card. We couldn’t check your graphics card.");
+                    widgets::quiet(ui, t!("vendor-gpu-unknown"));
                 }
-                widgets::quiet(
-                    ui,
-                    format!("Optional   /   {}   /   Downloaded from {} on GitHub", kit.size(), kit.vendor()),
-                );
+                let kits = kit.with_needed(files.directx);
+                let vendors = kits.iter().map(|kit| kit.vendor()).collect::<Vec<_>>().join(", ");
+                widgets::quiet(ui, t!("vendor-download-details", size = download_size(&kits), vendor = vendors));
+                if kit == Kit::Amd {
+                    widgets::quiet(ui, t!("vendor-amd-note"));
+                }
                 ui.horizontal_wrapped(|ui| {
-                    if widgets::button_sized(ui, Tone::Main, "Accept licenses and download", 15.).clicked() {
+                    if widgets::button_sized(ui, Tone::Main, t!("vendor-accept"), 15.).clicked() {
                         action = Some(Action::Install);
                     }
-                    if ui.link(RichText::new("Read license terms").font(theme::strong(15.))).clicked() {
+                    if ui.link(RichText::new(t!("vendor-read")).font(theme::strong(15.))).clicked() {
                         action = Some(Action::Read);
                     }
                 });
                 if files.message.as_ref().is_some_and(|(k, mark, _)| *k == kit && matches!(mark, Mark::Caution)) {
-                    ui.hyperlink_to("Vendor release and license files", kit.page());
+                    ui.hyperlink_to(t!("vendor-release"), kit.page());
                 }
             }
             State::Supplied => return,

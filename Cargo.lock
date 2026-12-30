@@ -4782,6 +4782,7 @@ dependencies = [
  "anyhow",
  "blackbox-chunk",
  "blackbox-hash",
+ "blackbox-i18n",
  "blackbox-modding",
  "blackbox-tpk",
  "disc-image",

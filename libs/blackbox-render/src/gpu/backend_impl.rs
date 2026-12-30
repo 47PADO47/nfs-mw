@@ -182,36 +182,16 @@ impl RenderBackend for Renderer {
         [width, height]
     }
     fn begin_latency_frame(&mut self, settings: blackbox_gfx::LatencySettings) -> bool {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            let output_changed = (self.presentation.request.generated_frames > 0) != (settings.generated_frames > 0);
-            let pacing = self.presentation.begin(settings);
-            if output_changed {
-                self.refresh_display(true);
-            }
-            return pacing;
-        }
-        let _ = settings;
-        false
+        self.begin_latency(settings)
     }
     fn end_latency_simulation(&mut self) {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            self.presentation.render_start();
-        }
+        self.latency_simulated();
     }
     fn latency_input(&mut self) {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            self.presentation.marker(7);
-        }
+        self.latency_input_read();
     }
     fn latency_status(&self) -> blackbox_gfx::LatencyStatus {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            return self.presentation.status;
-        }
-        Default::default()
+        self.current_latency()
     }
 
     fn set_vsync(&mut self, vsync: bool) {

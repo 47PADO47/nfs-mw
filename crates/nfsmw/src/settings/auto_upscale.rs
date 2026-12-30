@@ -109,8 +109,9 @@ mod tests {
             auto().with_upscaler(&caps).upscaler
         };
         assert_eq!(taken(&[]), UpscaleMode::Dlss);
-        assert_eq!(taken(&[Upscaler::Dlss]), UpscaleMode::Fsr3);
-        assert_eq!(taken(&[Upscaler::Dlss, Upscaler::Fsr3]), UpscaleMode::Off);
+        assert_eq!(taken(&[Upscaler::Dlss]), UpscaleMode::Fsr4);
+        assert_eq!(taken(&[Upscaler::Dlss, Upscaler::Fsr4]), UpscaleMode::Fsr3);
+        assert_eq!(taken(&[Upscaler::Dlss, Upscaler::Fsr4, Upscaler::Fsr3]), UpscaleMode::Off);
         let own = Settings { upscaler: UpscaleMode::Dlss, ..auto() };
         assert_eq!(own.with_upscaler(&test_caps::native()).upscaler, UpscaleMode::Dlss, "a choice stays");
     }

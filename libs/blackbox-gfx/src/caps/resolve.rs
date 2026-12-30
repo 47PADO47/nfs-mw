@@ -5,7 +5,7 @@
 //! 1. The request is sanitised (clamped) first, silently.
 //! 2. A tone-mapping curve or bloom the renderer lacks is turned off.
 //! 3. An unavailable upscaler falls back along `fsr4 > fsr3 > fsr1 > bilinear > off` and
-//!    `dlss > fsr3 > fsr1 > bilinear > off`. `auto` is not a fallback: it takes `dlss > fsr3 > off`, and says nothing.
+//!    `dlss > fsr3 > fsr1 > bilinear > off`. `auto` is not a fallback: it takes `dlss > fsr4 > fsr3 > off`, and says nothing.
 //! 4. A temporal upscaler (FSR 3, FSR 4, DLSS) replaces anti-aliasing: it is turned off, with a downgrade
 //!    saying so. Otherwise an unavailable method falls back: `taa > fxaa > off`, `smaa > fxaa > off`.
 //! 5. The render scale: a requested temporal upscaler lets its quality mode decide; `Upscaler::Off` draws
@@ -144,7 +144,7 @@ fn upscaler_chain(requested: Upscaler) -> &'static [Upscaler] {
         Fsr3 => &[Fsr3, Fsr1, Bilinear, Off],
         Fsr4 => &[Fsr4, Fsr3, Fsr1, Bilinear, Off],
         Dlss => &[Dlss, Fsr3, Fsr1, Bilinear, Off],
-        Auto => &[Dlss, Fsr3, Off],
+        Auto => &[Dlss, Fsr4, Fsr3, Off],
     }
 }
 

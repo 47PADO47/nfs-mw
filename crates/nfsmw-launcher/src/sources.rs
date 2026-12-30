@@ -151,10 +151,6 @@ impl Entry {
         self.code || self.library.is_some()
     }
 
-    pub fn category_name(&self) -> &'static str {
-        Category::parse(&self.category).unwrap_or_default().label()
-    }
-
     pub fn comparison(&self, installed: &str) -> Option<std::cmp::Ordering> {
         Some(Version::parse(&self.version).ok()?.cmp_precedence(&Version::parse(installed).ok()?))
     }

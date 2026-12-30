@@ -1,4 +1,5 @@
 //! A Windows release is flat. Only these files ever enter the game folder.
+use crate::i18n::t;
 use crate::job::Progress;
 use anyhow::{Context, Result, ensure};
 use semver::Version;
@@ -89,8 +90,7 @@ impl Manifest {
             let path = dir.join(&entry.name);
             ensure!(
                 plain(&path, false)? == entry.size && hash(&path)? == entry.sha256,
-                "The copy of {} did not pass verification.",
-                entry.name
+                t!("update-copy-failed", name = entry.name.as_str())
             );
         }
         Ok(())
@@ -132,7 +132,7 @@ pub fn copy(input: impl Read, out: &mut File, size: u64, progress: &Progress) ->
     let mut buf = [0; 65536];
     let mut done = 0;
     loop {
-        ensure!(!progress.stopped(), "Update cancelled.");
+        ensure!(!progress.stopped(), t!("update-cancelled"));
         let n = input.read(&mut buf)?;
         if n == 0 {
             break;
@@ -142,7 +142,7 @@ pub fn copy(input: impl Read, out: &mut File, size: u64, progress: &Progress) ->
         out.write_all(&buf[..n])?;
         progress.add(n as u64);
     }
-    ensure!(done == size, "Download was interrupted.");
+    ensure!(done == size, t!("update-interrupted"));
     out.sync_all()?;
     Ok(())
 }

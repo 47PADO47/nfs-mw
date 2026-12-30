@@ -1,5 +1,6 @@
 //! Resolve a selection against this snapshot and the installed library, before asking for consent.
 use super::{Alternative, Entry, Install, Listing};
+use crate::i18n::t;
 use crate::library::{Item, Library};
 use nfsmw_config::modding::other_games::{KNOWN, Place};
 use semver::{Version, VersionReq};
@@ -70,6 +71,15 @@ pub struct Catalog<'a> {
     pub setup: Option<&'a crate::choices::SetupGames>,
 }
 
+/// A game's name where there is little room.
+pub fn game_name(id: &str) -> &str {
+    match id {
+        "nfsc" => "Carbon",
+        "nfsmw2012" => "Most Wanted (2012)",
+        other => other,
+    }
+}
+
 fn satisfies(requirement: &str, version: &str) -> bool {
     VersionReq::parse(requirement).is_ok_and(|req| Version::parse(version).is_ok_and(|v| req.matches(&v)))
 }
@@ -82,12 +92,7 @@ impl Catalog<'_> {
         let mut needs = entry.installs.keys().map(String::as_str).chain(palmont.then_some("nfsc"));
         let id = needs
             .find(|id| !games.selected(id) || !self.places.iter().any(|p| p.game.id == *id && p.found().is_some()))?;
-        let name = match id {
-            "nfsc" => "Carbon",
-            "nfsmw2012" => "Most Wanted (2012)",
-            other => other,
-        };
-        Some(format!("Needs {name}"))
+        Some(t!("mod-needs", name = game_name(id)))
     }
 
     pub fn available_marks(&self, marks: &Selection) -> Selection {
@@ -110,13 +115,13 @@ impl Catalog<'_> {
                 return Err(reason);
             }
             if entry.blocked() {
-                return Err(format!("{} contains code.", entry.name));
+                return Err(t!("sources-entry-code", name = &entry.name));
             }
             let alternative =
                 entry.installed(self.library).is_none().then(|| entry.alternative(self.library)).flatten();
             for old in &self.library.items {
                 if entry.conflict(old) && alternative.is_none_or(|a| a.row.id != old.row.id) {
-                    return Err(format!("Conflicts with {}.", old.row.title));
+                    return Err(t!("sources-conflict", name = &old.row.title));
                 }
             }
             for (id, requirement) in &entry.dependencies {
@@ -126,7 +131,12 @@ impl Catalog<'_> {
                     continue;
                 }
                 let Some(dep) = entries.iter().position(|e| e.id == *id) else {
-                    return Err(format!("{} needs {id} {requirement}.", entry.name));
+                    return Err(t!(
+                        "sources-entry-dependency",
+                        name = &entry.name,
+                        id = id,
+                        version = requirement.to_string()
+                    ));
                 };
                 included.insert(entries[dep].id.as_str(), dep);
                 pending.push(dep);
@@ -141,13 +151,13 @@ impl Catalog<'_> {
                 if let Some(&other) = included.get(id.as_str())
                     && entry.conflicts_with(id, &entries[other].version)
                 {
-                    return Err(format!("{} conflicts with {}.", entry.name, entries[other].name));
+                    return Err(t!("sources-entry-conflict", name = &entry.name, other = &entries[other].name));
                 }
             }
             for (id, req) in &entry.dependencies {
                 let Some(&dep) = included.get(id.as_str()) else { continue };
                 if !satisfies(req, &entries[dep].version) {
-                    return Err(format!("{} needs {id} {req}.", entry.name));
+                    return Err(t!("sources-entry-dependency", name = &entry.name, id = id, version = req.to_string()));
                 }
                 edges.entry(dep).or_default().push(n);
                 counts[n] += 1;
@@ -166,7 +176,7 @@ impl Catalog<'_> {
             next += 1;
         }
         if order.len() != pending.len() {
-            return Err("These mods need each other in a loop.".into());
+            return Err(t!("sources-cycle"));
         }
         Ok(Selection { roots, order, needed_by })
     }
@@ -175,7 +185,7 @@ impl Catalog<'_> {
         let mut roots = marks.roots.clone();
         if marks.order.contains(&n) {
             if let Some(&parent) = marks.needed_by.get(&n) {
-                return Err(format!("Needed by {}. Unmark it first.", self.list.mods[parent].name));
+                return Err(t!("sources-unmark-parent", name = &self.list.mods[parent].name));
             }
             roots.retain(|&i| i != n);
             *marks = self.resolve(roots)?;
@@ -194,7 +204,7 @@ impl Catalog<'_> {
             }
             let item = &self.list.mods[n];
             if item.status(self.library) == Status::Installed {
-                skipped.insert(n, "Already installed".into());
+                skipped.insert(n, t!("sources-already-installed"));
                 continue;
             }
             let mut roots = marks.roots.clone();
@@ -213,11 +223,11 @@ impl Catalog<'_> {
                 }
                 let candidate = &self.list.mods[added];
                 if let Some(game) = candidate.missing_game(self.places) {
-                    reason = Some(format!("Set up {game} first."));
+                    reason = Some(t!("sources-setup-game", name = game));
                     break;
                 }
                 if let Some(old) = self.library.items.iter().find(|i| candidate.conflict(i)) {
-                    reason = Some(format!("Conflicts with {}.", old.row.title));
+                    reason = Some(t!("sources-conflict", name = &old.row.title));
                     break;
                 }
             }

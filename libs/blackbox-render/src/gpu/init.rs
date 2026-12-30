@@ -223,7 +223,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         adapter.limits().max_sampled_textures_per_shader_stage.min(SAMPLED_TEXTURES);
     // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
     limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
-    let possible = info.backend == wgpu::Backend::Vulkan
+    let possible = matches!(info.backend, wgpu::Backend::Vulkan | wgpu::Backend::Dx12)
         && adapter.limits().max_bind_groups >= 5
         && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
         && adapter.limits().max_binding_array_elements_per_shader_stage >= super::ray_reflections::DETAIL_SLOTS
@@ -237,7 +237,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         limits.max_binding_array_elements_per_shader_stage = super::ray_reflections::DETAIL_SLOTS;
         // The wet-road RT pass binds its scene's two textures beside the 20 of the normal material and receiver groups.
         limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
-        log::info!("Vulkan hardware reflection ray queries enabled");
+        log::info!("hardware ray queries enabled");
     }
     if adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) {
         // The compute limits the optional AO pass and the FSR 3 upscaler need, as far as the adapter has them.
@@ -368,6 +368,22 @@ fn assemble(
         api != GraphicsApi::Gl && hdr_format == targets::HDR_FORMAT && supports_temporal(&device.limits()),
     );
 
+    // FSR 4 takes the same HDR colour, depth and motion vectors as the FSR 3 port.
+    #[cfg(windows)]
+    let ffx = match caps.upscalers.contains(blackbox_gfx::Upscaler::Fsr3) {
+        true => super::ffx::Runtime::load(&adapter_info, &device),
+        false => None,
+    };
+    #[cfg(windows)]
+    if ffx.is_some() {
+        caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
+    }
+    #[cfg(windows)]
+    let anti_lag = super::antilag::AntiLag::new(&adapter_info, &device);
+    #[cfg(windows)]
+    {
+        caps.anti_lag = anti_lag.is_some();
+    }
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
         caps.max_texture_anisotropy = 1;
     }
@@ -432,6 +448,10 @@ fn assemble(
         render_scale: DEFAULT_RENDER_SCALE,
         upscale: Default::default(),
         temporal: Default::default(),
+        #[cfg(windows)]
+        ffx,
+        #[cfg(windows)]
+        anti_lag,
         shared,
         pipelines,
         builder: Default::default(),

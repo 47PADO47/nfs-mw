@@ -114,6 +114,17 @@ GPUOpen-LibrariesAndSDKs/FidelityFX-SDK — https://github.com/GPUOpen-Libraries
   for the bindings. The MIT notice is kept at the top of every file in libs/fsr3-wgpu/src/shaders/. The
   upstream files are not vendored; the list is in libs/fsr3-wgpu/README.md.
 
+GPUOpen-LibrariesAndSDKs/FidelityFX-SDK — https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK — MIT
+  Copyright (C) 2026 Advanced Micro Devices, Inc. (ffx_api.h, ffx_api_types.h, ffx_upscale.h, ffx_api_dx12.h)
+  Tag v2.4.0. The declarations the FSR 4 upscaler needs, rewritten in Rust in
+  libs/blackbox-render/src/gpu/ffx/api.rs, which keeps the MIT notice. AMD's signed DLLs are not part of this
+  repository: a player puts amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll next to the game.
+
+GPUOpen-LibrariesAndSDKs/AntiLag2-SDK — https://github.com/GPUOpen-LibrariesAndSDKs/AntiLag2-SDK — MIT
+  Copyright (c) 2024 Advanced Micro Devices, Inc.
+  Tag v2.0.0a. The Direct3D 12 part of ffx_antilag2_dx12.h rewritten in Rust in
+  libs/blackbox-render/src/gpu/antilag.rs, which keeps the MIT notice. The header is not vendored.
+
 gfx-rs/wgpu — https://github.com/gfx-rs/wgpu — MIT OR Apache-2.0
   Copyright (c) 2025 The gfx-rs developers
   vendor/wgpu-hal is the published crate wgpu-hal 30.0.1 with pull request 11000 applied; vendor/README.md lists the

@@ -1,8 +1,9 @@
-# Vulkan reflection prototype
+# Ray-traced reflection prototype
 
-Opt in before renderer creation with `BLACKBOX_RT_REFLECTIONS=1` and select Vulkan.
+Opt in before renderer creation with `BLACKBOX_RT_REFLECTIONS=1` and select Vulkan or DX12.
+DX12 has been tried on a Radeon RX 9070 XT only.
 Requires wgpu 30 experimental ray-query support on the selected adapter. Unsupported
-devices and DX12 retain the existing reflections. Original PC rendering stays
+devices retain the existing reflections. Original PC rendering stays
 independent. This is an Enhanced material prototype, not a denoiser or full path tracer.
 
 Ordinary scenery and capture pipelines have no RT bindings. The wet-road redraw

@@ -7,9 +7,7 @@ use glam::{Mat4, Vec3};
 #[test]
 #[ignore = "requires Vulkan RT and BLACKBOX_RT_REFLECTIONS=1"]
 fn car_rt_reflects_hidden_geometry_on_opaque_and_glass_and_keeps_rough_and_original() {
-    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1")
-        || test_support::test_api() != crate::Backend::Vulkan
-    {
+    if std::env::var("BLACKBOX_RT_REFLECTIONS").as_deref() != Ok("1") || !test_support::api_has_rays() {
         return;
     }
     let _gpu = test_support::serial();

@@ -25,7 +25,7 @@ pub enum Upscaler {
     Fsr4,
     /// NVIDIA DLSS Super Resolution: temporal, RTX GPUs under Vulkan.
     Dlss,
-    /// The best temporal upscaler the renderer has, or none: DLSS, else FSR 3, else [`Off`](Self::Off). Only a request:
+    /// The best temporal upscaler the renderer has, or none: DLSS, else FSR 4, else FSR 3, else [`Off`](Self::Off). Only a request:
     /// `resolve` puts one of the others in its place, and no renderer lists it.
     Auto,
 }
