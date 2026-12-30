@@ -101,3 +101,48 @@ fn a_section_read_coarse_is_the_whole_one_with_the_finest_levels_left_in_the_fil
     drop(file);
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn stripped_section_keeps_scroll_records_from_each_pack_without_pixels() {
+    let (mut bytes, section) = stream([&[texture("A", 512, 512)], &[texture("B", 64, 64)]]);
+    let start = section.file_offset as usize;
+    let id = blackbox_chunk::ids::TEXTURE_PACK_INFO_TEXTURES;
+    let tables = blackbox_chunk::find_all(&bytes[start..], id);
+    let records: Vec<_> = tables.iter().map(|t| start + t.offset + HEADER as usize).collect();
+    assert_eq!(records.len(), 2);
+    for (record, speed) in records.into_iter().zip([512i16, -256]) {
+        bytes[record + 0x52] = 1;
+        bytes[record + 0x5c..record + 0x5e].copy_from_slice(&speed.to_le_bytes());
+    }
+    let full = blackbox_tpk::read_texture_scrolls(&bytes[start..]);
+    assert_eq!(full.iter().map(|s| s.speed[1]).collect::<Vec<_>>(), [0.5, -0.25]);
+    let (thin, packs) = without_packs(&mut std::io::Cursor::new(&bytes), &section).unwrap().unwrap();
+    assert_eq!(packs.len(), 2);
+    assert_eq!(thin.len() % SECTION_ALIGN as usize, (bytes.len() - start) % SECTION_ALIGN as usize);
+    assert!(blackbox_tpk::read_texture_packs(&thin).unwrap().is_empty());
+    assert_eq!(blackbox_tpk::read_texture_scrolls(&thin), full);
+}
+
+#[test]
+#[ignore = "requires installed track texture packs"]
+fn installed_shared_animation_metadata_survives_streaming() {
+    use crate::world::{DEFAULT_TRACK, WorldIndex, load_section};
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let index = WorldIndex::open(&dir, DEFAULT_TRACK).unwrap();
+    let i = index.by_name("Y0").unwrap();
+    let section = &index.sections[i];
+    let path: Arc<Path> = dir.resolve(&index.stream_file).unwrap().into();
+    let mut file = dir.open_file(&index.stream_file).unwrap();
+    let coarse = load(&mut file, &path, i, section, &|_, _| true).unwrap().expect("plain shared packs");
+    let full = load_section(&mut file, i, section).unwrap();
+    assert!(!full.anims.is_empty() && !full.scrolls.is_empty());
+    assert_eq!(coarse.anims, full.anims);
+    assert_eq!(coarse.scrolls, full.scrolls);
+    // At 8.8 seconds the waterfall has wrapped eight times. The other water also changes frame.
+    let phase = |name| {
+        let hash = blackbox_hash::bstring_hash(name);
+        coarse.scrolls.iter().find(|s| s.name_hash == hash).unwrap().offset(8.8)
+    };
+    assert_eq!(phase("TRN_WATERFALL_A"), [0.0, 0.25]);
+    assert_eq!(phase("ANM_WATERA_"), [0.34375, -0.06875]);
+}

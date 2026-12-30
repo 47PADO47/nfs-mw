@@ -21,9 +21,20 @@ activity marker band texture, uses smooth mode with S and T speeds of 960 and
 the shared materials as resident section records do.
 
 Texture scrolling runs with the world animation clock and preserves the
-texture's normal sampling, filtering and mipmaps. Plain PC texture packs in
-resident world sections are the initial scope. Compressed packs, alternate
-material families and exact cross-platform behavior need separate validation.
+texture's normal sampling, filtering and mipmaps. When reading a plain shared
+pack with the finest levels deferred, keep the texture info alongside the
+non-pixel chunks. The scroll list must be identical to a whole read, even
+when no mip levels of a particular texture are deferred. Keep the separate
+frame sequences and their original timing. A texture can do both, as the
+water sequence does.
+
+The street fountain in D16 also uses `TRN_WATERFALL_A`.
+Its water is part of the D56 terrain, with the ordinary world effect. Its
+animation comes from the shared Y0 pack. No special fountain material or
+projected image is needed.
+
+Compressed packs, alternate material families and exact cross-platform
+behavior need separate validation.
 
 NFS: Carbon's packs are of a later version, whose records hold the same fields
 at other places: the mode at 0x36, the step at 0x3c and the speeds at
