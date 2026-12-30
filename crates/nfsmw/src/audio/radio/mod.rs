@@ -27,16 +27,19 @@ use nfsmw_data::music::Song;
 pub use backend::{Backend, Files, Player};
 pub use commands::command;
 pub use controls::Control;
-pub use custom::Library;
+#[cfg(test)]
+use custom::Library;
+pub(crate) use custom::catalog;
 pub use glue::RadioSlot;
 pub use playlist::{Mode, Playlist, Random};
 pub use state::NowPlaying;
 use state::Playing;
 use stream::StreamData;
 
+#[cfg(test)]
 use crate::settings::CustomMusic;
 use crate::settings::eatrax::Jukebox;
-use custom::{Custom, CustomTrack, Source};
+use custom::{Custom, Source};
 
 /// Which play list is in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,15 +268,11 @@ impl Radio {
 
     /// Start custom track `n` on `music`, replacing the one on the air. Its fade is the config's `fade_ms`.
     fn start_custom(&mut self, n: usize, music: &mut impl Player) -> Result<(), String> {
-        let track: CustomTrack = self.custom.track(n).ok_or_else(|| format!("no custom track {n}"))?.clone();
-        let opened = custom::open(&track.path)?;
-        let caption = custom::caption(&track, &opened.tags);
-        let length_secs = opened.length_secs.or(track.length_secs).unwrap_or(0.0);
-        let handle = music.play(StreamData { blocks: opened.blocks, sample_rate: opened.sample_rate })?;
+        let track = self.custom.library.tracks.get(n).ok_or_else(|| format!("no custom track {n}"))?;
+        let handle = music.play(track.start()?)?;
         handle.set_fade_out(self.custom.fade_secs());
-        log::info!("radio: {} - {} (custom, {:.1} s)", caption.artist, caption.title, length_secs);
         self.serial = self.serial.wrapping_add(1);
-        self.now = Some(NowPlaying::custom(&caption, length_secs, self.serial));
+        self.now = Some(NowPlaying::custom(&track.caption, track.seconds, self.serial));
         self.paused = false;
         self.playing = Some(Playing { handle });
         Ok(())
@@ -284,14 +283,31 @@ impl Radio {
         self.now.as_ref().map(|now| now.title.clone()).unwrap_or_default()
     }
 
-    /// Give the radio the player's own tracks. `config` says the mode, the starting order and the fade. An empty
-    /// library (the feature is off, or nothing was found) leaves the radio as it was.
-    pub fn set_custom(&mut self, config: &CustomMusic, library: Library) {
-        if library.is_empty() {
+    #[cfg(test)]
+    fn set_custom(&mut self, config: &CustomMusic, library: Library) {
+        self.install(std::sync::Arc::new(catalog::Catalog::files(config, library)));
+    }
+
+    fn install(&mut self, next: std::sync::Arc<catalog::Catalog>) {
+        if std::sync::Arc::ptr_eq(&next, &self.custom.library) {
             return;
         }
-        self.custom = Custom::new(library, config.mode, config.fade_ms as f32 / 1000.0);
-        self.mode = if config.shuffle { Mode::Shuffle } else { Mode::Ordered };
+        let indices = next.indices();
+        let old = &self.custom.library;
+        let mut cursor = 0;
+        let mut pos = 0;
+        self.history.retain_mut(|entry| {
+            pos += 1;
+            if let Entry::Custom(n) = entry {
+                let Some(&new) = indices.get(old.tracks[*n].key.as_str()) else { return false };
+                *n = new;
+            }
+            cursor += usize::from(pos <= self.cursor);
+            true
+        });
+        self.cursor = cursor;
+        self.custom = Custom::new(next);
+        self.broken = None;
     }
 
     /// Once per frame: tell the radio whether the game is being played (driving, or paused in the game) and
@@ -322,6 +338,16 @@ impl Radio {
             self.stop();
         }
         if self.playing.as_ref().is_some_and(|p| p.handle.finished()) {
+            // An import removed or damaged after the scan closes its stream before
+            // the first frame. Retire it until a rescan, including in replacement mode.
+            if let Some(playing) = self.playing.as_ref()
+                && playing.handle.position_secs() == 0.0
+                && let Some(Entry::Custom(n)) = self.cursor.checked_sub(1).and_then(|i| self.history.get(i)).copied()
+            {
+                self.custom.remove(n);
+                self.history.remove(self.cursor - 1);
+                self.cursor -= 1;
+            }
             self.stop();
         }
         if !(self.enabled && (driving || menus || self.manual)) {

@@ -64,9 +64,9 @@ fn only_player_switches_the_camera_and_keeps_it_in_the_settings() {
 #[ignore = "requires installed menu packages; set NFSMW_GAME_DIR"]
 fn native_options_scrollbar_is_hidden_when_rows_fit_and_kept_for_overflow() {
     const SCROLL_GROUP: u32 = 0xA808_E057;
-    let mut audio = Harness::open(screen::OPTIONS, Args { category: Category::Audio, ..Args::default() })
+    let mut short = Harness::open(screen::OPTIONS, Args { category: Category::Discord, ..Args::default() })
         .expect("installed menu packages");
-    assert!(rows(Category::Audio, &test_caps::native()).len() <= 9);
+    assert!(rows(Category::Discord, &test_caps::native()).len() <= 9);
     let check_hidden = |h: &Harness| {
         let tree = h.screens.trees().pop().unwrap();
         let group = tree.nodes.iter().find(|node| node.name_hash == SCROLL_GROUP).expect("main scrollbar group");
@@ -89,23 +89,27 @@ fn native_options_scrollbar_is_hidden_when_rows_fit_and_kept_for_overflow() {
             inside.iter().map(|i| (tree.nodes[*i].name_hash, tree.nodes[*i].visible)).collect::<Vec<_>>()
         );
     };
-    check_hidden(&audio);
-    audio.wait(1.5);
-    check_hidden(&audio);
-    let tree = audio.screens.trees().pop().unwrap();
-    assert!(tree.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some("Police Dispatch")));
-    audio.press(pad::DOWN);
-    let shown = audio.screens.presented_trees(&crate::input::Bindings::default(), crate::input::InputDevice::Xbox);
+    check_hidden(&short);
+    short.wait(1.5);
+    check_hidden(&short);
+    short.press(pad::DOWN);
+    let shown = short.screens.presented_trees(&crate::input::Bindings::default(), crate::input::InputDevice::Xbox);
     assert!(shown.last().unwrap().nodes.iter().any(|n| n.visible && n.text.as_deref() == Some("Done")));
-    audio.run(pad::BACK, 1);
+    short.run(pad::BACK, 1);
     for _ in 0..60 {
-        if audio.screens.top() != Some(screen::OPTIONS) {
+        if short.screens.top() != Some(screen::OPTIONS) {
             break;
         }
-        check_hidden(&audio);
-        audio.run(0, 1);
+        check_hidden(&short);
+        short.run(0, 1);
     }
-    assert_eq!(audio.screens.top(), Some(screen::MAIN_MENU_SUB));
+    assert_eq!(short.screens.top(), Some(screen::MAIN_MENU_SUB));
+
+    let mut audio = Harness::open(screen::OPTIONS, Args { category: Category::Audio, ..Args::default() }).unwrap();
+    audio.wait(1.5);
+    let tree = audio.screens.trees().pop().unwrap();
+    assert!(tree.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some("Police Dispatch")));
+    assert!(tree.nodes.iter().any(|n| n.name_hash == SCROLL_GROUP && n.visible));
 
     let mut video = Harness::open(screen::OPTIONS, Args { category: Category::Video, ..Args::default() })
         .expect("installed menu packages");
@@ -253,14 +257,14 @@ fn video_scrollbar_arrows_are_visible_and_move_selection_without_changing_settin
     assert!(!h.click(down), "leaving rejects the arrow click");
     assert_eq!(h.settings, previous, "leaving cannot change settings");
 
-    let mut audio = Harness::open(screen::OPTIONS, Args { category: Category::Audio, ..Args::default() }).unwrap();
-    audio.wait(1.5);
-    let tree = audio.screens.trees().pop().unwrap();
+    let mut short = Harness::open(screen::OPTIONS, Args { category: Category::Discord, ..Args::default() }).unwrap();
+    short.wait(1.5);
+    let tree = short.screens.trees().pop().unwrap();
     let group = tree.nodes.iter().find(|n| n.name_hash == 0xA808_E057).unwrap();
     assert!(!group.visible, "short list hides the scrollbar parent");
-    let before = audio.settings;
-    assert!(!audio.click(down), "short list rejects the arrow click");
-    assert_eq!(audio.settings, before);
+    let before = short.settings;
+    assert!(!short.click(down), "short list rejects the arrow click");
+    assert_eq!(short.settings, before);
     let mut pause =
         Harness::open(screen::PAUSE_OPTIONS, Args { pause: true, category: Category::Video, ..Args::default() })
             .unwrap();
@@ -298,5 +302,30 @@ fn added_player_titles_follow_the_native_highlight_through_scrolling() {
             println!("{name} {:?} slot {slot} alpha {low}..{high}", row.setting);
             assert!(low < 20 && high == 255, "{name} {:?}: {low}..{high}", row.setting);
         }
+    }
+}
+
+#[test]
+#[ignore = "requires installed option widgets and the original menu package"]
+fn installed_music_folder_picker_opens_and_cancels_with_the_pad() {
+    for enter in [pad::RIGHT, pad::ACCEPT] {
+        let mut h = Harness::open(screen::OPTIONS, Args { category: Category::Audio, ..Default::default() }).unwrap();
+        h.wait(1.0);
+        down_from_to(&mut h, Category::Audio, Setting::MasterVolume, Setting::ChooseMusic);
+        let before = crate::audio::music_library::folder();
+        h.press(enter);
+        h.wait(1.0);
+        assert_eq!(h.screens.top(), Some(screen::OPTIONS), "enter mask {enter}");
+        let tree = h.screens.trees().pop().unwrap();
+        assert!(
+            tree.nodes.iter().any(|n| n.visible && matches!(n.text.as_deref(), Some("Cancel" | "Reading Folders"))),
+            "the folder picker must be visible"
+        );
+        h.press(pad::BACK);
+        h.wait(1.0);
+        assert_eq!(h.screens.top(), Some(screen::OPTIONS));
+        assert_eq!(crate::audio::music_library::folder(), before);
+        let tree = h.screens.trees().pop().unwrap();
+        assert!(tree.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some("Link Music Folder")));
     }
 }

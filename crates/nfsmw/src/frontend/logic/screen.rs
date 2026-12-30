@@ -58,6 +58,11 @@ pub trait ScreenLogic: Send + Sync {
     /// answers them with a game message (the post-race pages' second button has no game response).
     fn pad_pressed(&mut self, _cx: &mut Cx, _bits: u32) {}
 
+    /// Buttons handled by the screen itself that must not also run authored package scripts.
+    fn local_buttons(&self) -> u32 {
+        0
+    }
+
     /// The player pressed on (anything but a direction) under a look that draws the page itself. A page that still counts
     /// something out ends that at once and returns `true`, which uses the press; the next one goes on.
     fn hurry(&mut self) -> bool {

@@ -20,7 +20,7 @@ fn short_dpad_taps_move_one_settings_row_each_without_extra_scroll() {
     let bindings = Bindings::default();
     let mut actions = ActionState::default();
     let mut wheel = 0.0;
-    for (button, rows) in [(GamepadButton::DPadDown, [2, 3, 4, 5, 1]), (GamepadButton::DPadUp, [5, 4, 3, 2, 1])] {
+    for (button, rows) in [(GamepadButton::DPadDown, [2, 3, 4, 5, 6]), (GamepadButton::DPadUp, [5, 4, 3, 2, 1])] {
         for row in rows {
             for held in [true, true, true, false, false, false] {
                 let mut snapshot = Snapshot { dt: FRAME, ..Snapshot::default() };

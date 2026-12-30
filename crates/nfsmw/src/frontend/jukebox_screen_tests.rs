@@ -89,7 +89,14 @@ fn installed_jukebox_selection_tracks_native_cursor_across_pages() {
         name: screen::EA_TRAX_JUKEBOX,
     };
     let defaults = Jukebox::defaults_for(songs);
-    let mut logic = JukeboxLogic { songs, state: State::new(defaults), vertical: false, top: 0, leaving: false };
+    let mut logic = JukeboxLogic {
+        songs,
+        sources: Default::default(),
+        state: State::new(defaults),
+        vertical: false,
+        top: 0,
+        leaving: false,
+    };
     logic.start(&mut cx);
     frames(&mut logic, &mut cx, 0, 90);
     check(&logic, &cx, 0);
@@ -195,6 +202,7 @@ fn installed_jukebox_hold_matches_at_high_frame_rates_through_screens() {
         let mut env = Env { settings: &mut settings, changed: &mut changed, caps: test_caps::native(), mods: None };
         let logic = JukeboxLogic {
             songs,
+            sources: Default::default(),
             state: State::new(Jukebox::defaults_for(songs)),
             vertical: false,
             top: 0,

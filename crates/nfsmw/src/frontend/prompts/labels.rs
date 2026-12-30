@@ -31,6 +31,7 @@ pub enum HintLabel {
     MapGps,
     MapClear,
     Grab,
+    Source,
     Preview,
     Order,
     ViewRival,
@@ -88,6 +89,7 @@ impl HintLabel {
             Self::Cancel => 0x1A29_4DAD,         // COMMON_CANCEL
             Self::Hide => 0x61D9_0340,
             Self::Help => 0x61D8_F34F, // H_HELP
+            Self::Source => return t!("menus-jukebox-filter"),
             Self::Device => return t!("prompts-device"),
             Self::Column => return t!("prompts-column"),
             Self::Remap => return t!("prompts-remap"),

@@ -84,6 +84,8 @@ pub struct Screens {
     pointer: Option<Vec2>,
     /// The last frame's pad mask, for `ScreenLogic::pad_pressed`.
     last_pad: u32,
+    /// Keep a local press out of the package until release, even if it closes a picker.
+    local_held: u32,
     /// The device whose Start went down this frame, until `update` hands it to the top screen (`screens/start.rs`).
     start_press: Option<crate::input::PlayerDevice>,
     /// The screen and backdrop-loading state the loading LEDs were last told (`screens/car_loading.rs`).
@@ -117,6 +119,7 @@ impl Screens {
             geometry: ListGeometry::default(),
             pointer: None,
             last_pad: 0,
+            local_held: 0,
             start_press: None,
             car_loading: None,
             in_game: false,
@@ -191,7 +194,9 @@ impl Screens {
         }
         let pressed = mask & !self.last_pad;
         self.last_pad = mask;
-        self.runtime.set_pad_mask(mask);
+        let local = self.stack.last().map_or(0, |s| s.logic.local_buttons());
+        self.local_held = (self.local_held | (local & pressed)) & mask;
+        self.runtime.set_pad_mask(mask & !self.local_held);
         self.language.apply(&mut self.runtime);
         self.runtime.update(dt);
         let mut commands = Vec::new();
