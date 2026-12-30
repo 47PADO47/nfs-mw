@@ -94,7 +94,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             super::environment::set_full_cycle(lab, from.full_day_night);
             let to = &mut lab.options;
             copy!(from => to; enhanced_sky, cloud_shadows, sky_wind_speed, sky_brightness, sky_sun_size);
-            copy!(from => to; sky_sun_brightness, sky_sunset_warmth, night_sky_brightness, moonlight, moon_cloud_block);
+            copy!(from => to; sky_sun_brightness, sky_sunset_warmth, night_sky_brightness, city_sky_glow, moonlight, moon_cloud_block);
             copy!(from => to; experimental_night, auto_player_lights);
             settings.rain_droplet_scale = 0.5;
         }

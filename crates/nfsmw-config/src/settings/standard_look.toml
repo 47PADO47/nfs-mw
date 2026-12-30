@@ -81,6 +81,7 @@ enhanced_windows = true
 experimental_night = false
 far_shadow_scale = 1.75
 far_shadows = true
+city_sky_glow = 1.0
 full_day_night = true
 ground_strength = 0.7
 heli_searchlight = true

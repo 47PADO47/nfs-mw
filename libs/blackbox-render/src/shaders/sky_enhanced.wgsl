@@ -12,6 +12,7 @@ struct Globals {
 struct Material {
     intensity: vec4<f32>, options: vec4<f32>, appearance: vec4<f32>, celestial: vec4<f32>, moon: vec4<f32>,
     pano: vec4<f32>, tint_a: vec4<f32>, tint_b: vec4<f32>, moon_pic: vec4<f32>, lightning: vec4<f32>,
+    city: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var pano_a: texture_2d<f32>;
@@ -294,6 +295,22 @@ fn lightning_glow(ray: vec3<f32>, cover: f32, daylight: f32) -> vec3<f32> {
     return vec3(0.55, 0.68, 1.0) * glow * mix(0.35, 1.3, folds) * level * cover;
 }
 
+// The lamps of the cities on the clouds and in the air below them: a dull, nearly neutral grey that is strongest low over
+// the streets. `city.z` is the level where the camera stands, `city.xy` points at the light further away.
+fn city_glow(ray: vec3<f32>, cover: f32) -> vec3<f32> {
+    let aside = length(material.city.xy);
+    if aside + material.city.z <= 0.0 { return vec3(0.0); }
+    let up = max(ray.z, 0.0);
+    let plane = ray.xy / (up + 0.18);
+    let thick = textureSampleLevel(cloud_noise, cloud_sampler, vec3(plane * 0.16, 0.37), 0.0).r;
+    let folds = mix(0.30, 1.55, smoothstep(0.2, 0.8, thick));
+    let toward = 0.5 + 0.5 * dot(normalize(vec3(ray.xy, 0.001)).xy, material.city.xy) / max(aside, 1e-4);
+    let above = material.city.z * mix(0.22, 1.0, exp(-up * 3.2));
+    let beside = aside * toward * toward * toward * exp(-up * 6.0);
+    // Clear air shows little of it, and that without folds.
+    return vec3(0.0205, 0.0202, 0.0206) * (above + beside) * mix(0.22, folds, cover);
+}
+
 @fragment fn fs_main(in: Output) -> @location(0) vec4<f32> {
     let ray = normalize(in.direction);
     let sun = sun_direction();
@@ -331,6 +348,7 @@ fn lightning_glow(ray: vec3<f32>, cover: f32, daylight: f32) -> vec3<f32> {
     // Down at the horizon the map has no clouds, but an overcast goes on there.
     let cover = max(1.0 - cloud.a, coverage * (1.0 - smoothstep(0.0, 0.08, ray.z)));
     celestial += lightning_glow(ray, cover, smoothstep(-0.12, 0.18, sun.z));
+    celestial += city_glow(ray, cover);
     // Fog on the ground hides the horizon, and most of what is overhead.
     let veil = 1.0 - exp(-material.lightning.z * material.lightning.z * 1.6 / max(ray.z, 0.02));
     // The same grey as the surfaces fade to.

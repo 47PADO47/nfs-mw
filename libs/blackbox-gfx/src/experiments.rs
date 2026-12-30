@@ -100,6 +100,8 @@ pub struct RenderExperiments {
     pub local_city_strength: f32,
     /// Enhanced sky brightness during the experimental night mode.
     pub night_sky_brightness: f32,
+    /// How much the lamps of the cities light the enhanced sky at night. 0 switches it off.
+    pub city_sky_glow: f32,
     /// At night the sun's direct light becomes moonlight: the share of it kept on a clear night (shadows and
     /// highlights); the rest turns into soft ambient light.
     pub moonlight: f32,
@@ -345,6 +347,7 @@ impl Default for RenderExperiments {
             local_city_lights: true,
             local_city_strength: 1.0,
             night_sky_brightness: 0.18,
+            city_sky_glow: 1.0,
             moonlight: 0.2,
             moon_cloud_block: 0.9,
             local_light_distance: 160.0,

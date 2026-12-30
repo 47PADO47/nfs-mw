@@ -5,6 +5,7 @@ use super::RenderExperiments;
 impl RenderExperiments {
     pub fn sanitized(self) -> Self {
         Self {
+            city_sky_glow: finite(self.city_sky_glow, 1.0).clamp(0.0, 2.0),
             night_sky_brightness: finite(self.night_sky_brightness, 0.18).clamp(0.05, 0.4),
             moonlight: finite(self.moonlight, 0.2).clamp(0.0, 1.0),
             moon_cloud_block: finite(self.moon_cloud_block, 0.9).clamp(0.0, 1.0),

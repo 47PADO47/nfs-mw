@@ -39,6 +39,8 @@ time still holds sunlight while wind continues in unpaused gameplay.
   and cubemap's display-encoded colour contract. Authored fog is decoded before mixing.
 - The main view, mirror, car cubemap and wet-road sky use the same shader, weather,
   sun and world-space density. The horizon blends toward the scene fog colour.
+- At night the lamps of the cities light the clouds in a dull, nearly neutral grey (`city_sky_glow`, F8 Sky, 0 to 2). It is strongest
+  low over the streets, weak in a clear sky, and out of town only a faint light in the direction of the city is left.
 - At the existing orbit endpoints, sunlight on clouds and the sun-facing horizon
   become warmer. The opposite horizon retains a cooler tint. The orbit is unchanged;
   this does not add a below-horizon sunset, sun glare or new world-lighting equations.

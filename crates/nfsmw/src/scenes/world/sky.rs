@@ -52,6 +52,8 @@ impl WorldScene {
         sky.sky_sunset_warmth = options.sky_sunset_warmth * (1.0 - night);
         sky.lightning = self.storm.sky();
         sky.fog = self.city_weather.fog();
+        let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
+        sky.city_glow = super::city_glow::at(camera.truncate(), night * options.city_sky_glow);
         sky.leaf_shade = self.city_weather.leaf_shade(self.visible_overcast());
         renderer.set_sky_state(sky);
         // The game's own pictures go with its own sky. Their bright points are not all in the middle.

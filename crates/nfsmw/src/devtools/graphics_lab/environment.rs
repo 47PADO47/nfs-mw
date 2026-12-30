@@ -226,6 +226,8 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
     kit::needs(ui, dark, "Turn on Day/night cycle, or Always night.", |ui| {
         let value = &mut o.night_sky_brightness;
         kit::slider(ui, "Night sky brightness", value, 0.05..=0.4, d.night_sky_brightness, Fmt::NUMBER, "");
+        let help = "The light of the city on the clouds. It is weaker out of town. Needs the enhanced sky.";
+        kit::slider(ui, "City sky glow", &mut o.city_sky_glow, 0.0..=2.0, d.city_sky_glow, Fmt::NUMBER, help);
         let help = "The share of night light that comes from the moon and casts shadows. The rest is soft.";
         kit::slider(ui, "Moonlight", &mut o.moonlight, 0.0..=1.0, d.moonlight, Fmt::NUMBER, help);
         let help = "How much of it a full overcast takes away.";
