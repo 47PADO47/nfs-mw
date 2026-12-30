@@ -9,6 +9,8 @@ pub(crate) struct Mount {
     pub transform: Mat4,
     pub center: Vec3,
     pub half: Vec3,
+    /// Inner edges of the tire openings, relative to the body center.
+    pub sill: std::ops::Range<f32>,
     pub front: bool,
     pub rear: bool,
 }
@@ -29,7 +31,16 @@ impl Mount {
         // sensible limits for bodies with a low tray or missing floor data.
         let bottom = placed.transform.transform_point3(min).z;
         center.z = mount_height(bottom, model.floor_height);
-        Some(Self { transform, center, half, front: true, rear: true })
+        // Body kits can move the midpoint of the shell relative to the axles.
+        // Keep the entire scan between the inner tire edges on either side.
+        let sill = model.wheel_setup.as_ref().and_then(|setup| {
+            let [fl, fr, rr, rl] = setup.tire_offsets;
+            let start = (rr[0] + rr[3]).max(rl[0] + rl[3]) - center.x;
+            let end = (fl[0] - fl[3]).min(fr[0] - fr[3]) - center.x;
+            (start >= -half.x && end <= half.x && end - start > 0.4).then_some(start..end)
+        });
+        let sill = sill.unwrap_or(-0.43 * half.x..0.43 * half.x);
+        Some(Self { transform, center, half, sill, front: true, rear: true })
     }
 
     fn line(&self, x: f32, y: f32, axis: Vec3, length: f32, color: Vec3) -> LightStrip {
@@ -38,6 +49,8 @@ impl Mount {
             up: self.transform.transform_vector3(Vec3::Z).normalize_or_zero().to_array(),
             axis: self.transform.transform_vector3(axis).normalize_or_zero().to_array(),
             half_length: length,
+            // The crosswise bumper lamps have a diffuser behind the valance.
+            diffused: axis == Vec3::Y,
             // Includes the image reflected on a wet surface. The direct
             // light is confined to a much smaller pool by the receiver.
             range: 1.65,
@@ -81,9 +94,11 @@ impl Catalog {
         let scan = program.effect == Effect::Scan;
         let mut lines = Vec::with_capacity(4);
         if layout.contains(&Strip::Sides) {
+            let mid = mount.sill.start.midpoint(mount.sill.end);
+            let half = (mount.sill.end - mount.sill.start) * 0.5;
             let (at, length) = match scan {
-                true => (phase * x * 0.41, x * 0.15),
-                false => (0.0, x * 0.56),
+                true => (mid + phase * half * 0.73, half * 0.27),
+                false => (mid, half),
             };
             for side in [-y, y] {
                 lines.push(mount.line(at, side, Vec3::X, length, tint));
@@ -95,10 +110,10 @@ impl Catalog {
             false => 0.60,
         };
         if layout.contains(&Strip::Front) && mount.front {
-            lines.push(mount.line(x, 0.0, Vec3::Y, y * 0.74, tint * gain(1.0)));
+            lines.push(mount.line(x - 0.07, 0.0, Vec3::Y, y * 0.85, tint * gain(1.0)));
         }
         if layout.contains(&Strip::Rear) && mount.rear {
-            lines.push(mount.line(-x, 0.0, Vec3::Y, y * 0.74, tint * gain(-1.0)));
+            lines.push(mount.line(-x + 0.07, 0.0, Vec3::Y, y * 0.85, tint * gain(-1.0)));
         }
         lines
     }
@@ -117,6 +132,7 @@ mod tests {
             transform: Mat4::IDENTITY,
             center: Vec3::Z * 0.15,
             half: Vec3::new(2.2, 1.0, 0.65),
+            sill: -0.8..1.1,
             front: true,
             rear: true,
         };
@@ -128,7 +144,8 @@ mod tests {
                 let lines = kit.lines(&parts, &body, time, 1.0);
                 assert_eq!(lines.len(), 2);
                 for strip in lines {
-                    assert!(strip.center[0].abs() + strip.half_length <= 1.2);
+                    assert!(strip.center[0] - strip.half_length >= body.sill.start - 1e-5);
+                    assert!(strip.center[0] + strip.half_length <= body.sill.end + 1e-5);
                     assert!(strip.center[1].abs() < body.half.y);
                 }
             }
@@ -153,10 +170,13 @@ mod tests {
                 transform: Mat4::IDENTITY,
                 center: Vec3::Z * h,
                 half: Vec3::new(2.1, 0.9, 0.6),
+                sill: -0.9..0.9,
                 front: true,
                 rear: true,
             };
             let medium = kit.lines(&parts, &mount, 0.0, 1.0);
+            assert!(medium[..2].iter().all(|strip| !strip.diffused));
+            assert!(medium[2..].iter().all(|strip| strip.diffused));
             for (id, multiplier) in [("dim", 0.5), ("bright", 1.65)] {
                 parts.slots.insert(POWER.into(), id.into());
                 let lines = kit.lines(&parts, &mount, 0.0, 1.0);

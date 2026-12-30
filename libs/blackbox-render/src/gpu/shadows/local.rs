@@ -185,14 +185,18 @@ impl Renderer {
             depth.bounds.push((index, center, mesh.radius * scale));
         }
         let grid = light_grid::populate(&mut params.grid, &self.local_lights, &self.light_strips);
-        // Keep strips out of the spotlight shadow, glare and fog lists. Mode -2 uses
-        // the same four vectors and conservative light bins as a spotlight.
+        // Clear (-2) and diffused (-3) strips share the spotlight bins, but
+        // don't contribute to the spotlight shadow, glare or fog lists.
         for (index, strip) in self.light_strips.iter().enumerate() {
             let at = self.local_lights.len() + index;
             params.positions[at] = Vec3::from_array(strip.center).extend(strip.range + strip.half_length).to_array();
             params.directions[at] = Vec3::from_array(strip.axis).extend(strip.half_length).to_array();
             params.colors[at] = Vec3::from_array(strip.color).extend(strip.range).to_array();
-            params.uppers[at] = Vec3::from_array(strip.up).extend(-2.0).to_array();
+            let mode = match strip.diffused {
+                true => -3.0,
+                false => -2.0,
+            };
+            params.uppers[at] = Vec3::from_array(strip.up).extend(mode).to_array();
         }
         params.tuning[1] = grid.origin.x;
         params.tuning[2] = grid.origin.y;

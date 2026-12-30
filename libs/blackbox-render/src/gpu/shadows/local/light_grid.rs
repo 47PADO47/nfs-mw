@@ -98,6 +98,7 @@ mod tests {
             axis: [1.0, 0.0, 0.0],
             up: [0.0, 0.0, 1.0],
             half_length: 3.0,
+            diffused: false,
             range: 1.0,
             color: [1.0; 3],
         };

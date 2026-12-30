@@ -131,6 +131,11 @@ fn strip_reflection(delta:vec3<f32>, line:vec4<f32>, up:vec3<f32>, v:vec3<f32>,
 
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
+    return surface_lights(world,normal,view,power,glint_normal,glint_power,alpha2,size,wet,false);
+}
+
+fn surface_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
+    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>,glossy:bool)->LocalLights {
     var result=LocalLights();
     var strip_core=vec3(0.0);
     if shadow_data.local_options.x<0.5 { return result; }
@@ -160,12 +165,26 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         if distance2<=0.000001 || distance2>=light.w*light.w { continue; }
         if shadow_data.local_uppers[i].w < -1.5 {
             let line = shadow_data.local_directions[i];
-            let flux = shadow_data.local_colors[i];
+            let diffused = shadow_data.local_uppers[i].w < -2.5;
+            let along = dot(delta,line.xyz);
+            // The end caps of a clear tube shade the ground beyond its ends.
+            // Feather the cutoff so the pool still wraps up to the tire.
+            let ends = select(1.0-smoothstep(0.0,0.26,abs(along)-line.w),1.0,diffused);
+            let source = shadow_data.local_colors[i];
+            let flux = vec4(source.rgb*ends,source.w);
             let up = shadow_data.local_uppers[i].xyz;
-            let offset = delta-line.xyz*clamp(dot(delta,line.xyz),-line.w,line.w);
+            let offset = delta-line.xyz*clamp(along,-line.w,line.w);
             let r2 = dot(offset,offset);
             if r2 >= flux.w*flux.w { continue; }
             let height = dot(offset,up);
+            // The tube is shielded from the assembly it is attached to.
+            // Let inward-facing edges catch a little bounce, never the road hotspot.
+            if glossy {
+                let lip = smoothstep(-0.09,0.035,height)*(1.0-smoothstep(0.04,0.32,r2));
+                let inward = saturate(dot(n,offset)*inverseSqrt(0.01+r2));
+                result.returned += flux.rgb*(lip*(0.003+0.026*inward));
+                continue;
+            }
             let facing_up = dot(n,up);
             if glinting && wet_stretch>0.0 && height>0.0 && facing_up>0.4 {
                 let streak = strip_reflection(delta,line,up,v,g,height,wet,flux.w);
@@ -177,7 +196,7 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
             let radial = sqrt(max(r2-height*height,0.0));
             // A recessed strip throws a narrow band. Let the beam open
             // with clearance, then attenuate the fringe before the cutoff.
-            let radius = clamp(0.29+height,0.36,1.15);
+            let radius = clamp(select(0.29,0.68,diffused)+height,0.36,1.15);
             let skirt = 1.0-smoothstep(0.12*radius,radius,radial);
             let incidence = clamp(dot(n,offset)*inverseSqrt(0.04+r2),0.0,1.0);
             let cover = smoothstep(-0.15,0.12,height);
@@ -188,15 +207,12 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
             // The narrow pool directly below a tube needs its own headroom:
             // compressing it with the outer pool flattens both to the same level.
             // Keep the receiver's texture and let only the center approach white.
-            let width = 0.075+0.20*max(0.0,height);
+            let width = select(0.075,0.28,diffused)+0.20*max(0.0,height);
             let focus = width*width/(width*width+radial*radial);
             let peak = max(flux.r,max(flux.g,flux.b));
-            let hot = flux.rgb*0.68+vec3(peak*0.24*focus);
-            strip_core += hot*(ground*focus*focus*falloff);
-            // Broad reflected light catches the underside and vertical lips,
-            // including dark paint. Fade by height before the doors.
-            let lip = smoothstep(-0.21,-0.015,height)*(1.0-smoothstep(0.45,0.90,facing_up));
-            result.returned += flux.rgb*(lip*falloff*(0.034+0.055*max(0.0,-facing_up)));
+            let hot = flux.rgb*0.60+vec3(peak*1.7*focus*focus);
+            let core = select(hot,flux.rgb*0.23,diffused);
+            strip_core += core*(ground*focus*focus*falloff);
             continue;
         }
         let d=sqrt(distance2);

@@ -7,6 +7,8 @@ pub struct LightStrip {
     pub axis: [f32; 3],
     pub up: [f32; 3],
     pub half_length: f32,
+    /// A frosted cover spreads the light instead of projecting a bright tube image.
+    pub diffused: bool,
     pub range: f32,
     pub color: [f32; 3],
 }

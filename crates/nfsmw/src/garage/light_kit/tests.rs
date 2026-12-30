@@ -5,6 +5,7 @@ fn stand() -> Mount {
     Mount {
         center: Vec3::Z * 0.2,
         half: Vec3::new(2.2, 1.0, 0.7),
+        sill: -0.9..0.9,
         transform: Mat4::from_rotation_y(0.22),
         front: true,
         rear: true,
@@ -71,6 +72,9 @@ fn light_kit_fits_low_skirts_and_taller_stock_cars() {
         }
         let model = load_customized_driving(&dir, name, &options, &parts).unwrap();
         let body = Mount::body(&model, Mat4::IDENTITY).unwrap();
+        let [front, _, rear, _] = model.wheel_setup.as_ref().unwrap().tire_offsets;
+        assert!(body.center.x + body.sill.start >= rear[0] + rear[3] - 1e-5);
+        assert!(body.center.x + body.sill.end <= front[0] - front[3] + 1e-5);
         let height = body.center.z + model.floor_height;
         println!("{name} nominal tube height {height:.3} m, half width {:.3} m", body.half.y);
         assert!((0.149..=0.341).contains(&height));

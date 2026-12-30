@@ -172,7 +172,10 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
         wet_sheen: 1.0,
         ..Default::default()
     });
-    let mut sample = |eye: Vec3, at: Vec3, dampness: f32, y: f32, flux: f32| {
+    // Test quads sit at z=0.5. Sample the same receiver on every draw.
+    let at = Vec3::Z * 0.5;
+    let eye = Vec3::new(0.0, -6.0, 1.7);
+    let mut draw = |dampness: f32, y: f32, flux: f32, diffused: bool| {
         f.camera_position = eye;
         f.view = glam::camera::rh::view::look_at_mat4(eye, at, Vec3::Z);
         r.set_local_lights(&[]);
@@ -182,29 +185,37 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
                 axis: Vec3::X.to_array(),
                 up: Vec3::Z.to_array(),
                 half_length: 0.8,
+                diffused,
                 range: 1.65,
                 color: [flux, 0.0, 0.0],
             }]);
         }
         r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
         r.render(&f, &scene).unwrap();
-        r.read_output().unwrap().unwrap().pixel(80, 80).unwrap()[0]
+        r.read_output().unwrap().unwrap().pixel(80, 80).unwrap()
     };
-    // Test quads sit at z=0.5. The camera looks at exactly the same receiver on every draw.
-    let at = Vec3::Z * 0.5;
-    let eye = Vec3::new(0.0, -6.0, 1.7);
-    let dark = sample(eye, at, 0.0, 0.0, 0.0);
+    // A red tube has a pale center and a saturated fringe. A diffuser
+    // spreads the color without projecting that bright line.
+    let clear = draw(0.0, 0.0, 2.0, false);
+    let soft = draw(0.0, 0.0, 2.0, true);
+    assert!(clear[1] > soft[1].saturating_add(35));
+    assert!(clear[1] > draw(0.0, 0.18, 2.0, false)[1].saturating_add(35));
+    let middle = draw(0.0, 0.35, 2.0, true)[0];
+    let fringe = draw(0.0, 0.52, 2.0, true)[0];
+    let mut sample = |wet, distance, flux| draw(wet, distance, flux, false)[0];
+    let dark = sample(0.0, 0.0, 0.0);
+    assert!(soft[0] > middle && middle > fringe && fringe > dark);
     for flux in [1.0, 2.0, 3.3] {
-        let core = sample(eye, at, 0.0, 0.0, flux);
-        let near = sample(eye, at, 0.0, 0.14, flux);
+        let core = sample(0.0, 0.0, flux);
+        let near = sample(0.0, 0.14, flux);
         assert!(core > near.saturating_add(20), "core {flux} {core} {near}");
-        let edge = sample(eye, at, 0.0, 0.35, flux);
+        let edge = sample(0.0, 0.35, flux);
         assert!(near > edge && edge > dark && edge - dark < (near - dark) / 2, "dry {flux} {near} {edge} {dark}");
-        assert_eq!(sample(eye, at, 0.0, 0.52, flux), dark);
+        assert_eq!(sample(0.0, 0.52, flux), dark);
     }
-    let wet = sample(eye, at, 1.0, 0.85, 0.0);
-    let toward = sample(eye, at, 1.0, 0.85, 2.0);
-    let away = sample(eye, at, 1.0, -0.85, 2.0);
+    let wet = sample(1.0, 0.85, 0.0);
+    let toward = sample(1.0, 0.85, 2.0);
+    let away = sample(1.0, -0.85, 2.0);
     assert!(toward > wet.saturating_add(4) && away == wet, "wet {toward} {away} {wet}");
-    assert_eq!(sample(eye, at, 1.0, 1.7, 2.0), wet);
+    assert_eq!(sample(1.0, 1.7, 2.0), wet);
 }
