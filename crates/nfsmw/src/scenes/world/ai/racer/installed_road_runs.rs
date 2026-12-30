@@ -53,6 +53,80 @@ fn installed_road_run_reset_routes() {
     scene.close(&mut renderer);
 }
 
+/// Exercise both the HUD's fade and the keyboard binding in a live world.
+/// After the first offer put a reference driver behind the same opponent,
+/// then close the gap at 15 m/s without teleporting or respawning the racer.
+#[test]
+#[ignore = "requires installed data and NFSMW_ROAD_TRIAL_MODS pointing to the built street challenger mod root"]
+fn installed_road_run_offer_return() {
+    use bevy_input::keyboard::KeyCode;
+    use glam::Vec3;
+    road_feed::reset();
+    let root = std::env::var_os("NFSMW_ROAD_TRIAL_MODS").unwrap();
+    let mut mods = road_trial_mods(root.into());
+    let (mut scene, mut renderer) = loaded_world_for("ELISE");
+    scene.set_session_rules(SessionRules { lockstep_streaming: true, ..Default::default() });
+    scene.extra.testing.police_off = true;
+    scene.tuning.rear_view_mirror = false;
+    scene.traffic_manual = Some(0);
+    scene.players.lead_mut().unwrap().respawn_near([2617., -296.], None);
+    let mut requested = false;
+    let mut following = None;
+    let mut hidden = false;
+    let mut pressed = false;
+    for frame in 0..4000 {
+        let mut input = ActionState::default();
+        if let Some(gap) = following {
+            let t = scene.traffic.as_ref().unwrap();
+            let (_, car, speed) = t.racers().find(|r| r.0 == 1).unwrap();
+            let [x, y] = t.racer_heading(1).unwrap();
+            let heading = Vec3::new(-y, 0., x).normalize();
+            let closing = if gap > 24. { 15. } else { 0. };
+            scene.players.lead_mut().unwrap().place_reference(car - heading * gap, heading, speed + closing);
+            following = Some(gap - closing * STEP);
+            let popup = &scene.entry.popup;
+            if !hidden && !popup.visible() {
+                println!("offer hidden at {gap:.1} m");
+                hidden = true;
+            }
+            if hidden && !pressed && popup.is_up() && popup.drawn().is_some_and(|p| p.title.starts_with("Kit")) {
+                let bindings = crate::input::Bindings::default();
+                input.update_for_test(&bindings, &[], &[], false);
+                input.update_for_test(&bindings, &[KeyCode::Enter], &[], false);
+                println!("offer returned at {gap:.1} m, driver {speed:.1} m/s, player {:.1} m/s", speed + closing);
+                assert!(speed > 1. && gap <= 45.);
+                pressed = true;
+            }
+        }
+        mods.frame_start(STEP);
+        scene.update(&mut renderer, &input, STEP);
+        let state = road_feed::state("street.challengers");
+        assert_eq!(mods.scene_tick(STEP, 1., false).faults, 0);
+        if state.phase == phase::READY && !requested && frame > 90 {
+            mods.run_command("challenger", &["Kit"]).unwrap();
+            requested = true;
+        }
+        if state.phase == phase::RUNNING {
+            assert!(pressed && state.speed > 1. && state.length > 0.);
+            println!("second offer accepted, {:.0} m sprint", state.length);
+            scene.close(&mut renderer);
+            return;
+        }
+        if following.is_some() {
+            assert_eq!(state.phase, phase::CRUISING);
+            continue;
+        }
+        let popup = &scene.entry.popup;
+        if state.phase == phase::CRUISING && popup.is_up() && popup.drawn().is_some_and(|p| p.title.starts_with("Kit"))
+        {
+            println!("first offer at {:.1} m", state.gap);
+            following = Some(105.);
+        }
+        std::thread::sleep(FRAME_FOR_LOADERS);
+    }
+    panic!("offer did not return or start the race");
+}
+
 fn road_trials(reset: bool) {
     let root = std::env::var_os("NFSMW_ROAD_TRIAL_MODS").expect("folder containing street.challengers");
     let detail = std::env::var_os("NFSMW_ROAD_TRIAL_DETAIL").is_some();

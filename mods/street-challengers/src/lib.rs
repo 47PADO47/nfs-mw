@@ -1,4 +1,5 @@
 //! A single free-roam encounter, driven by the host's scene tick.
+mod offer;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -53,8 +54,7 @@ struct Encounter {
     forced: bool,
     rematch: bool,
     fallback: bool,
-    age: f32,
-    offered: f32,
+    offer: offer::Offer,
     time: f32,
     away: f32,
     last_progress: f32,
@@ -87,41 +87,6 @@ impl Encounter {
             false => "",
         };
         format!("Win ${}{risk}", self.driver.cash)
-    }
-
-    fn cruise(&mut self, s: RoadState, go: bool) -> RoadOrder {
-        self.age += s.dt;
-        let d = &self.driver;
-        let near = s.gap <= 33.;
-        if self.age > 65. || s.gap > 390. || self.offered > d.seconds_to_accept || (self.offered > 0. && s.gap > 85.) {
-            return RoadOrder::new(order::CLEAR);
-        }
-        let mut c = RoadOrder::new(order::CRUISE);
-        c.speed = d.pace(s.speed, s.ahead, self.offered);
-        if !near && self.offered == 0. {
-            return c;
-        }
-        self.offered += s.dt;
-        c.lights = d.lights(self.offered);
-        let tag = match self.rematch {
-            true => "Rematch / ",
-            false => "",
-        };
-        c.title = name(&format!("{tag}{} / {} / {}", d.name, d.label, d.kind()));
-        c.line = name(&format!("{}  -  Enter / D-pad Up", self.stake(s)));
-        if s.accepted != 0 || go {
-            c.action = order::START;
-            c.meters = d.meters as f32;
-            c.avoid = d.avoid;
-            c.blocked = d.blocked;
-            c.recovery_delay = 12.;
-            c.base_boost = d.base_boost;
-            [c.catch_up, c.ease_off] = d.assistance(0., 0.);
-            c.lights = 0;
-            c.title = name(&format!("{} / {}", d.name, d.kind()));
-            c.line = name("Go!");
-        }
-        c
     }
 
     fn race(&mut self, s: RoadState) -> RoadOrder {
@@ -245,8 +210,7 @@ impl Challengers {
             rematch,
             forced,
             fallback: false,
-            age: 0.,
-            offered: 0.,
+            offer: offer::Offer::default(),
             time: 0.,
             away: 0.,
             last_progress: 0.,
@@ -274,6 +238,21 @@ impl Challengers {
         let go = std::mem::take(&mut console.go);
         let decline = std::mem::take(&mut console.decline);
         drop(console);
+        if let Some(a) = self.active.as_mut() {
+            let reason = match s.phase {
+                _ if !enabled => "disabled",
+                phase::CRUISING if decline => "declined",
+                phase::BLOCKED => "free roam blocked",
+                phase::BUSY => "driver slot busy",
+                phase::DEPARTING => "driver departing",
+                phase::READY if !a.fallback || a.offer.age > 0. => "driver released",
+                phase::FAILED if a.offer.age > 0. || a.fallback || a.driver.car == "GTI" => "driver unavailable",
+                _ => "",
+            };
+            if !reason.is_empty() {
+                a.offer.finish(ctx, &a.driver.name, reason);
+            }
+        }
         if decline && s.phase == phase::CRUISING {
             return races.road_order(&RoadOrder::new(order::CLEAR));
         }
@@ -288,7 +267,7 @@ impl Challengers {
             return Ok(());
         }
         if s.phase == phase::READY {
-            if let Some(a) = self.active.as_ref().filter(|a| a.fallback && a.age == 0.) {
+            if let Some(a) = self.active.as_ref().filter(|a| a.fallback && a.offer.age == 0.) {
                 return races.road_order(&a.spawn(s));
             }
             self.retire();
@@ -315,10 +294,18 @@ impl Challengers {
         }
         let Some(a) = self.active.as_mut() else { return Ok(()) };
         match s.phase {
-            phase::CRUISING => races.road_order(&a.cruise(s, go)),
+            phase::CRUISING => {
+                let cmd = a.cruise(s, go);
+                races.road_order(&cmd)?;
+                if matches!(cmd.action, order::START | order::CLEAR) {
+                    a.offer.finish(ctx, &a.driver.name, "accepted");
+                }
+                Ok(())
+            }
             phase::RUNNING => races.road_order(&a.race(s)),
             phase::SAVED => {
                 let text = a.result_text(s.career != 0);
+                offer::record(ctx, &format!("race {}: {text}", a.driver.name));
                 self.console.borrow_mut().last_result = format!("Last: {text}");
                 tell(ctx, &text);
                 if a.result == Some(ResultLine::Win) && !a.rematch && self.rematch.is_none() {
@@ -328,16 +315,17 @@ impl Challengers {
                 Ok(())
             }
             phase::FAILED => {
-                if a.age == 0. && !a.fallback && a.driver.car != "GTI" {
+                if a.offer.age == 0. && !a.fallback && a.driver.car != "GTI" {
                     a.driver.car = "GTI".into();
                     a.driver.label = "Golf GTI".into();
                     a.fallback = true;
                     return Ok(());
                 }
                 if a.result.is_some() {
+                    offer::record(ctx, &format!("race {}: reward save failed", a.driver.name));
                     tell(ctx, "Reward could not be saved");
                 }
-                if a.offered > 0. && a.result.is_none() {
+                if a.offer.windows > 0 && a.result.is_none() {
                     tell(ctx, "Run canceled");
                 }
                 self.retire();
@@ -389,6 +377,9 @@ impl Mod for Challengers {
     }
 
     fn unload(&mut self, ctx: &mut Ctx) {
+        if let Some(a) = self.active.as_mut() {
+            a.offer.finish(ctx, &a.driver.name, "unloaded");
+        }
         if self.active.is_some()
             && let Some(races) = ctx.nfsmw_races()
         {

@@ -2,7 +2,11 @@
 
 Drive in solo free roam in either city. A mint arrow marks an approaching driver
 within 120 m. It becomes a race arrow when you accept.
-Press Interact (Enter or D-pad Up by default) to race. Pull away or ignore the offer and the driver will take off.
+Press Interact (Enter or D-pad Up by default) to race, even while moving.
+The driver tries to match your pace for 45 seconds. The offer stays up while you're close.
+It appears within 45 m, hides past 75 m and returns if you catch up within 45 m.
+Five seconds beyond 180 m or 30 seconds without returning ends the offer.
+Driving away costs nothing and starts the usual wait for another driver.
 The **Street Challengers** section in gameplay settings has an enable switch
 and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
 
@@ -43,9 +47,13 @@ detour in both directions. These affect challenge courses only.
 The `style` number (1 to 8) keeps an installed combination of body kit, hood, wheels,
 spoiler, paint and vinyl for rematches. `performance` sets the rating floor for the game's
 race matching, capped just above the player's weakest rating. Drivers match installed Junkman parts when available. `meters` gives the desired route length. `outrun_gap` makes the race an
-outrun, and `seconds_to_accept` sets the offer duration. The `approach` field accepts `cruise` (ahead in traffic), `flash` (from behind)
+outrun, and `seconds_to_accept` sets how long the driver matches your pace each time you meet. The `approach` field accepts `cruise` (ahead in traffic), `flash` (from behind)
 and `pass` (come up fast and pass). Use a car folder id from the installed game.
 A driver whose car cannot load tries the Golf GTI once. No other mod is required.
+
+The game log records each offer's outcome and each race result under `street.challengers`.
+Release builds label these entries WARN because they filter out lower levels.
+Setting `NFSMW_ROAD_LOG_DIR` also writes these lines to `offers.log` beside the race traces.
 
 The native library receives scene ticks and controls the driver through the
 [open-road API](../../docs/modding/road-runs.md). The host's data-only mod format
