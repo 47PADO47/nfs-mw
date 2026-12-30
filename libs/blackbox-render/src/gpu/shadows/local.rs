@@ -61,7 +61,7 @@ impl Renderer {
 
     pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], tails: std::ops::Range<usize>) {
         self.local_lights.clear();
-        self.light_strips.clear();
+        self.underbody_lights.clear();
         self.tail_lights = 0..0;
         // Remap the marked run after rejecting invalid sources and applying the hardware limit.
         for (index, &light) in lights.iter().enumerate().filter(|(_, l)| l.valid()).take(LIGHTS) {
@@ -135,7 +135,7 @@ impl Renderer {
         let offset = size_of::<super::fit::Params>() as u64;
         self.write_rain_film(frame, offset + size_of::<Params>() as u64);
         // With no lights `options.x` stays zero, which the shader treats as "skip all local lighting".
-        let count = self.local_lights.len() + self.light_strips.len();
+        let count = self.local_lights.len() + 2 * self.underbody_lights.len();
         if count == 0 || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
             self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
             return;
@@ -184,19 +184,18 @@ impl Renderer {
                 .max(instance.transform.z_axis.truncate().length());
             depth.bounds.push((index, center, mesh.radius * scale));
         }
-        let grid = light_grid::populate(&mut params.grid, &self.local_lights, &self.light_strips);
-        // Clear (-2) and diffused (-3) strips share the spotlight bins, but
-        // don't contribute to the spotlight shadow, glare or fog lists.
-        for (index, strip) in self.light_strips.iter().enumerate() {
-            let at = self.local_lights.len() + index;
-            params.positions[at] = Vec3::from_array(strip.center).extend(strip.range + strip.half_length).to_array();
-            params.directions[at] = Vec3::from_array(strip.axis).extend(strip.half_length).to_array();
-            params.colors[at] = Vec3::from_array(strip.color).extend(strip.range).to_array();
-            let mode = match strip.diffused {
-                true => -3.0,
-                false => -2.0,
-            };
-            params.uppers[at] = Vec3::from_array(strip.up).extend(mode).to_array();
+        let grid = light_grid::populate(&mut params.grid, &self.local_lights, &self.underbody_lights);
+        // The light under a car (mode -2) shares the spotlight bins, but not their shadow, glare or fog lists.
+        for (index, light) in self.underbody_lights.iter().enumerate() {
+            let at = self.local_lights.len() + 2 * index;
+            let [front, rear] = light.wheels;
+            params.positions[at] = Vec3::from_array(light.center).extend(light.reach()).to_array();
+            params.directions[at] = Vec3::from_array(light.axis).extend(light.half[0]).to_array();
+            params.colors[at] = Vec3::from_array(light.color).extend(light.half[1]).to_array();
+            params.uppers[at] = Vec3::from_array(light.up).extend(-2.0).to_array();
+            params.positions[at + 1] = [front[0], rear[0], front[1], rear[1]];
+            params.directions[at + 1] = Vec3::from_array(light.gains).extend(light.sweep.unwrap_or(1000.0)).to_array();
+            params.colors[at + 1] = [light.wheel_radius, light.clearance, 0.0, 0.0];
         }
         params.tuning[1] = grid.origin.x;
         params.tuning[2] = grid.origin.y;

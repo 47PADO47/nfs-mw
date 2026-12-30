@@ -137,7 +137,7 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
 
 #[test]
 #[ignore = "requires a GPU"]
-fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
+fn underbody_light_only_falls_outwards_and_returns_in_the_wet_toward_the_viewer() {
     let _gpu = test_support::serial();
     let mut r = Renderer::headless((161, 161), test_support::options()).unwrap();
     let grey = upload(&mut r, [80, 80, 80, 255]);
@@ -175,18 +175,21 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
     // Test quads sit at z=0.5. Sample the same receiver on every draw.
     let at = Vec3::Z * 0.5;
     let eye = Vec3::new(0.0, -6.0, 1.7);
-    let mut draw = |dampness: f32, y: f32, flux: f32, diffused: bool| {
+    let mut draw = |dampness: f32, y: f32, flux: f32, gains: [f32; 3]| {
         f.camera_position = eye;
         f.view = glam::camera::rh::view::look_at_mat4(eye, at, Vec3::Z);
         r.set_local_lights(&[]);
         if flux > 0.0 {
-            r.set_light_strips(&[blackbox_gfx::LightStrip {
-                center: [0.0, y, 0.7],
+            r.set_underbody_lights(&[blackbox_gfx::UnderbodyLight {
+                center: [0.0, y, 0.62],
                 axis: Vec3::X.to_array(),
                 up: Vec3::Z.to_array(),
-                half_length: 0.8,
-                diffused,
-                range: 1.65,
+                half: [2.2, 0.9],
+                clearance: 0.12,
+                wheels: [[1.35, 0.88], [-1.35, 0.88]],
+                wheel_radius: 0.33,
+                gains,
+                sweep: None,
                 color: [flux, 0.0, 0.0],
             }]);
         }
@@ -194,28 +197,25 @@ fn light_strip_has_a_tight_pool_and_a_view_dependent_wet_return() {
         r.render(&f, &scene).unwrap();
         r.read_output().unwrap().unwrap().pixel(80, 80).unwrap()
     };
-    // A red tube has a pale center and a saturated fringe. A diffuser
-    // spreads the color without projecting that bright line.
-    let clear = draw(0.0, 0.0, 2.0, false);
-    let soft = draw(0.0, 0.0, 2.0, true);
-    assert!(clear[1] > soft[1].saturating_add(35));
-    assert!(clear[1] > draw(0.0, 0.18, 2.0, false)[1].saturating_add(35));
-    let middle = draw(0.0, 0.35, 2.0, true)[0];
-    let fringe = draw(0.0, 0.52, 2.0, true)[0];
-    let mut sample = |wet, distance, flux| draw(wet, distance, flux, false)[0];
-    let dark = sample(0.0, 0.0, 0.0);
-    assert!(soft[0] > middle && middle > fringe && fringe > dark);
+    let full = [1.0, 0.85, 0.85];
+    let dark = draw(0.0, 0.0, 0.0, full);
     for flux in [1.0, 2.0, 3.3] {
-        let core = sample(0.0, 0.0, flux);
-        let near = sample(0.0, 0.14, flux);
-        assert!(core > near.saturating_add(20), "core {flux} {core} {near}");
-        let edge = sample(0.0, 0.35, flux);
-        assert!(near > edge && edge > dark && edge - dark < (near - dark) / 2, "dry {flux} {near} {edge} {dark}");
-        assert_eq!(sample(0.0, 0.52, flux), dark);
+        // From the middle of the car to well outside: no peak on the way (under the floor the ends may add a level or
+        // two), and nothing left past a meter and a half.
+        let row: Vec<_> = (0..14).map(|step| draw(0.0, 0.2 * step as f32, flux, full)).collect();
+        let rises = |from: usize, slack: u8| {
+            row[from..].windows(2).any(|w| (0..2).any(|c| w[1][c] > w[0][c].saturating_add(slack)))
+        };
+        assert!(!rises(0, 2) && !rises(4, 0), "{flux}: {row:?}");
+        assert_eq!(row[13], dark);
+        assert!(row[4][0] > dark[0].saturating_add(40), "bright at the outline: {row:?}");
+        // White lies deep under the car, the light that gets out keeps its color.
+        assert!(row[0][1] > dark[1].saturating_add(20) && row[6][0] / 3 > row[6][1], "{row:?}");
     }
-    let wet = sample(1.0, 0.85, 0.0);
-    let toward = sample(1.0, 0.85, 2.0);
-    let away = sample(1.0, -0.85, 2.0);
-    assert!(toward > wet.saturating_add(4) && away == wet, "wet {toward} {away} {wet}");
-    assert_eq!(sample(1.0, 1.7, 2.0), wet);
+    assert!(draw(0.0, 1.0, 2.0, [0.0, 0.0, 0.85])[0] < draw(0.0, 1.0, 2.0, full)[0] / 5);
+    let wet = draw(1.0, 1.9, 0.0, full)[0];
+    let toward = draw(1.0, 1.9, 2.0, full)[0];
+    let away = draw(1.0, -1.9, 2.0, full)[0];
+    assert!(toward > away && away <= wet.saturating_add(6), "wet {toward} {away} {wet}");
+    assert_eq!(draw(1.0, 2.7, 2.0, full)[0], wet);
 }

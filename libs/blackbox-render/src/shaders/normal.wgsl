@@ -235,7 +235,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     }
     if globals.fog_range.w < 0.5 {
         if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,film.power,alpha2,0.0,vec2(film.streak,0.0)); }
-        surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
+        surface += 2.0*(tex.rgb*local.diffuse+pool_albedo(tex.rgb)*local.pool) + spec_tex.rgb*local.specular;
         if film.wet > 0.0 {
             surface = rain_shine(surface,film,film_normal(in,shading_normal),globals.camera_pos.xyz-in.world,
                 RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));

@@ -162,7 +162,7 @@ pub struct Renderer {
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,
-    light_strips: Vec<blackbox_gfx::LightStrip>,
+    underbody_lights: Vec<blackbox_gfx::UnderbodyLight>,
     local_lights: Vec<blackbox_gfx::LocalLight>,
     tail_lights: std::ops::Range<usize>,
     night_blend: Option<f32>,

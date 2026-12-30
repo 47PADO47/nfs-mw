@@ -54,7 +54,8 @@ fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
 }
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
-    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0)).diffuse;
+    let local=local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0));
+    return local.diffuse+0.7*local.pool;
 }
 
 // Dielectric GGX directional response, with correlated Smith visibility and Schlick Fresnel.
@@ -93,41 +94,9 @@ fn rear_pool(along: f32, distance2: f32, drop: f32) -> f32 {
     return 1.48 * side * front;
 }
 
-// A strip has a short diffuse footprint and a longer reflected image.
-// Only glossy materials pick up the soft return from the nearby lit ground.
-struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32>, returned:vec3<f32> };
-
-// Project the finite segment along the eye direction on the road. Measure
-// across it in metres, but along it in reflection angle. Ripple normals
-// move and break up the streak while the footprint stays fixed on the road.
-fn strip_reflection(delta:vec3<f32>, line:vec4<f32>, up:vec3<f32>, v:vec3<f32>,
-                    g:vec3<f32>, height:f32, wet:vec2<f32>, range:f32)->f32 {
-    let nv = dot(up,v);
-    let tangent = v-up*nv;
-    let grazing = length(tangent);
-    let toward = tangent/max(grazing,0.001);
-    let across = cross(up,toward);
-    let span = dot(across,line.xyz);
-    let projected = -dot(across,delta)*span/(span*span+0.0025);
-    let nearest = -dot(delta,line.xyz);
-    let s = mix(nearest,projected,smoothstep(0.02,0.18,abs(span)));
-    let ray = delta+line.xyz*clamp(s,-line.w,line.w);
-    let along = -dot(ray,toward);
-    if along <= 0.0 || along >= range { return 0.0; }
-    let distance = length(ray);
-    let reflection = reflect(-v,g);
-    let miss = ray - reflection*dot(ray,reflection);
-    let side = dot(miss,across);
-    let width = 0.035+0.035*distance;
-    let lateral = 1.0/(1.0+side*side/(width*width));
-    let elevation = height/max(0.05,distance)-dot(reflection,up);
-    let vertical = 1.0/(1.0+elevation*elevation*mix(5.0,22.0,wet.y));
-    let fade = smoothstep(0.0,0.23,along)*(1.0-smoothstep(0.18*range,range,distance));
-    // On a film the reflected strip breaks up along the road grain.
-    // Pools carry a brighter, narrower image of the whole length.
-    let film = wet.x*(0.085+0.095*wet.y)*grazing*grazing;
-    return film*fade*vertical*vertical*lateral*lateral/(1.0+0.35*along);
-}
+// `pool` is the light under a car on whatever lies below or beside it. It wants an even receiver (`pool_albedo`). `returned`
+// is what the car itself catches of it.
+struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32>, returned:vec3<f32>, pool:vec3<f32> };
 
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
@@ -137,7 +106,6 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
 fn surface_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>,glossy:bool)->LocalLights {
     var result=LocalLights();
-    var strip_core=vec3(0.0);
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
     let glinting=shiny && glint_power>0.0;
@@ -164,55 +132,8 @@ fn surface_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let delta=light.xyz-world; let distance2=dot(delta,delta);
         if distance2<=0.000001 || distance2>=light.w*light.w { continue; }
         if shadow_data.local_uppers[i].w < -1.5 {
-            let line = shadow_data.local_directions[i];
-            let diffused = shadow_data.local_uppers[i].w < -2.5;
-            let along = dot(delta,line.xyz);
-            // The end caps of a clear tube shade the ground beyond its ends.
-            // Feather the cutoff so the pool still wraps up to the tire.
-            let ends = select(1.0-smoothstep(0.0,0.26,abs(along)-line.w),1.0,diffused);
-            let source = shadow_data.local_colors[i];
-            let flux = vec4(source.rgb*ends,source.w);
-            let up = shadow_data.local_uppers[i].xyz;
-            let offset = delta-line.xyz*clamp(along,-line.w,line.w);
-            let r2 = dot(offset,offset);
-            if r2 >= flux.w*flux.w { continue; }
-            let height = dot(offset,up);
-            // The tube is shielded from the assembly it is attached to.
-            // Let inward-facing edges catch a little bounce, never the road hotspot.
-            if glossy {
-                let lip = smoothstep(-0.09,0.035,height)*(1.0-smoothstep(0.04,0.32,r2));
-                let inward = saturate(dot(n,offset)*inverseSqrt(0.01+r2));
-                result.returned += flux.rgb*(lip*(0.003+0.026*inward));
-                continue;
-            }
-            let facing_up = dot(n,up);
-            if glinting && wet_stretch>0.0 && height>0.0 && facing_up>0.4 {
-                let streak = strip_reflection(delta,line,up,v,g,height,wet,flux.w);
-                result.glint += flux.rgb*(streak*smoothstep(0.4,0.85,facing_up));
-            }
-            // The broad-phase sphere also covers wet streaks. Keep the
-            // direct pool tight even when more power is sent to the tube.
-            if r2 >= 1.8 { continue; }
-            let radial = sqrt(max(r2-height*height,0.0));
-            // A recessed strip throws a narrow band. Let the beam open
-            // with clearance, then attenuate the fringe before the cutoff.
-            let radius = clamp(select(0.29,0.68,diffused)+height,0.36,1.15);
-            let skirt = 1.0-smoothstep(0.12*radius,radius,radial);
-            let incidence = clamp(dot(n,offset)*inverseSqrt(0.04+r2),0.0,1.0);
-            let cover = smoothstep(-0.15,0.12,height);
-            let gain = mix(0.12,1.0,cover*mix(0.38,1.0,abs(facing_up)));
-            let falloff = skirt*(1.0-smoothstep(0.70,1.8,r2))/(1.0+8.0*radial*radial+4.0*height*height);
-            let ground = smoothstep(0.50,0.90,facing_up)*smoothstep(0.02,0.13,height);
-            result.diffuse += flux.rgb*(gain*falloff*mix(1.0,0.58,ground)*(mix(0.12,0.86,cover)+0.88*incidence));
-            // The narrow pool directly below a tube needs its own headroom:
-            // compressing it with the outer pool flattens both to the same level.
-            // Keep the receiver's texture and let only the center approach white.
-            let width = select(0.075,0.28,diffused)+0.20*max(0.0,height);
-            let focus = width*width/(width*width+radial*radial);
-            let peak = max(flux.r,max(flux.g,flux.b));
-            let hot = flux.rgb*0.60+vec3(peak*1.7*focus*focus);
-            let core = select(hot,flux.rgb*0.23,diffused);
-            strip_core += core*(ground*focus*focus*falloff);
+            let under=underbody_light(i,world,n,v,g,select(vec2(0.0),wet,glinting),glossy);
+            result.pool+=under.pool; result.glint+=under.glint; result.returned+=under.body;
             continue;
         }
         let d=sqrt(distance2);
@@ -329,7 +250,6 @@ fn surface_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
       }
     }
     result.diffuse=result.diffuse/(vec3(1.0)+result.diffuse*0.65);
-    result.diffuse+=strip_core/(vec3(1.0)+strip_core*0.20);
     result.specular=result.specular/(vec3(1.0)+result.specular*0.65)*shadow_data.local_tuning.x;
     result.glint=result.glint/(vec3(1.0)+result.glint*select(0.65,0.2,size>0.0))*shadow_data.local_tuning.x;
     return result;

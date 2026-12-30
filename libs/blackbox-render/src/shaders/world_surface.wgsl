@@ -116,7 +116,7 @@ fn world_pixel(in: VsOut, dry: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         // The plain highlight, not the glint: this shader covers most of the screen, and carrying the code for streaks and
         // mirrored lamps slows it even in dry weather.
         let reached = local_lights(in.world, receiver, eye, film.power, receiver, 0.0, 0.0, 0.0, vec2(0.0));
-        local = reached.diffuse;
+        local = reached.diffuse + 0.7*reached.pool;
         lamps = reached.specular;
     }
     // Daytime in-scattering can otherwise light far scenery as if the sun were still up.

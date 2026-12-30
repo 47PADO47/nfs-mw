@@ -17,10 +17,11 @@ impl RenderBackend for Renderer {
     fn set_night_blend(&mut self, blend: Option<f32>) {
         self.take_night_blend(blend);
     }
-    fn set_light_strips(&mut self, strips: &[blackbox_gfx::LightStrip]) {
-        self.light_strips.clear();
-        let spare = blackbox_gfx::MAX_LOCAL_LIGHTS.saturating_sub(self.local_lights.len());
-        self.light_strips.extend(strips.iter().copied().filter(|s| s.valid()).take(spare));
+    fn set_underbody_lights(&mut self, lights: &[blackbox_gfx::UnderbodyLight]) {
+        self.underbody_lights.clear();
+        // Each takes two records of the local light table.
+        let spare = blackbox_gfx::MAX_LOCAL_LIGHTS.saturating_sub(self.local_lights.len()) / 2;
+        self.underbody_lights.extend(lights.iter().copied().filter(|s| s.valid()).take(spare));
     }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);

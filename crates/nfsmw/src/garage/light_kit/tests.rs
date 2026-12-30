@@ -4,8 +4,10 @@ use glam::{Mat4, Vec3};
 fn stand() -> Mount {
     Mount {
         center: Vec3::Z * 0.2,
-        half: Vec3::new(2.2, 1.0, 0.7),
-        sill: -0.9..0.9,
+        half: [2.2, 1.0],
+        clearance: 0.12,
+        wheels: [[1.3, 0.9], [-1.3, 0.9]],
+        wheel_radius: 0.33,
         transform: Mat4::from_rotation_y(0.22),
         front: true,
         rear: true,
@@ -20,17 +22,18 @@ fn light_kit_follows_body_pitch_and_damage() {
     let mut body = stand();
     let options = kit.slots(&parts);
     assert_eq!(options[0].empty_choice(), Some(0));
-    assert!(kit.lines(&parts, &body, 0.0, 1.0).is_empty());
+    assert!(kit.light(&parts, &body, 0.0, 1.0).is_none());
     parts.slots.insert(TYPE.into(), "solid".into());
-    let night = kit.lines(&parts, &body, 0.0, 1.0);
-    assert_eq!(night.len(), 4);
-    assert!(night.iter().all(|l| l.valid()));
-    assert!(night[2].center[2] < night[3].center[2]);
-    assert!(kit.lines(&parts, &body, 0.0, 0.0)[0].color[2] < night[0].color[2] * 0.1);
+    let night = kit.light(&parts, &body, 0.0, 1.0).unwrap();
+    assert!(night.valid());
+    assert!(night.gains.iter().all(|g| *g > 0.0));
+    assert!(night.axis[2] < -0.2, "the outline pitches with the car");
+    assert!(kit.light(&parts, &body, 0.0, 0.0).unwrap().color[2] < night.color[2] * 0.1);
     body.rear = false;
-    assert_eq!(kit.lines(&parts, &body, 0.0, 1.0).len(), 3);
+    let damaged = kit.light(&parts, &body, 0.0, 1.0).unwrap().gains;
+    assert!(damaged[2] == 0.0 && damaged[1] > 0.0);
     parts.slots.insert(LAYOUT.into(), "sides".into());
-    assert_eq!(kit.lines(&parts, &body, 0.0, 1.0).len(), 2);
+    assert_eq!(kit.light(&parts, &body, 0.0, 1.0).unwrap().gains, [1.0, 0.0, 0.0]);
 }
 
 #[test]
@@ -42,9 +45,9 @@ fn light_kit_programs_animate_and_catalog_rejects_bad_input() {
     for program in &kit.types[2..] {
         parts.slots.insert(TYPE.into(), program.id.clone());
         let next = program.data.period.unwrap() * 0.5;
-        let a = kit.lines(&parts, &body, 0.0, 1.0);
-        let b = kit.lines(&parts, &body, next, 1.0);
-        assert!(a.iter().chain(&b).all(|s| s.valid()));
+        let a = kit.light(&parts, &body, 0.0, 1.0).unwrap();
+        let b = kit.light(&parts, &body, next, 1.0).unwrap();
+        assert!(a.valid() && b.valid());
         assert_ne!(a, b);
     }
     let data = include_str!("../../../../../mods/underglow/light-kit.toml");
@@ -72,16 +75,14 @@ fn light_kit_fits_low_skirts_and_taller_stock_cars() {
         }
         let model = load_customized_driving(&dir, name, &options, &parts).unwrap();
         let body = Mount::body(&model, Mat4::IDENTITY).unwrap();
-        let [front, _, rear, _] = model.wheel_setup.as_ref().unwrap().tire_offsets;
-        assert!(body.center.x + body.sill.start >= rear[0] + rear[3] - 1e-5);
-        assert!(body.center.x + body.sill.end <= front[0] - front[3] + 1e-5);
-        let height = body.center.z + model.floor_height;
-        println!("{name} nominal tube height {height:.3} m, half width {:.3} m", body.half.y);
-        assert!((0.149..=0.341).contains(&height));
-        height
+        let [front, rear] = body.wheels;
+        println!("{name} half {:?}, clearance {:.3}, wheels {:?}", body.half, body.clearance, body.wheels);
+        assert!(front[0] < body.half[0] && -rear[0] < body.half[0] && front[0] > rear[0] + 1.5);
+        assert!([front, rear].iter().all(|w| (w[1] - body.half[1]).abs() < 0.2));
+        body.clearance
     });
-    assert!(high > low + 0.05);
-    // A non-customizable vehicle without a body slot must not get strips.
+    assert!(high > low + 0.03);
+    // A non-customizable vehicle without a body slot must not get the light.
     let suv = load_customized_driving(&dir, "COPSUV", &options, &Selection::default()).unwrap();
     assert!(Mount::body(&suv, Mat4::IDENTITY).is_none());
 }

@@ -1,27 +1,44 @@
-//! A bounded spotlight supplied by a game, independent of the renderer backend.
-/// A short, unshadowed line emitter. The axis and the normal facing away from the
-/// lit surface are unit vectors. Range is measured from the nearest point of the line.
+//! Bounded lights supplied by a game, independent of the renderer backend.
+/// The light from tubes hidden under a car: one soft shape on the ground, bounded by the body's outline and the tyres.
+/// The axis (forward) and the normal facing away from the ground are unit vectors; lengths are metres in that frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LightStrip {
+pub struct UnderbodyLight {
+    /// Middle of the outline, at the height of the body's lowest edge.
     pub center: [f32; 3],
     pub axis: [f32; 3],
     pub up: [f32; 3],
-    pub half_length: f32,
-    /// A frosted cover spreads the light instead of projecting a bright tube image.
-    pub diffused: bool,
-    pub range: f32,
+    /// Half the outline's length and width.
+    pub half: [f32; 2],
+    /// Height of `center` over level ground with the car standing on it.
+    pub clearance: f32,
+    /// Front and rear wheels: place along the axis, and how far out the tyre's outer face stands.
+    pub wheels: [[f32; 2]; 2],
+    pub wheel_radius: f32,
+    /// Brightness of the sides, the front and the rear.
+    pub gains: [f32; 3],
+    /// Light only the part of the car around this place along the axis.
+    pub sweep: Option<f32>,
     pub color: [f32; 3],
 }
 
-impl LightStrip {
+impl UnderbodyLight {
+    /// Nothing beyond this distance from the centre is lit.
+    pub fn reach(&self) -> f32 {
+        self.half[0].hypot(self.half[1]) + 1.6
+    }
+
     pub fn valid(&self) -> bool {
         let unit = |v: [f32; 3]| (v.iter().map(|x| x * x).sum::<f32>() - 1.0).abs() < 0.001;
-        self.center.iter().all(|v| v.is_finite())
+        let positive = |v: &[f32]| v.iter().all(|v| v.is_finite() && *v >= 0.0);
+        self.center.iter().chain(self.wheels.as_flattened()).all(|v| v.is_finite())
             && unit(self.axis)
             && unit(self.up)
-            && (0.01..=10.0).contains(&self.half_length)
-            && (0.1..=20.0).contains(&self.range)
-            && self.color.iter().all(|v| v.is_finite() && *v >= 0.0)
+            && self.half.iter().all(|v| (0.2..=10.0).contains(v))
+            && (0.01..=2.0).contains(&self.clearance)
+            && (0.05..=2.0).contains(&self.wheel_radius)
+            && self.sweep.is_none_or(|x| x.abs() < 100.0)
+            && positive(&self.gains)
+            && positive(&self.color)
     }
 }
 
