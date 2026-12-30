@@ -8,10 +8,19 @@ fn room_hash(cell: vec3<f32>) -> f32 {
     return fract((h.x + h.y) * h.z);
 }
 
-// `origin` is where the texture of the pane has its origin, in the world: panes that share it share a room.
-fn room_light(origin: vec3<f32>) -> RoomLight {
-    let seed = room_hash(floor(origin * 0.5 + 0.5));
-    return RoomLight(mix(vec3(1.0, 0.56, 0.27), vec3(1.0, 0.83, 0.59), seed), select(0.0, 1.0, seed > 0.42), seed);
+// `origin` is where the texture of the pane has its origin, in the world. Panes that share it and the repeat of the
+// texture share a room. Many rooms are dark, most lamps are dim, and a few are bright. The lamps are bulbs, now and then
+// a cool tube, and rarely the blue of a television.
+fn room_light(origin: vec3<f32>, uv: vec2<f32>) -> RoomLight {
+    let cell = floor(origin * 0.5 + 0.5);
+    let tile = floor(uv);
+    let seed = room_hash(cell + vec3(tile * vec2(17.0, 31.0), 0.0));
+    if seed <= 0.45 { return RoomLight(vec3(1.0), 0.0, seed); }
+    let other = room_hash(cell.yzx + vec3(tile.yx * vec2(13.0, 7.0), 0.0) + 5.0);
+    let level = mix(0.40, 2.8, other * other * other);
+    if seed > 0.95 { return RoomLight(vec3(0.50, 0.68, 1.0), level * 0.6, seed); }
+    if seed > 0.84 { return RoomLight(vec3(0.88, 0.96, 0.90), level, seed); }
+    return RoomLight(mix(vec3(1.0, 0.60, 0.29), vec3(1.0, 0.80, 0.54), (seed - 0.45) / 0.39), level, seed);
 }
 
 // What the room gives off through a pane whose texture reads `tex`.

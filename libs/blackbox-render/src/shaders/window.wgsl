@@ -176,7 +176,7 @@ fn shade(v: Output) -> vec4<f32> {
         if globals.fog_range.w < 0.5 { rgb += shadow_data.local_options.w*2.0*tex.rgb*local_lighting(v.world,plane); }
     }
     if globals.camera_right.w > 0.5 && night > 0.0 {
-        rgb += room_glow(room_light(room_origin(v.world, v.uv)), tex, night) * base_weight;
+        rgb += room_glow(room_light(room_origin(v.world, v.uv), v.uv), tex, night) * base_weight;
     }
     return extended_output(vec4(weather_fogged(rgb,v.world,1.0,night),tex.a));
 }

@@ -91,7 +91,8 @@ fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32
     if abs(det)<1e-12 { return vec3(0.0); }
     let du=(e1*d2.y-e2*d1.y)/det; let dv=(e2*d1.x-e1*d2.x)/det;
     let origin=to_world*vec4(a.position-du*a.uv.x-dv*a.uv.y,1.0);
-    return room_glow(room_light(origin),tex,night);
+    let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
+    return room_glow(room_light(origin,uv),tex,night);
 }
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
