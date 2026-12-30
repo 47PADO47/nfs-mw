@@ -4,6 +4,7 @@ This enhancement extends Custom Glossy. Original PC arithmetic, authored data,
 light rigs, exposure and global sky/ground slider values remain unchanged.
 F8 > Lighting > Car material response controls the extension; the saved key
 remains `paint_response` so existing profiles retain their choice.
+[Layered car paint](layered-car-paint.md) replaces the response of paint, metal and glass while it is on.
 
 ## Shadowed diffuse response
 

@@ -195,6 +195,9 @@ pub struct RenderExperiments {
     pub clearcoat: bool,
     /// Opt-in surfaces use calibrated highlights and filtered environment reflections.
     pub paint_response: bool,
+    /// With `paint_response`: paint, metal and glass as layers of clear coat, flakes and body colour with physical
+    /// reflectance (docs/specs/layered-car-paint.md). Off keeps the response from before.
+    pub layered_paint: bool,
     /// Reproject current local capture depth for nearby custom surfaces.
     pub local_reflection_correction: bool,
     /// The game may match custom car lights to authored world lighting.
@@ -397,6 +400,7 @@ impl Default for RenderExperiments {
             screen_space_shadows: false,
             clearcoat: false,
             paint_response: true,
+            layered_paint: false,
             local_reflection_correction: true,
             weather_car_lighting: true,
             car_skylight: false,

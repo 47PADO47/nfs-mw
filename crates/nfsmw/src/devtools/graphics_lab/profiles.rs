@@ -106,7 +106,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
 fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {
     copy!(d => settings; car_shading, ao, ao_intensity, ao_depth_mips, ao_method);
     settings.ao_compare = false;
-    copy!(from => to; paint_response, clearcoat, local_reflection_correction, weather_car_lighting, car_skylight);
+    copy!(from => to; paint_response, layered_paint, clearcoat, local_reflection_correction, weather_car_lighting, car_skylight);
     copy!(from => to; per_car_environment, indirect_strength, sky_strength, ground_strength);
     copy!(from => to; world_ambient, world_ambient_share, world_ambient_tint, world_skylight, world_skylight_strength);
     copy!(from => to; bounce_light, bounce_light_strength, bounce_light_sun, bounce_light_floor);

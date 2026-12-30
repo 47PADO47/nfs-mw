@@ -84,7 +84,7 @@ impl MaterialUniform {
                     blackbox_gfx::GlossyModel::Shadowed => 2.0,
                 },
             ],
-            specular_range: [dr, dg, db, 0.0],
+            specular_range: [dr, dg, db, f32::from(u8::from(m.clear_cover && m.surface.is_none()))],
             params: [m.specular_power, m.envmap_min, m.envmap_range, environment_power],
             surface: match m.surface.filter(|_| m.model == blackbox_gfx::GlossyModel::Custom) {
                 Some(surface) => [

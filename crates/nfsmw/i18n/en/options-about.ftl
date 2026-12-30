@@ -63,6 +63,7 @@ options-about-soft-shadows = Shadows blur farther from what casts them. Low fram
 options-about-contact-shadows = Fine shade where things touch the ground. Hardly any frame rate cost.
 options-about-wet-roads = Damp asphalt and puddles that dry up. Medium frame rate cost while the road is wet.
 options-about-road-reflections = The street mirrored in a wet road. Medium frame rate cost while the road is wet.
+options-about-layered-car-paint = Clear coat, metal flakes, pearl, matte and chrome each reflect light like the real thing. Off is the earlier enhanced paint.
 options-about-sun-shafts = Beams of sunlight through the air. Hardly any frame rate cost.
 options-about-lit-fog = Air lit by the lamps, most of all in mist and rain. Low frame rate cost.
 options-about-hdr-brightness = How bright the picture is on an HDR screen.

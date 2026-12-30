@@ -122,6 +122,8 @@ pub struct GlossyMaterial {
     pub directional_flakes: bool,
     /// Exposed paint may acquire a water film when the scene is wet.
     pub wettable: bool,
+    /// A clear cover over its own artwork, such as lamp glass: layered paint gives it the reflection of glass.
+    pub clear_cover: bool,
     /// Optional Custom-only surface response. None preserves the legacy equations.
     pub surface: Option<GlossySurface>,
     /// RGBA multiplier of the lit texture; alpha scales the highlight and the reflection, and
@@ -150,6 +152,7 @@ impl Default for GlossyMaterial {
             overlay: None,
             directional_flakes: false,
             wettable: false,
+            clear_cover: false,
             surface: None,
             diffuse_min: [1.0; 4],
             diffuse_range: [0.0; 4],

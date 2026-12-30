@@ -109,6 +109,7 @@ options-soft-shadows = Soft Shadows (PCSS)
 options-contact-shadows = Contact Shadows
 options-wet-roads = Enhanced Wet Roads
 options-road-reflections = Road Reflections
+options-layered-car-paint = Layered Car Paint
 options-sun-shafts = Sun Shafts
 options-lit-fog = Volumetric Fog
 

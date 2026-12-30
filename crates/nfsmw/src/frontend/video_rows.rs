@@ -97,6 +97,7 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         switch(Switch::ContactShadows),
         switch(Switch::WetRoads),
         switch(Switch::RoadReflections),
+        switch(Switch::LayeredCarPaint),
         page(PageSetting::Colours),
         page(PageSetting::ColourStrength),
         switch(Switch::HighlightRollOff),
