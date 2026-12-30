@@ -210,11 +210,15 @@ impl Normal {
                 if water.0.rain > 0.0 { water.0.rain } else { -water.0.drying },
             ],
             [
-                // Wet mode 0 is off, 1 uses the uniform field, 2 adds strip drainage and 3 its uneven gutters and dark film.
+                // Wet mode 0 is off, 1 uses the uniform field and 2 adds strip drainage; 1 more is for its uneven gutters and
+                // dark film, 2 more for the detail of sidewalks.
                 match (water.1.enhanced_wet_surfaces, water.1.road_drainage) {
                     (false, _) => 0.0,
                     (true, false) => 1.0,
-                    (true, true) => 2.0 + f32::from(u8::from(water.1.wet_road_detail)),
+                    (true, true) => {
+                        2.0 + f32::from(u8::from(water.1.wet_road_detail))
+                            + 2.0 * f32::from(u8::from(water.1.wet_sidewalk_detail))
+                    }
                 },
                 water.0.puddle_threshold(water.1.puddle_coverage).unwrap_or(-1.0),
                 water.1.puddle_scale,

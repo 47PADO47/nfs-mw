@@ -40,6 +40,8 @@ pub enum DevCommand {
         lamps: bool,
         glow: bool,
         road: bool,
+        /// The puddles and lamp streaks of wet sidewalks.
+        walks: bool,
     },
     /// The lines a shortcut stands for.
     Lines(Vec<String>),
@@ -87,7 +89,7 @@ pub enum DevtoolsCommand {
 pub const DEV_COMMANDS: [(&str, &str); 12] = [
     ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
     (
-        "night <all|off|[signs] [lamps] [glow] [road]>",
+        "night <all|off|[signs] [lamps] [glow] [road] [walks]>",
         "switch the lights of the city at night to compare them (F8, Lighting and Sky)",
     ),
     (
@@ -164,12 +166,18 @@ fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
 
 /// `night all`, `night off`, or the parts that stay on.
 fn night(args: &[&str]) -> Result<DevCommand, String> {
-    const PARTS: [&str; 6] = ["all", "off", "signs", "lamps", "glow", "road"];
+    const PARTS: [&str; 7] = ["all", "off", "signs", "lamps", "glow", "road", "walks"];
     if args.is_empty() || args.iter().any(|word| !PARTS.contains(word)) {
-        return Err("usage: night <all|off|[signs] [lamps] [glow] [road]>".into());
+        return Err("usage: night <all|off|[signs] [lamps] [glow] [road] [walks]>".into());
     }
     let on = |part| args.contains(&"all") || args.contains(&part);
-    Ok(DevCommand::Night { signs: on("signs"), lamps: on("lamps"), glow: on("glow"), road: on("road") })
+    Ok(DevCommand::Night {
+        signs: on("signs"),
+        lamps: on("lamps"),
+        glow: on("glow"),
+        road: on("road"),
+        walks: on("walks"),
+    })
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {

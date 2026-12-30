@@ -407,7 +407,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let smooth_power = mix(mix(24.0,96.0,sheen),mix(192.0,328.0,night_film),pool);
     // Water hides the micro-normal it covers, in proportion to how flat it made the receiver.
     let covered = max(pool*0.94,0.55*sheen);
-    let power = smooth_power/(1.0+smooth_power*normal_variance*(1.0-covered));
+    // A lamp by a wet sidewalk shows as a soft, broad streak in the slabs, never as a clear mirror.
+    let slab_lamp = select(0.0,shadow_data.local_options.w*damp*(1.0-pool),paving && wet_slabs());
+    let power = smooth_power/(1.0+smooth_power*normal_variance*(1.0-covered))*(1.0-0.55*slab_lamp);
     // Lamp glints and bright reflected sources (F8 "Wet light reflections"); 1 leaves them unboosted.
     let lift = select(1.0,1.0+shadow_data.local_options.w*(0.14+0.48*pool),drainage);
     let light_boost = light.controls.w*lift;
@@ -429,7 +431,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
         let edge = mix(0.78,1.55,fresnel);
         local_glint = (*local).glint * mix(1.0,mix(1.32-0.78*grain,1.20,pool)*edge,streak);
         // Rough and dirty spots of a slab break the lamp up, or it would shine like varnish.
-        if paving { local_glint *= mix((0.25+0.85*paving_film)*clamp(3.6*road_luma(tex.rgb)-0.35,0.15,1.3),1.0,pool); }
+        if paving { local_glint *= mix((0.25+0.85*paving_film)*clamp(3.6*road_luma(tex.rgb)-0.35,0.15,1.3)*(1.0+0.9*slab_lamp),1.0,pool); }
     }
     // The glint is light carried from the emitter, added as linear radiance: decoding it like a surface colour would
     // crush the faint, distant reflections that make a wet street's light streaks.

@@ -1,8 +1,10 @@
 // Where water lies on the ground, for `normal.wgsl`: lane drainage on roads, patches on paving, the film on scenery and
 // the roofs over roads.
 
-// Water gathers unevenly (`wet_road_detail`): `wet_tuning.x` is 2 for drainage alone and 3 with this.
-fn wet_detail() -> bool { return light.wet_tuning.x > 2.5; }
+// `wet_tuning.x` is 2 for drainage, plus 1 where water gathers unevenly on roads (`wet_road_detail`) and 2 for small
+// puddles and lamp streaks on sidewalks (`wet_sidewalk_detail`).
+fn wet_detail() -> bool { return fract(light.wet_tuning.x * 0.5) > 0.25; }
+fn wet_slabs() -> bool { return light.wet_tuning.x > 3.5; }
 
 // Position stays in world space. Only the cross-section comes from mesh UVs, so
 // the low spots bend with a lane without repeating along its 40 metre texture.
@@ -54,7 +56,13 @@ fn paving_pool(world: vec2<f32>, footprint: f32, relief: f32, colour: vec3<f32>)
     let grain = (road_noise(world, 0.30, 52.0) - 0.5) * road_octave(footprint, 0.30);
     let crack = 1.0 - smoothstep(0.08, 0.24, luma);
     // Fewer than on the road, and without a bank: the water thins out into the damp slab.
-    let depth = low - light.wet_tuning.y - 0.17 + relief + 0.22 * grain + 0.12 * crack - 0.10 * drying;
+    var spot = low - 0.17;
+    if wet_slabs() {
+        // Some stretches have sunk: a few small puddles lie close together there, and the slabs beyond have none.
+        let sunk = smoothstep(0.42, 0.75, road_noise(world, 7.0, 53.0));
+        spot = max(spot, 0.6 * road_noise(world, 1.1, 54.0) + 0.35 * sunk - 0.17);
+    }
+    let depth = spot - light.wet_tuning.y + relief + 0.22 * grain + 0.12 * crack - 0.10 * drying;
     return 0.8 * smoothstep(0.0, 0.20 + min(footprint, 0.1), depth) * (1.0 - litter) * smoothstep(0.0, 0.76, light.water.y);
 }
 

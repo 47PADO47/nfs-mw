@@ -27,6 +27,8 @@ pub struct RenderExperiments {
     pub road_drainage: bool,
     /// With drainage: water gathers unevenly along the street, and damp asphalt between the pools is dark at night.
     pub wet_road_detail: bool,
+    /// Small puddles and soft lamp streaks on wet sidewalks. Needs `road_drainage`.
+    pub wet_sidewalk_detail: bool,
     pub puddle_ripples: bool,
     pub puddle_coverage: f32,
     /// World-space patch size in metres.
@@ -293,6 +295,7 @@ impl Default for RenderExperiments {
             vehicle_glare: false,
             road_drainage: false,
             wet_road_detail: true,
+            wet_sidewalk_detail: true,
             puddle_ripples: false,
             puddle_coverage: 0.7,
             puddle_scale: 7.0,
