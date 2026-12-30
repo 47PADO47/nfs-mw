@@ -21,6 +21,8 @@ choice are in [ai-driver-speed-skill.md](ai-driver-speed-skill.md); distance sim
   `Sim/SimTypes.h`, `Interfaces/Simables/{IINput,IVehicle,ICheater}.h`, `Physics/Behaviors/PInput.{h,cpp}`,
   `Physics/Behaviors/{SuspensionRacer,SuspensionSimple,SuspensionTraffic,EngineRacer}.cpp` (only where they read
   the AI's output). Read for understanding; no code copied.
+- **PC executable** (proprietary, behaviour only) and observed recovery runs, documented in
+  [opponent route recovery](../provenance/racer-recovery.md).
 - **Data inputs:** AttribSys classes `aivehicle` (per car, reached through `pvehicle.aivehicle`),
   `collisionreactions`, `pvehicle` (`BEHAVIOR_MECHANIC_*`, `BEHAVIOR_ORDER`), `system` (`SimTasks`), `tires`
   (`STEERING`). Field lists: [attributes.md](../formats/attributes.md).
@@ -336,6 +338,14 @@ the cursor is seated again at the car in a valid lane, and the race action begin
 start: the trail is restarted, a new road search is made, the speed limit becomes `max(speed, 0)` with `speed`
 the signed speed of section 4.3, the last speed for the acceleration estimate becomes `speed`, and the nitrous
 timer becomes 0. [decomp]
+
+**Road choice during recovery [exe].** Both placements use the racer's road filters. Skip junction
+connectors. While racing on a marked course, search only the race roads, including branches. Use
+the vehicle heading to score nearby roads, then take the selected road's race direction even if
+the car faces the other way. This applies before lane selection and before the route search, even
+on the final segment with no following road. Cancel the previous path on placement. The car keeps
+its physical pose. The usual reverse controller in section 4.3 can still change gear after the
+override ends.
 
 The stuck test at the top of this section is the whole rule: nothing about speed or headway. The AI never sets vertical steering (section
 6), so in practice the window runs while the gas is at least 0.5. Racers use exactly this rule.
