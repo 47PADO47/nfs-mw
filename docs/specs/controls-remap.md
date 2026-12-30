@@ -111,7 +111,9 @@ Screenshot in Remastered or Custom Controls, or use `bind screenshot key:F2` and
 The original package keeps its eight fixed rows. Windows can still use the same shortcut.
 
 A worker converts HDR output to SDR, copies the image to the clipboard and writes a timestamped
-PNG (UTC) in Pictures/NFS Most Wanted. The short result notice stays out of subsequent captures.
+PNG in Pictures/NFS Most Wanted. Filenames use Windows local time at capture (UTC on other
+platforms), with milliseconds and a numeric suffix on collisions. The short result notice stays
+out of subsequent captures.
 
 ## 5. Open questions
 
