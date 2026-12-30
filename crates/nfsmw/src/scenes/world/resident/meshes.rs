@@ -78,6 +78,15 @@ impl SectionResources {
                 }
             }
             for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
+                let Some(texture) = group.diffuse_texture(solid) else { continue };
+                if group.effect_id == 0
+                    && super::super::local_lights::shop_signs::sign(texture).is_some()
+                    && lookup(texture).is_some_and(|(_, blend)| blend == BlendMode::Opaque)
+                {
+                    *material = Some(Shading::WorldEmissive);
+                }
+            }
+            for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
                 // Added light shows only as far as its lamps have power, so it is gone by day.
                 let glowing = |(_, blend)| matches!(blend, BlendMode::Opaque | BlendMode::Additive);
                 if super::super::local_lights::carbon::glows(group)
@@ -134,6 +143,11 @@ impl SectionResources {
             if !fixture.is_empty() {
                 self.local_fixtures.insert(mesh, fixture.into());
             }
+            let swatch = |hash: u32| self.swatches.get(&hash).or_else(|| fallback.swatches.get(&hash)).cloned();
+            let fronts = super::super::local_lights::Fronts::read(original_solid, swatch);
+            if !fronts.is_empty() {
+                self.fronts.insert(mesh, fronts.into());
+            }
             let markers = nfsmw_data::world::lights::markers(solid);
             if !markers.is_empty() {
                 self.flare_markers.insert(mesh, markers.into());
@@ -151,6 +165,7 @@ impl SectionResources {
             if let Some(previous) = self.meshes.insert(solid.name_hash, (mesh, lod, traits)) {
                 self.flare_markers.remove(&previous.0);
                 self.local_fixtures.remove(&previous.0);
+                self.fronts.remove(&previous.0);
                 renderer.destroy_mesh(previous.0);
             }
         }

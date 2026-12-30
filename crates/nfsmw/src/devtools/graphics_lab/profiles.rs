@@ -113,6 +113,7 @@ fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut
     copy!(from => to; sun_shafts, sun_shaft_strength, street_optics, vehicle_glare, moving_spill_shadows);
     copy!(from => to; local_lamps, local_street_lights, local_headlights, local_traffic_headlights, local_tail_lights);
     copy!(from => to; local_emergency_lights, local_emergency_strength, heli_searchlight, heli_searchlight_strength);
+    copy!(from => to; local_city_lights, local_city_strength);
     copy!(from => to; local_light_distance, local_light_strength, local_light_limit, local_traffic_limit);
     copy!(from => to; local_street_strength, local_street_range, local_street_glow, local_street_haze_count);
     copy!(from => to; local_light_fog, local_light_fog_distance, local_light_fog_quality, local_light_fog_count);

@@ -1,7 +1,9 @@
 //! Bounded spotlights sharing the material-identical raster caster path, without an RT scene.
 use super::{Shadows, draw::Part, maps, upload};
 use crate::gpu::Renderer;
-use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend, RenderExperiments};
+use blackbox_gfx::{
+    ExperimentStats, FrameParams, Instance, LightRuns, LocalLight, Projection, RenderBackend, RenderExperiments,
+};
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec3};
 
@@ -56,20 +58,25 @@ impl Renderer {
     }
 
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
-        self.take_lights(lights, 0..0);
+        self.take_lights(lights, &LightRuns::default());
     }
 
-    pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], tails: std::ops::Range<usize>) {
+    pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], runs: &LightRuns) {
         self.local_lights.clear();
         self.underbody_lights.clear();
-        self.tail_lights = 0..0;
-        // Remap the marked run after rejecting invalid sources and applying the hardware limit.
+        self.light_runs = LightRuns::default();
+        // Remap the marked runs after rejecting invalid sources and applying the hardware limit.
         for (index, &light) in lights.iter().enumerate().filter(|(_, l)| l.valid()).take(LIGHTS) {
-            if tails.contains(&index) {
-                if self.tail_lights.is_empty() {
-                    self.tail_lights.start = self.local_lights.len();
+            let slot = self.local_lights.len();
+            let kept = &mut self.light_runs;
+            for (run, kept) in [(&runs.tails, &mut kept.tails), (&runs.surface_only, &mut kept.surface_only)] {
+                if !run.contains(&index) {
+                    continue;
                 }
-                self.tail_lights.end = self.local_lights.len() + 1;
+                if kept.start == kept.end {
+                    kept.start = slot;
+                }
+                kept.end = slot + 1;
             }
             self.local_lights.push(light);
         }
@@ -221,7 +228,7 @@ impl Renderer {
             params.positions[slot] = position.extend(light.range).to_array();
             params.directions[slot] = direction.extend(light.outer_cos).to_array();
             params.colors[slot] = Vec3::from_array(light.color).extend(light.inner_cos).to_array();
-            if self.tail_lights.contains(&slot) {
+            if self.light_runs.tails.contains(&slot) {
                 params.uppers[slot][3] = -1.0;
             }
             if let Some(up) = light.upper_plane {

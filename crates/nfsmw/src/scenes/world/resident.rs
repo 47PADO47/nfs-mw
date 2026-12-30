@@ -130,6 +130,11 @@ pub struct SectionResources {
     /// The placed objects of this tile (or of the shared sets) that carry local-light fixtures, built on the first
     /// light scan after the list is final (`residency/lights.rs`).
     pub(super) fixture_places: std::cell::OnceCell<Vec<super::local_lights::FixturePlace>>,
+    /// What the shop windows and signs of the models give off at night, and where those models stand in this tile.
+    pub(super) fronts: HashMap<MeshHandle, Arc<super::local_lights::Fronts>>,
+    pub(super) front_places: std::cell::OnceCell<Vec<super::local_lights::FrontPlace>>,
+    /// Small copies of the textures in `materials`.
+    swatches: HashMap<u32, super::local_lights::swatch::Swatch>,
     pub(super) mesh_bounds: HashMap<u32, Aabb>,
     /// Animated textures defined here; frames may live here or in the shared sets.
     pub anims: Vec<blackbox_tpk::TextureAnim>,
@@ -198,6 +203,9 @@ impl SectionResources {
                 }
                 self.materials.insert(t.name_hash, (handle, blend_mode(Some(t))));
                 self.sides.insert(t.name_hash, Sidedness::of(Some(t)));
+                if let Some(swatch) = super::local_lights::swatch::Swatch::of(t) {
+                    self.swatches.insert(t.name_hash, swatch);
+                }
             }
         }
     }
@@ -253,12 +261,14 @@ impl SectionResources {
         self.cull.take();
         self.reflection_cull.take();
         self.fixture_places.take();
+        self.front_places.take();
     }
 
     /// Free a mesh that was taken out of `meshes`, and what is known of it.
     pub(super) fn free_mesh(&mut self, renderer: &mut dyn RenderBackend, mesh: MeshHandle) {
         self.flare_markers.remove(&mesh);
         self.local_fixtures.remove(&mesh);
+        self.fronts.remove(&mesh);
         self.parked_wheels.remove(&mesh);
         renderer.destroy_mesh(mesh);
     }
