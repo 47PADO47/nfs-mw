@@ -3,9 +3,8 @@
 //! One full-screen draw gives every pixel the camera's motion: it rebuilds the pixel's world position from the
 //! finished depth buffer and projects it with this frame's and the previous frame's matrices. That is the whole
 //! answer for everything that stood still. Over it the pass draws again only the instances whose transform
-//! changed since the last frame (`history`), the opaque and alpha-tested surfaces, with their previous matrix.
-//! An instance without a key, or a new one, has only the camera's motion. Depth is read, not written, so a
-//! pixel gets the vector of the surface the colour pass left visible.
+//! changed since the last frame (`history`). The main pass keeps its own depth so a moving transparent
+//! surface can win over the background in any draw order. Lighting histories use opaque depth alone.
 
 use std::ops::Range;
 
@@ -80,6 +79,8 @@ pub(in crate::gpu) struct MotionPass {
     opaque: [wgpu::RenderPipeline; 3],
     cutout: wgpu::RenderPipeline,
     glossy_cutout: wgpu::RenderPipeline,
+    blended: Option<[wgpu::RenderPipeline; 3]>,
+    glossy_blended: Option<[wgpu::RenderPipeline; 3]>,
     camera: wgpu::Buffer,
     group: wgpu::BindGroup,
     /// This frame's instances are read from the instance store, bound at group 2.
@@ -168,8 +169,9 @@ impl MotionPass {
             bind_group_layouts: &[Some(&fill_layout)],
             immediate_size: 0,
         });
-        // The pass has the scene's depth attached read-only, so the fill pipeline names the format and
-        // neither tests nor writes it.
+        // Only the main motion pass tracks transparent surfaces. Its fill seeds the private depth
+        // attachment from the same texel used to reconstruct the camera vector.
+        let main = format == MOTION_FORMAT;
         let fill = blackbox_gpu_passes::compile::render(
             device,
             &wgpu::RenderPipelineDescriptor {
@@ -184,7 +186,7 @@ impl MotionPass {
                 primitive: Default::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(false),
+                    depth_write_enabled: Some(main),
                     depth_compare: Some(wgpu::CompareFunction::Always),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -192,7 +194,7 @@ impl MotionPass {
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_fill"),
+                    entry_point: Some(if main { "fs_seed" } else { "fs_fill" }),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
@@ -228,7 +230,7 @@ impl MotionPass {
                     primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
                     depth_stencil: Some(wgpu::DepthStencilState {
                         format: DEPTH_FORMAT,
-                        depth_write_enabled: Some(false),
+                        depth_write_enabled: Some(main),
                         depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                         stencil: Default::default(),
                         bias: Default::default(),
@@ -256,6 +258,8 @@ impl MotionPass {
             opaque: FACES.map(|face| make("fs_opaque", face)),
             cutout: make("fs_cutout", Face::Both),
             glossy_cutout: make("fs_glossy_cutout", Face::Both),
+            blended: main.then(|| FACES.map(|face| make("fs_blended", face))),
+            glossy_blended: main.then(|| FACES.map(|face| make("fs_glossy_blended", face))),
             camera,
             group,
             store,
@@ -268,12 +272,12 @@ impl MotionPass {
         &mut self,
         renderer: &Renderer,
         encoder: &mut wgpu::CommandEncoder,
-        targets: (&wgpu::TextureView, &wgpu::TextureView),
+        targets: (&wgpu::TextureView, &wgpu::TextureView, Option<&wgpu::TextureView>),
         frame: &TemporalFrame,
         instances: &[Instance],
         history: &History,
     ) {
-        let (motion, depth) = targets;
+        let (motion, depth, surface) = targets;
         let moved = history.moved();
         let camera = Camera {
             jittered: (frame.jitter_matrix * frame.unjittered).to_cols_array(),
@@ -305,8 +309,9 @@ impl MotionPass {
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: None,
+                view: surface.unwrap_or(depth),
+                depth_ops: surface
+                    .map(|_| wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             timestamp_writes: None,
@@ -343,18 +348,25 @@ impl MotionPass {
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
             pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
             for draw in &mesh.draws {
-                if !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest) {
-                    continue;
-                }
                 if let Shading::Glossy(material) = draw.shading
                     && renderer.glossy.as_ref().is_none_or(|g| !g.has_material(material))
                 {
                     continue;
                 }
+                let face = Face::of(draw, mirrored).seen(mirrored_view).index();
                 let pipeline = match draw.blend {
                     BlendMode::AlphaTest if matches!(draw.shading, Shading::Glossy(_)) => &self.glossy_cutout,
                     BlendMode::AlphaTest => &self.cutout,
-                    _ => &self.opaque[Face::of(draw, mirrored).seen(mirrored_view).index()],
+                    BlendMode::Opaque => &self.opaque[face],
+                    BlendMode::AlphaBlend | BlendMode::AlphaOverlay => {
+                        let variants = match draw.shading {
+                            Shading::Glossy(_) => &self.glossy_blended,
+                            _ => &self.blended,
+                        };
+                        let Some(pipelines) = variants else { continue };
+                        &pipelines[face]
+                    }
+                    BlendMode::Subtractive | BlendMode::Additive => continue,
                 };
                 if bound_pipeline.is_none_or(|bound| !std::ptr::eq(bound, pipeline)) {
                     pass.set_pipeline(pipeline);

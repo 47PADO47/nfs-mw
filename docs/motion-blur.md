@@ -36,8 +36,15 @@ upscaler and before exposure and bloom, so the interface is never touched.
 3. Up to 20 samples along that movement, weighted by distance and by whether each sample's own movement reaches the pixel.
 4. The result over the full-size picture; pixels that stand still keep the full-size picture.
 
-Transparent things have no vectors of their own. They move with what is behind them. The falling rain is drawn after the
-blur, because its streaks already hold the camera's movement (`rain_after` in `gpu/post/mod.rs`).
+Moving glass and lettering use the part's previous transform in the shared motion vectors. The motion pass starts its own
+depth image with opaque depth and keeps the nearest visible layer. Texture gaps leave the background vector intact. The
+lighting passes still use opaque surfaces. Detached parts have their own identities from the frame they break free.
+
+The velocity pass draws the already exposed streaks again to exclude them from the gather. It approximates the player's
+nitrous jet with discs along the visible path. Gas samples only other gas, following the exhaust with a little lag towards
+the tip. The maximum length is 0.5% of the image height. These effect footprints never enter the upscaler's vectors.
+Other particles still use background motion. Rain is drawn after blur because its streaks already include camera motion
+(`rain_after` in `gpu/post/mod.rs`).
 
 The tiles and the weights follow McGuire et al., *A Reconstruction Filter for Plausible Motion Blur* (2012), and Guertin et al.,
 *A Fast and Stable Feature-Aware Motion Blur Filter* (2014).

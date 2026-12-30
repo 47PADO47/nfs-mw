@@ -10,6 +10,8 @@
 // Tile and gather steps after McGuire et al. 2012 and Guertin et al. 2014; written independently.
 
 struct Blur {
+    current: mat4x4<f32>,
+    previous: mat4x4<f32>,
     // Clip position (depth 0) to last frame's clip position had the camera only turned.
     turned: mat4x4<f32>,
     // Clip position to last frame's clip position of a point fixed to the player's car.
@@ -20,7 +22,7 @@ struct Blur {
     car: vec4<f32>,
     // x = exposure over the frame's time, y = share of camera turns, z = still zone, w = longest blur (half-size pixels)
     shape: vec4<f32>,
-    // x = near plane, y = pixels per tile step of the running tile pass
+    // near plane, vertical projection scale in pixels, velocity image size
     lens: vec4<f32>,
 };
 
@@ -115,6 +117,63 @@ fn fs_velocity(in: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(along, distance, 1.0);
 }
 
+
+// The streak geometry already includes its own shutter. A jet follows the exhaust, with a little
+// of the car's travel left in the gas. Write only to the blur's own velocity image.
+struct Emitter {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) offset: vec2<f32>,
+    @location(1) velocity: vec2<f32>,
+    @location(2) jet: f32,
+    @location(3) alpha: f32,
+};
+
+@vertex
+fn vs_emitter(@location(0) position: vec3<f32>, @location(1) colour: vec4<f32>,
+              @location(2) uv: vec2<f32>, @location(3) detail: vec2<f32>) -> Emitter {
+    let point = vec4<f32>(position, 1.0);
+    let clip = blur.current * point;
+    var out: Emitter;
+    out.clip = clip;
+    out.offset = uv * 2.0 - 1.0;
+    out.velocity = vec2<f32>(0.0);
+    out.jet = detail.x;
+    out.alpha = colour.a;
+    if detail.x > 0.0 {
+        let scale = blur.lens.y / blur.lens.zw;
+        out.clip = clip + vec4<f32>(out.offset * detail.x * scale, 0.0, 0.0);
+        let attached = blur.with_car * clip;
+        let stationary = blur.previous * point;
+        if min(attached.w, stationary.w) > 0.0 {
+            let previous = mix(screen(attached), screen(stationary), 0.14 * detail.y);
+            let pixels = (previous - screen(clip)) * vec2<f32>(0.5, -0.5) * blur.lens.zw * blur.shape.x;
+            let cap = blur.lens.w * 0.005;
+            out.velocity = pixels * min(1.0, cap / max(length(pixels), 1e-5));
+        }
+    }
+    return out;
+}
+
+@fragment
+fn fs_emitter(in: Emitter) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(depths));
+    let texel = vec2<i32>(in.clip.xy / blur.lens.zw * vec2<f32>(size));
+    let depth = textureLoad(depths, clamp(texel, vec2<i32>(0), size - 1), 0);
+    // Only thin streaks own the exposure. A broad translucent ribbon would freeze the road
+    // under its whole width. Recover its half-width in metres from the across-strip gradient.
+    let across = length(vec2<f32>(dpdx(in.offset.x), dpdy(in.offset.x)));
+    let half_width = 2.0 / max(in.clip.w * blur.lens.y * across, 1e-6);
+    if in.jet == 0.0 && half_width > 0.025 { discard; }
+    if in.clip.z < depth || in.alpha < 0.01 { discard; }
+    if in.jet > 0.0 && dot(in.offset, in.offset) > 1.0 { discard; }
+    // Ignore the dim outer skirt of the streak (effects.wgsl).
+    if in.jet == 0.0 && in.alpha * exp(-8.0 * in.offset.x * in.offset.x - 1.5 * (in.offset.y + 1.0)) < 0.006 {
+        discard;
+    }
+    // Zero marks a finished streak; negative marks gas that may blur only within its own footprint.
+    return vec4<f32>(in.velocity, blur.lens.x / max(in.clip.z, 1e-6), select(0.0, -1.0, in.jet > 0.0));
+}
+
 fn longest(origin: vec2<i32>, count: i32) -> vec4<f32> {
     let last = vec2<i32>(textureDimensions(image_a)) - 1;
     var best = vec2<f32>(0.0);
@@ -185,6 +244,23 @@ fn fs_gather(in: VsOut) -> @location(0) vec4<f32> {
     }
     let here = textureLoad(image_b, pixel, 0);
     let own = length(here.xy);
+    if here.w == 0.0 { return vec4<f32>(0.0); }
+    // A jet samples only other gas along its own short path, never across the bumper or along
+    // the fastest background motion in its tile. Streaks cannot be carried away by the road.
+    if here.w < 0.0 {
+        if own < 0.5 { return vec4<f32>(0.0); }
+        var gas = vec3<f32>(0.0);
+        var count = 0.0;
+        for (var i = -2; i <= 2; i++) {
+            let at = clamp(in.clip.xy + here.xy * f32(i) * 0.25, vec2<f32>(0.5), vec2<f32>(size) - 0.5);
+            if textureLoad(image_b, vec2<i32>(at), 0).w < 0.0 {
+                gas += squeeze(textureSampleLevel(image_a, samp, at / vec2<f32>(size), 0.0).rgb);
+                count += 1.0;
+            }
+        }
+        let mix_in = 0.65 * smoothstep(0.5, 2.0, own);
+        return vec4<f32>(gas / max(count, 1.0) * mix_in, mix_in);
+    }
     let taps = i32(clamp(ceil(span / 2.5), 5.0, 20.0));
     let texel = 1.0 / vec2<f32>(size);
 
@@ -202,6 +278,7 @@ fn fs_gather(in: VsOut) -> @location(0) vec4<f32> {
         let far = length(away);
         let at = clamp(in.clip.xy + away, vec2<f32>(0.5), vec2<f32>(size) - 0.5);
         let there = textureLoad(image_b, vec2<i32>(at), 0);
+        if there.w <= 0.0 { continue; }
         let slack = 0.08 * min(here.z, there.z) + 0.02;
         let front = saturate(1.0 - (there.z - here.z) / slack);
         let behind = saturate(1.0 - (here.z - there.z) / slack);

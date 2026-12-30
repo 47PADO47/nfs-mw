@@ -5,6 +5,7 @@
 //! without motion vectors (a capture, the mirror, the first frame after a cut) is left out of the plan by the chain.
 //! See `docs/motion-blur.md`.
 
+mod emitters;
 mod images;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,8 @@ const GENERATED: f32 = 0.5;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
+    current: [f32; 16],
+    previous: [f32; 16],
     turned: [f32; 16],
     with_car: [f32; 16],
     in_car: [f32; 16],
@@ -48,6 +51,7 @@ pub(super) struct Pass {
     pipeline_layout: wgpu::PipelineLayout,
     shader: wgpu::ShaderModule,
     stages: [wgpu::RenderPipeline; STAGES.len()],
+    emitters: emitters::Emitters,
     /// The last stage writes the chain's image: one per format it was asked for.
     composite: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
     sampler: wgpu::Sampler,
@@ -109,7 +113,7 @@ impl Pass {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -143,6 +147,7 @@ impl Pass {
         let hdr = crate::gpu::targets::HDR_FORMAT;
         let composite = vec![(hdr, pipeline(device, (&pipeline_layout, &shader), ("fs_composite", hdr), cache))];
         Self {
+            emitters: emitters::Emitters::new(device, &pipeline_layout, &shader, cache),
             stages,
             composite,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -209,6 +214,17 @@ impl PostChain {
         had != self.motion_blur.is_some()
     }
 
+    pub(in crate::gpu) fn set_blur_emitters(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layer: &blackbox_gfx::EffectLayer,
+    ) {
+        if let Some(blur) = &mut self.motion_blur {
+            blur.emitters.upload(device, queue, layer, blur.wish.car);
+        }
+    }
+
     /// Whether the scene needs motion vectors for the velocity motion blur.
     pub(in crate::gpu) fn has_motion_blur(&self) -> bool {
         self.motion_blur.is_some()
@@ -247,6 +263,8 @@ fn uniforms(
         None => (narrow(DMat4::IDENTITY), narrow(DMat4::IDENTITY), Vec3::ZERO.extend(0.0)),
     };
     Uniforms {
+        current: frame.unjittered.to_cols_array(),
+        previous: frame.previous.to_cols_array(),
         turned: narrow(previous * direction * to_world),
         with_car,
         in_car,
@@ -268,11 +286,13 @@ impl PostPass for Pass {
             self.images = Some(Images::new(ctx.device, io.input_size));
         }
         let images = self.images.as_mut().expect("made above");
-        let block = uniforms(&self.wish, self.car, frame, shutter, images.half.1 as f32);
+        let (width, height) = (images.half.0 as f32, images.half.1 as f32);
+        let mut block = uniforms(&self.wish, self.car, frame, shutter, height);
+        block.lens = [frame.near, height / (0.5 * frame.fov_y).tan(), width, height];
         self.car = self.wish.car.map(|car| car.to_world);
         ctx.queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&block));
         let shared = images::Shared { layout: &self.layout, sampler: &self.sampler, uniforms: &self.uniforms };
-        let groups = images.groups(ctx.device, &shared, [io.input, &motion.view, &ctx.scene.depth_view]);
+        let groups = images.groups(ctx.device, &shared, [io.input, &motion.view, &motion.depth]);
         let format = io.output_format;
         if !self.composite.iter().any(|(made, _)| *made == format) {
             let parts = (&self.pipeline_layout, &self.shader);
@@ -282,7 +302,7 @@ impl PostPass for Pass {
         let last = self.composite.iter().find(|(made, _)| *made == format).map(|(_, made)| made);
         let pipelines = self.stages.iter().chain(last);
         let targets = images.targets().into_iter().chain([io.output]);
-        for ((pipeline, target), group) in pipelines.zip(targets).zip(groups) {
+        for (stage, ((pipeline, target), group)) in pipelines.zip(targets).zip(groups).enumerate() {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(NAME),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -302,6 +322,9 @@ impl PostPass for Pass {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &group, &[]);
             pass.draw(0..3, 0..1);
+            if stage == 0 {
+                self.emitters.draw(&mut pass);
+            }
         }
     }
 }
