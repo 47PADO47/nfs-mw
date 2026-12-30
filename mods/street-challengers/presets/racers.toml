@@ -4,6 +4,10 @@ difficulty = 1.0
 # Prefer other roads around two junctions where drivers got stuck (map x, y, radius).
 avoid = [[4800.0, 930.0, 200.0], [2755.0, 2195.0, 150.0]]
 
+# Never enter the narrow service road in reverse. Skip both ends of the looping detour.
+# [road segment, directions] with 1 reverse, 2 forward, 3 both, 0 disabled.
+blocked = [[4268, 1], [3665, 3], [1228, 3]]
+
 # base_boost adds 0..1 to skill over the first five seconds. Excess skill feeds the normal power assist.
 # catch_up and ease_off are separate fractions of career assistance, from 0 to 1.
 # Distances in meters. Styles 1 to 8 keep the same build for rematches. Hot runs raise heat on a win or loss.

@@ -57,6 +57,7 @@ struct Encounter {
     offered: f32,
     time: f32,
     away: f32,
+    last_progress: f32,
     result: Option<ResultLine>,
 }
 
@@ -112,6 +113,8 @@ impl Encounter {
             c.action = order::START;
             c.meters = d.meters as f32;
             c.avoid = d.avoid;
+            c.blocked = d.blocked;
+            c.recovery_delay = 12.;
             c.base_boost = d.base_boost;
             [c.catch_up, c.ease_off] = d.assistance(0., 0.);
             c.lights = 0;
@@ -123,14 +126,19 @@ impl Encounter {
 
     fn race(&mut self, s: RoadState) -> RoadOrder {
         self.time += s.dt;
-        self.away = match s.deviation[0] > 110. {
-            true => self.away + s.dt,
-            false => 0.,
-        };
+        // A parallel road or an unmarked shortcut is still a valid way to
+        // the finish. Warn only when the player is also making no headway.
+        self.away += s.dt;
+        let wrong_level = s.wrong_level & 1 != 0;
+        if !wrong_level && (s.deviation[0] <= 110. || s.progress[0] >= self.last_progress + 12.) {
+            self.last_progress = s.progress[0];
+            self.away = 0.;
+        }
         let d = &self.driver;
         if let Some(result) = score(d.outrun_gap, &s, self.time, self.away) {
             self.result = Some(result);
             let mut c = RoadOrder::new(order::FINISH);
+            c.line = name(&self.result_text(s.career != 0));
             if result == ResultLine::Win {
                 c.cash = d.cash;
             }
@@ -143,8 +151,9 @@ impl Encounter {
         c.title = name(&format!("{} / {}", d.name, d.kind()));
         let lead = s.progress[0] - s.progress[1];
         [c.catch_up, c.ease_off] = d.assistance(self.time, lead);
-        let line = match (self.away > 0., d.outrun_gap != 0) {
-            (true, _) => format!("Return to the route  {:.0} s", (8. - self.away).ceil()),
+        let line = match (self.away >= 2., d.outrun_gap != 0) {
+            (true, _) if wrong_level => format!("Wrong level / Rejoin in {:.0} s", (60. - self.away).ceil()),
+            (true, _) => format!("Rejoin in {:.0} s or draw", (60. - self.away).ceil()),
             (_, true) => format!("{lead:+.0} m   /   {:.0} s left", (rules::OUTRUN_LIMIT - self.time).ceil()),
             _ => format!("{:.0} m left   /   {lead:+.0} m", s.length - s.progress[0]),
         };
@@ -240,6 +249,7 @@ impl Challengers {
             offered: 0.,
             time: 0.,
             away: 0.,
+            last_progress: 0.,
             result: None,
         })
     }

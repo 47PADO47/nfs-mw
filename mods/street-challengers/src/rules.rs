@@ -21,6 +21,8 @@ pub struct Driver {
     pub style: u32,
     #[serde(skip)]
     pub avoid: [[f32; 3]; 2],
+    #[serde(skip)]
+    pub blocked: [[u16; 2]; 3],
     #[serde(default = "career_strength")]
     pub catch_up: f32,
     #[serde(default = "career_strength")]
@@ -43,6 +45,8 @@ pub struct Roster {
     pub difficulty: f32,
     #[serde(default)]
     pub avoid: [[f32; 3]; 2],
+    #[serde(default)]
+    pub blocked: [[u16; 2]; 3],
     pub driver: Vec<Driver>,
 }
 
@@ -54,8 +58,12 @@ impl Roster {
         if !self.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r)) {
             return None;
         }
+        if self.blocked.iter().any(|&[_, mask]| mask > 3) {
+            return None;
+        }
         for driver in &mut self.driver {
             driver.avoid = self.avoid;
+            driver.blocked = self.blocked;
             driver.base_boost = (driver.base_boost * self.difficulty).min(1.);
             driver.skill = (driver.skill * self.difficulty).min(1.);
         }
@@ -153,17 +161,19 @@ pub fn score(gap: u32, s: &RoadState, seconds: f32, away: f32) -> Option<ResultL
             _ => Loss,
         });
     }
-    if away > 8. {
-        return Some(Loss);
+    // Missing a route marker is not a finish. A prolonged departure
+    // cancels the offer without awarding either driver the stakes.
+    if away >= 60. {
+        return Some(Draw);
     }
     if gap == 0 {
         return (seconds > 420.).then_some(Draw);
     }
     let lead = s.progress[0] - s.progress[1];
-    if s.deviation[0] < 35. && lead >= gap as f32 {
+    if s.wrong_level & 1 == 0 && s.deviation[0] < 35. && lead >= gap as f32 {
         return Some(Win);
     }
-    if lead <= -(gap as f32) {
+    if s.wrong_level & 2 == 0 && lead <= -(gap as f32) {
         return Some(Loss);
     }
     (seconds >= OUTRUN_LIMIT || s.crossed != 0).then_some(Draw)
@@ -194,6 +204,7 @@ mod tests {
         assert_eq!(score(625, &s, 25., 0.), Some(Draw));
         assert_eq!(score(0, &s, 25., 0.), Some(Win));
         s.crossed = 0;
-        assert_eq!(score(0, &s, 30., 9.), Some(Loss));
+        assert_eq!(score(0, &s, 30., 9.), None);
+        assert_eq!(score(0, &s, 85., 60.), Some(Draw));
     }
 }

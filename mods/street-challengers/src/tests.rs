@@ -32,6 +32,57 @@ fn game() -> Challengers {
 }
 
 #[test]
+fn a_leading_player_on_another_road_does_not_hand_val_the_win() {
+    let mut s = RoadState {
+        dt: 0.1,
+        length: 10888.,
+        progress: [8560., 5512.],
+        speed: 88.,
+        deviation: [225., 0.],
+        career: 1,
+        ..Default::default()
+    };
+    let mut race = game().choose(Some("Val".into()), s).unwrap();
+    for _ in 0..100 {
+        assert_eq!(race.race(s).action, order::DISPLAY);
+    }
+    assert!(race.race(s).line.text().unwrap().contains("Rejoin"));
+    assert!(race.result.is_none());
+    s.deviation[0] = 0.;
+    assert_eq!(race.race(s).action, order::DISPLAY);
+    s.crossed = 1;
+    assert_eq!(race.race(s).action, order::FINISH);
+    assert_eq!(race.result, Some(ResultLine::Win));
+}
+
+#[test]
+fn wrong_level_warns_but_never_awards_the_other_driver_a_win() {
+    let mut s = RoadState { dt: 0.1, wrong_level: 1, career: 1, ..Default::default() };
+    let mut race = game().choose(Some("Val".into()), s).unwrap();
+    for _ in 0..30 {
+        race.race(s);
+    }
+    assert!(race.race(s).line.text().unwrap().contains("Wrong level"));
+    s.dt = 1.;
+    for _ in 0..56 {
+        assert_eq!(race.race(s).action, order::DISPLAY);
+    }
+    let result = race.race(s);
+    assert_eq!((result.action, result.cash, result.heat), (order::FINISH, 0, 0.));
+    assert_eq!(race.result, Some(ResultLine::Draw));
+}
+
+#[test]
+fn start_sends_only_the_configured_road_exclusions() {
+    let s = RoadState { accepted: 1, gap: 12., ..Default::default() };
+    let mut driver = game().choose(Some("Kit".into()), s).unwrap();
+    assert_eq!(driver.cruise(s, false).blocked, [[4268, 1], [3665, 3], [1228, 3]]);
+    let mut roster: Roster = toml::from_str(include_str!("../presets/racers.toml")).unwrap();
+    roster.blocked[1][1] = 4;
+    assert!(roster.drivers().is_none());
+}
+
+#[test]
 fn roster_difficulty_is_fixed_at_load_and_caps_skill() {
     let mut r: Roster = toml::from_str(include_str!("../presets/racers.toml")).unwrap();
     r.difficulty = 1.5;

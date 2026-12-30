@@ -1,12 +1,16 @@
 # Street Challengers
 
-Drive in solo free roam in either city. Look for the racer icon and a short offer.
+Drive in solo free roam in either city. A mint arrow marks an approaching driver
+within 120 m. It becomes a race arrow when you accept.
 Press Interact (Enter or D-pad Up by default) to race. Pull away or ignore the offer and the driver will take off.
 The **Street Challengers** section in gameplay settings has an enable switch
 and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
 
-- **Sprint** along the GPS route. Both maps and the road trail follow the same course to the finish. Take a shortcut and rejoin the road. Staying
-  more than 110 m away for eight seconds forfeits the run.
+- **Sprint** to the finish. Both maps and the trail show the main road. Shortcuts count.
+  If you drive away from the course, a warning gives you time to rejoin.
+  A minute away without forward progress ends the run in a draw without cash or heat.
+  Resetting the car puts you back on the course. Rivals can take shortcuts and
+  recover out of sight after 12 seconds without progress, or 6 seconds on the wrong bridge level.
 - **Outrun** by the lead on the card (625 or 750 m) within 3½ minutes. A tie at the time limit or
   the end of the available road is a draw.
 - A **+1 heat** offer pays more. Win or lose, that car gains heat, up to five.
@@ -33,6 +37,8 @@ whichever comes first. This gives both cars room to build a winning lead.
 
 The two `avoid` circles tell the route search to favor roads that bypass tricky intersections.
 Use a radius of zero to disable a circle.
+The `blocked` entries exclude the narrow service road in one direction and the short
+detour in both directions. These affect challenge courses only.
 
 The `style` number (1 to 8) keeps an installed combination of body kit, hood, wheels,
 spoiler, paint and vinyl for rematches. `performance` sets the rating floor for the game's
