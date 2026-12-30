@@ -23,7 +23,8 @@ Only a garage checkout saves purchases. The original career record is unchanged
 by the light fields. The per-car extension holds their IDs and ignores unavailable
 options when loading. Different catalogs should use distinct IDs for different parts.
 
-The native renderer puts up to four finite lines in its existing light grid.
-The closest point on each tube supplies the diffuse pool. Wet materials also
-see the reflected strip. The lines do not allocate shadow maps or fog lights.
-Their position follows the fitted body's bounds and suspension pose.
+The native renderer draws all of a car's strips as one soft light under its floor,
+bounded by the body's outline and shaded by the tires. It is brightest under the car
+and fades going outwards. Wet roads also mirror the lit gap below the body. It uses
+the existing light grid and allocates no shadow maps or fog lights.
+The outline follows the fitted body's bounds and suspension pose.
