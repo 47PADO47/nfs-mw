@@ -127,4 +127,7 @@ Rays also meet blended car windows and glowing sign artwork. Windows count as a 
 its light and lets the ray through, and neither blocks sun or bounce light (`shadow::UNSOLID`). Lit lamps of a reflected
 car glow as on the car itself.
 
-`rays <all|off|[distance] [cars] [signs]>` in the console switches these parts to compare them.
+With Ray Reconstruction the whole wet road traces, not just the pools: each pixel follows one direction of the lobe that
+belongs to its roughness, and the frames together make the streak. Without it the film keeps the smooth sky response.
+
+`rays <all|off|[distance] [cars] [signs] [road]>` in the console switches these parts to compare them.

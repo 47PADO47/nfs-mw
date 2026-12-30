@@ -94,13 +94,18 @@ fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32
     let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
     return room_glow(room_light(origin,uv),tex,night);
 }
+@group(4) @binding(2) var rt_mirror: texture_storage_2d<rgba16float, write>;
 // The guide of this pixel's reflection (`ray_guide.wgsl`). A ray into the open sky counts as very far.
 var<private> rt_guide: vec4<f32> = vec4<f32>(0.0);
 const RT_OPEN = 5000.0;
+// The pixel a guided draw shades and the plane it lies in, for rays that scatter; zero in other draws.
+var<private> rt_pixel: vec2<f32> = vec2<f32>(0.0);
+var<private> rt_plane: vec3<f32> = vec3<f32>(0.0);
 // How many times wider than a flat mirror's the view of one pixel opens after the reflection.
 var<private> rt_spread: f32 = 1.0;
 // The parts of `RayParts`, which the console switches.
 const RT_CARS = 2u;
+const RT_ROAD = 4u;
 const RT_SIGNS = 8u;
 fn rt_part(part: u32) -> bool { return (rt_control.scene.w & part) != 0u; }
 // The light of a lit lamp, linear: `glossy.wgsl` draws the same on the car itself.
