@@ -211,7 +211,7 @@ impl Scene for GarageBackdrop {
             let mount = self.scene.car.as_ref().filter(|_| !self.scene.hide_car).and_then(|c| c.light_mount());
             match shown.zip(mount) {
                 Some((s, m)) => kit.submit(renderer, &s.parts, &m, self.light_time, 0.85),
-                None => renderer.set_light_strips(&[]),
+                None => renderer.set_underbody_lights(&[]),
             }
         }
         self.scene.update_reflections(renderer);
@@ -259,7 +259,7 @@ impl Scene for GarageBackdrop {
     fn close(&mut self, renderer: &mut dyn RenderBackend) {
         self.assembly = None;
         if crate::garage::light_kit::active().is_some() {
-            renderer.set_light_strips(&[]);
+            renderer.set_underbody_lights(&[]);
         }
         self.clear_previews(renderer);
         self.scene.close(renderer);

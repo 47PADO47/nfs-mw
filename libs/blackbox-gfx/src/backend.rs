@@ -84,8 +84,8 @@ pub trait RenderBackend {
     fn set_local_lights_with_tails(&mut self, lights: &[crate::LocalLight], _tails: std::ops::Range<usize>) {
         self.set_local_lights(lights);
     }
-    /// Replace the line emitters after setting the local lights. The next local lights submission clears them.
-    fn set_light_strips(&mut self, _strips: &[crate::LightStrip]) {}
+    /// Replace the lights under cars after setting the local lights. The next local lights submission clears them.
+    fn set_underbody_lights(&mut self, _lights: &[crate::UnderbodyLight]) {}
     /// Override the scene night blend; None uses the manual night option.
     fn set_night_blend(&mut self, _blend: Option<f32>) {}
     /// Optional hardware reflection geometry, including objects outside the camera view.
