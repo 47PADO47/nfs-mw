@@ -79,6 +79,20 @@ fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,v:ve
     let gain=max(m.params.y+m.params.z*pow(facing,m.params.w),0.0)*0.5*diffuse.a;
     return base+env*gain*occlusion;
 }
+// The family of world glazing: painted scenery that lit rooms shine through.
+const RT_GLASS=16383u;
+// The room glow of a pane, from the triangle's own texture mapping.
+fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32>,tex:vec4<f32>)->vec3<f32> {
+    let night=shadow_data.local_options.w;
+    if night<=0.0 || globals.camera_right.w<=0.5 { return vec3(0.0); }
+    let e1=b.position-a.position; let e2=c.position-a.position;
+    let d1=b.uv-a.uv; let d2=c.uv-a.uv;
+    let det=d1.x*d2.y-d1.y*d2.x;
+    if abs(det)<1e-12 { return vec3(0.0); }
+    let du=(e1*d2.y-e2*d1.y)/det; let dv=(e2*d1.x-e1*d2.x)/det;
+    let origin=to_world*vec4(a.position-du*a.uv.x-dv*a.uv.y,1.0);
+    return room_glow(room_light(origin),tex,night);
+}
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
     let origin=world+normal*bias;
@@ -100,7 +114,7 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
             if front==((rt_instance[candidate.instance_index].x&1u)!=0u) { continue; }
         }
         let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
-        if family>=4u && rt_materials[family-4u].live.x<0.5 { continue; }
+        if family>=4u && family!=RT_GLASS && rt_materials[family-4u].live.x<0.5 { continue; }
         let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
         if (triangle.w&(1u<<24u))!=0u && rt_tex(triangle,bary,0.0).a<0.5 { continue; }
         rayQueryConfirmIntersection(&query);
@@ -137,7 +151,8 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     }
     let n=normalize(transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*local_n);
     let tex=rt_tex(triangle,bary,lod);
-    let kind=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
+    let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
+    let kind=select(family,0u,family==RT_GLASS);
     var radiance=2.0*tex.rgb*colour.rgb;
     if kind!=0u && kind<4u {
         let ambient=select(vec3(0.35),globals.surface_ambient.rgb*globals.fog_color.w,globals.surface_ambient.w>0.5);
@@ -150,8 +165,9 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         let power=bitcast<f32>(rt_instance[hit.instance_index].y);
         let distance=length(position-globals.camera_pos.xyz);
         let transmission=1.0-saturate((distance-globals.fog_range.x)/max(globals.fog_range.y-globals.fog_range.x,0.001));
-        radiance+=tex.rgb*tex.a*power*transmission;
+        radiance+=rt_own_light(tex.rgb*tex.a*power*transmission);
     }
+    if family==RT_GLASS { radiance+=rt_own_light(rt_window(a,b,c,bary,hit.object_to_world,tex)); }
     var passive=false;
     if kind>=4u {
         let body=rt_materials[kind-4u];

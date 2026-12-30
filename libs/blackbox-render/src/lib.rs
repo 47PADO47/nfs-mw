@@ -59,6 +59,7 @@ pub(crate) fn shadow_receiver_source(group: &str) -> String {
         "\n",
         include_str!("shaders/underbody.wgsl"),
         include_str!("shaders/local_lights.wgsl"),
+        include_str!("shaders/window_rooms.wgsl"),
         "\n",
         include_str!("shaders/rain_film.wgsl")
     )

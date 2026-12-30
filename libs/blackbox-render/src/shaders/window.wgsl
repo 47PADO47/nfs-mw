@@ -86,17 +86,13 @@ fn vs_main(v: Input, placed: InstanceIn) -> Output {
 }
 // Recover the origin of the authored UV plane. A continuous shop display gets one
 // switch, while separately mapped windows can have different occupants.
-fn room_seed(world: vec3<f32>, uv: vec2<f32>) -> f32 {
+fn room_origin(world: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     let x = dpdx(uv);
     let y = dpdy(uv);
     let det = x.x*y.y - x.y*y.x;
     let du = dpdx(world)*y.y - dpdy(world)*x.y;
     let dv = dpdy(world)*x.x - dpdx(world)*y.x;
-    let origin = world - (du*uv.x + dv*uv.y) / select(1.0, det, abs(det)>1e-14);
-    let cell = floor(origin * 0.5 + 0.5);
-    let p = fract(cell * vec3(0.1031, 0.1030, 0.0973));
-    let h = p + dot(p, p.yzx + vec3(33.33));
-    return select(0.0, fract((h.x+h.y)*h.z), abs(det)>1e-14);
+    return world - (du*uv.x + dv*uv.y) / select(1.0, det, abs(det)>1e-14);
 }
 
 fn shade(v: Output) -> vec4<f32> {
@@ -180,12 +176,7 @@ fn shade(v: Output) -> vec4<f32> {
         if globals.fog_range.w < 0.5 { rgb += shadow_data.local_options.w*2.0*tex.rgb*local_lighting(v.world,plane); }
     }
     if globals.camera_right.w > 0.5 && night > 0.0 {
-        let seed = room_seed(v.world, v.uv);
-        let fade = smoothstep(0.08 + 0.32*seed, 0.66 + 0.28*seed, night);
-        let luminance = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-        let lamp = mix(vec3(1.0, 0.56, 0.27), vec3(1.0, 0.83, 0.59), seed);
-        let glow = (0.30*sqrt(luminance) + 1.5*luminance) * tex.a;
-        rgb += select(vec3(0.0), fade * glow * lamp * base_weight, seed > 0.42);
+        rgb += room_glow(room_light(room_origin(v.world, v.uv)), tex, night) * base_weight;
     }
     return extended_output(vec4(weather_fogged(rgb,v.world,1.0,night),tex.a));
 }

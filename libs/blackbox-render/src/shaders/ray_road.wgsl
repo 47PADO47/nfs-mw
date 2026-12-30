@@ -15,7 +15,7 @@ fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,f
     if !result.found { return road_ray_background(ray); }
     let fade=1.0-smoothstep(road_control.z*(1.0-road_control.w),road_control.z,result.distance);
     let weight=fade*rt_control.tuning.x*mirror;
-    let traced=clamp(result.radiance,vec3(0.0),vec3(1.0));
+    let traced=clamp(result.radiance,vec3(0.0),vec3(mix(1.0,4.0,shadow_data.local_options.w)));
     if weight>=1.0 { return traced; }
     return mix(road_ray_background(ray),traced,weight);
 }
@@ -30,11 +30,15 @@ fn rt_screen_radiance(position:vec3<f32>)->vec4<f32> {
         let size=vec2<i32>(textureDimensions(road_depth));
         let depth=textureLoad(road_depth,clamp(vec2<i32>(uv*vec2<f32>(size)),vec2(0),size-1),0);
         if depth>0.0 && abs(road_control.y/depth-clip.w)<max(0.15,clip.w*0.003) {
-            return vec4(textureSampleLevel(road_colour,road_sampler,uv,0.0).rgb,rt_control.tuning.y);
+            return vec4(rt_own_light(textureSampleLevel(road_colour,road_sampler,uv,0.0).rgb),rt_control.tuning.y);
         }
     }
     return vec4(0.0);
 }
+
+// The wet surface dims all it mirrors by the square root of the night tint. A lamp, or a pixel that has the tint
+// already, must not get it a second time.
+fn rt_own_light(c:vec3<f32>)->vec3<f32> { return c/sqrt(mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w)); }
 
 fn rt_hit_environment(position:vec3<f32>,direction:vec3<f32>,roughness:f32)->vec3<f32> {
     return road_probe_at(position,direction,roughness);
