@@ -209,6 +209,10 @@ impl CarScene {
         self.frontend_backroom = backroom;
     }
 
+    pub(crate) fn light_mount(&self) -> Option<crate::garage::light_kit::Mount> {
+        crate::garage::light_kit::Mount::body(&self.model, self.to_world())
+    }
+
     /// Car space to world: the car stands on the floor at z = 0, less what it sinks in, turned by its stand.
     fn to_world(&self) -> Mat4 {
         Mat4::from_translation(Vec3::Z * (self.model.floor_height - self.stand.sink))

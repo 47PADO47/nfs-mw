@@ -329,6 +329,7 @@ impl WorldScene {
         }
         self.update_local_lights(renderer);
         self.upload_effects(renderer);
+        self.player_light_kit(renderer);
         self.original_shadows = renderer.render_experiments().original_shadows;
         drop(trace);
         self.update_reflections(renderer);

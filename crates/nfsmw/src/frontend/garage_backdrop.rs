@@ -53,6 +53,7 @@ pub(crate) struct GarageBackdrop {
     previews: previews::Previews,
     /// The selection whose assembly [`show_assembly`](Self::show_assembly) showed last, while that car is shown.
     assembly: Option<Selection>,
+    light_time: f32,
 }
 
 impl GarageBackdrop {
@@ -72,6 +73,7 @@ impl GarageBackdrop {
             camera: "",
             previews: previews::Previews::default(),
             assembly: None,
+            light_time: 0.0,
         }
     }
 
@@ -166,8 +168,12 @@ impl GarageBackdrop {
 
     /// Whether the car shown is the assembly of `selection`'s car, parts and colour, shown by
     /// [`show_assembly`](Self::show_assembly): a step that changes nothing else of the car need not rebuild it.
-    pub(crate) fn shows_assembly(&self, selection: &Selection) -> bool {
-        self.scene.car.is_some() && self.assembly.as_ref().is_some_and(|shown| previews::matches(shown, selection))
+    pub(crate) fn shows_assembly(&mut self, selection: &Selection) -> bool {
+        let Some(shown) = self.assembly.as_mut().filter(|shown| previews::matches(shown, selection)) else {
+            return false;
+        };
+        shown.parts.slots.clone_from(&selection.parts.slots);
+        self.scene.car.is_some()
     }
 
     pub(crate) fn show_camera(&mut self, screen: &'static str) {
@@ -199,6 +205,15 @@ impl Scene for GarageBackdrop {
 
     fn update(&mut self, renderer: &mut dyn RenderBackend, input: &ActionState, dt: f32) {
         self.scene.advance(renderer);
+        if let Some(kit) = crate::garage::light_kit::active() {
+            self.light_time += dt;
+            let shown = self.assembly.as_ref().or(self.previews.current.as_ref());
+            let mount = self.scene.car.as_ref().filter(|_| !self.scene.hide_car).and_then(|c| c.light_mount());
+            match shown.zip(mount) {
+                Some((s, m)) => kit.submit(renderer, &s.parts, &m, self.light_time, 0.85),
+                None => renderer.set_light_strips(&[]),
+            }
+        }
         self.scene.update_reflections(renderer);
         self.scene.update_car(renderer, dt);
         self.scene.update_fx(renderer, dt);
@@ -243,6 +258,9 @@ impl Scene for GarageBackdrop {
 
     fn close(&mut self, renderer: &mut dyn RenderBackend) {
         self.assembly = None;
+        if crate::garage::light_kit::active().is_some() {
+            renderer.set_light_strips(&[]);
+        }
         self.clear_previews(renderer);
         self.scene.close(renderer);
         self.loaded_stage = None;

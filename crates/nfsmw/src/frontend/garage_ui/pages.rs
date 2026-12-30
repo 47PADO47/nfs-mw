@@ -38,6 +38,7 @@ pub enum Page {
         group: u8,
         backroom: bool,
     },
+    LightKit,
     VinylGroups {
         backroom: bool,
     },
@@ -123,6 +124,7 @@ impl Page {
             Self::Categories { backroom: true, .. } => "CustomizeCategory_BACKROOM.fng",
             Self::DecalZones { backroom: false }
             | Self::DecalSlots { backroom: false, .. }
+            | Self::LightKit
             | Self::VinylGroups { backroom: false } => "CustomizeGenericTop.fng",
             Self::DecalZones { backroom: true }
             | Self::DecalSlots { backroom: true, .. }
@@ -187,6 +189,7 @@ impl Page {
             Self::Manager => "My Cars".into(),
             Self::AddCar => "Add New Car".into(),
             Self::Main => "Customize Car".into(),
+            Self::LightKit => crate::garage::light_kit::active().map(|kit| kit.name.clone()).unwrap_or_default(),
             Self::Categories { section, .. } => format!("{section:?}"),
             Self::Choices { row, .. } => match row {
                 Row::Part(Part::Body) => "Body Kits".into(),

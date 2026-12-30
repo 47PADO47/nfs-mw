@@ -14,6 +14,7 @@ pub use backfire::BackfireEvent;
 mod hosted_tests;
 #[cfg(test)]
 mod interaction_tests;
+pub(crate) mod light_kit;
 mod lighting_ui;
 pub(crate) mod listing;
 mod menu;

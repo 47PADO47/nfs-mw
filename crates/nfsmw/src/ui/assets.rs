@@ -433,6 +433,9 @@ impl UiAssets {
                 blend: 1,
             });
         }
+        if let Some(icon) = super::strip_icon::image(hash) {
+            return Some(icon);
+        }
         if hash == super::rider_icon::TEXTURE {
             return Some(Image {
                 width: self.rider_mark.width,

@@ -1,0 +1,35 @@
+name = "Underglow"
+types = [
+    { id = "off", name = "Off", effect = "off", price = 0 },
+    { id = "solid", name = "Solid", effect = "steady", price = 500 },
+    { id = "pulse", name = "Pulse", effect = "pulse", period = 0.9, price = 750 },
+    { id = "breathe", name = "Breathing", effect = "breathe", period = 3.8, price = 750 },
+    { id = "scan", name = "Scanner", effect = "scan", period = 2.4, price = 1000 },
+    { id = "fade", name = "Color Fade", effect = "fade", period = 5.2, price = 1200 },
+]
+# Color Fade cycles between each pair. The first color is used by the other kits.
+colors = [
+    { id = "cyan", name = "Cyan", rgb = [0, 204, 255], fade = [135, 0, 255] },
+    { id = "blue", name = "Blue", rgb = [28, 85, 255], fade = [0, 240, 255] },
+    { id = "purple", name = "Purple", rgb = [155, 16, 255], fade = [255, 16, 115] },
+    { id = "pink", name = "Hot Pink", rgb = [255, 12, 144], fade = [112, 0, 255] },
+    { id = "red", name = "Red", rgb = [255, 10, 8], fade = [255, 165, 12] },
+    { id = "orange", name = "Orange", rgb = [255, 103, 5], fade = [255, 0, 36] },
+    { id = "yellow", name = "Yellow", rgb = [255, 218, 0], fade = [255, 74, 0] },
+    { id = "lime", name = "Lime Green", rgb = [136, 255, 0], fade = [0, 255, 156] },
+    { id = "green", name = "Green", rgb = [0, 255, 63], fade = [20, 120, 255] },
+    { id = "teal", name = "Teal", rgb = [0, 255, 191], fade = [24, 94, 255] },
+    { id = "ice", name = "Ice Blue", rgb = [137, 210, 255], fade = [30, 55, 255] },
+    { id = "white", name = "White", rgb = [255, 249, 242], fade = [150, 45, 255] },
+]
+brightness = [
+    { id = "normal", name = "Medium", gain = 1.0 },
+    { id = "bright", name = "High", gain = 1.65 },
+    { id = "dim", name = "Low", gain = 0.50 },
+]
+placement = [
+    { id = "full", name = "Full Kit", strips = ["sides", "front", "rear"] },
+    { id = "sides", name = "Sides", strips = ["sides"] },
+    { id = "ends", name = "Front and Rear", strips = ["front", "rear"] },
+    { id = "rear", name = "Rear", strips = ["rear"] },
+]

@@ -128,7 +128,8 @@ impl Carousel {
             None => self.category_row(item, standing.state),
         };
         // The parts of a page all have the picture of the page; only the pages tell each other apart by theirs.
-        let icon = (!row.part).then_some(MenuIcon { texture: item.texture, uv: [0.0, 0.0, 1.0, 1.0] });
+        let swatch = (crate::ui::strip_icon::SWATCH..crate::ui::strip_icon::SWATCH + 32).contains(&item.texture);
+        let icon = (!row.part || swatch).then_some(MenuIcon { texture: item.texture, uv: [0.0, 0.0, 1.0, 1.0] });
         MenuEntry { label, enabled: item.enabled, value: MenuValue::Part(row), icon, flags: EntryFlags::ROW }
     }
 
