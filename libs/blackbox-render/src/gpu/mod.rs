@@ -42,8 +42,8 @@ mod headless_tests;
 mod init;
 mod instances;
 mod lamp_glare;
-#[cfg(test)]
 mod latency;
+#[cfg(test)]
 mod lean_tests;
 #[cfg(test)]
 mod light_fog_view_tests;
