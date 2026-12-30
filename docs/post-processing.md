@@ -61,6 +61,14 @@ after these effects, with a strength (`grading_strength`, the Video row Color Gr
 hour and the weather. Its look is chosen with the Color Grading row (Video page), which shows only while a mod offers one; off by
 default. The native renderer draws it; Bevy ignores it. [Spec](specs/colour-grading.md).
 
+## The last step to the screen
+
+The scene is drawn and changed in 16-bit colour. A clear night sky covers only some eight steps of an 8-bit screen, so rounded
+as it is it shows wide bands. In every style but Original PC the last copy to the screen adds noise of at most one step before
+it rounds (`post/dither.rs`): blue noise with a triangular spread, the same in every frame, fading out at pure black and pure
+white. It comes after the upscaler and the colours and before the HUD, so a generated frame has it too. HDR10 output does the same with its
+ten-bit steps (`shaders/fg_hdr10.wgsl`); scRGB output is 16-bit and needs none.
+
 ## Checking them
 
 Screenshots go through the same chain (`--screenshot`), so effects can be compared without a window:

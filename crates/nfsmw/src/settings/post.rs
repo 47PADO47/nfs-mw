@@ -42,6 +42,8 @@ pub fn post_effects(settings: &Settings) -> PostSettings {
         colour_treatment_override: colours.replacement,
         colour_treatment: colours.treatment,
         treatment_roll_off: colours.roll_off,
+        // The original rounds to the screen's steps.
+        dither: enhanced > 0.0,
         antialiasing: match settings.post_aa {
             PostAa::Off => Antialiasing::Off,
             PostAa::Fxaa => Antialiasing::Fxaa,
