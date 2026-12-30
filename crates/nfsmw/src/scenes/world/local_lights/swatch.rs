@@ -12,6 +12,11 @@ const POINTS: usize = 6;
 pub(in crate::scenes::world) struct Swatch([[u8; 4]; SIDE * SIDE]);
 
 impl Swatch {
+    #[cfg(test)]
+    pub(super) fn plain(pixel: [u8; 4]) -> Self {
+        Self([pixel; SIDE * SIDE])
+    }
+
     /// `None` for a texture whose pixels cannot be read cheaply.
     pub(in crate::scenes::world) fn of(texture: &Texture) -> Option<Self> {
         let large = texture.width.max(texture.height).max(1);

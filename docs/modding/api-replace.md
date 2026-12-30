@@ -145,6 +145,13 @@ with no terrain solids or a world with no road network skips the step that needs
 feet lowered and raised, copies moved, crowns narrowed, copies left out). The cost is one pass over the terrain triangles of a section that has
 such a copy (a plan grid of 16 m cells) and a few distance tests to the road pieces near each copy, once when the section loads.
 
+### Signs and lamps that glow
+
+A shading group of effect 0 with flag `0x40000000` glows at night with the colors of its texture, on any model of a set. It also lights
+the street before it (F8 "Sign and window lights"). A glowing face under 0.8 m² is a lamp: its largest side lights the street and the
+smaller sides only glow. A larger face is a sign, and each side lights its own way. Faces must stand upright, and the light has the
+average color of the texture, so a dark sign gives little light.
+
 ## Textures
 
 - **Targets** are looked up by name hash in every section the game streams and in the global textures. Any size: a larger or smaller
