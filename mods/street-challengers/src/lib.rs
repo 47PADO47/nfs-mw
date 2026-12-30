@@ -3,9 +3,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-use blackbox_modding::sdk::{
-    BlipId, Ctx, Error, Event, Level, MessageStyle, Mod, ModResult, SettingValue, declare_mod,
-};
+use blackbox_modding::sdk::{Ctx, Error, Event, Level, MessageStyle, Mod, ModResult, SettingValue, declare_mod};
 use nfsmw_modding::abi::{
     BbName,
     road::{RoadOrder, RoadState, order, phase},
@@ -23,6 +21,7 @@ const INTERVAL: &str = "street_challengers_interval";
 struct Console {
     now: Option<String>,
     go: bool,
+    decline: bool,
     status: String,
     last_result: String,
 }
@@ -31,6 +30,10 @@ impl Console {
     fn command(&mut self, words: &[&str]) -> String {
         match words {
             ["status"] => format!("{} {}", self.status, self.last_result),
+            ["decline"] => {
+                self.decline = true;
+                "Passing on this offer".into()
+            }
             ["go"] => {
                 self.go = true;
                 "Accepting the current offer".into()
@@ -63,11 +66,14 @@ impl Encounter {
         let mut c = RoadOrder::new(order::SPAWN);
         c.car = name(&d.car);
         c.skill = d.skill;
+        c.performance = d.performance;
+        c.style = d.style;
+        c.marker_radius = 120.;
         c.offset = match self.forced {
-            true => -18.,
+            true => -30.,
             false => d.offset(),
         };
-        c.speed = d.pace(s.speed, c.offset.abs(), 0.);
+        c.speed = d.pace(s.speed, c.offset, 0.);
         c
     }
 
@@ -86,11 +92,11 @@ impl Encounter {
         self.age += s.dt;
         let d = &self.driver;
         let near = s.gap <= 33.;
-        if self.age > 32. || s.gap > 175. || self.offered > 9. || (self.offered > 0. && s.gap > 53.) {
+        if self.age > 65. || s.gap > 390. || self.offered > d.seconds_to_accept || (self.offered > 0. && s.gap > 85.) {
             return RoadOrder::new(order::CLEAR);
         }
         let mut c = RoadOrder::new(order::CRUISE);
-        c.speed = d.pace(s.speed, s.gap, self.offered);
+        c.speed = d.pace(s.speed, s.ahead, self.offered);
         if !near && self.offered == 0. {
             return c;
         }
@@ -104,7 +110,9 @@ impl Encounter {
         c.line = name(&format!("{}  -  Enter / D-pad Up", self.stake(s)));
         if s.accepted != 0 || go {
             c.action = order::START;
-            c.meters = d.route();
+            c.meters = d.meters as f32;
+            c.avoid = d.avoid;
+            [c.catch_up, c.ease_off] = d.assistance(0., 0.);
             c.lights = 0;
             c.title = name(&format!("{} / {}", d.name, d.kind()));
             c.line = name("Go!");
@@ -119,7 +127,7 @@ impl Encounter {
             false => 0.,
         };
         let d = &self.driver;
-        if let Some(result) = score(d.outrun, &s, self.time, self.away) {
+        if let Some(result) = score(d.outrun_gap, &s, self.time, self.away) {
             self.result = Some(result);
             let mut c = RoadOrder::new(order::FINISH);
             if result == ResultLine::Win {
@@ -133,9 +141,10 @@ impl Encounter {
         let mut c = RoadOrder::new(order::DISPLAY);
         c.title = name(&format!("{} / {}", d.name, d.kind()));
         let lead = s.progress[0] - s.progress[1];
-        let line = match (self.away > 0., d.outrun) {
+        [c.catch_up, c.ease_off] = d.assistance(self.time, lead);
+        let line = match (self.away > 0., d.outrun_gap != 0) {
             (true, _) => format!("Return to the route  {:.0} s", (8. - self.away).ceil()),
-            (_, true) => format!("{lead:+.0} m   /   {:.0} s left", (60. - self.time).ceil()),
+            (_, true) => format!("{lead:+.0} m   /   {:.0} s left", (rules::OUTRUN_LIMIT - self.time).ceil()),
             _ => format!("{:.0} m left   /   {lead:+.0} m", s.length - s.progress[0]),
         };
         c.line = name(&line);
@@ -171,7 +180,6 @@ pub struct Challengers {
     console: Rc<RefCell<Console>>,
     seed: u64,
     active: Option<Encounter>,
-    blip: Option<BlipId>,
     elapsed: f32,
     cooldown: f32,
     rematch: Option<usize>,
@@ -235,23 +243,7 @@ impl Challengers {
         })
     }
 
-    fn icon(&mut self, ctx: &Ctx, position: Option<[f32; 3]>) {
-        let Some(map) = ctx.map() else { return };
-        match (self.blip, position) {
-            (Some(id), Some(at)) => {
-                let _ = map.update(id, "racer", at, true);
-            }
-            (None, Some(at)) => self.blip = map.add("racer", at, true).ok(),
-            (Some(id), None) => {
-                let _ = map.remove(id);
-                self.blip = None;
-            }
-            _ => {}
-        }
-    }
-
-    fn retire(&mut self, ctx: &Ctx) {
-        self.icon(ctx, None);
+    fn retire(&mut self) {
         self.console.borrow_mut().go = false;
         if self.active.take().is_some() {
             self.cooldown = 1. + (self.roll() % 31) as f32 / 100.;
@@ -269,22 +261,26 @@ impl Challengers {
             s.phase, s.gap, s.progress[0], s.progress[1], s.length, s.heat, s.career, self.elapsed
         );
         let go = std::mem::take(&mut console.go);
+        let decline = std::mem::take(&mut console.decline);
         drop(console);
-        if !enabled || matches!(s.phase, phase::BLOCKED | phase::BUSY) {
+        if decline && s.phase == phase::CRUISING {
+            return races.road_order(&RoadOrder::new(order::CLEAR));
+        }
+        if !enabled || matches!(s.phase, phase::BLOCKED | phase::BUSY | phase::DEPARTING) {
             if !enabled {
                 self.console.borrow_mut().now = None;
                 if self.active.is_some() {
                     let _ = races.road_order(&RoadOrder::new(order::CLEAR));
                 }
             }
-            self.retire(ctx);
+            self.retire();
             return Ok(());
         }
         if s.phase == phase::READY {
             if let Some(a) = self.active.as_ref().filter(|a| a.fallback && a.age == 0.) {
                 return races.road_order(&a.spawn(s));
             }
-            self.retire(ctx);
+            self.retire();
             if s.speed >= 7. {
                 self.elapsed += s.dt;
             }
@@ -306,9 +302,6 @@ impl Challengers {
             self.active = Some(encounter);
             return Ok(());
         }
-        let visible =
-            matches!(s.phase, phase::CRUISING | phase::RUNNING) && (s.phase == phase::RUNNING || s.gap < 120.);
-        self.icon(ctx, visible.then_some(s.position.to_array()));
         let Some(a) = self.active.as_mut() else { return Ok(()) };
         match s.phase {
             phase::CRUISING => races.road_order(&a.cruise(s, go)),
@@ -320,7 +313,7 @@ impl Challengers {
                 if a.result == Some(ResultLine::Win) && !a.rematch && self.rematch.is_none() {
                     self.rematch = Some(a.index);
                 }
-                self.retire(ctx);
+                self.retire();
                 Ok(())
             }
             phase::FAILED => {
@@ -336,7 +329,7 @@ impl Challengers {
                 if a.offered > 0. && a.result.is_none() {
                     tell(ctx, "Run canceled");
                 }
-                self.retire(ctx);
+                self.retire();
                 Ok(())
             }
             _ => Ok(()),
@@ -348,9 +341,7 @@ impl Mod for Challengers {
     fn load(ctx: &mut Ctx) -> ModResult<Self> {
         let text = std::fs::read_to_string(ctx.mod_dir()?.join("presets/racers.toml")).map_err(|_| Error::NotFound)?;
         let roster: Roster = toml::from_str(&text).map_err(|_| Error::Arg)?;
-        if roster.driver.is_empty() || !roster.driver.iter().all(Driver::valid) {
-            return Err(Error::Arg);
-        }
+        let roster = roster.drivers().ok_or(Error::Arg)?;
         let settings = ctx.settings().ok_or(Error::Unsupported)?;
         let section = settings.section("Street Challengers");
         section.add_toggle(ENABLED, "Enabled", true, |_, _| {})?;
@@ -367,21 +358,11 @@ impl Mod for Challengers {
         let control = console.clone();
         ctx.commands().ok_or(Error::Unsupported)?.register(
             "challenger",
-            "Call a driver [name], accept (go) or show status",
+            "Call a driver [name], go, decline or status",
             move |_, words| Ok(control.borrow_mut().command(words)),
         )?;
         let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
-        Ok(Self {
-            roster: roster.driver,
-            seed,
-            console,
-            active: None,
-            blip: None,
-            elapsed: 0.,
-            cooldown: 1.,
-            last: None,
-            rematch: None,
-        })
+        Ok(Self { roster, seed, console, active: None, elapsed: 0., cooldown: 1., last: None, rematch: None })
     }
 
     fn event(&mut self, ctx: &mut Ctx, event: &Event<'_>) {
@@ -402,7 +383,7 @@ impl Mod for Challengers {
         {
             let _ = races.road_order(&RoadOrder::new(order::CLEAR));
         }
-        self.retire(ctx);
+        self.retire();
     }
 }
 

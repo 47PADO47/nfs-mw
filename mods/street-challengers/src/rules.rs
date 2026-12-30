@@ -17,10 +17,18 @@ pub struct Driver {
     pub label: String,
     pub approach: Approach,
     pub skill: f32,
-    #[serde(default)]
+    pub performance: f32,
+    pub style: u32,
+    #[serde(skip)]
+    pub avoid: [[f32; 3]; 2],
+    #[serde(default = "career_strength")]
+    pub catch_up: f32,
+    #[serde(default = "career_strength")]
+    pub ease_off: f32,
+    pub seconds_to_accept: f32,
     pub meters: u32,
     #[serde(default)]
-    pub outrun: bool,
+    pub outrun_gap: u32,
     #[serde(default)]
     pub hot: bool,
     #[serde(default)]
@@ -30,10 +38,43 @@ pub struct Driver {
 
 #[derive(Deserialize)]
 pub struct Roster {
+    pub difficulty: f32,
+    #[serde(default)]
+    pub avoid: [[f32; 3]; 2],
     pub driver: Vec<Driver>,
 }
 
+impl Roster {
+    pub fn drivers(mut self) -> Option<Vec<Driver>> {
+        if !(0.1..=1.5).contains(&self.difficulty) || self.driver.is_empty() || !self.driver.iter().all(Driver::valid) {
+            return None;
+        }
+        if !self.avoid.iter().all(|[x, y, r]| x.is_finite() && y.is_finite() && (0.0..=2000.).contains(r)) {
+            return None;
+        }
+        for driver in &mut self.driver {
+            driver.avoid = self.avoid;
+            driver.skill = (driver.skill * self.difficulty).min(1.);
+        }
+        Some(self.driver)
+    }
+}
+
+fn career_strength() -> f32 {
+    1.
+}
+
 impl Driver {
+    pub fn assistance(&self, time: f32, lead: f32) -> [f32; 2] {
+        let scale = if self.outrun_gap == 0 {
+            1.
+        } else {
+            // Let the two cars break contact. Neither direction is helped after the opening minute.
+            (1. - (time / 60.).max(lead.abs() * 4. / self.outrun_gap as f32)).clamp(0., 1.)
+        };
+        [self.catch_up * scale, self.ease_off * scale]
+    }
+
     pub fn valid(&self) -> bool {
         !self.name.is_empty()
             && self.name.len() <= 18
@@ -43,7 +84,13 @@ impl Driver {
             && self.car.len() <= 64
             && self.car.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && (0.0..=1.0).contains(&self.skill)
-            && (self.outrun || (600..=5000).contains(&self.meters))
+            && (0.0..=1.0).contains(&self.performance)
+            && (0.0..=1.0).contains(&self.catch_up)
+            && (0.0..=1.0).contains(&self.ease_off)
+            && (1..=8).contains(&self.style)
+            && (5.0..=45.0).contains(&self.seconds_to_accept)
+            && (1000..=16000).contains(&self.meters)
+            && self.outrun_gap < self.meters / 2
     }
 
     pub fn offset(&self) -> f32 {
@@ -54,14 +101,15 @@ impl Driver {
         }
     }
 
-    pub fn pace(&self, speed: f32, gap: f32, offered: f32) -> f32 {
-        let pace = match self.approach {
-            Approach::Cruise => (speed * 0.68).clamp(10., 23.),
-            Approach::Flash => speed + ((gap - 12.) * 0.4).clamp(-5., 14.),
-            Approach::Pass if offered < 2. => speed + 12.,
-            Approach::Pass => speed + 1.,
+    /// Close from either side. Match the player's speed at the desired longitudinal offset.
+    pub fn pace(&self, speed: f32, ahead: f32, offered: f32) -> f32 {
+        let target = match self.approach {
+            Approach::Cruise if offered == 0. && ahead > 0. => return (speed * 0.68).clamp(10., 23.),
+            Approach::Flash if offered < 5. => -11.,
+            Approach::Pass => 7.,
+            _ => 2.,
         };
-        pace.clamp(6., 62.)
+        (speed + ((target - ahead) * 0.43).clamp(-12., 19.)).clamp(1.5, 85.)
     }
 
     pub fn lights(&self, t: f32) -> u32 {
@@ -74,20 +122,15 @@ impl Driver {
         }
     }
 
-    pub fn kind(&self) -> &'static str {
-        match self.outrun {
-            true => "Outrun 300 m",
-            false => "Sprint",
-        }
-    }
-
-    pub fn route(&self) -> f32 {
-        match self.outrun {
-            true => 3600.,
-            false => self.meters as f32,
+    pub fn kind(&self) -> String {
+        match self.outrun_gap {
+            0 => "Sprint".into(),
+            gap => format!("Outrun {gap} m"),
         }
     }
 }
+
+pub const OUTRUN_LIMIT: f32 = 210.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResultLine {
@@ -98,9 +141,9 @@ pub enum ResultLine {
 
 /// Only progress along the road counts. Cutting across a bend is fine on rejoining.
 /// An outrun is a race for a lead, never awarded for touching the GPS destination.
-pub fn score(outrun: bool, s: &RoadState, seconds: f32, away: f32) -> Option<ResultLine> {
+pub fn score(gap: u32, s: &RoadState, seconds: f32, away: f32) -> Option<ResultLine> {
     use ResultLine::*;
-    if !outrun && s.crossed != 0 {
+    if gap == 0 && s.crossed != 0 {
         return Some(match s.crossed {
             1 => Win,
             _ => Loss,
@@ -109,17 +152,17 @@ pub fn score(outrun: bool, s: &RoadState, seconds: f32, away: f32) -> Option<Res
     if away > 8. {
         return Some(Loss);
     }
-    if !outrun {
-        return (seconds > 180.).then_some(Draw);
+    if gap == 0 {
+        return (seconds > 420.).then_some(Draw);
     }
     let lead = s.progress[0] - s.progress[1];
-    if s.deviation[0] < 35. && lead >= 300. {
+    if s.deviation[0] < 35. && lead >= gap as f32 {
         return Some(Win);
     }
-    if lead <= -300. {
+    if lead <= -(gap as f32) {
         return Some(Loss);
     }
-    (seconds >= 60. || s.crossed != 0).then_some(Draw)
+    (seconds >= OUTRUN_LIMIT || s.crossed != 0).then_some(Draw)
 }
 
 #[cfg(test)]
@@ -130,23 +173,23 @@ mod tests {
         let r: Roster = toml::from_str(include_str!("../presets/racers.toml")).unwrap();
         assert_eq!(r.driver.len(), 7);
         assert!(r.driver.iter().all(Driver::valid));
-        assert!(r.driver.iter().any(|d| d.outrun && d.hot));
-        assert!(r.driver.iter().any(|d| !d.hot && !d.outrun));
+        assert!(r.driver.iter().any(|d| d.outrun_gap > 0 && d.hot));
+        assert!(r.driver.iter().any(|d| !d.hot && d.outrun_gap == 0));
     }
     #[test]
     fn a_shortcut_must_rejoin_and_outrun_has_no_finish_win() {
         use ResultLine::*;
-        let mut s = RoadState { progress: [420., 120.], deviation: [50., 0.], ..Default::default() };
-        assert_eq!(score(true, &s, 20., 2.), None);
+        let mut s = RoadState { progress: [745., 120.], deviation: [50., 0.], ..Default::default() };
+        assert_eq!(score(625, &s, 20., 2.), None);
         s.deviation[0] = 0.;
-        assert_eq!(score(true, &s, 22., 0.), Some(Win));
+        assert_eq!(score(625, &s, 22., 0.), Some(Win));
         s.progress.swap(0, 1);
-        assert_eq!(score(true, &s, 22., 0.), Some(Loss));
+        assert_eq!(score(625, &s, 22., 0.), Some(Loss));
         s.progress = [420., 400.];
         s.crossed = 1;
-        assert_eq!(score(true, &s, 25., 0.), Some(Draw));
-        assert_eq!(score(false, &s, 25., 0.), Some(Win));
+        assert_eq!(score(625, &s, 25., 0.), Some(Draw));
+        assert_eq!(score(0, &s, 25., 0.), Some(Win));
         s.crossed = 0;
-        assert_eq!(score(false, &s, 30., 9.), Some(Loss));
+        assert_eq!(score(0, &s, 30., 9.), Some(Loss));
     }
 }

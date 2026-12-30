@@ -1,13 +1,13 @@
 # Street Challengers
 
 Drive in solo free roam in either city. Look for the racer icon and a short offer.
-Press Interact (Enter or D-pad Up by default) to race. Keep driving to pass.
+Press Interact (Enter or D-pad Up by default) to race. Pull away or ignore the offer and the driver will take off.
 The **Street Challengers** section in gameplay settings has an enable switch
 and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
 
-- **Sprint** to the GPS destination. Take a shortcut and rejoin the road. Staying
+- **Sprint** along the GPS route. The guide advances as you go. Take a shortcut and rejoin the road. Staying
   more than 110 m away for eight seconds forfeits the run.
-- **Outrun** by 300 m along the road within a minute. A tie at the time limit or
+- **Outrun** by the lead on the card (625 or 750 m) within 3½ minutes. A tie at the time limit or
   the end of the available road is a draw.
 - A **+1 heat** offer pays more. Win or lose, that car gains heat, up to five.
   Only wins pay cash. Declines and draws cost nothing. Free roam outside a career is practice.
@@ -15,15 +15,27 @@ and a minimum interval of 2, 5 or 10 minutes of driving. The default is 5.
   Rematches last for this play session. Ace is a rare draw.
 
 Open the console with F12 and enter `challenger` for a nearby driver, or use
-`challenger Wes` for a hot outrun. `challenger go` accepts a visible offer and
+`challenger Wes` for a hot outrun. `challenger go` accepts a visible offer, `challenger decline` waves the driver on, and
 `challenger status` prints progress. These commands use the same solo and world checks.
 
 ## Install and tune
 
 Build this package as a release library. Place the library beside `mod.toml` in
-a mod folder with `presets/racers.toml`. Requires the game's `nfsmw.races` 0.2.
+a mod folder with `presets/racers.toml`. Requires the game's `nfsmw.races` 0.3.
 Edit the roster and restart to change names, cars, skill, stakes and distances.
-The `approach` field accepts `cruise` (ahead in traffic), `flash` (from behind)
+Set `difficulty` at the top of the file to scale all skill ratings together (1.0 by default).
+Each driver's `catch_up` controls help when behind and `ease_off` controls slowing down when
+ahead. Both default to normal career strength (1.0). Set either to 0 to turn it off.
+Outruns fade both settings to zero over the first minute or by a quarter of the target gap,
+whichever comes first. This gives both cars room to build a winning lead.
+
+The two `avoid` circles tell the route search to favor roads that bypass tricky intersections.
+Use a radius of zero to disable a circle.
+
+The `style` number (1 to 8) keeps an installed combination of body kit, hood, wheels,
+spoiler, paint and vinyl for rematches. `performance` sets the rating floor for the game's
+race matching, capped just above the player's weakest rating. Drivers match installed Junkman parts when available. `meters` gives the desired route length. `outrun_gap` makes the race an
+outrun, and `seconds_to_accept` sets the offer duration. The `approach` field accepts `cruise` (ahead in traffic), `flash` (from behind)
 and `pass` (come up fast and pass). Use a car folder id from the installed game.
 A driver whose car cannot load tries the Golf GTI once. No other mod is required.
 

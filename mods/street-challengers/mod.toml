@@ -1,8 +1,8 @@
 [mod]
 id = "street.challengers"
 name = "Street Challengers"
-description = "Meet street racers in free roam. Take a sprint or pull 300 m ahead in an outrun."
-version = "0.1.0"
+description = "Meet street racers in free roam. Race a sprint or build a lead in an outrun."
+version = "0.2.0"
 license = "MIT OR Apache-2.0"
 
 [api]
@@ -13,10 +13,9 @@ supported = ["nfsmw"]
 
 [requires.interfaces]
 "bb.commands" = "1.0"
-"bb.map" = "1.0"
 "bb.settings" = "1.0"
 "bb.hud" = "1.0"
-"nfsmw.races" = "0.2"
+"nfsmw.races" = "0.3"
 
 [library]
 windows = "street_challengers.dll"

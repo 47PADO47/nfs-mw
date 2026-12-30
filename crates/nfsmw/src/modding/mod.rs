@@ -53,3 +53,9 @@ pub use console::{answer, has_command, help_entries, run_command};
 pub use open::open_install;
 pub use plugin::ModsPlugin;
 pub use runtime::Mods;
+
+#[cfg(test)]
+pub(crate) fn road_trial_mods(root: std::path::PathBuf) -> Mods {
+    use blackbox_modding::host::{Policy, RunMode};
+    Mods::start(policy::offer(), backends::interfaces(), &Policy::All, &[root], RunMode::Normal)
+}
