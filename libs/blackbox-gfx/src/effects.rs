@@ -114,7 +114,7 @@ pub struct LightHaze {
 }
 
 /// A covered world region that reduces weather-driven fog below its ceiling.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FogShelter {
     pub bounds: [f32; 4],
     pub ceiling: f32,
@@ -155,6 +155,9 @@ pub struct EffectLayer {
     /// Additive streak triangles; UV x crosses the width, UV y runs from head (0) to tail (1).
     /// Overlap adds light independent of ordering within this batch.
     pub streaks: Vec<EffectVertex>,
+    /// Ordered, non-overlapping vertex ranges in `streaks` that still need the scene's motion blur.
+    /// Each range contains whole triangles. Other streaks already include camera motion.
+    pub drifting_streaks: Vec<std::ops::Range<usize>>,
     /// Additive circular glow billboards, using the same unit-quad UV coordinates.
     pub glows: Vec<EffectVertex>,
     /// World-space luminous lamp lenses that can also appear in reflection captures.
@@ -184,6 +187,7 @@ impl Default for EffectLayer {
             surfaces: Vec::new(),
             particles: Vec::new(),
             streaks: Vec::new(),
+            drifting_streaks: Vec::new(),
             glows: Vec::new(),
             light_lenses: Vec::new(),
             textured: Vec::new(),
@@ -208,6 +212,7 @@ impl EffectLayer {
         self.surfaces.clear();
         self.particles.clear();
         self.streaks.clear();
+        self.drifting_streaks.clear();
         self.glows.clear();
         self.light_lenses.clear();
         self.textured.clear();
@@ -271,7 +276,9 @@ mod tests {
         }
         let capacities =
             [layer.surfaces.capacity(), layer.particles.capacity(), layer.streaks.capacity(), layer.glows.capacity()];
+        layer.drifting_streaks.push(0..6);
         layer.clear();
+        assert!(layer.drifting_streaks.is_empty());
         assert!(layer.surfaces.is_empty() && layer.particles.is_empty() && layer.streaks.is_empty());
         assert!(layer.glows.is_empty());
         assert_eq!(

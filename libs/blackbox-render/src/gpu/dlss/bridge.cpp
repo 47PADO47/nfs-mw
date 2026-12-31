@@ -291,14 +291,15 @@ static sl::DLSSDOptions reconstruction_options(const Frame* frame, uint32_t widt
 }
 
 // Images in this order: colour, depth, motion, output, then for Ray Reconstruction the packed normals and roughness,
-// the diffuse albedo and the specular albedo. Seven images select Ray Reconstruction, four Super Resolution.
+// the diffuse albedo, the specular albedo and, where rays reflect, their distance. Four images select Super
+// Resolution, more Ray Reconstruction.
 extern "C" int bb_sl_evaluate(void* command, const Image* images, uint32_t count, const Frame* frame) {
     constexpr sl::BufferType types[] = {sl::kBufferTypeScalingInputColor, sl::kBufferTypeDepth,
         sl::kBufferTypeMotionVectors, sl::kBufferTypeScalingOutputColor, sl::kBufferTypeNormalRoughness,
-        sl::kBufferTypeAlbedo, sl::kBufferTypeSpecularAlbedo};
+        sl::kBufferTypeAlbedo, sl::kBufferTypeSpecularAlbedo, sl::kBufferTypeSpecularHitDistance};
     constexpr uint32_t capacity = sizeof(types) / sizeof(types[0]);
-    if (count != 4 && count != capacity) return -1;
-    const bool reconstruct = count == capacity;
+    if (count != 4 && count != capacity - 1 && count != capacity) return -1;
+    const bool reconstruct = count > 4;
     const auto feature = reconstruct ? sl::kFeatureDLSS_RR : sl::kFeatureDLSS;
     sl::Result result{};
     if (reconstruct) {

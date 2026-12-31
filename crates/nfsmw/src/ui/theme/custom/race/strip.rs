@@ -30,7 +30,7 @@ use super::super::text::Label;
 use super::super::tokens::{Motion, keys, ramp};
 use super::super::words::{clock, distance_long};
 use super::gap::{Side, gap_words};
-use crate::hud::{HudState, RaceHud, RaceInfo, RivalGap, shows_rival_gap};
+use crate::hud::{HudState, RaceHud, RaceInfo, RivalGap, TrialTarget, shows_rival_gap};
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 
@@ -186,7 +186,10 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
     };
     let offset = (-3.0 * motion.slide_distance * arriving, cue::taken(feed));
     let row = parts.place(Anchor::TopLeft, offset, (WIDTH, ROW * t));
-    let tile = place_tile(&mut parts, row, &model, frame, &motion);
+    let tile = match feed.hud.trial {
+        Some(target) => target_tile(&mut parts, row, target),
+        None => place_tile(&mut parts, row, &model, frame, &motion),
+    };
     let end = cells_panel(&mut parts, tile, &cells(&model, feed.units));
     let mut top = row.max_y();
     if let Some(done) = model.bar {
@@ -201,6 +204,29 @@ fn draw(feed: &CustomFeed, frame: &Frame, cx: &LayoutCx<'_>) -> Drawn {
         rival_line(&mut parts, leaned(line, row.y), gap);
     }
     parts.finish()
+}
+
+/// Use the normal accent tile for the reference. On a first run the clock and
+/// progress panel starts at the left edge instead.
+fn target_tile(parts: &mut Parts<'_>, row: Rect, target: TrialTarget) -> Rect {
+    let (caption, time) = match target {
+        TrialTarget::FirstRun => return edges(row.min_x(), row.min_y(), row.min_x(), row.max_y()),
+        TrialTarget::PersonalBest(t) => (t!("options-ghost-best"), t),
+        TrialTarget::CarBest(t) => (t!("trial-car-best"), t),
+        TrialTarget::LastRun(t) => (t!("options-ghost-last"), t),
+    };
+    let value = crate::frontend::custom_race::records::time_text(Some(time));
+    let heading = Label::heading(caption.to_uppercase(), HEADING_SIZE).colour(keys::ON_ACCENT).justify(centred());
+    let value = Label::stencil(value, CELL_VALUE).colour(keys::ON_ACCENT).justify(centred());
+    let width = parts.width(&heading).max(parts.width(&value)) + 2. * CELL_PAD * parts.scale();
+    let tile = edges(row.min_x(), row.min_y(), row.min_x() + width, row.max_y());
+    parts.tile(tile, keys::ACCENT);
+    let at = |from: f32, to: f32| {
+        leaned(edges(tile.min_x(), tile.min_y() + from * tile.h, tile.max_x(), tile.min_y() + to * tile.h), tile.y)
+    };
+    parts.text(heading, at(0.12, 0.40));
+    parts.text(value, at(0.40, 0.92));
+    tile
 }
 
 /// The place, very large, and how many race beside its foot, on a tile at the head of `row`. The tile flashes white and the

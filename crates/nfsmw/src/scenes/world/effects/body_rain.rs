@@ -8,10 +8,6 @@ use super::rain::lamp_light;
 use crate::audio::environment_context::EnvironmentMap;
 use crate::scenes::world::space;
 
-/// How much brighter than the air a falling drop is, by day and at night. A drop shows the sky behind the camera: grey water,
-/// not white. At night it is only plain in a light.
-const FALLING_GAIN: [f32; 2] = [1.0, 2.2];
-
 /// The drops still on a car just after the rain.
 const FRESH_DROPS: f32 = 0.75;
 
@@ -49,25 +45,6 @@ impl WaterLight<'_> {
         let rear = ((-1.7 - local.x) / 0.8).clamp(0.0, 1.0) * beside * if braking { 0.50 } else { 0.16 };
         let red = Vec3::new(1.0, 0.10, 0.06) * rear;
         self.ambient + (lamp_light(world, self.lamps) * 0.7 + red) * self.night
-    }
-
-    /// The colour of a drop that falls at `at`, and how much more it shows than by day. `car` lights what is ahead of it.
-    /// `amount` of rain: where drops are few, each one in a light has to be plainer.
-    pub fn falling(&self, at: Vec3, car: Option<Mat4>, amount: f32) -> (Vec3, f32) {
-        if self.night <= 0.0 {
-            return (self.ambient * FALLING_GAIN[0], 1.0);
-        }
-        let headlights = car.map_or(0.0, |car| {
-            let ahead = car.inverse().transform_point3(at) - Vec3::new(1.8, 0.0, 0.65);
-            let distance = ahead.length().max(0.1);
-            let beam = ((ahead.x / distance - 0.80) / 0.16).clamp(0.0, 1.0);
-            beam * beam * (1.0 - distance / 42.0).max(0.0)
-        });
-        let lit = lamp_light(at, self.lamps) + Vec3::new(1.0, 0.96, 0.88) * (0.55 + 0.25 * (1.0 - amount)) * headlights;
-        let dark = self.ambient * (1.0 - 0.45 * self.night);
-        let gain = FALLING_GAIN[0] + (FALLING_GAIN[1] - FALLING_GAIN[0]) * self.night;
-        let plain = lit.max_element().min(1.0) * (0.8 + 0.8 * (1.0 - amount));
-        ((dark + lit * self.night) * gain, 1.0 + (plain - 0.45) * self.night)
     }
 
     pub fn draw(&self, rain: &BodyRain, car: Mat4, braking: bool, camera: Vec3, out: &mut Vec<EffectVertex>) {

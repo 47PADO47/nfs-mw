@@ -2,7 +2,6 @@
 
 use super::bloom::BloomPass;
 use super::fxaa::FxaaPass;
-use super::tonemap::TonemapPass;
 use super::{PostChain, PostPass};
 use crate::gpu::Renderer;
 use crate::{PostEffect, PostSettings};
@@ -12,7 +11,6 @@ fn build(
     device: &wgpu::Device,
     settings: &PostSettings,
     profile: Option<&super::treatment::Profile>,
-    hdr: bool,
     cache: Option<&wgpu::PipelineCache>,
     carry: Option<super::auto_exposure::Carry>,
 ) -> Vec<Box<dyn PostPass>> {
@@ -23,9 +21,6 @@ fn build(
         passes.push(Box::new(super::auto_exposure::Exposure::new(device, tuning, cache, carry)));
     }
     for effect in settings.effects() {
-        if hdr && effect == PostEffect::Tonemap {
-            continue;
-        }
         match effect {
             PostEffect::SceneTreatment => {
                 if settings.colour_treatment <= 0.0 || profile.is_none() {
@@ -40,7 +35,6 @@ fn build(
             }
             PostEffect::Bloom => passes.push(Box::new(BloomPass::new(device, settings, cache))),
             PostEffect::Fxaa => passes.push(Box::new(FxaaPass::new(device, cache))),
-            PostEffect::Tonemap => passes.push(Box::new(TonemapPass::new(device, settings, cache))),
             PostEffect::Vignette => {
                 passes.push(Box::new(super::vignette::VignettePass::new(device, settings.vignette, cache)))
             }
@@ -56,8 +50,7 @@ impl PostChain {
         // The adapted exposure survives the rebuild: changing any post setting must not reset or re-adapt it.
         self.dormant_bloom = None;
         let carry = self.passes[..self.effect_count].iter_mut().find_map(|pass| pass.take_exposure());
-        let fresh =
-            build(device, &self.settings, self.profile.as_ref(), self.display.is_some(), self.cache.as_ref(), carry);
+        let fresh = build(device, &self.settings, self.profile.as_ref(), self.cache.as_ref(), carry);
         let count = fresh.len();
         self.passes.splice(..self.effect_count, fresh);
         self.effect_count = count;
@@ -157,7 +150,7 @@ impl Renderer {
         self.refresh_targets();
     }
 
-    /// Turn the post-process effects (bloom, tone mapping, FXAA) on or off and set their strength.
+    /// Turn the post-process effects (bloom, FXAA and others) on or off and set their strength.
     /// They run on the scene at the internal render size, before the output; the UI is never
     /// affected. The default [`PostSettings`] runs none, so the frame is the plain clamped scene.
     /// Values are clamped into their ranges; setting the current value again does nothing.

@@ -1,5 +1,6 @@
 // Current opaque scene only. Rays use receiver normals and actual visible geometry, never HUD/history.
 const RT_ROAD_REDRAW = false;
+fn road_film_traced() -> bool { return false; }
 @group(1) @binding(7) var<uniform> road_control: vec4<f32>;
 @group(1) @binding(8) var road_colour: texture_2d<f32>;
 @group(1) @binding(9) var road_depth: texture_depth_2d;

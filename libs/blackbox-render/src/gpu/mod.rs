@@ -42,6 +42,7 @@ mod headless_tests;
 mod init;
 mod instances;
 mod lamp_glare;
+mod latency;
 #[cfg(test)]
 mod lean_tests;
 #[cfg(test)]
@@ -67,6 +68,7 @@ mod prewarm_bench;
 mod prewarm_tests;
 mod projected;
 mod queued;
+mod rain_film;
 mod ray_reflections;
 mod ray_shader;
 mod ray_shadows;
@@ -103,6 +105,7 @@ mod texture_resize;
 mod textures;
 mod thread_priority;
 mod timing;
+mod translucent;
 mod ui;
 mod upscale;
 mod variants;
@@ -156,10 +159,14 @@ pub struct Renderer {
     experiments: blackbox_gfx::RenderExperiments,
     road_looks: [blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS],
     sheltered_roads: Vec<blackbox_gfx::ShelteredRoad>,
+    rain_roofs: Vec<blackbox_gfx::FogShelter>,
     experiment_stats: blackbox_gfx::ExperimentStats,
     shadows: Option<shadows::Shadows>,
     local_shadows: Option<shadows::local::Local>,
+    underbody_lights: Vec<blackbox_gfx::UnderbodyLight>,
     local_lights: Vec<blackbox_gfx::LocalLight>,
+    /// The runs of `local_lights`.
+    light_runs: blackbox_gfx::LightRuns,
     night_blend: Option<f32>,
     smaa: Option<spatial_aa::SpatialAa>,
     shadow_casters: Option<Vec<blackbox_gfx::Instance>>,
@@ -215,6 +222,7 @@ pub struct Renderer {
     normal: Option<normal::Normal>,
     ray_reflections: Option<ray_reflections::Scene>,
     window: Option<window::Window>,
+    translucent: translucent::Layer,
     ui: ui::Ui,
     /// Texture slot -> slot drawn in its place (animated textures).
     redirects: redirects::Redirects,
@@ -312,15 +320,6 @@ impl Renderer {
         }
         self.render_scale = scale;
         self.sync_upscale_passes();
-    }
-
-    /// What shortens the latency now, for the reports of the game.
-    fn latency_note(&self) -> &'static str {
-        #[cfg(windows)]
-        if self.anti_lag.as_ref().is_some_and(|anti_lag| anti_lag.on) {
-            return "AMD Anti-Lag 2 is on";
-        }
-        ""
     }
 
     /// The current render scale (after clamping).

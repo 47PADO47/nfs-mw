@@ -146,6 +146,13 @@ options-game-music-volume = Game Music Volume
 ## Custom Race
 
 # Our own rows below the original's: the time of day and the weather of the one race.
+options-time-trial = Time Trial
+options-time-trial-help = Race alone at noon in clear weather. Beat your best time for this car and lap count.
+options-ghost = Ghost
+options-ghost-best = Personal Best
+options-ghost-car = Best With This Car
+options-ghost-last = Last Run
+options-ghost-help = Personal Best and Last Run include all cars. Off hides the ghost and keeps personal best splits.
 options-race-time = Time of Day
 options-race-weather = Weather
 # Of either row: as the world has it.
@@ -199,6 +206,22 @@ options-output-surround = Surround
 options-output-spatial = Windows Spatial
 options-about-audio-output = Automatic follows Windows spatial sound and speaker setup. Surround uses discrete speakers. Stereo keeps all sound in the front pair.
 options-speaker-test = Speaker Test
+options-music-folder = Open Music Folder
+options-choose-music = Link Music Folder
+options-forget-music = Unlink Music Folder
+options-choose = Choose
+options-unlink = Unlink
+options-use-folder = Use This Folder
+options-parent-folder = Go Up
+options-folder-wait = Reading Folders
+options-folder-error = Folder Unavailable
+options-folder-next = Next Page
+options-folder-prev = Previous Page
+options-drives = Drives
+options-folder-cancel = Cancel
+options-about-music-folder = Drop MP3, Ogg, FLAC, WAV or SPS files here. Open EA Trax to see your songs.
+options-about-choose-music = Choose another folder to include in My Music alongside your profile folder.
+options-about-forget-music = Remove the extra folder from EA Trax. Your files and song settings stay intact.
 options-about-speaker-test = Use left or right to hear a short tone on the named speaker. Start with low volume.
 speaker-select = Select speaker
 speaker-front-left = Front left

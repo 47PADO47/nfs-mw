@@ -108,6 +108,10 @@ impl CityWeather {
         }
     }
 
+    pub(super) fn tunnel_blend(&self) -> f32 {
+        self.tunnel
+    }
+
     /// Fog stays out of tunnels.
     pub fn step_tunnel(&mut self, inside: bool, dt: f32) {
         let step = (dt / TUNNEL).max(0.0);

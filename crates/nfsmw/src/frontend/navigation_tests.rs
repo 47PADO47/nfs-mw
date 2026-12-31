@@ -46,3 +46,31 @@ fn physical_menu_wheel_retains_fractional_lines_during_dpad_navigation() {
     actions.update(&bindings, &Snapshot { scroll: 1.0, ..Snapshot::default() }, true);
     assert_eq!(menu_wheel_steps(&actions, &mut wheel, true), 0, "UI capture consumes wheel movement");
 }
+
+#[test]
+fn car_select_buttons_keep_the_bumpers_separate_from_sale_and_strike() {
+    let mut bindings = Bindings::default();
+    let button = |bindings: &Bindings, button| {
+        let mut snapshot = Snapshot::default();
+        snapshot.pad_buttons.insert(button);
+        let mut actions = ActionState::default();
+        actions.update(bindings, &snapshot, false);
+        pad_mask(&actions)
+    };
+    let sale = pad::BUTTON0 << 5;
+    let check = |bindings: &Bindings| {
+        assert_eq!(button(bindings, GamepadButton::LeftTrigger), 0);
+        assert_eq!(button(bindings, GamepadButton::RightTrigger), pad::BUTTON0);
+        assert_eq!(button(bindings, GamepadButton::West), pad::BUTTON0 << 4);
+        assert_ne!(button(bindings, GamepadButton::North) & sale, 0);
+    };
+    check(&bindings);
+    let load = |bindings: &mut Bindings, keys| {
+        bindings.apply_config(&format!("[bindings]\n{} = [{keys}]", Action::MenuButton1.name()), "test");
+    };
+    load(&mut bindings, "'key:Digit1', 'button:North', 'button:LeftTrigger'");
+    check(&bindings);
+    load(&mut bindings, "'button:LeftTrigger'");
+    assert_ne!(button(&bindings, GamepadButton::LeftTrigger) & sale, 0);
+    assert_eq!(button(&bindings, GamepadButton::North) & sale, 0);
+}

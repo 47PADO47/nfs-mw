@@ -233,7 +233,7 @@ impl Fsr4Pass {
         ctx.queue.on_submitted_work_done(move || drop(keepalive));
         ran?;
         self.frames += 1;
-        if self.frames == 1 || self.frames % 1000 == 0 {
+        if self.frames == 1 || self.frames.is_multiple_of(1000) {
             log::debug!("FSR 4: {} frames upscaled", self.frames);
         }
         Ok(feature.output.clone())

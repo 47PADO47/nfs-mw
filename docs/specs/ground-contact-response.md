@@ -68,4 +68,12 @@ centre, and each later corner at the face of the corner before it. The body's ow
   without a face there the last one is kept.
 - Penetration is the signed distance from the corner to that face's plane.
 
-Props and bodies without prepared terrain keep the ray.
+## Loose scenery
+
+[exe] The ordinary ground contact pass also handles loose props, including pieces released by a breakable
+model. Prepare the body's terrain after object pairs and before its barrier response. Use the same
+[region and face rules](vehicle-ground-reference.md) with no driver exclusion. Start the corner walk with
+a copy of that body's selected face. A panel straddling a ledge can touch the upper surface at one end and
+have no support at the other. The contacts that result determine both the impulse and the sleep test.
+Keep each piece's history independent and clear it on restoration. Bodies without a collision world
+still use their supplied ground queries.

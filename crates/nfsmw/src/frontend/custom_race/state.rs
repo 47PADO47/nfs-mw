@@ -38,6 +38,8 @@ impl State {
             filter: Filter::ALL,
             events: [None, None, None, None, None, None],
             settings: [Settings {
+                time_trial: false,
+                ghost: super::settings::Ghost::PersonalBest,
                 laps: 1,
                 opponents: 3,
                 difficulty: 1,

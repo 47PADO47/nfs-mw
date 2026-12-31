@@ -13,7 +13,6 @@ pub enum Setting {
     Upscaler,
     UpscaleQuality,
     RenderScale,
-    Tonemap,
     Bloom,
     ColourTreatment,
     Reflections,
@@ -24,12 +23,11 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 12] = [
+    pub const ALL: [Setting; 11] = [
         Setting::Antialiasing,
         Setting::Upscaler,
         Setting::UpscaleQuality,
         Setting::RenderScale,
-        Setting::Tonemap,
         Setting::Bloom,
         Setting::ColourTreatment,
         Setting::Reflections,
@@ -45,7 +43,6 @@ impl Setting {
             Self::Upscaler => "upscaler",
             Self::UpscaleQuality => "upscale quality",
             Self::RenderScale => "render scale",
-            Self::Tonemap => "tone mapping",
             Self::Bloom => "bloom",
             Self::ColourTreatment => "colour treatment",
             Self::Reflections => "car reflections",
@@ -64,8 +61,8 @@ impl fmt::Display for Setting {
 }
 
 impl GraphicsSettings {
-    /// The settings that differ between `self` and `other`. Exposure and sharpness
-    /// are tuning values of a setting, not settings, so they never count.
+    /// The settings that differ between `self` and `other`. Sharpness
+    /// is a tuning value of a setting, not a setting, so it never counts.
     pub fn changed_settings(&self, other: &Self) -> RestartSet {
         let mut changed = RestartSet::empty();
         let mut note = |setting: Setting, differs: bool| {
@@ -77,7 +74,6 @@ impl GraphicsSettings {
         note(Setting::Upscaler, self.upscaler != other.upscaler);
         note(Setting::UpscaleQuality, self.upscale_quality != other.upscale_quality);
         note(Setting::RenderScale, self.render_scale != other.render_scale);
-        note(Setting::Tonemap, self.post.tonemap != other.post.tonemap);
         note(Setting::Bloom, (self.post.physical_bloom > 0.0) != (other.post.physical_bloom > 0.0));
         note(
             Setting::ColourTreatment,
@@ -138,7 +134,6 @@ mod tests {
     fn tuning_values_are_not_settings() {
         let base = GraphicsSettings::default();
         let mut other = base;
-        other.post.exposure = 2.0;
         other.upscale_sharpness = 0.1;
         assert!(base.changed_settings(&other).is_empty());
         other.post.physical_bloom = 0.2;

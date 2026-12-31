@@ -13,6 +13,8 @@ pub struct Args {
     pub category: Category,
     /// Opened in the career's safe house (the safe house menu and the screens it opens; `career-safehouse-2.md`).
     pub safehouse: bool,
+    /// Owned slot inspected over a retained safe-house selector.
+    pub showcase_handle: Option<u32>,
     /// The rival the bio shows (a bin, 15 down to 1); 0 for the one of the career's current bin.
     pub rival: u8,
     /// Which icon row `MainMenu_Sub.fng` shows when it is not the option categories or the safe house.
@@ -58,6 +60,7 @@ impl Default for Args {
             options: false,
             category: Category::Audio,
             safehouse: false,
+            showcase_handle: None,
             rival: 0,
             sub: Sub::Options,
             pause_ctx: PauseCtx {

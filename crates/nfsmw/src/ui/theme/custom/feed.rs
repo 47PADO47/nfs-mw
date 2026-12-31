@@ -100,8 +100,8 @@ pub struct CustomFeed {
     pub inbox: Option<Prompt>,
     /// Seconds the race's message card ("Six days later") has been up; it covers the whole window (`message_card.rs`).
     pub card_age: Option<f32>,
-    /// Seconds since the police detector's last click, or since it saw the cop (`hud/radar.rs`).
-    pub radar_beat: f32,
+    /// Fraction of the lights revealed by the police detector (`hud/radar.rs`).
+    pub radar_reveal: f32,
     /// The game's minimap in the HUD's tree, for the round map (`map/game.rs`). `None` without one: the drag HUD, or an
     /// install without the map.
     pub map_face: Option<MapFace>,
@@ -139,7 +139,7 @@ impl Default for CustomFeed {
             interact: None,
             inbox: None,
             card_age: None,
-            radar_beat: 0.0,
+            radar_reveal: 1.0,
             map_face: None,
             total_bounty: None,
             mirror: false,

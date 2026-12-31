@@ -32,6 +32,8 @@ pub(in crate::scenes::world) enum Style {
     UplightCool,
     /// A lit post at the kerb.
     Bollard,
+    /// A small lamp on a wall.
+    Wall,
 }
 
 impl Style {
@@ -69,6 +71,7 @@ impl Style {
             Self::SignLamp => (9.5, 0.50),
             Self::UplightWarm | Self::UplightCool => (16.0, 1.25),
             Self::Bollard => (7.0, 0.16),
+            Self::Wall => (9.0, 0.30),
             Self::Tube | Self::Road => (f32::INFINITY, 1.0),
         }
     }
@@ -162,7 +165,8 @@ impl Face {
             | Style::SignLamp
             | Style::UplightWarm
             | Style::UplightCool
-            | Style::Bollard => false,
+            | Style::Bollard
+            | Style::Wall => false,
         }
     }
 }
@@ -213,6 +217,7 @@ pub(super) fn source(style: Style, points: Vec<Vec3>) -> Option<Fixture> {
         direction,
         style,
         street: true,
+        fixed: false,
         lens,
         lens_half: Vec2::splat(0.17),
         glow_position: center,

@@ -102,7 +102,6 @@ impl Settings {
         self.ao_compare = from.ao_compare;
         self.ao_depth_mips = from.ao_depth_mips;
         self.ao_method = from.ao_method;
-        self.post_tonemap = from.post_tonemap;
         self.post_aa = from.post_aa;
         self.visual_treatment = from.visual_treatment;
     }

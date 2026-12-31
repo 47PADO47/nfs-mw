@@ -1,7 +1,7 @@
 //! Light from the current player jets, including F6 previews. Only spend free
 //! slots after the regular light scan. Never retain a flash between submissions.
 use super::Scratch;
-use blackbox_gfx::{Fireball, FlameVolume, LocalLight, RenderBackend};
+use blackbox_gfx::{Fireball, FlameVolume, LightRuns, LocalLight, RenderBackend};
 use glam::Vec3;
 
 impl Scratch {
@@ -29,7 +29,10 @@ impl Scratch {
         if let Some(flash) = self.flash {
             self.lights.insert(0, flash);
         }
-        renderer.set_local_lights(&self.lights);
+        let shift = usize::from(self.flash.is_some());
+        let moved = |run: &std::ops::Range<usize>| run.start + shift..run.end + shift;
+        let runs = LightRuns { tails: moved(&self.runs.tails), surface_only: moved(&self.runs.surface_only) };
+        renderer.set_local_light_runs(&self.lights, runs);
         if self.flash.is_some() {
             self.lights.remove(0);
         }

@@ -106,6 +106,14 @@ impl Normal {
     }
 }
 impl Renderer {
+    /// Whether the rays of the wet road scatter with its roughness, which only Ray Reconstruction can resolve.
+    fn film_rays(&self, frame: &FrameParams) -> bool {
+        let parts = self.experiments.ray_parts;
+        parts.road
+            && parts.distance
+            && self.reconstructing(frame)
+            && self.device.features().contains(ray_reflections::GUIDE_FEATURE)
+    }
     pub(in crate::gpu) fn road_reflections_active(&self, frame: &FrameParams, capture: bool) -> bool {
         let Some(normal) = &self.normal else { return false };
         if capture || !self.experiments.original_world_materials || !self.experiments.enhanced_wet_surfaces {
@@ -117,6 +125,7 @@ impl Renderer {
         // Between rain starting and the first pools, and after they drain, no pixel can take
         // a geometry reflection. Leave the film on the road and avoid a full-frame snapshot.
         if normal.pooled_rays(&self.experiments)
+            && !self.film_rays(frame)
             && self.surface_water.puddle_threshold(self.experiments.puddle_coverage).is_none()
         {
             return false;

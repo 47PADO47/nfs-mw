@@ -260,8 +260,15 @@ fn blended_car_glass_reflects_transmits_and_passes_sun_and_bounce_light() {
         ..Default::default()
     };
 
-    // 1. Legacy 1-bounce skips blended glass -> pure green transmission, no red reflection.
-    r.set_render_experiments(RenderExperiments { diffuse_bounces: 1, ..base });
+    // 1. A single bounce skips blended glass unless cars have windows in reflections (`RayParts::cars`): then the pane
+    // is a dark surface of its own that lets nothing through.
+    let mut single = RenderExperiments { diffuse_bounces: 1, ..base };
+    r.set_render_experiments(single);
+    r.render(&f, &[mirror, glass_pane, behind_green, reflected_red]).unwrap();
+    let pane = mean_rgb(&r.read_output().unwrap().unwrap(), SIZE.0 / 2, SIZE.1 / 2, 8);
+    assert!(pane.max_element() < 20.0, "a reflected window must hide what is behind it: {pane}");
+    single.ray_parts.cars = false;
+    r.set_render_experiments(single);
     r.render(&f, &[mirror, glass_pane, behind_green, reflected_red]).unwrap();
     let legacy = mean_rgb(&r.read_output().unwrap().unwrap(), SIZE.0 / 2, SIZE.1 / 2, 8);
 

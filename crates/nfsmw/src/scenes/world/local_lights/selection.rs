@@ -1,6 +1,7 @@
 //! Which recognized fixtures emit this frame: pure selection rules, kept apart from the scene scan.
 use super::city::Style;
 use super::fixtures::Fixture;
+use super::lamp_state::LampState;
 use super::profile::{EMITTER, FADE_METRES, GLOW_BUDGET, GLOW_DISTANCE, UPRIGHT_COS};
 use blackbox_gfx::{Instance, InstanceKey, LocalLight, MeshHandle};
 use glam::{Mat4, Vec3};
@@ -15,6 +16,8 @@ pub(in crate::scenes::world) struct StreetGlow {
     pub y: Vec3,
     pub glass: bool,
     pub lens: Option<(Mat4, std::sync::Arc<[Vec3]>)>,
+    /// The colour of the bulb, and how bright this one is.
+    pub state: LampState,
 }
 
 /// The frame's fixture switches, after day-night and strength are applied.
@@ -66,7 +69,8 @@ pub(super) fn admits(fixture: &Fixture, switches: &Switches, powered: impl FnOnc
     if !fixture.street {
         return switches.lamps;
     }
-    switches.street && up.normalize_or_zero().dot(Vec3::Z) >= UPRIGHT_COS && powered()
+    let upright = fixture.fixed || up.normalize_or_zero().dot(Vec3::Z) >= UPRIGHT_COS;
+    switches.street && upright && powered()
 }
 
 /// The light and bulb of `fixture` placed by `transform`, seen from `camera`.
@@ -124,9 +128,30 @@ pub(super) fn candidate(
             y: lens_y,
             glass: false,
             lens: fixture.lens.as_ref().map(|vertices| (transform, vertices.clone())),
+            state: LampState { colour: bulb_colour(fixture.style, lens_x, lens_y), level: 1.0 },
         },
         glass: fixture.glass,
         glass_meshes: [None; 4],
+    }
+}
+
+/// The colour of a bulb whose lens spans `x` and `y`.
+pub(super) fn bulb_colour(style: Style, x: Vec3, y: Vec3) -> Vec3 {
+    match style {
+        Style::Road => super::street_tint(x, y),
+        _ => style.tint(),
+    }
+}
+
+impl Candidate {
+    /// Gives a street lamp its own bulb: warm or cool with the street, and now and then a weak or failing one.
+    pub(super) fn vary(&mut self, clock: f32) {
+        let own = self.glow.state.colour;
+        let main = ((self.glow.x.length().max(self.glow.y.length()) - 0.24) / 0.18).clamp(0.0, 1.0);
+        self.glow.state = LampState::of(self.glow.style, own, main, self.glow.at, clock);
+        // The surface light of a road lamp gets its colour later.
+        let hue = if self.glow.style == Style::Road { Vec3::ONE } else { self.glow.state.colour / own };
+        self.light.color = (Vec3::from_array(self.light.color) * hue * self.glow.state.level).to_array();
     }
 }
 
@@ -181,6 +206,7 @@ pub(super) fn push_glows(sorted: &[Candidate], switches: &Switches, out: &mut Ve
     let boundary = street.clone().nth(GLOW_BUDGET).map_or(GLOW_DISTANCE, |c| c.distance.min(GLOW_DISTANCE));
     for candidate in street.by_ref().take(GLOW_BUDGET) {
         let intensity = switches.street_night * fade(boundary, candidate.distance) * switches.street_strength.min(1.0);
+        let intensity = intensity * candidate.glow.state.level;
         out.push(StreetGlow { intensity, glass: candidate.glass, ..candidate.glow.clone() });
     }
     // Tunnel glass follows the separate fixture switch, even in daylight.

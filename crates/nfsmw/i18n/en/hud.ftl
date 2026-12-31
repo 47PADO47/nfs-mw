@@ -189,3 +189,16 @@ hud-marker-metres = { $m } m
 hud-marker-kilometres = { $km } km
 hud-marker-feet = { $ft } ft
 hud-marker-miles = { $mi } mi
+
+# Single-player Custom Race time trials
+hud-trial-vs-last = vs. Last Run
+hud-trial-vs-car = vs. Best With This Car
+hud-trial-car-record = New Best With This Car
+hud-trial-vs-best = vs. Personal Best
+hud-trial-ahead = { $value } ahead
+hud-trial-behind = { $value } behind
+hud-trial-record = New Personal Best
+hud-trial-unsaved = Time Not Saved
+hud-trial-difference = { $delta } s
+trial-track-best = Track Best
+trial-car-best = This Car

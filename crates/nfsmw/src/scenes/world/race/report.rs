@@ -30,6 +30,13 @@ impl WorldScene {
                 photo.cash = 0;
             }
         }
+        if let Some(kind) = session.trial.as_ref().and_then(|trial| trial.photo)
+            && let Some(photo) = report.photo.as_mut()
+        {
+            photo.kind = kind;
+            photo.picture = kind.default_picture();
+            photo.cash = 0;
+        }
         // A career race the player did not win asks for a retry when the results are left (`race-loss-retry.md`).
         let won = session.result.is_some_and(|r| r.place == 1 && r.time.is_some());
         let chained = session.chain.as_deref().is_some_and(|name| !name.is_empty());

@@ -46,10 +46,12 @@ fn a_mod_car_has_the_bounds_of_its_own_file() {
     let own = set("TESTCAR");
     let (root, dir) = install("own", "TESTCAR", Some(write_bounds_pack(std::slice::from_ref(&own)).unwrap()));
     let (bounds, read) = mod_car_bounds(&dir, "TESTCAR").unwrap();
-    assert_eq!(bounds.half_dimensions.to_array(), own.root().half_dimensions);
-    assert_eq!(bounds.pivot.to_array(), own.root().pivot);
     // What the file stores is the set at millimetre and 1/32767 resolution.
-    assert_eq!(read, BoundsSet::parse(&own.to_payload().unwrap()).unwrap());
+    let stored = BoundsSet::parse(&own.to_payload().unwrap()).unwrap();
+    assert_eq!(read, stored);
+    assert_eq!(bounds.half_dimensions.to_array(), stored.root().half_dimensions);
+    assert_eq!(bounds.pivot.to_array(), stored.root().pivot);
+    assert!(bounds.half_dimensions.abs_diff_eq(own.root().half_dimensions.into(), 1e-6));
     // Matched whatever the case of the folder, like every install path.
     assert_eq!(mod_car_bounds(&dir, "testcar").unwrap().0, bounds);
     std::fs::remove_dir_all(root).unwrap();

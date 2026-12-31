@@ -92,11 +92,11 @@ fn quality_changes_cost_without_changing_the_selected_art_or_gameplay() {
     for style in [VisualStyle::OriginalPc, VisualStyle::Enhanced] {
         let mut s = settings();
         s.select_visual_style(style);
-        let art = (s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment);
+        let art = (s.post_aa, s.appearance.optics, s.visual_treatment);
         let gameplay = (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps);
         for quality in Quality::ALL {
             s.select_graphics_quality(quality);
-            assert_eq!((s.post_aa, s.appearance.optics, s.post_tonemap, s.visual_treatment), art);
+            assert_eq!((s.post_aa, s.appearance.optics, s.visual_treatment), art);
             assert_eq!(
                 (s.camera_mode, s.game_speed, s.always_rain, s.rain_amount, s.master_volume, s.max_fps),
                 gameplay
@@ -121,7 +121,6 @@ fn original_target_disables_enhancements_but_is_not_claimed_complete() {
     );
     assert!(s.appearance.lighting.original_shadows);
     assert_eq!(s.ao, AoQuality::Off);
-    assert_eq!(s.post_tonemap, PostTonemap::Off);
     assert_eq!(s.visual_treatment, VisualTreatment::High);
     assert!(VisualStyle::OriginalPc.label().contains("incomplete"));
     assert!(registry::FEATURES.iter().any(|f| f.name == "World materials" && f.coverage == "Partial"));
@@ -194,13 +193,12 @@ fn dlss_model_auto_migrates_the_previous_current_name() {
 fn legacy_preferences_load_without_auto_applying_a_style() {
     let text = "post_aa='smaa'
 visual_treatment='off'
-post_tonemap='off'
+post_tonemap='aces'
 reflections='low'
 ";
     let s = Settings::from(super::super::file::parse(text, "legacy"));
     assert_eq!(s.visual_style(), VisualStyle::Custom);
     assert_eq!(s.post_aa, PostAa::Smaa);
-    assert_eq!(s.post_tonemap, PostTonemap::Off);
     assert_eq!(s.reflections, ReflectionQuality::Low);
     assert_eq!(s.appearance.lighting, Appearance::default().lighting);
 }

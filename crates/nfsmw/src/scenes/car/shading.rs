@@ -34,6 +34,7 @@ pub fn glossy_material(m: &LightMaterial) -> GlossyMaterial {
         overlay: None,
         directional_flakes: false,
         wettable: false,
+        clear_cover: false,
         surface: None,
         diffuse_min,
         diffuse_range,

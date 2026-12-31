@@ -192,6 +192,11 @@ impl CarMaterials {
                     *range = facing - *minimum;
                 }
             }
+            // Lamp glass, and the panes of traffic, whose materials keep their own response otherwise.
+            let name = &model.light_materials[&hash].name;
+            let lens = matches!(name.as_str(), "HEADLIGHTGLASS" | "BRAKELIGHTGLASS");
+            let pane = background_actor && name.starts_with("WINDSHIELD");
+            material.clear_cover = !shading.is_original() && (lens || pane);
             material.background_actor = background_actor && shading == CarShading::Glossy;
             if is_bike {
                 material.ambient_floor = BIKE_AMBIENT_FLOOR;

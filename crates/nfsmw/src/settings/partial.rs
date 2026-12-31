@@ -5,9 +5,9 @@ use blackbox_gfx::GraphicsApi;
 use super::custom_fonts::CustomFontsLayer;
 use super::hd_content::HdContentLayer;
 use super::{
-    CameraMode, CarShading, Deadzone, GraphicsPreset, HudLayout, MinimapMode, Monitor, PostAa, PostTonemap,
-    RenderScale, RendererKind, Resolution, Sensitivity, SmokeQuality, SpeedUnits, Transmission, UiStyle, UiTheme,
-    UpscaleMode, WindowMode,
+    CameraMode, CarShading, Deadzone, GraphicsPreset, HudLayout, MinimapMode, Monitor, PostAa, RenderScale,
+    RendererKind, Resolution, Sensitivity, SmokeQuality, SpeedUnits, Transmission, UiStyle, UiTheme, UpscaleMode,
+    WindowMode,
 };
 use super::{RayTracingLevel, UpscaleQuality};
 use crate::app::pacing::MaxFps;
@@ -179,7 +179,6 @@ pub struct Partial {
     pub world: Option<super::world_id::WorldId>,
     /// The palette of the token-driven HUD (`ui_theme`).
     pub ui_theme: Option<UiTheme>,
-    pub post_tonemap: Option<PostTonemap>,
     pub post_aa: Option<PostAa>,
     pub texture_filtering: Option<super::TextureFiltering>,
     pub rain_droplet_scale: Option<f32>,
@@ -345,7 +344,6 @@ impl Partial {
             language: self.language.or(lower.language),
             world: self.world.or(lower.world),
             ui_theme: self.ui_theme.or(lower.ui_theme),
-            post_tonemap: self.post_tonemap.or(lower.post_tonemap),
             post_aa: self.post_aa.or(lower.post_aa),
             texture_filtering: self.texture_filtering.or(lower.texture_filtering),
             rain_droplet_scale: self.rain_droplet_scale.or(lower.rain_droplet_scale),

@@ -121,7 +121,6 @@ impl From<Partial> for Settings {
             language: p.language,
             world: p.world,
             ui_theme: p.ui_theme.unwrap_or_default(),
-            post_tonemap: p.post_tonemap.unwrap_or_default(),
             post_aa: p.post_aa.unwrap_or_default(),
             texture_filtering: p.texture_filtering.unwrap_or_default(),
             rain_droplet_scale: road_reflections::finite_scale(p.rain_droplet_scale, 0.5, 2.0),

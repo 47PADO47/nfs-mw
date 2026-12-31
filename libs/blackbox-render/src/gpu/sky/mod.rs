@@ -35,6 +35,8 @@ struct Params {
     moon_pic: [f32; 4],
     /// The level direction towards lightning, the fog on the ground, and the level of the lightning.
     lightning: [f32; 4],
+    /// The cities' light: the level direction towards them times its level, and the level all around.
+    city: [f32; 4],
 }
 
 impl Params {
@@ -228,6 +230,7 @@ impl Sky {
                     let [x, y, _, level] = self.state.lightning;
                     [x, y, self.state.fog, level]
                 },
+                city: self.state.city_glow,
             };
             queue.write_buffer(&material.uniform, 0, bytemuck::bytes_of(&params));
         }
@@ -278,9 +281,9 @@ impl Sky {
                     bound_material = Some(handle.raw());
                 }
                 if bound_mesh != Some(cmd.mesh) {
-                    pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                    pass.set_vertex_buffer(0, mesh.geometry.vertices());
                     pass.set_vertex_buffer(2, secondary_uvs.slice(..));
-                    pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                    pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                     bound_mesh = Some(cmd.mesh);
                 }
                 pass.draw_indexed(
@@ -372,6 +375,7 @@ impl Renderer {
                 tint_b: Params::OFF,
                 moon_pic: Params::OFF,
                 lightning: Params::OFF,
+                city: Params::OFF,
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });

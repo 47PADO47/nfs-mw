@@ -57,9 +57,9 @@ impl Binding {
         self.dt += dt.max(0.0);
     }
 
-    /// Seconds into the cycle that starts with a click; 0 without a target.
-    pub fn beat(&self) -> f32 {
-        self.sweep.elapsed.unwrap_or_default()
+    /// The same LED reveal used by the package, for the Custom HUD.
+    pub fn reveal(&self) -> f32 {
+        self.sweep.amount
     }
 
     /// Hides the disc and the detector's layout for good (a world with no map). The rear-view mirror's own backing follows the

@@ -54,7 +54,12 @@ mod saved_tests;
 
 pub(super) fn load(dir: &GameDir, look: &Look) -> Option<Result<(CarModel, LoadOptions)>> {
     let car = match look {
-        Look::SafeHouse(car) | Look::Car(car) | Look::CarLot(car) | Look::LotShowcase(car) | Look::Showcase(car) => car,
+        Look::SafeHouse(car)
+        | Look::SafeHouseShowcase(car)
+        | Look::Car(car)
+        | Look::CarLot(car)
+        | Look::LotShowcase(car)
+        | Look::Showcase(car) => car,
         _ => return None,
     };
     if let Some(slot) = &car.my_car {

@@ -3,7 +3,8 @@ use super::{array, chain_bytes};
 use crate::gpu::test_support;
 use blackbox_gfx::{
     BlendMode, DrawRange, FrameParams, Instance, LAYER_PICTURE_SIZE, MeshDesc, PixelFormat, Projection, RenderBackend,
-    RenderExperiments, Shading, SurfaceDecal, SurfaceLayers, TextureDesc, TextureVariation, VARIATION_MAP_SIZE, Vertex,
+    RenderExperiments, Shading, SurfaceDecal, SurfaceLayers, TextureDesc, TextureVariation, VARIATION_MAP_SIZE,
+    VariationTone, Vertex,
 };
 use glam::{Mat4, Vec3, Vec4};
 
@@ -15,6 +16,7 @@ fn red() -> Vec<u8> {
 fn decal(x: f32, normal: [f32; 3], stain: bool) -> SurfaceDecal {
     SurfaceDecal {
         picture: 0,
+        relief: None,
         stain,
         centre: [x, 0.0, 1.1],
         normal,
@@ -46,7 +48,10 @@ fn a_map_evens_the_picture_out_and_decals_lie_where_they_are_placed() {
         format: PixelFormat::Rgba8,
         mips: vec![&[64, 100, 120, 255]],
     });
-    renderer.set_texture_variation(texture, TextureVariation { map: 1, decals: true, ..Default::default() });
+    renderer.set_texture_variation(
+        texture,
+        TextureVariation { map: 1, decals: true, tone: VariationTone::Built, ..Default::default() },
+    );
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
         position,
         normal: [0.0, 0.0, -1.0],
@@ -102,6 +107,11 @@ fn a_map_evens_the_picture_out_and_decals_lie_where_they_are_placed() {
     assert_eq!(on[2], on[3], "a decal on the far side does not show");
     let bare = shoot(RenderExperiments { surface_decals: false, ..base });
     assert!(bare.iter().all(|c| c == &on[3]), "{bare:?}");
+    // Wear must leave the map active at zero, change a lit surface and stay bounded at double strength.
+    let worn = shoot(RenderExperiments { surface_decals: false, surface_wear: 2.0, ..base });
+    let differences: Vec<_> = worn.iter().flatten().zip(bare.iter().flatten()).map(|(a, b)| a.abs_diff(*b)).collect();
+    assert!(differences.iter().any(|d| *d > 0), "{worn:?}");
+    assert!(differences.iter().all(|d| *d <= 28), "{worn:?}");
 }
 
 #[test]

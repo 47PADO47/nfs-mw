@@ -92,12 +92,13 @@ impl Normal {
             label: Some("normal scenery shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), store.then_some(3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/road_reflection.wgsl"),
                     include_str!("../../shaders/road_probe.wgsl"),
                     include_str!("../../shaders/road_surface.wgsl"),
+                    include_str!("../../shaders/wet_ground.wgsl"),
                     include_str!("../../shaders/road_variation.wgsl"),
                     crate::texture_variation_source(2, crate::LAYER_BINDING),
                     include_str!("../../shaders/normal_maps.wgsl"),
@@ -175,7 +176,7 @@ impl Normal {
             let when = if clip { When::Later } else { When::Now };
             builder.table((Kind::Normal, when), (SLOTS, variants::used_slot), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, None, cache.as_ref())
             })
         });
         if redrawn && let Some(ray) = &mut self.ray {
@@ -209,11 +210,15 @@ impl Normal {
                 if water.0.rain > 0.0 { water.0.rain } else { -water.0.drying },
             ],
             [
-                // Wet mode 0 is off, 1 uses the uniform field, 2 adds strip drainage.
+                // Wet mode 0 is off, 1 uses the uniform field and 2 adds strip drainage; 1 more is for its uneven gutters and
+                // dark film, 2 more for the detail of sidewalks.
                 match (water.1.enhanced_wet_surfaces, water.1.road_drainage) {
                     (false, _) => 0.0,
                     (true, false) => 1.0,
-                    (true, true) => 2.0,
+                    (true, true) => {
+                        2.0 + f32::from(u8::from(water.1.wet_road_detail))
+                            + 2.0 * f32::from(u8::from(water.1.wet_sidewalk_detail))
+                    }
                 },
                 water.0.puddle_threshold(water.1.puddle_coverage).unwrap_or(-1.0),
                 water.1.puddle_scale,
@@ -259,10 +264,8 @@ impl Normal {
         if list.is_empty() {
             return;
         }
-        let pipelines = match (water_pass, &self.ray) {
-            (true, Some(ray)) if ray.enabled && ray.groups.is_some() => ray.pipelines.get(&format),
-            _ => self.pipelines.get(&(format, self.clip)),
-        };
+        let rays = self.ray.as_ref().filter(|ray| water_pass && ray.enabled && ray.groups.is_some());
+        let pipelines = rays.map_or_else(|| self.pipelines.get(&(format, self.clip)), |ray| ray.table(format));
         let Some(pipelines) = pipelines else { return };
         let mut bound_face = None;
         pass.set_bind_group(2, shadows, &[]);
@@ -297,9 +300,9 @@ impl Normal {
                 bound_face = Some(face);
             }
             if bound_mesh != Some(cmd.mesh) {
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                pass.set_vertex_buffer(0, mesh.geometry.vertices());
                 pass.set_vertex_buffer(2, tangents.slice(..));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                 bound_mesh = Some(cmd.mesh);
             }
             pass.draw_indexed(
@@ -322,7 +325,11 @@ impl Renderer {
             self.ensure_glossy();
         }
         let environment = self.glossy.as_ref().map(|g| g.road_environment());
+        let paths = self.paths_active(frame);
         let Some(normal) = &mut self.normal else { return };
+        if redrawn && let Some(ray) = &mut normal.ray {
+            ray.paths = paths;
+        }
         if let Some(([environment, base, filtered, depth], [origin, sky])) = environment {
             if normal.water.base_environment != base || normal.water.sky != sky {
                 normal.water.base_environment = base;

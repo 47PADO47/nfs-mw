@@ -8,10 +8,10 @@ mod set;
 mod setting;
 
 pub use resolve::{Downgrade, Note, Resolved, resolve};
-pub use set::{AaSet, EnumSet, RestartSet, SetMember, TonemapSet, UpscalerSet};
+pub use set::{AaSet, EnumSet, RestartSet, SetMember, UpscalerSet};
 pub use setting::Setting;
 
-use crate::{Antialiasing, GraphicsApi, GraphicsSettings, MAX_RENDER_SCALE, MIN_RENDER_SCALE, Tonemap, Upscaler};
+use crate::{Antialiasing, GraphicsApi, GraphicsSettings, MAX_RENDER_SCALE, MIN_RENDER_SCALE, Upscaler};
 
 /// The denoiser a renderer has for ray-traced lighting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -48,11 +48,10 @@ pub struct Capabilities {
     pub compressed_bc: bool,
     /// Largest effective scene-surface anisotropy; 1 means trilinear only.
     pub max_texture_anisotropy: u16,
-    /// Whether the scene can be drawn in an HDR format (bloom and tone mapping need it).
+    /// Whether the scene can be drawn in an HDR format (bloom needs it).
     pub hdr_targets: bool,
     pub antialiasing: AaSet,
     pub upscalers: UpscalerSet,
-    pub tonemaps: TonemapSet,
     pub bloom: bool,
     /// Display-space colour grading.
     pub scene_treatment: bool,
@@ -96,7 +95,6 @@ impl Capabilities {
             hdr_targets: false,
             antialiasing: AaSet::of(&[Antialiasing::Off]),
             upscalers: UpscalerSet::of(&[Upscaler::Off]),
-            tonemaps: TonemapSet::of(&[Tonemap::Off]),
             bloom: false,
             scene_treatment: false,
             colour_cube: false,
@@ -137,7 +135,6 @@ mod tests {
         let caps = Capabilities::baseline("test", GraphicsApi::Vulkan);
         assert_eq!(caps.antialiasing.len(), 1);
         assert!(caps.upscalers.contains(Upscaler::Off) && caps.upscalers.len() == 1);
-        assert!(caps.tonemaps.contains(Tonemap::Off) && caps.tonemaps.len() == 1);
         assert!(!caps.ray_tracing.is_available() && !caps.bloom);
         assert_eq!(caps.render_scale, (1.0, 1.0));
     }

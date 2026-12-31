@@ -4,6 +4,8 @@ use crate::input::ActionState;
 use crate::scenes::world::drive::STEP;
 use crate::scenes::world::race::RaceOptions;
 use crate::viewer::Scene;
+#[path = "installed_road_runs.rs"]
+mod road_runs;
 #[path = "installed_route_assertions.rs"]
 mod route_assertions;
 use route_assertions::assert_shortcuts_respect_walls;

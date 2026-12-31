@@ -286,6 +286,7 @@ fn driving() -> Vec<Binding> {
         Binding::new(ToggleHeadlights, key(KeyCode::KeyH), 1.0),
         Binding::new(LookBack, key(KeyCode::KeyB), 1.0),
         Binding::new(Interact, key(KeyCode::Enter), 1.0),
+        Binding::new(Screenshot, key(KeyCode::PrintScreen), 1.0),
         Binding::new(DismissNotification, key(KeyCode::KeyX), 1.0),
         Binding::new(AbsLevel, key(KeyCode::KeyJ), 1.0),
         Binding::new(RiderWeight, key(KeyCode::KeyG), 1.0),
@@ -402,10 +403,10 @@ mod tests {
         assert_eq!(grabbed, [Source::Key(KeyCode::Digit1), Source::PadButton(GamepadButton::North)]);
         assert_eq!(Action::parse("jukebox_grab"), Ok(Action::JukeboxGrab));
         assert!(
-            bindings
+            !bindings
                 .iter()
                 .any(|b| b.action == Action::MenuButton1 && b.source == Source::PadButton(GamepadButton::LeftTrigger)),
-            "other screens retain their existing secondary action"
+            "LB must not double as Y on other screens"
         );
     }
 

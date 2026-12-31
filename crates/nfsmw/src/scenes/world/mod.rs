@@ -2,6 +2,7 @@
 mod ai;
 pub(crate) mod ambient_fx;
 pub(crate) mod bike_assist;
+mod body_ground;
 mod breaker_icons;
 mod breaker_visuals;
 mod camera_bike;
@@ -49,6 +50,7 @@ mod pursuit_look;
 pub(crate) use garage::career_preview_selection;
 pub(crate) use garage::catalog as garage_catalog;
 pub(crate) use garage::native_my_car_handle;
+mod city_glow;
 mod city_weather;
 mod gps;
 mod ground;
@@ -124,6 +126,7 @@ mod scene_space;
 mod scenery_groups;
 mod session_rules;
 mod status_line;
+pub(crate) mod time_trial;
 pub(crate) use session_rules::{SessionRules, ViewSource};
 mod car_environment;
 mod carbon;
@@ -290,6 +293,8 @@ pub struct WorldScene {
     gameplay: Option<std::sync::Arc<nfsmw_data::gameplay::GameplayData>>,
     /// The race being run, if any (`race/`).
     race: Option<race::RaceSession>,
+    trial_model: Option<Box<time_trial::Model>>,
+    drive_preset: Option<String>,
     /// The fade to black of the prologue's breakdown (`race/chase_fade.rs`).
     screen_fade: race::chase_fade::ScreenFade,
     /// An unattended race run: the race the command line asked for, the autopilot, the race trace and the tick count

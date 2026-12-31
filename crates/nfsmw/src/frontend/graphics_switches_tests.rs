@@ -3,7 +3,7 @@ use crate::frontend::graphics_page::PageSetting;
 use crate::frontend::options::{Setting, shown};
 use crate::settings::{look, test_caps};
 
-const ALL: [Switch; 12] = [
+const ALL: [Switch; 14] = [
     Switch::RayReconstruction,
     Switch::RayReflections,
     Switch::RayShadows,
@@ -14,8 +14,10 @@ const ALL: [Switch; 12] = [
     Switch::ContactShadows,
     Switch::WetRoads,
     Switch::RoadReflections,
+    Switch::LayeredCarPaint,
     Switch::SunShafts,
     Switch::LitFog,
+    Switch::HighlightRollOff,
 ];
 
 fn rtx() -> Capabilities {
@@ -26,7 +28,7 @@ fn rtx() -> Capabilities {
 }
 
 fn on(rays: RaySession) -> Running {
-    Running { caps: rtx(), rays, hdr: false }
+    Running { caps: rtx(), rays, hdr: false, hdr_output: false }
 }
 
 #[test]
@@ -110,4 +112,23 @@ fn the_draw_distance_goes_round_and_names_a_mix() {
     s.detail.set_draw_distance(DrawDistance::ALL[0]);
     s.detail.visibility_range = crate::settings::detail::DetailRange::Double;
     assert_eq!(Switch::DrawDistance.data(&s), shown("Custom"));
+}
+
+#[test]
+fn the_highlight_roll_off_says_where_it_does_nothing() {
+    use crate::settings::appearance::colour::Look;
+    let mut s = look::standard();
+    let mut running = on(RaySession::Off);
+    let missing = |s: &Settings, running: &Running| Switch::HighlightRollOff.missing(s, running);
+    for look in Look::ALL {
+        s.select_colour_look(look);
+        let need = match look {
+            Look::Original | Look::Subtle => None,
+            _ => Some(Need::VisualTreatment),
+        };
+        assert_eq!(missing(&s, &running), need, "{look}");
+    }
+    s.select_colour_look(Look::Original);
+    running.hdr_output = true;
+    assert_eq!(missing(&s, &running), Some(Need::NoHdr));
 }

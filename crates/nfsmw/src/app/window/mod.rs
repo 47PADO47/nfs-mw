@@ -9,11 +9,12 @@ mod monitors;
 mod tests;
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::system::NonSendMarker;
 use bevy_window::{
     Monitor, MonitorSelection, OnMonitor, PrimaryMonitor, PrimaryWindow, RawHandleWrapper, VideoModeSelection, Window,
     WindowMode as BevyMode, WindowPosition,
 };
-use bevy_winit::WinitMonitors;
+use bevy_winit::{WINIT_WINDOWS, WinitMonitors};
 
 use crate::settings::{self, Resolution, Settings, WindowMode};
 pub(super) use hotkey::update as shortcut;
@@ -104,6 +105,19 @@ impl WindowModes {
     pub fn status(window: &Window) -> String {
         monitors::status(window)
     }
+}
+
+/// Gives a new window the game's icon: a small one for the title bar and a larger one for the taskbar and Alt+Tab. The
+/// system asks for the main thread, where the windows live.
+pub(super) fn set_icon(_main_thread: NonSendMarker, windows: Query<Entity, Added<PrimaryWindow>>) {
+    let icon = |size: usize| winit::window::Icon::from_rgba(super::icon::draw(size), size as u32, size as u32).ok();
+    WINIT_WINDOWS.with_borrow(|created| {
+        for window in windows.iter().filter_map(|entity| created.get_window(entity)) {
+            window.set_window_icon(icon(32));
+            #[cfg(windows)]
+            winit::platform::windows::WindowExtWindows::set_taskbar_icon(&**window, icon(64));
+        }
+    });
 }
 
 pub(super) fn update(

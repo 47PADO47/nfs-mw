@@ -310,3 +310,33 @@ fn a_capture_under_fsr3_is_drawn_at_the_output_size_without_the_upscaler() {
     let diff = compare(&image(plain), &image(captured), &Mask::all()).expect("same size");
     assert!(diff.mean < 0.5, "a capture has no history to accumulate, so it matches the plain picture: {diff}");
 }
+
+#[test]
+#[ignore = "needs a GPU"]
+fn moving_glass_and_lettering_own_only_their_visible_pixels() {
+    let Some((_gpu, mut renderer)) = renderer() else { panic!("GPU unavailable") };
+    renderer.apply_graphics(&fsr3(UpscaleQuality::Native));
+    let walls = Walls::new(&mut renderer);
+    let mut builder = MeshBuilder::new();
+    for (x, y, blend, alpha) in [
+        (-3.0, 4.0, BlendMode::AlphaBlend, 96),
+        (0.0, 4.0, BlendMode::AlphaOverlay, 255),
+        (3.0, 4.0, BlendMode::AlphaOverlay, 0),
+        (0.0, 12.0, BlendMode::AlphaBlend, 255),
+    ] {
+        builder.state(None, blend, Shading::Prelit).card(Vec3::new(x, y, 0.0), 2.0, 4.0, 0.0, [255, 255, 255, alpha]);
+    }
+    let mesh = builder.finish().upload(&mut renderer, "glass and lettering");
+    let draw = |x| {
+        [walls.instances(0.0)[0], Instance::keyed(mesh, Mat4::from_translation(Vec3::X * x), InstanceKey::new(1, 2))]
+    };
+    renderer.render(&frame(0.0, true), &draw(-0.5)).expect("first frame");
+    renderer.render(&frame(0.0, false), &draw(0.0)).expect("moving frame");
+    let ((width, height), motion) = read_motion(&renderer);
+    let at = |x| motion[width as usize * (height / 2) as usize + pixel_of(x * focal_x() / 10.0, width)][0];
+    let expected = -0.5 * focal_x() / 10.0;
+    for x in [-3.0, 0.0] {
+        assert!((at(x) - expected).abs() < 2e-4, "at {x}: got {}, want {expected}", at(x));
+    }
+    assert!(at(3.0).abs() < 2e-4, "the wall shows through the gap");
+}

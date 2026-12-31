@@ -81,6 +81,8 @@ pub(super) struct FrameTargets {
 
 /// The image the motion pass writes: previous minus current position in normalised device coordinates.
 pub(super) struct Motion {
+    /// Nearest surface contributing motion, including moving glass. Scene depth stays opaque.
+    pub depth: wgpu::TextureView,
     _texture: wgpu::Texture,
     pub view: wgpu::TextureView,
 }
@@ -104,7 +106,7 @@ impl Motion {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        Self { _texture: texture, view }
+        Self { _texture: texture, view, depth: blackbox_gpu_passes::create_depth(device, size.0, size.1) }
     }
 
     /// The image itself, for the tests that read the vectors back.
@@ -240,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn only_bloom_and_tone_mapping_ask_for_hdr() {
+    fn an_effect_that_needs_hdr_gets_it() {
         let hdr = plan_scene(&SceneInputs { passes: true, hdr: true, ..inputs() });
         assert_eq!(hdr.format, HDR_FORMAT);
         let fallback = plan_scene(&SceneInputs { passes: true, hdr: true, hdr_format: BGRA, ..inputs() });

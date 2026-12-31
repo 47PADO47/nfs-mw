@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use blackbox_gfx::{BlendMode, InstanceKey, MeshHandle, RenderBackend, Shading, TextureHandle};
-use blackbox_scene::{Aabb, Sidedness, blend_mode, solid_mesh, upload_solid_mesh, upload_texture_predecoded_mips};
+use blackbox_scene::{Aabb, Sidedness, blend_mode, upload_texture_predecoded_mips};
 use blackbox_scenery::LodModel;
 use blackbox_solid::Solid;
 use glam::Mat4;
@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use super::texture_stream::TextureStream;
 mod cull;
+mod meshes;
 mod prepare;
 mod reflections;
 mod shadow_policy;
@@ -129,6 +130,11 @@ pub struct SectionResources {
     /// The placed objects of this tile (or of the shared sets) that carry local-light fixtures, built on the first
     /// light scan after the list is final (`residency/lights.rs`).
     pub(super) fixture_places: std::cell::OnceCell<Vec<super::local_lights::FixturePlace>>,
+    /// What the shop windows and signs of the models give off at night, and where those models stand in this tile.
+    pub(super) fronts: HashMap<MeshHandle, Arc<super::local_lights::Fronts>>,
+    pub(super) front_places: std::cell::OnceCell<Vec<super::local_lights::FrontPlace>>,
+    /// Small copies of the textures in `materials`.
+    swatches: HashMap<u32, super::local_lights::swatch::Swatch>,
     pub(super) mesh_bounds: HashMap<u32, Aabb>,
     /// Animated textures defined here; frames may live here or in the shared sets.
     pub anims: Vec<blackbox_tpk::TextureAnim>,
@@ -197,6 +203,9 @@ impl SectionResources {
                 }
                 self.materials.insert(t.name_hash, (handle, blend_mode(Some(t))));
                 self.sides.insert(t.name_hash, Sidedness::of(Some(t)));
+                if let Some(swatch) = super::local_lights::swatch::Swatch::of(t) {
+                    self.swatches.insert(t.name_hash, swatch);
+                }
             }
         }
     }
@@ -204,144 +213,6 @@ impl SectionResources {
     /// Upload solids, resolving textures here first and then in `fallback` (the shared sets).
     pub fn upload_meshes(&mut self, renderer: &mut dyn RenderBackend, data: &SectionData, fallback: &SectionResources) {
         self.upload_solid_list(renderer, &data.solids, fallback, false);
-    }
-
-    /// Upload solids, resolving textures here first and then in `fallback`. The renderer reads each solid's
-    /// vertices in place. With `keep_existing`, a solid whose name hash is already resident is skipped (the
-    /// first upload wins, as the textures do).
-    pub fn upload_solid_list(
-        &mut self,
-        renderer: &mut dyn RenderBackend,
-        solids: &[Solid],
-        fallback: &SectionResources,
-        keep_existing: bool,
-    ) {
-        use super::local_lights::lantern;
-        let sides = |hash: u32| {
-            // A split lantern's glass faces the same way as the texture it masks.
-            let hash = if hash == lantern::MASKED_TEXTURE { lantern::TEXTURE } else { hash };
-            self.sides.get(&hash).or_else(|| fallback.sides.get(&hash)).copied()
-        };
-        let mut meshes = Vec::new();
-        for solid in solids {
-            if keep_existing && self.meshes.contains_key(&solid.name_hash) {
-                continue;
-            }
-            if is_tunnel_shadow(&solid.name) {
-                continue;
-            }
-            let masked_texture = match self.materials.contains_key(&lantern::TEXTURE) {
-                true => self.masked_fixture_texture,
-                false => fallback.masked_fixture_texture,
-            };
-            let original_solid = solid;
-            let split = lantern::layout(&solid.name.to_ascii_uppercase())
-                .filter(|_| masked_texture.is_some())
-                .and_then(|layout| lantern::split_glass(solid, layout));
-            let use_mask = split.is_some();
-            let solid = split.as_ref().map_or(solid, |(solid, _)| solid);
-            // Only the split glass group names the masked texture; every other group keeps its own material.
-            let lookup = |hash: u32| {
-                if use_mask && hash == lantern::MASKED_TEXTURE {
-                    return masked_texture.map(|handle| (handle, BlendMode::Opaque));
-                }
-                self.materials.get(&hash).or_else(|| fallback.materials.get(&hash)).copied()
-            };
-            let mut normal_materials =
-                super::materials::normal_materials(renderer, solid, &lookup, &mut self.normal_materials);
-            let windows = super::materials::window_materials(renderer, solid, &lookup, &mut self.window_materials);
-            for (material, window) in normal_materials.iter_mut().zip(windows) {
-                if window.is_some() {
-                    *material = window;
-                }
-            }
-            if solid.name.to_ascii_uppercase().starts_with("PAN_") {
-                for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
-                    if group.effect_id == 0 && material.is_none() {
-                        *material = Some(Shading::WorldDistant);
-                    }
-                }
-            }
-            let name = solid.name.to_ascii_uppercase();
-            if name.starts_with("XS_") || name.starts_with("XO_") || name.starts_with("TRN_NEON") {
-                for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
-                    let Some(texture) = group.diffuse_texture(solid) else { continue };
-                    if group.effect_id == 0
-                        && (super::local_lights::city::sign(&name, texture).is_some()
-                            || super::local_lights::roadside::warning(&name, texture).is_some())
-                        && lookup(texture).is_some_and(|(_, blend)| blend == BlendMode::Opaque)
-                    {
-                        *material = Some(Shading::WorldEmissive);
-                    }
-                }
-            }
-            for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
-                // Added light shows only as far as its lamps have power, so it is gone by day.
-                let glowing = |(_, blend)| matches!(blend, BlendMode::Opaque | BlendMode::Additive);
-                if super::local_lights::carbon::glows(group)
-                    && group.diffuse_texture(solid).and_then(lookup).is_some_and(glowing)
-                {
-                    *material = Some(Shading::WorldEmissive);
-                }
-            }
-            if night_building(&name) {
-                for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
-                    let opaque = group
-                        .diffuse_texture(solid)
-                        .and_then(lookup)
-                        .is_some_and(|(_, blend)| blend == BlendMode::Opaque);
-                    if material.is_none() && opaque {
-                        *material = match group.effect_id {
-                            0 => Some(Shading::WorldDistant),
-                            3 | 5 => Some(Shading::PrelitDistant),
-                            _ => None,
-                        };
-                    }
-                }
-            }
-            super::materials::plants::route(solid, &mut normal_materials);
-            if let Some((_, glass_group)) = &split {
-                normal_materials[*glass_group] = Some(Shading::WorldEmissive);
-            }
-            super::gps::arrow_material(&name, &mut normal_materials);
-            let sky = solid.name.starts_with("SKY");
-            let materials = super::materials::Lookup(&lookup, sky, normal_materials, &sides);
-            let shading = shading_for(&solid.name);
-            let mut draws = solid_mesh(solid, &materials, shading);
-            self.parked_materials.apply(renderer, solid, &mut draws);
-            if let Some(mesh) = upload_solid_mesh(renderer, solid, draws) {
-                if let Some(wheels) = parked::wheels(solid) {
-                    self.parked_wheels.insert(mesh, wheels);
-                }
-                let mut fixture = super::local_lights::Fixture::read(original_solid);
-                fixture.iter_mut().for_each(|fixture| fixture.glass = use_mask);
-                if !fixture.is_empty() {
-                    self.local_fixtures.insert(mesh, fixture.into());
-                }
-                let markers = nfsmw_data::world::lights::markers(solid);
-                if !markers.is_empty() {
-                    self.flare_markers.insert(mesh, markers.into());
-                }
-                let bounds = Aabb::new(solid.bounds_min, solid.bounds_max);
-                self.mesh_bounds.remove(&solid.name_hash);
-                if !bounds.is_empty() && bounds.min.is_finite() && bounds.max.is_finite() {
-                    self.mesh_bounds.insert(solid.name_hash, bounds);
-                }
-                let lod = LodModel { num_polys: solid.num_polys, density: solid.density };
-                let traits = MeshTraits {
-                    shadow_overlay: solid.name.starts_with("SHD_"),
-                    sways: blackbox_scenery::layout::MOST_WANTED.sway.solid_sways(solid.flags),
-                };
-                meshes.push((solid.name_hash, (mesh, lod, traits)));
-            }
-        }
-        for (hash, mesh) in meshes {
-            if let Some(previous) = self.meshes.insert(hash, mesh) {
-                self.flare_markers.remove(&previous.0);
-                self.local_fixtures.remove(&previous.0);
-                renderer.destroy_mesh(previous.0);
-            }
-        }
     }
 
     /// Show each animation's current frame (`seconds` since the scene started). An animation whose frame has not
@@ -390,12 +261,14 @@ impl SectionResources {
         self.cull.take();
         self.reflection_cull.take();
         self.fixture_places.take();
+        self.front_places.take();
     }
 
     /// Free a mesh that was taken out of `meshes`, and what is known of it.
     pub(super) fn free_mesh(&mut self, renderer: &mut dyn RenderBackend, mesh: MeshHandle) {
         self.flare_markers.remove(&mesh);
         self.local_fixtures.remove(&mesh);
+        self.fronts.remove(&mesh);
         self.parked_wheels.remove(&mesh);
         renderer.destroy_mesh(mesh);
     }

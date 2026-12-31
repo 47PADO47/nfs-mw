@@ -69,7 +69,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
     match lab.tab {
         Tab::Video => super::video::reset(settings),
         Tab::Look => {
-            copy!(d => settings; post_tonemap, visual_treatment);
+            copy!(d => settings; visual_treatment);
             copy!(d.appearance => settings.appearance; auto_exposure, optics, vignette, film, colour);
             settings.appearance.treatment_strength = d.appearance.treatment_strength;
         }
@@ -94,7 +94,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             super::environment::set_full_cycle(lab, from.full_day_night);
             let to = &mut lab.options;
             copy!(from => to; enhanced_sky, cloud_shadows, sky_wind_speed, sky_brightness, sky_sun_size);
-            copy!(from => to; sky_sun_brightness, sky_sunset_warmth, night_sky_brightness, moonlight, moon_cloud_block);
+            copy!(from => to; sky_sun_brightness, sky_sunset_warmth, night_sky_brightness, city_sky_glow, moonlight, moon_cloud_block);
             copy!(from => to; experimental_night, auto_player_lights);
             settings.rain_droplet_scale = 0.5;
         }
@@ -106,7 +106,7 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
 fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Settings, d: &Settings) {
     copy!(d => settings; car_shading, ao, ao_intensity, ao_depth_mips, ao_method);
     settings.ao_compare = false;
-    copy!(from => to; paint_response, clearcoat, local_reflection_correction, weather_car_lighting, car_skylight);
+    copy!(from => to; paint_response, layered_paint, clearcoat, local_reflection_correction, weather_car_lighting, car_skylight);
     copy!(from => to; per_car_environment, indirect_strength, sky_strength, ground_strength);
     copy!(from => to; world_ambient, world_ambient_share, world_ambient_tint, world_skylight, world_skylight_strength);
     copy!(from => to; bounce_light, bounce_light_strength, bounce_light_sun, bounce_light_floor);
@@ -114,6 +114,7 @@ fn lighting(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut
     copy!(from => to; sun_shafts, sun_shaft_strength, street_optics, vehicle_glare, moving_spill_shadows);
     copy!(from => to; local_lamps, local_street_lights, local_headlights, local_traffic_headlights, local_tail_lights);
     copy!(from => to; local_emergency_lights, local_emergency_strength, heli_searchlight, heli_searchlight_strength);
+    copy!(from => to; local_city_lights, local_city_strength, local_street_variety);
     copy!(from => to; local_light_distance, local_light_strength, local_light_limit, local_traffic_limit);
     copy!(from => to; local_street_strength, local_street_range, local_street_glow, local_street_haze_count);
     copy!(from => to; local_light_fog, local_light_fog_distance, local_light_fog_quality, local_light_fog_count);
@@ -139,7 +140,7 @@ fn roads(from: &RenderExperiments, to: &mut RenderExperiments, settings: &mut Se
     copy!(from => to; road_paint, road_paint_retroreflection, road_paint_markers);
     copy!(from => to; road_variation, road_variation_strength, road_variation_scale, road_variation_wheel_paths);
     copy!(from => to; road_variation_paint, road_variation_stains, road_variation_leaves);
-    copy!(from => to; enhanced_wet_surfaces, road_drainage, puddle_ripples, puddle_coverage, puddle_scale);
+    copy!(from => to; enhanced_wet_surfaces, road_drainage, wet_road_detail, wet_sidewalk_detail, puddle_ripples, puddle_coverage, puddle_scale);
     copy!(from => to; water_ripples, wet_sheen, wet_light_strength);
     copy!(from => to; ray_road_reflections, ray_road_blend, ray_road_screen_reuse);
     copy!(from => to; road_reflection_range, road_reflection_fade);

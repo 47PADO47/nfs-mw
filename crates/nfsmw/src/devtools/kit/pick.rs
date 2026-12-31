@@ -21,7 +21,7 @@ pub(crate) fn pick<T: PartialEq + Copy + std::fmt::Display>(
 }
 
 /// The names that are letters, not words.
-const LETTERS: [&str; 11] = ["fsr1", "fsr3", "fsr4", "dlss", "smaa", "fxaa", "taa", "ssao", "aces", "dx12", "gl"];
+const LETTERS: [&str; 10] = ["fsr1", "fsr3", "fsr4", "dlss", "smaa", "fxaa", "taa", "ssao", "dx12", "gl"];
 
 /// A setting's name as a word: `very-high` reads "Very high", `smaa` "SMAA".
 fn words(name: &str) -> String {

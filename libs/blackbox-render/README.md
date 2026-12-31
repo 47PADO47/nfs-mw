@@ -147,10 +147,9 @@ The internal render size is the surface size times the render scale, per axis:
 
 ### Post effects
 
-`Renderer::set_post_effects(PostSettings)` turns on bloom, tone mapping and FXAA (`post_effects()` reads the
+`Renderer::set_post_effects(PostSettings)` turns on bloom and FXAA (`post_effects()` reads the
 clamped settings back). With SDR output, the default `PostSettings` runs none of them, so the chain is just `resolve` and the
-frame is unchanged. Enabled effects run at the render size in the fixed order bloom, tone mapping (an ACES fit
-with an exposure), FXAA, then `resolve`; passes inserted by other code stay behind them. Each effect is its own
+frame is unchanged. Enabled effects run at the render size in the fixed order bloom, FXAA, then `resolve`; passes inserted by other code stay behind them. Each effect is its own
 pass built on the fullscreen-filter helper of `blackbox-gpu-passes` with one WGSL module (its
 `post_common.wgsl` plus the effect's file here); an effect that is off has no pass. Setting the current value again does nothing; changing it
 rebuilds the effect passes. FXAA is an independent implementation of the published algorithm, not a copy of
@@ -166,8 +165,7 @@ absolute peak, scene reference white and independent UI white in nits. Zero peak
 selects a valid advisory display value or an explicit 1000-nit fallback.
 
 HDR decodes the extended display-encoded scene and applies pinned MIT PsychoV
-after effects and spatial scaling. The legacy SDR ACES pass is omitted while HDR
-is active; its stored selection returns with SDR. Signed linear BT.709 scRGB
+after effects and spatial scaling. Signed linear BT.709 scRGB
 values survive the final copy (1.0 is 80 nits). SMAA follows display mapping and
 the UI composites last in linear light with correct premultiplication.
 `is_hdr()` only describes the scene target, not the display colour space.

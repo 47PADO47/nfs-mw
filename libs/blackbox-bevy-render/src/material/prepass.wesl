@@ -20,7 +20,6 @@ struct Params {
     fog_color: vec4<f32>,
     fog_range: vec4<f32>,
     light_dir: vec4<f32>,
-    tone_map: vec4<f32>,
     surface_ambient: vec4<f32>,
     surface_diffuse: vec4<f32>,
     scatter_rayleigh: vec4<f32>,

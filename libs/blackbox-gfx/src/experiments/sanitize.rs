@@ -5,6 +5,7 @@ use super::RenderExperiments;
 impl RenderExperiments {
     pub fn sanitized(self) -> Self {
         Self {
+            city_sky_glow: finite(self.city_sky_glow, 1.0).clamp(0.0, 2.0),
             night_sky_brightness: finite(self.night_sky_brightness, 0.18).clamp(0.05, 0.4),
             moonlight: finite(self.moonlight, 0.2).clamp(0.0, 1.0),
             moon_cloud_block: finite(self.moon_cloud_block, 0.9).clamp(0.0, 1.0),
@@ -15,6 +16,7 @@ impl RenderExperiments {
             local_player_beam_lift: finite(self.local_player_beam_lift, 0.55).clamp(-1.0, 1.5),
             local_emergency_strength: finite(self.local_emergency_strength, 1.0).clamp(0.0, 5.0),
             heli_searchlight_strength: finite(self.heli_searchlight_strength, 1.0).clamp(0.0, 3.0),
+            local_city_strength: finite(self.local_city_strength, 1.0).clamp(0.0, 3.0),
             local_light_limit: self.local_light_limit.clamp(8, super::MAX_LOCAL_LIGHTS as u32),
             local_traffic_limit: self.local_traffic_limit.min(8),
             local_shadow_count: self.local_shadow_count.min(super::MAX_LOCAL_SHADOWS as u32),

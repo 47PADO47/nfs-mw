@@ -6,6 +6,41 @@ use crate::scenes::world::{
 use glam::Mat4;
 
 impl Drive {
+    pub(in crate::scenes::world) fn light_mount(&self) -> Option<crate::garage::light_kit::Mount> {
+        use crate::garage::light_kit::Mount;
+        use crate::scenes::world::car_lights::Kind;
+        let mut mount = Mount::body(self.rig.model(), self.lamp_frame())?;
+        let lamps = self.rig.lights();
+        let broken = self.sim.as_ref().map_or(0, |s| s.lamp_damage());
+        if self.lights_dark() {
+            return None;
+        }
+        // A whole damaged end loses its tube. Cars without lamp markers
+        // and a single cracked lens both keep their chassis lighting.
+        let working = |kind| {
+            let mut end = lamps.lamps().iter().filter(|l| l.kind == kind && l.flags != 0).peekable();
+            end.peek().is_none() || end.any(|l| broken & l.flags == 0)
+        };
+        mount.front = working(Kind::Head);
+        mount.rear = working(Kind::Tail);
+        Some(mount)
+    }
+
+    /// The lamps of a fitted light kit, seen from below.
+    pub(in crate::scenes::world) fn draw_light_kit(
+        &self,
+        parts: &nfsmw_data::car::customization::Selection,
+        time: f32,
+        camera: glam::Vec3,
+    ) -> Option<blackbox_gfx::EffectLayer> {
+        let kit = crate::garage::light_kit::active().filter(|_| !self.reset.blink.hidden())?;
+        let mount = self.light_mount()?;
+        let shine = kit.shine(parts, &mount, time, 1.0)?;
+        let mut layer = blackbox_gfx::EffectLayer::default();
+        kit.draw_lamps(&shine, self.rig.lamps_below(), &mount, camera, &mut layer);
+        Some(layer)
+    }
+
     pub(in crate::scenes::world) fn lamp_frame(&self) -> Mat4 {
         self.render_pose().transform() * Mat4::from_quat(self.body_tilt())
     }

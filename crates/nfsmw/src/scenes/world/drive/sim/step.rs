@@ -1,7 +1,8 @@
 use blackbox_vehicle::air_control::AirAxes;
 
-use super::terrain::{BodyGround, refresh_ground_reference};
+use super::terrain::refresh_ground_reference;
 use super::*;
+use crate::scenes::world::body_ground::BodyGround;
 
 mod air;
 
@@ -129,7 +130,10 @@ impl CarSim {
                 let mut objects = Impact::default();
                 props.collide_vehicle_admitted(
                     &mut self.vehicle,
-                    frame,
+                    frame.map(|frame| crate::scenes::world::props::VehicleSweep {
+                        frame,
+                        travel: self.before_velocity * start.delta,
+                    }),
                     &mut objects,
                     self.sound_identity,
                     self.collision_role.player,

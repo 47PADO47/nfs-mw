@@ -14,8 +14,12 @@ use std::collections::HashMap;
 pub(in crate::gpu) struct RayPass {
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
+    guided: bool,
     groups: [wgpu::BindGroup; 2],
-    pipelines: HashMap<wgpu::TextureFormat, Variants>,
+    /// By target format and whether hits are lit by path tracing.
+    pipelines: HashMap<(wgpu::TextureFormat, bool), Variants>,
+    /// Which of the two the frame draws with.
+    paths: bool,
 }
 impl RayPass {
     fn new(
@@ -37,25 +41,35 @@ impl RayPass {
             immediate_size: 0,
         });
         let source = crate::gpu::ray_reflections::with_uniform_group(super::RAY_SHADER);
+        let guide = crate::gpu::ray_reflections::guide_source(device, include_str!("../../shaders/ray_guide_car.wgsl"));
         let shader = crate::gpu::ray_shader::module(
             device,
             wgpu::ShaderModuleDescriptor {
                 label: Some("car RT shader"),
                 source: wgpu::ShaderSource::Wgsl(
                     format!(
-                        "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}",
+                        "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
                         source,
                         blackbox_gpu_passes::WEATHER_FOG_WGSL,
                         crate::shadow_receiver_source("3"),
                         include_str!("../../shaders/light_cache_key.wgsl"),
                         include_str!("../../shaders/rt_local_lights.wgsl"),
-                        include_str!("../../shaders/ray_reflection.wgsl")
+                        include_str!("../../shaders/ray_reflection.wgsl"),
+                        include_str!("../../shaders/ray_paths.wgsl"),
+                        guide.as_deref().unwrap_or_default()
                     )
                     .into(),
                 ),
             },
         );
-        Self { shader, layout, groups: groups.clone(), pipelines: HashMap::new() }
+        Self {
+            shader,
+            layout,
+            guided: guide.is_some(),
+            groups: groups.clone(),
+            pipelines: HashMap::new(),
+            paths: false,
+        }
     }
     pub fn set_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
         self.groups = groups.clone();
@@ -66,34 +80,36 @@ impl RayPass {
         pass.set_bind_group(crate::gpu::ray_reflections::SCENE_GROUP, scene, &[]);
         pass.set_bind_group(crate::gpu::ray_reflections::UNIFORM_GROUP, uniforms, &[]);
     }
-    /// The table of `format`, which `builder` fills.
+    /// The table of `format`, which `builder` fills, for this frame's kind of light.
     fn prepare(
         &mut self,
         device: &wgpu::Device,
-        format: wgpu::TextureFormat,
+        (format, paths): (wgpu::TextureFormat, bool),
         builder: &mut Builder,
         cache: Option<&wgpu::PipelineCache>,
     ) {
-        self.pipelines.entry(format).or_insert_with(|| {
+        self.paths = paths;
+        self.pipelines.entry((format, paths)).or_insert_with(|| {
             let (shader, layout) = (self.shader.clone(), self.layout.clone());
-            let (device, cache) = (device.clone(), cache.cloned());
+            let (device, cache, guided) = (device.clone(), cache.cloned(), self.guided);
             builder.table((Kind::Glossy, When::Now), (SLOTS, variants::used_slot), move |slot| {
-                make(&device, (&shader, &layout), format, variants::key(slot), cache.as_ref())
+                make(&device, (&shader, &layout), (format, paths), (variants::key(slot), guided), cache.as_ref())
             })
         });
     }
     pub fn get(&self, format: wgpu::TextureFormat, mode: BlendMode, face: Face) -> Option<&wgpu::RenderPipeline> {
-        Some(self.pipelines.get(&format)?.get(variants::slot(mode, face)))
+        Some(self.pipelines.get(&(format, self.paths))?.get(variants::slot(mode, face)))
     }
 }
 fn make(
     device: &wgpu::Device,
     (shader, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
-    format: wgpu::TextureFormat,
-    (mode, face): (BlendMode, Face),
+    (format, paths): (wgpu::TextureFormat, bool),
+    ((mode, face), guided): ((BlendMode, Face), bool),
     cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
     let (entry, blend, write) = match mode {
+        BlendMode::Opaque if guided => ("fs_opaque_guided", None, true),
         BlendMode::Opaque => ("fs_opaque", None, true),
         BlendMode::AlphaTest => ("fs_alpha_test", None, true),
         BlendMode::AlphaBlend | BlendMode::AlphaOverlay => ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false),
@@ -111,6 +127,7 @@ fn make(
             false,
         ),
     };
+    let constants = [("PATHS", f64::from(u8::from(paths)))];
     blackbox_gpu_passes::compile::render(
         device,
         &wgpu::RenderPipelineDescriptor {
@@ -132,7 +149,7 @@ fn make(
             fragment: Some(wgpu::FragmentState {
                 module: shader,
                 entry_point: Some(entry),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() },
                 targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
             }),
             primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
@@ -156,12 +173,12 @@ impl Renderer {
             && self.glossy.is_some()
             && self.screen_lighting_active(frame)
     }
-    pub(in crate::gpu) fn prepare_ray_cars(&mut self, format: wgpu::TextureFormat) {
+    pub(in crate::gpu) fn prepare_ray_cars(&mut self, format: wgpu::TextureFormat, paths: bool) {
         let Some(rt) = &self.ray_reflections else { return };
         let Some(glossy) = &mut self.glossy else { return };
         let ray = glossy
             .ray
             .get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.reflection_groups));
-        ray.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
+        ray.prepare(&self.device, (format, paths), &mut self.builder, self.pipeline_cache.as_ref());
     }
 }

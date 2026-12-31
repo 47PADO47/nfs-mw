@@ -308,9 +308,6 @@ pub struct ViewArgs {
     /// Do not let Discord friends join your LAN game from your presence.
     #[arg(long)]
     pub no_discord_join: bool,
-    /// Tone-mapping curve: off or aces [env NFSMW_POST_TONEMAP; config `post_tonemap`; default off].
-    #[arg(long, value_name = "off|aces")]
-    pub post_tonemap: Option<crate::settings::PostTonemap>,
     /// Anti-aliasing of the 3D scene: off, fxaa, spatial smaa or Bevy-only taa
     /// [env NFSMW_POST_AA; config `post_aa`; default off].
     #[arg(long, value_name = "off|fxaa|smaa|taa")]

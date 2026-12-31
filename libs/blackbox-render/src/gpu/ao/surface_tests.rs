@@ -207,3 +207,38 @@ fn an_open_floor_near_a_low_camera_stays_unoccluded_at_4k() {
         }
     }
 }
+
+/// A narrow strip of a 4K view retains the small depth steps between pixels. On a continuous floor
+/// the upsampler must never discard every tap and leave a bright row through the contact shadow.
+#[test]
+#[ignore = "needs a GPU"]
+fn xe_contact_stays_continuous_on_a_sloping_receiver() {
+    let _serial = test_support::serial();
+    let size = (384, 2160);
+    let mut r = test_support::headless(size).expect("GPU adapter required");
+    let (mut frame, scene) = scene_shading(&mut r, size, true, Shading::Prelit);
+    // Look at the foot of the box so the rows just below the middle all see the floor.
+    let eye = Vec3::new(0.0, -4.15, 2.6);
+    frame.view = glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, -0.7, 0.0), Vec3::Z);
+    frame.camera_position = eye;
+    frame.projection = blackbox_gfx::Projection::PerspectiveInfiniteReverse {
+        fov_y: 0.65,
+        aspect: size.0 as f32 / size.1 as f32,
+        near: 0.1,
+    };
+    r.apply_graphics(&GraphicsSettings {
+        ao: AoSettings { method: AoMethod::XeGtao, quality: AoQuality::High, intensity: 1.0, ..Default::default() },
+        ..Default::default()
+    });
+    r.capture(size.0, size.1, &frame, &scene).unwrap();
+    let mask = r.read_raw_texture(r.shared.shadows.ambient.texture(), size, 1).unwrap();
+    let rows: Vec<f32> = mask
+        .chunks_exact(size.0 as usize)
+        .skip(size.1 as usize / 2 + 8)
+        .take(100)
+        .map(|row| row[64..320].iter().map(|&v| f32::from(v)).sum::<f32>() / 256.0)
+        .collect();
+    let spike = rows.windows(3).map(|p| p[1] - p[0].max(p[2])).fold(0.0, f32::max);
+    assert!(rows[0] < 220.0, "missing contact shadow: {}", rows[0]);
+    assert!(spike < 5.0, "bright row in contact shadow: {spike}");
+}

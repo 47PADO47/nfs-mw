@@ -80,6 +80,15 @@ pub fn execute(
             Ok(Some(Command::Help(about))) => {
                 Ok(help(host.scene.commands(), &crate::modding::help_entries(mods.as_deref()), &about))
             }
+            #[cfg(feature = "flicker")]
+            Ok(Some(Command::Scene { name, args })) if name == "flicker" => {
+                let [label, count] = args.as_slice() else {
+                    logbuf::error("usage: flicker <label> <frames>");
+                    continue;
+                };
+                blackbox_render::Renderer::record_frames(label, count.parse().unwrap_or_default())
+                    .map(|()| format!("recording {count} frames in {label}"))
+            }
             Ok(Some(Command::Scene { name, args })) if name == "trace" => lab
                 .as_deref_mut()
                 .ok_or_else(|| "Trace recorder is unavailable".to_owned())
@@ -96,6 +105,19 @@ pub fn execute(
                 let lighting = &mut settings.appearance.lighting;
                 (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
                 Ok(format!("varied surfaces {walls}, decals {decals}"))
+            }
+            Ok(Some(Command::Dev(DevCommand::Rays(parts)))) => {
+                settings.appearance.lighting.ray_parts = parts;
+                Ok(format!("{parts:?}"))
+            }
+            Ok(Some(Command::Dev(DevCommand::Night { signs, lamps, glow, road, walks }))) => {
+                let lighting = &mut settings.appearance.lighting;
+                (lighting.local_city_lights, lighting.local_street_variety) = (signs, lamps);
+                (lighting.wet_road_detail, lighting.wet_sidewalk_detail) = (road, walks);
+                lighting.city_sky_glow = f32::from(u8::from(glow));
+                Ok(format!(
+                    "sign and window lights {signs}, varied street lights {lamps}, city sky glow {glow}, wet roads {road}, wet sidewalks {walks}"
+                ))
             }
             Ok(Some(Command::Dev(command))) => {
                 let mut then = Vec::new();

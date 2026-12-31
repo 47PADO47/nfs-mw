@@ -1,5 +1,5 @@
 // Shared cell addressing for the world-space light cache (`gpu/bounce/cache.rs`).
-// Used by both the path tracer (`diffuse_path.wgsl`, read-write) and reflection hits (`ray_reflection.wgsl`, read-only)
+// Used by both the path tracer (`diffuse_path.wgsl`, read-write) and reflection hits (`ray_paths.wgsl`, read-only)
 // so both map every world point and surface normal to the exact same cell.
 const CACHE_PROBES = 8u;
 const NO_CELL = 0xffffffffu;

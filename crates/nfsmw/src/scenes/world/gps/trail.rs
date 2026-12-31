@@ -42,6 +42,14 @@ impl Guide {
         sun: Vec3,
         out: &mut Vec<EffectVertex>,
     ) {
+        if let Some(course) = &self.course {
+            if self.trail.active() && self.trail.opacity > 0. {
+                self.trail.prepare_course(traffic.road_graph().0, &course.route);
+                let start = self.trail.points.partition_point(|p| p.distance < course.distance);
+                self.trail.draw_from(start..self.trail.points.len(), course.distance, collision, sun, out);
+            }
+            return;
+        }
         let Some(route) = self.route.as_ref() else { return };
         if !self.trail.active() || route.path().is_empty() || self.trail.opacity <= 0.0 {
             return;
@@ -134,6 +142,23 @@ impl Trail {
         }
     }
 
+    /// Keep the same distance scale as timing, even on an offset lane through a bend.
+    fn prepare_course(&mut self, net: &RoadNetwork, route: &blackbox_roads::Route) {
+        if !self.points.is_empty() {
+            return;
+        }
+        for (step, line) in route.steps.iter().zip(lane::course(net, route)) {
+            let length = step.length(net);
+            let count = (length / STEP).ceil().max(1.) as usize;
+            for j in usize::from(!self.points.is_empty())..=count {
+                let fraction = j as f32 / count as f32;
+                let t = step.from_t + (step.to_t - step.from_t) * fraction;
+                let at = space::to_render(line.position(t).to_array());
+                self.points.push(Sample { at, distance: step.start + length * fraction });
+            }
+        }
+    }
+
     fn reset_path(&mut self, path: &[u16]) {
         self.path.clear();
         self.path.extend_from_slice(path);
@@ -151,10 +176,25 @@ impl Trail {
         };
         // A missing driving lane breaks the cue, even across a very short segment.
         let end = self.segments[i..].iter().take_while(|r| !r.is_empty()).last().map_or(current.end, |r| r.end);
+        self.draw_from(current.start + near..end, here, collision, sun, out);
+    }
+
+    fn draw_from(
+        &self,
+        range: std::ops::Range<usize>,
+        here: f32,
+        collision: &CollisionWorld,
+        sun: Vec3,
+        out: &mut Vec<EffectVertex>,
+    ) {
+        if range.is_empty() {
+            return;
+        }
+        let end = range.end;
         let stop = self.points[end - 1].distance;
         let mut last: Option<Section> = None;
         let mut daylight = 0.0;
-        for k in current.start + near..end {
+        for k in range {
             let p = self.points[k];
             let ahead = p.distance - here;
             if ahead > RANGE || k + 1 == end {
@@ -300,6 +340,45 @@ fn chevron(out: &mut Vec<EffectVertex>, a: Section, b: Section, rgb: [u8; 3], st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn road_run_trail_keeps_its_lane_and_distance_across_two_gates() {
+        use blackbox_roads::{RoadNode, RoadProfile, RoadSegment, Route, RouteStep, Zone, zone};
+        let node = |z| RoadNode { position: Vec3::Z * z, profile: 0, segments: vec![0] };
+        let net = RoadNetwork {
+            nodes: vec![node(0.), node(120.)],
+            segments: vec![RoadSegment {
+                nodes: [0, 1],
+                length: 120.,
+                road: None,
+                flags: 0,
+                start_handle: Vec3::ZERO,
+                end_handle: Vec3::ZERO,
+                packed_xz: None,
+            }],
+            profiles: vec![RoadProfile { middle: 0, zones: vec![Zone { kind: zone::TRAFFIC, width: 4., offset: 3. }] }],
+            roads: vec![],
+        };
+        let steps = (0..3)
+            .map(|leg| RouteStep {
+                segment: 0,
+                node_ind: 1,
+                from_t: leg as f32 / 3.,
+                to_t: (leg + 1) as f32 / 3.,
+                start: 40. * leg as f32,
+                leg,
+            })
+            .collect();
+        let route = Route { steps, legs: vec![], length: 120. };
+        let mut trail = Trail::default();
+        trail.prepare_course(&net, &route);
+        assert!(trail.points.windows(2).all(|p| p[0].distance < p[1].distance && p[0].at.distance(p[1].at) < 1.7));
+        for d in [40., 80.] {
+            assert_eq!(trail.points.iter().filter(|p| (p.distance - d).abs() < 0.01).count(), 1);
+        }
+        assert!(trail.points.iter().all(|p| (p.at.y.abs() - 3.).abs() < 0.01));
+        assert!((trail.points.last().unwrap().distance - route.length).abs() < 0.01);
+    }
 
     #[test]
     fn the_line_eases_out_before_a_missing_lane() {

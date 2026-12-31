@@ -149,9 +149,8 @@ where
     let native = false;
     if !native {
         // Copies from and to the swapchain let a still frame show the kept scene image again (`reuse.rs`).
-        if caps.usages.contains(super::output::COPY_USAGES) {
-            config.usage |= super::output::COPY_USAGES;
-        }
+        // A screenshot only needs COPY_SRC, even on surfaces without COPY_DST.
+        config.usage |= caps.usages & super::output::COPY_USAGES;
         let _trace = blackbox_trace::scope("Start: swapchain");
         surface.configure(&device, &config);
     }
@@ -232,6 +231,9 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     let rays = crate::ray_session::start(possible);
     if rays {
         required_features |= super::ray_reflections::FEATURES;
+        if info.backend == wgpu::Backend::Vulkan {
+            required_features |= adapter.features() & super::ray_reflections::GUIDE_FEATURE;
+        }
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
         limits.max_bind_groups = 5;
@@ -376,13 +378,12 @@ fn assemble(
         false => None,
     };
     #[cfg(windows)]
-    if ffx.is_some() {
-        caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
-    }
-    #[cfg(windows)]
     let anti_lag = super::antilag::AntiLag::new(&adapter_info, &device);
     #[cfg(windows)]
     {
+        if ffx.is_some() {
+            caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
+        }
         caps.anti_lag = anti_lag.is_some();
     }
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
@@ -421,10 +422,13 @@ fn assemble(
         experiments: Default::default(),
         road_looks: Default::default(),
         sheltered_roads: Vec::new(),
+        rain_roofs: Vec::new(),
         experiment_stats: blackbox_gfx::ExperimentStats { supported: api != GraphicsApi::Gl, ..Default::default() },
         shadows: None,
         local_shadows: None,
+        underbody_lights: Vec::new(),
         local_lights: Vec::new(),
+        light_runs: Default::default(),
         fog_view: Some(blackbox_gpu_passes::FogView::Main),
         night_blend: None,
         smaa: None,
@@ -469,6 +473,7 @@ fn assemble(
         normal: None,
         ray_reflections,
         window: None,
+        translucent: Default::default(),
         ui,
         redirects: Default::default(),
         draw_list: Default::default(),

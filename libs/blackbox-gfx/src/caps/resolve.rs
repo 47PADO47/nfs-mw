@@ -14,7 +14,7 @@
 
 use std::fmt;
 
-use crate::{Antialiasing, GraphicsSettings, RayTracing, Tonemap, Upscaler};
+use crate::{Antialiasing, GraphicsSettings, RayTracing, Upscaler};
 
 use super::{Capabilities, RtSupport, Setting};
 
@@ -83,7 +83,6 @@ pub fn resolve(requested: &GraphicsSettings, caps: &Capabilities) -> Resolved {
             format!("{} supports at most {}x texture anisotropy", caps.renderer, caps.max_texture_anisotropy),
         );
     }
-    tonemap(&mut out, caps);
     bloom(&mut out, caps);
     if !caps.scene_treatment && out.effective.post.colour_treatment > 0.0 {
         out.effective.post.colour_treatment = 0.0;
@@ -124,15 +123,6 @@ impl Resolved {
 
 fn unsupported(caps: &Capabilities) -> String {
     format!("not supported by the {} renderer on {}", caps.renderer, caps.api)
-}
-
-fn tonemap(out: &mut Resolved, caps: &Capabilities) {
-    let asked = out.effective.post.tonemap;
-    if asked == Tonemap::Off || caps.tonemaps.contains(asked) {
-        return;
-    }
-    out.effective.post.tonemap = Tonemap::Off;
-    out.downgrade(Setting::Tonemap, asked.name(), Tonemap::Off.name(), unsupported(caps));
 }
 
 fn bloom(out: &mut Resolved, caps: &Capabilities) {

@@ -17,7 +17,7 @@ Uniform fields keep their brightness, and nearby dark pixels receive a glow.
 Sun glare draws a procedural veil at the projected sun and shares the existing artwork's solar-disc depth and cloud
 visibility. Foreground objects can hide the entire veil. Sun glare applies only to the world camera.
 
-The bloom composite precedes Visual Treatment and tone mapping. Spatial
+The bloom composite precedes Visual Treatment. Spatial
 upscalers follow it. Temporal upscalers run first so bloom stays out of their
 motion history. The effects belong to the scene image before HUD drawing.
 

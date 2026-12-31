@@ -174,6 +174,10 @@ impl Parts<'_, '_> {
             self.section(&entry.label, y, wide, come);
             return;
         }
+        if let MenuValue::Song { source, .. } = &entry.value {
+            self.song(&entry.label, source.as_deref(), selected, y, travel, come);
+            return self.value(entry, selected, y, None, come);
+        }
         let lit = self.on_slab(y);
         let (colour, alpha) = row_colour(entry, lit);
         let text = entry.label.to_uppercase();

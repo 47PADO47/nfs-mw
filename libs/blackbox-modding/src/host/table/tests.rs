@@ -109,7 +109,7 @@ fn a_panicking_backend_comes_back_as_a_status() {
 
 #[test]
 fn a_registered_command_calls_the_mod_callback_and_can_be_removed() {
-    let _scope = callback_on_main();
+    let registration = callback_on_main();
     let backend = Rc::new(FakeCommands::default());
     let attached = attach_commands(backend.clone(), "example.hello");
     let table: &BbCommands = table_of(&attached);
@@ -129,11 +129,14 @@ fn a_registered_command_calls_the_mod_callback_and_can_be_removed() {
     };
     assert_eq!((status, id), (BB_OK, make_handle(1, 1)));
 
+    drop(registration);
     let handlers = backend.handlers.borrow();
     let (_, handler) = &handlers[0];
     assert_eq!(handler(&["hi", "there"]).as_deref(), Ok("hi"));
     assert_eq!(calls.get(), 1);
     drop(handlers);
+    assert_eq!(crate::host::gate::check(), Err(crate::abi::BB_ERR_NOT_IN_CALLBACK));
+    let _scope = callback_on_main();
 
     let unregister = table.unregister.expect("unregister");
     // SAFETY: the table is live.

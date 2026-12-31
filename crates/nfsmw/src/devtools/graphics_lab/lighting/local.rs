@@ -15,6 +15,11 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         d.local_street_lights,
         "They light the road at night.",
     );
+    let help =
+        "Warm lamps in side streets, cooler ones on main roads, a few weak or flickering. Needs Street light flares.";
+    kit::toggle(ui, "Varied street lights", &mut o.local_street_variety, d.local_street_variety, help);
+    let help = "Traffic lights, signs and shop windows light the street at night.";
+    kit::toggle(ui, "Sign and window lights", &mut o.local_city_lights, d.local_city_lights, help);
     kit::toggle(ui, "Tunnel lights", &mut o.local_lamps, d.local_lamps, "");
     kit::toggle(
         ui,
@@ -23,8 +28,8 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         d.local_headlights,
         "Beams from your car's own lamps.",
     );
-    let help = "A red glow behind your car, brighter while braking.";
-    kit::toggle(ui, "Player tail lights", &mut o.local_tail_lights, d.local_tail_lights, help);
+    let help = "Red light behind your car and, at night, nearby cars ahead. Brighter while braking.";
+    kit::toggle(ui, "Tail lights", &mut o.local_tail_lights, d.local_tail_lights, help);
     let help = "Beams of the nearest cars.";
     kit::toggle(ui, "Traffic headlights", &mut o.local_traffic_headlights, d.local_traffic_headlights, help);
     let help = "Up to four police cars flash red and blue onto the road and the cars around them.";
@@ -95,6 +100,8 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
         kit::slider(ui, "Traffic headlight strength", value, 0.0..=5.0, d.local_traffic_headlight_strength, times, "");
         let value = &mut o.local_emergency_strength;
         kit::slider(ui, "Light bar strength", value, 0.0..=5.0, d.local_emergency_strength, times, "");
+        let value = &mut o.local_city_strength;
+        kit::slider(ui, "Sign and window light strength", value, 0.0..=3.0, d.local_city_strength, times, "");
         let value = &mut o.heli_searchlight_strength;
         kit::slider(ui, "Searchlight strength", value, 0.0..=3.0, d.heli_searchlight_strength, times, "");
         let help = "Shine on glossy surfaces. 0 skips it.";

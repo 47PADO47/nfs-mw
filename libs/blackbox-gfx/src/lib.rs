@@ -14,7 +14,7 @@ pub mod display;
 pub mod latency;
 pub mod local_light;
 pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
-pub use local_light::{BeamCutoff, LocalLight};
+pub use local_light::{BeamCutoff, LightRuns, LocalLight, UnderbodyLight};
 pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion, WaterDrop};
@@ -48,7 +48,7 @@ mod variation;
 pub use surface_layers::{
     LAYER_PICTURE_SIZE, MAX_PICTURES, MAX_VARIATION_MAPS, SurfaceDecal, SurfaceLayers, VARIATION_MAP_SIZE,
 };
-pub use variation::{TextureVariation, VariationAxis, VariationTone};
+pub use variation::{RainFinish, Sheeting, TextureVariation, VariationAxis, VariationTone};
 pub mod water;
 pub mod window;
 pub use water::SurfaceWater;
@@ -57,7 +57,7 @@ pub use api::{GraphicsApi, ParseGraphicsApiError};
 pub use backend::RenderBackend;
 pub use caps::{
     AaSet, Capabilities, Denoiser, Downgrade, EnumSet, Note, Resolved, RestartSet, RtSupport, SetMember, Setting,
-    TonemapSet, UpscalerSet, resolve,
+    UpscalerSet, resolve,
 };
 pub use capture::{RgbaImage, ViewCaptureUi};
 pub use display::{DisplaySettings, DisplayStatus, HdrMode};
@@ -90,10 +90,9 @@ pub use rainfall::{RAIN_GROUPS, Rainfall};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_RENDER_SCALE, DEFAULT_UPSCALE_SHARPNESS, GraphicsSettings,
-    MAX_EXPOSURE, MAX_RENDER_SCALE, MAX_TEXTURE_LOD_BIAS, MIN_EXPOSURE, MIN_RENDER_SCALE, MIN_TEXTURE_LOD_BIAS,
-    PostEffect, PostSettings, RayTracing, Tonemap, UpscaleQuality, Upscaler, clamp_render_scale,
-    clamp_texture_lod_bias, clamp_upscale_sharpness, fsr1_active, rcas_stops, scaled_size,
-    suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
+    MAX_RENDER_SCALE, MAX_TEXTURE_LOD_BIAS, MIN_RENDER_SCALE, MIN_TEXTURE_LOD_BIAS, PostEffect, PostSettings,
+    RayTracing, UpscaleQuality, Upscaler, clamp_render_scale, clamp_texture_lod_bias, clamp_upscale_sharpness,
+    fsr1_active, rcas_stops, scaled_size, suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
 };
 pub use settings::{RayReconstruction, ShadowQuality, TextureFiltering};
 pub use shadow::ShadowProjection;

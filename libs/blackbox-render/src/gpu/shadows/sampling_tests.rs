@@ -54,7 +54,7 @@ fn blocker_search_is_invariant_to_light_depth_origin() {
     let uniform = r.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("shadow probe params"),
         // The receiver reads the local-light block after the cascade params; it stays zeroed (no local lights).
-        size: (std::mem::size_of::<Params>() + std::mem::size_of::<super::local::Params>()) as u64,
+        size: super::RECEIVER_BYTES as u64,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -238,7 +238,7 @@ fn dense_wide_penumbra_adds_taps_and_switches_continuously() {
     let uniform = r.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("penumbra probe params"),
         // The receiver reads the local-light block after the cascade params; it stays zeroed (no local lights).
-        size: (std::mem::size_of::<Params>() + std::mem::size_of::<super::local::Params>()) as u64,
+        size: super::RECEIVER_BYTES as u64,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });

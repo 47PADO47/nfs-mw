@@ -102,6 +102,7 @@ impl WorldScene {
 
     fn place_waiting_drive(&mut self) {
         self.reset_onto_race_route();
+        let course_spot = self.road_run_reset_spot();
         let (Some(drive), physics) = (self.players.lead_mut(), &self.physics) else { return };
         drive.set_markers(self.markers_on);
         let Some(request) = drive.waiting_for_road() else {
@@ -153,8 +154,15 @@ impl WorldScene {
         // the same level, else onto that place itself (`docs/specs/vehicle-reset.md`).
         if let Some(crumb) = drive.pending_reset() {
             let raw = Spawn { position: crumb.position, heading: crumb.heading };
-            match reset_spots(collision, raw).find(|&spot| drive.spawn(spot, collision, surfaces)) {
-                Some(spawn) => log_placed(&drive.car_name, spawn),
+            let placed = course_spot
+                .into_iter()
+                .chain(reset_spots(collision, raw))
+                .find(|&spot| drive.spawn(spot, collision, surfaces));
+            match placed {
+                Some(spawn) => {
+                    log_placed(&drive.car_name, spawn);
+                    self.road_run_reset_placed(spawn.position);
+                }
                 None => {
                     log::warn!("the reset found no ground at the car's trail; the car stays where it is");
                     drive.cancel_request();

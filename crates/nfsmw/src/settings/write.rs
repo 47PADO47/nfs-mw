@@ -236,7 +236,6 @@ pub fn merge(existing: &str, changes: &Partial) -> Result<String> {
         ("speed_units", changes.speed_units.map(|v| v.to_string())),
         ("bike_steering", changes.bike_steering.map(|v| v.to_string())),
         ("ui_theme", changes.ui_theme.map(|v| v.to_string())),
-        ("post_tonemap", changes.post_tonemap.map(|v| v.to_string())),
     ];
     for (key, value) in named {
         if let Some(v) = value {

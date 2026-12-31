@@ -141,8 +141,7 @@ fn caster_hash(renderer: &Renderer, instance: &Instance) -> u64 {
     instance.shadow.cast.hash(&mut hash);
     instance.transform.to_cols_array().map(f32::to_bits).hash(&mut hash);
     if let Some(mesh) = renderer.meshes.get(instance.mesh.raw()) {
-        mesh.vertices.hash(&mut hash);
-        mesh.indices.hash(&mut hash);
+        mesh.geometry.hash(&mut hash);
         for draw in &mesh.draws {
             // Immutable mesh draw metadata belongs to these vertex/index resource identities.
             // Only cutouts sample their texture here. An animated opaque one, such as the ocean's, whose mesh is in

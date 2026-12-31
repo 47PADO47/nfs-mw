@@ -24,8 +24,8 @@ use bevy_camera::Hdr;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::system::Commands;
 use bevy_post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
-use bevy_render::view::{ColorGrading, ColorGradingGlobal, Tonemapping};
-use blackbox_gfx::{Antialiasing, PostSettings, Tonemap};
+use bevy_render::view::Tonemapping;
+use blackbox_gfx::{Antialiasing, PostSettings};
 
 use crate::ops::CameraSettings;
 
@@ -33,13 +33,6 @@ use crate::ops::CameraSettings;
 const BLOOM_THRESHOLD: f32 = 0.8;
 /// How much the thresholded and non-thresholded colours blend into each other.
 const BLOOM_THRESHOLD_SOFTNESS: f32 = 0.2;
-
-fn tonemapping(tonemap: Tonemap) -> Tonemapping {
-    match tonemap {
-        Tonemap::Off => Tonemapping::None,
-        Tonemap::Aces => Tonemapping::AcesFitted,
-    }
-}
 
 /// `Bloom` when [`PostSettings::physical_bloom`] is above zero. The game asks for it on the native renderer only.
 ///
@@ -66,12 +59,7 @@ fn bloom(post: &PostSettings) -> Option<Bloom> {
 /// own `set` only touches the component when turning it on or off (see `taa::set`).
 pub fn set(commands: &mut Commands, camera: Entity, settings: &CameraSettings) {
     let mut entity = commands.entity(camera);
-    entity.insert(tonemapping(settings.post.tonemap));
-    // The shared setting is a linear multiplier; Bevy's grading uses EV stops.
-    entity.insert(ColorGrading {
-        global: ColorGradingGlobal { exposure: settings.post.exposure.log2(), ..Default::default() },
-        ..Default::default()
-    });
+    entity.insert(Tonemapping::None);
     match settings.post.needs_hdr() {
         true => entity.insert(Hdr),
         false => entity.remove::<Hdr>(),
@@ -96,9 +84,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_aces_tone_maps_and_only_positive_intensity_blooms() {
-        assert_eq!(tonemapping(Tonemap::Off), Tonemapping::None);
-        assert_eq!(tonemapping(Tonemap::Aces), Tonemapping::AcesFitted);
+    fn only_positive_intensity_blooms() {
         assert!(bloom(&PostSettings::default()).is_none());
         let bloom =
             bloom(&PostSettings { physical_bloom: 0.5, ..PostSettings::default() }).expect("positive intensity blooms");

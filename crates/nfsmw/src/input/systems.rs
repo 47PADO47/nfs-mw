@@ -73,10 +73,11 @@ pub(crate) fn update_actions(
     let _trace = blackbox_trace::scope("Input: resolve actions");
     presentation.sample_pads(&pads, &bindings);
     let key_activity = keys.get_just_pressed().any(|key| {
-        bindings
-            .0
-            .iter()
-            .any(|b| b.scale != 0.0 && b.action != Action::Console && matches!(b.source, Source::Key(v) if v == *key))
+        bindings.0.iter().any(|b| {
+            b.scale != 0.0
+                && !matches!(b.action, Action::Console | Action::Screenshot)
+                && matches!(b.source, Source::Key(v) if v == *key)
+        })
     });
     if key_activity
         || buttons.get_just_pressed().next().is_some()

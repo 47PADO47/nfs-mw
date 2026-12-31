@@ -5,8 +5,8 @@
 //! FSR 4 still arrives with a later PR.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, Capabilities, GraphicsApi, MIN_RENDER_SCALE, RestartSet, RtSupport, Setting, Tonemap,
-    TonemapSet, Upscaler, UpscalerSet,
+    AaSet, Antialiasing, Capabilities, GraphicsApi, MIN_RENDER_SCALE, RestartSet, RtSupport, Setting, Upscaler,
+    UpscalerSet,
 };
 
 /// The capabilities on `api` without DLSS, for tests; the factory uses [`capabilities_with_dlss`].
@@ -44,7 +44,6 @@ pub fn capabilities_with_ray_tracing(
         hdr_targets: true,
         antialiasing: AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa, Antialiasing::Smaa, Antialiasing::Taa]),
         upscalers,
-        tonemaps: TonemapSet::of(&[Tonemap::Off, Tonemap::Aces]),
         bloom: true,
         scene_treatment: false,
         // The colour cube pass is the native renderer's only (docs/specs/colour-grading.md, "Renderers").
@@ -121,7 +120,6 @@ mod tests {
             upscalers.insert(Upscaler::Dlss);
         }
         assert_eq!(caps.upscalers, upscalers);
-        assert_eq!(caps.tonemaps, TonemapSet::of(&[Tonemap::Off, Tonemap::Aces]));
         assert!(caps.bloom && caps.hdr_targets);
         assert!(!caps.ray_tracing.is_available());
         assert_eq!(caps.restart_required, RestartSet::of(&[Setting::RayTracing, Setting::TextureFiltering]));
@@ -132,7 +130,7 @@ mod tests {
     fn only_ray_tracing_and_temporal_upscalers_are_missing() {
         let caps = capabilities(GraphicsApi::Vulkan, true);
         let wanted = GraphicsSettings {
-            post: PostSettings { tonemap: Tonemap::Aces, antialiasing: Antialiasing::Taa, ..PostSettings::default() },
+            post: PostSettings { antialiasing: Antialiasing::Taa, ..PostSettings::default() },
             upscaler: Upscaler::Fsr3,
             ray_tracing: RayTracing::Low,
             render_scale: 2.0,
@@ -140,10 +138,9 @@ mod tests {
         };
         let resolved = resolve(&wanted, &caps);
         // These caps do not offer FSR 3 (only the device-checked factory path does, see `capabilities_with_ray_tracing`),
-        // so it falls back along the chain to FSR 1, the next best upscaler this renderer has; TAA and ACES are both
-        // offered too and go straight through.
+        // so it falls back along the chain to FSR 1, the next best upscaler this renderer has; TAA is
+        // offered too and goes straight through.
         assert_eq!(resolved.effective.upscaler, Upscaler::Fsr1);
-        assert_eq!(resolved.effective.post.tonemap, Tonemap::Aces);
         assert_eq!(resolved.effective.post.antialiasing, Antialiasing::Taa);
         assert_eq!(resolved.effective.ray_tracing, RayTracing::Off);
         assert!(resolved.effective.render_scale <= 1.0);

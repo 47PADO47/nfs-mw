@@ -182,3 +182,24 @@ fn scenery_clip_variants_are_built_only_for_a_capture_that_draws_scenery() {
     capture(&mut r, &[Instance::new(wall, Mat4::from_translation(Vec3::NEG_Z))], &[]);
     assert_eq!(drawn(&mut r), 0, "and clipped behind the mirror plane");
 }
+
+#[test]
+#[ignore = "requires selected GPU"]
+fn translucent_model_blends_once_and_respects_scene_depth() {
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless((64, 64), test_support::options()).expect("selected GPU required");
+    let triangle = [[-1., -1., 0.], [-1., 3., 0.], [3., -1., 0.]];
+    let tex = texture(&mut r, [255, 0, 0, 255]);
+    let skin = mesh(&mut r, &triangle, tex, BlendMode::Opaque, true);
+    let at = |z| Instance::new(skin, Mat4::from_translation(Vec3::Z * z));
+    let mut draw = |parts: &[Instance], scene: &[Instance]| {
+        r.set_translucent_model(parts, 0.6);
+        r.render(&frame(false), scene).unwrap();
+        r.read_output().unwrap().unwrap().pixel(32, 32).unwrap()
+    };
+    let single = draw(&[at(0.)], &[]);
+    assert!(single[0] > 10 && single[0] < 180 && single[1] > 10, "{single:?}");
+    assert_eq!(single, draw(&[at(0.), at(0.), at(-0.5)], &[]));
+    assert_eq!(draw(&[at(0.)], &[at(0.5)]), draw(&[], &[at(0.5)]));
+    assert_ne!(single, draw(&[], &[]));
+}

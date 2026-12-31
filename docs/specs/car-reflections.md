@@ -47,7 +47,7 @@ camera uniform and instance buffer, so a capture uses one queue submission
 without one face overwriting another's camera. Those buffers and render targets
 are reused between captures.
 
-Captures preserve the original gamma-space scene colour. Bloom, tone mapping,
+Captures preserve the original gamma-space scene colour. Bloom,
 TAA, FSR and the player-view render scale do not alter a reflection capture.
 Existing light-material ramps and shader reflection strength remain unchanged.
 

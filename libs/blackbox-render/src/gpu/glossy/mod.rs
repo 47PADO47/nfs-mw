@@ -49,6 +49,7 @@ macro_rules! glossy_source {
             include_str!("../../shaders/reflection_probe.wgsl"),
             include_str!("../../shaders/paint_surface.wgsl"),
             include_str!("../../shaders/material_layers.wgsl"),
+            include_str!("../../shaders/paint_layers.wgsl"),
             include_str!("../../shaders/car_rain.wgsl")
         )
     };
@@ -92,17 +93,16 @@ struct Material {
 }
 
 impl Glossy {
+    pub(super) fn diffuse(&self, handle: GlossyMaterialHandle) -> Option<[f32; 4]> {
+        self.materials.get(handle.raw()).map(|m| m.source.diffuse_min)
+    }
+
     pub(super) fn original_material(&self, handle: GlossyMaterialHandle) -> bool {
         self.materials.get(handle.raw()).is_some_and(|m| m.original)
     }
 
     pub(super) fn has_material(&self, handle: GlossyMaterialHandle) -> bool {
         self.materials.get(handle.raw()).is_some()
-    }
-    pub(super) fn is_glass(&self, handle: GlossyMaterialHandle) -> bool {
-        self.materials
-            .get(handle.raw())
-            .is_some_and(|m| m.source.surface.is_some_and(|s| s.kind == blackbox_gfx::SurfaceKind::Glass))
     }
     pub(super) fn new(
         device: &wgpu::Device,

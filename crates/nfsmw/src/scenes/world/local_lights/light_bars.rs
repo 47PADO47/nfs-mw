@@ -3,6 +3,7 @@
 //! (`car_light_flares::intensity::samples`), so light and flare pulse together.
 use super::super::car_light_flares::intensity;
 use super::super::car_lights::{CarLights, Kind, LampState};
+use super::VehicleLamps;
 use blackbox_gfx::LocalLight;
 use glam::{Mat4, Vec3};
 
@@ -54,19 +55,10 @@ pub(in crate::scenes::world) fn siren_colour(kind: Kind) -> Option<SirenColour> 
     }
 }
 
-/// One car's running light bar.
-pub(in crate::scenes::world) struct LightBar<'a> {
-    /// Stable identity, to break distance ties.
-    pub key: u32,
-    pub lamps: &'a CarLights,
-    pub transform: Mat4,
-    pub state: LampState,
-}
-
 /// Append the light of the nearest `CARS` bars within `DISTANCE` of `camera`, faded towards the selection boundary,
 /// stopping at `remaining` lights.
 pub(super) fn emit_nearest<'a>(
-    bars: impl Iterator<Item = LightBar<'a>>,
+    bars: impl Iterator<Item = VehicleLamps<'a>>,
     camera: Vec3,
     strength: f32,
     remaining: usize,

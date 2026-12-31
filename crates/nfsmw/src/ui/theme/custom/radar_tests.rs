@@ -32,7 +32,7 @@ fn camera(degrees_right: f32, distance: f32) -> HudState {
 fn built(feed: &CustomFeed) -> Vec<UiNode> {
     let cell = CustomFeedCell::new();
     let mut radar = PoliceRadar::new(cell.clone(), None);
-    let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
+    let skin = skin(CustomLook::of(&feed.settings), [255, 178, 30, 255]);
     let mut out = DrawList::new();
     for elapsed_s in [10.0, 12.0] {
         cell.set(CustomFeed { elapsed_s, ..feed.clone() });
@@ -45,23 +45,6 @@ fn built(feed: &CustomFeed) -> Vec<UiNode> {
 
 fn arrowheads(nodes: &[UiNode]) -> usize {
     nodes.iter().filter(|n| matches!(n.kind, NodeKind::Image { texture, .. } if texture == art::CHEVRON)).count()
-}
-
-/// The lights of the arcs or of the row that shine in the colour of `key`, where each stands.
-fn lit(nodes: &[UiNode], key: &str) -> Vec<Vec2> {
-    let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
-    let hue = skin.colour(key).unwrap();
-    let hue = match key {
-        keys::POLICE => mix(hue, skin.colour(keys::TEXT).unwrap(), CALM_WHITE),
-        keys::DANGER => fuller(hue),
-        _ => hue,
-    };
-    let light = |n: &&UiNode| n.z == LIGHT_Z && n.colour[..3] == hue[..3] && n.colour[3] > 0;
-    nodes.iter().filter(light).map(|n| n.world.w_axis.truncate().truncate()).collect()
-}
-
-fn sight(degrees: f32, metres: f32, beat: f32) -> Sight {
-    Sight::of(cop(degrees, metres).radar.unwrap(), beat, None, 10.0)
 }
 
 #[test]
@@ -82,102 +65,194 @@ fn it_is_there_while_driving_free_and_in_the_cool_down_and_not_in_a_chase() {
     assert!(built(&feed(HudState { drag: true, visible: true, ..HudState::default() })).is_empty());
 }
 
-#[test]
-fn a_nearer_cop_has_more_arcs_and_the_last_one_is_hot() {
-    let seen = |metres| (sight(0.0, metres, 0.0).arcs, sight(0.0, metres, 0.0).hot());
-    assert_eq!([290.0, 180.0, 100.0, 50.0].map(seen), [(1, false), (2, false), (3, false), (4, true)]);
-    let camera = Sight::of(camera(0.0, 50.0).radar.unwrap(), 0.0, None, 10.0);
-    assert_eq!((camera.arcs, camera.hot()), (4, false), "a camera is near and never hot");
-    assert_eq!(arcs_of(&HudState::default()), None);
+fn lights_of(nodes: &[UiNode], key: u32) -> Vec<&UiNode> {
+    nodes
+        .iter()
+        .filter(|n| n.z == LIGHT_Z && matches!(n.kind, NodeKind::Image { texture, .. } if texture == key))
+        .collect()
 }
 
 #[test]
-fn hot_is_more_than_a_colour() {
-    let area = |metres: f32, key: &str| {
-        let nodes = built(&CustomFeed { radar_beat: 9.0, ..feed(cop(0.0, metres)) });
-        let widest = nodes.iter().filter(|n| n.z == LIGHT_Z).map(|n| n.world.x_axis.length()).fold(0.0, f32::max);
-        (lit(&nodes, key).len(), widest)
-    };
-    let (far, near) = (area(290.0, keys::POLICE), area(40.0, keys::DANGER));
-    assert!(near.0 > 2 * far.0, "more lights: {far:?} {near:?}");
-    assert!(built(&feed(cop(0.0, 40.0))).len() > built(&feed(cop(0.0, 100.0))).len());
+fn the_two_rows_grow_and_brighten_at_the_same_distances_for_both_targets() {
+    for (metres, columns) in [(260.0, 4), (200.0, 6), (65.1, 6), (65.0, 8)] {
+        let police = built(&feed(cop(0.0, metres)));
+        let trap = built(&feed(camera(0.0, metres)));
+        let blocks = lights_of(&police, art::RADAR_LAMP);
+        let lines = lights_of(&trap, art::RADAR_STRIP);
+        assert!(
+            police
+                .iter()
+                .chain(&trap)
+                .all(|n| !matches!(n.kind, NodeKind::Image { texture: art::SHADE | art::GLOW, .. }))
+        );
+        assert_eq!(blocks.len(), 4 * columns - 2);
+        assert_eq!(lines.len(), 4);
+        assert!(lights_of(&police, art::RADAR_STRIP).is_empty());
+        assert!(lights_of(&trap, art::RADAR_LAMP).is_empty());
+        let span = |n: &UiNode| n.world.w_axis.x.abs() + n.world.x_axis.length() / 2.0;
+        let edge = blocks.iter().map(|n| span(n)).fold(0.0, f32::max);
+        assert!((edge - span(lines[0])).abs() < 0.5);
+        assert_eq!(arrowheads(&police), 2);
+        assert_eq!(arrowheads(&trap), 2);
+    }
+    for target in [cop, camera] {
+        let brightest = |m| {
+            built(&feed(target(0.0, m)))
+                .into_iter()
+                .filter(|n| matches!(n.kind, NodeKind::Image { texture: art::RADAR_LAMP | art::RADAR_STRIP, .. }))
+                .map(|n| n.colour[..3].iter().map(|c| u32::from(*c)).sum::<u32>())
+                .max()
+                .unwrap()
+        };
+        assert!(brightest(45.0) > brightest(130.0) && brightest(130.0) > brightest(260.0));
+    }
 }
 
 #[test]
-fn the_hot_red_loses_its_grey_and_a_pure_hue_stays_as_it_is() {
-    let [r, g, b, a] = fuller([240, 68, 82, 255]);
-    assert!(r == 240 && g < 40 && b < 60 && a == 255, "{:?}", [r, g, b, a]);
-    let vermilion = [0xD5, 0x5E, 0x00, 255];
-    assert_eq!(fuller(vermilion), vermilion);
+fn the_sweep_reveals_from_the_centre_only_for_police() {
+    for mirror in [false, true] {
+        let at = |hud, radar_reveal| built(&CustomFeed { mirror, radar_reveal, ..feed(hud) });
+        let extent = |reveal| {
+            lights_of(&at(cop(-30.0, 130.0), reveal), art::RADAR_LAMP)
+                .iter()
+                .map(|n| n.world.w_axis.x.abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(extent(0.3) > 0.0 && extent(0.3) < extent(0.65) && extent(0.65) < extent(1.0));
+        let steady = |reveal| {
+            lights_of(&at(camera(25.0, 100.0), reveal), art::RADAR_STRIP)
+                .into_iter()
+                .map(|n| (n.world, n.colour))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(steady(0.3), steady(1.0));
+        let close = at(cop(12.0, 45.0), 0.3);
+        let lamps = lights_of(&close, art::RADAR_LAMP);
+        assert_eq!(lamps.len(), 30);
+        assert!(lamps.iter().any(|n| n.colour[3] < 200) && lamps.iter().all(|n| n.colour[3] > 0));
+    }
 }
 
 #[test]
-fn the_lights_slide_with_the_cop() {
-    let middle = |degrees: f32| {
-        let lights = lit(&built(&CustomFeed { radar_beat: 9.0, ..feed(cop(degrees, 290.0)) }), keys::POLICE);
-        lights.iter().map(|at| at.x).sum::<f32>() / lights.len() as f32
-    };
-    let places = [-60.0, -40.0, -20.0, -19.0, 0.0, 1.0, 30.0].map(middle);
-    assert!(places.windows(2).all(|two| two[0] < two[1] - 0.05), "a degree moves them too: {places:?}");
-    assert!(middle(0.0).abs() < 0.1);
-    assert_eq!(sight(80.0, 100.0, 0.0).bearing, OPEN, "past its side it stays at the end");
+fn only_the_pointer_turns_and_it_is_narrower_than_it_is_tall() {
+    for degrees in [-60.0_f32, -38.0, 0.0, 12.0, 60.0] {
+        let nodes = built(&feed(cop(degrees, 130.0)));
+        let tip = nodes.iter().find(|n| matches!(n.kind, NodeKind::Image { texture: art::CHEVRON, .. })).unwrap();
+        assert!(tip.world.x_axis.length() < tip.world.y_axis.length());
+        let direction = -tip.world.y_axis.truncate().truncate().normalize();
+        assert!(direction.distance(way(degrees.clamp(-45.0, 45.0))) < 0.001);
+        let blocks = lights_of(&nodes, art::RADAR_LAMP);
+        assert!(blocks.iter().map(|n| n.world.w_axis.x).sum::<f32>().abs() < 0.001);
+    }
 }
 
 #[test]
-fn an_arc_lands_and_a_lost_one_goes() {
-    let change = |from: u8, metres: f32, since: f32| {
-        let arcs = arcs(metres / 300.0);
-        let mark = Mark { value: arcs, since: 10.0, previous: Some(from) };
-        Sight::of(cop(0.0, metres).radar.unwrap(), 0.0, Some(mark), 10.0 + since)
-    };
-    let nearer = change(1, 180.0, 0.05);
-    assert_eq!(nearer.arc(0), (1.0, 1.0), "the ones that were there stand still");
-    assert!(nearer.arc(1).0 > 0.0 && nearer.arc(1).1 < 1.0);
-    assert_eq!(change(1, 180.0, 1.0).arc(1), (1.0, 1.0));
-    let away = change(3, 180.0, 0.05).arc(2).0;
-    assert!(away > 0.0 && away < 1.0);
-    assert_eq!(change(3, 180.0, 1.0).arc(2).0, 0.0);
+fn the_idle_arc_has_no_lights_or_pointer() {
+    let nodes = built(&feed(HudState { visible: true, ..HudState::default() }));
+    assert!(!nodes.is_empty());
+    assert_eq!(arrowheads(&nodes), 0);
+    assert!(lights_of(&nodes, art::RADAR_LAMP).is_empty());
+    assert!(lights_of(&nodes, art::RADAR_STRIP).is_empty());
+    assert!(nodes.iter().all(|n| n.world_colour[3] < 120));
 }
 
 #[test]
-fn a_click_runs_down_the_arcs_before_the_next_one_comes() {
-    let brightest = |beat: f32| {
-        let sight = sight(0.0, 40.0, beat);
-        (0..ARCS.len()).max_by(|a, b| sight.flash(*a).total_cmp(&sight.flash(*b))).filter(|i| sight.flash(*i) > 0.0)
-    };
-    assert_eq!(brightest(0.01), Some(0));
-    assert_eq!(brightest(0.12), Some(3), "a cop at 40 metres clicks five times a second");
-    assert_eq!(brightest(0.19), None);
-    assert!(sight(0.0, 290.0, 0.2).pulse < sight(0.0, 40.0, 0.12).pulse);
+fn the_light_pattern_survives_reduced_motion_and_every_palette() {
+    use crate::settings::hud::HudPalette;
+    for palette in [HudPalette::Default, HudPalette::Deuteranopia, HudPalette::Tritanopia] {
+        for high_contrast in [false, true] {
+            for (target, key, count) in
+                [(cop as fn(f32, f32) -> HudState, art::RADAR_LAMP, 22), (camera, art::RADAR_STRIP, 4)]
+            {
+                let mut look = feed(target(-38.0, 130.0));
+                look.settings.palette = palette;
+                look.settings.high_contrast = high_contrast;
+                look.settings.motion_reduction = true;
+                look.radar_reveal = 0.3;
+                let nodes = built(&look);
+                let lamps = lights_of(&nodes, key);
+                assert_eq!(lamps.len(), count);
+                assert!(lamps.iter().all(|n| n.colour[3] > 200));
+            }
+        }
+    }
 }
 
 #[test]
-fn it_is_hardly_there_without_a_cop() {
-    let idle = built(&feed(HudState { visible: true, ..HudState::default() }));
-    let alpha = |n: &UiNode| n.corner_colours.map_or(n.colour[3], |c| c.iter().map(|c| c[3]).max().unwrap_or_default());
-    let strongest = |nodes: &[UiNode]| nodes.iter().map(alpha).max().unwrap();
-    assert!(!idle.is_empty() && strongest(&idle) < 120, "{}", strongest(&idle));
-    let seen = built(&feed(cop(-30.0, 150.0)));
-    assert!(strongest(&seen) > 200);
-    assert_eq!((arrowheads(&idle), arrowheads(&seen)), (2, 2), "the car's mark and its edge");
+fn the_detector_clears_the_glass_and_calls_on_wide_windows_at_every_scale() {
+    for width in [1920.0, 2560.0, 3840.0] {
+        for scale in [0.75, 1.0, 1.5] {
+            for mirror in [true, false] {
+                let mut look = feed(cop(45.0, 40.0));
+                look.screen.width = width;
+                look.mirror = mirror;
+                look.settings.scale = scale;
+                let frame = look.frame();
+                let top = match mirror {
+                    true => mirror::glass(&frame).max_y(),
+                    false => frame.safe().min_y(),
+                };
+                let bottom = frame.safe().min_y() + taken(&look) * frame.scale();
+                let nodes = built(&look);
+                let blocks = lights_of(&nodes, art::RADAR_LAMP);
+                assert_eq!(blocks.len(), 30);
+                for n in nodes.iter().filter(|n| n.z <= EDGE_Z) {
+                    let half = (n.world.x_axis.y.abs() + n.world.y_axis.y.abs()) / 2.0;
+                    let y = n.world.w_axis.y;
+                    assert!(y - half > top && y + half < bottom, "{width} {scale} {mirror} {y} {half}");
+                }
+                for n in blocks {
+                    let pos = n.world.w_axis;
+                    assert!(pos.y > top && pos.y < bottom);
+                    assert!(pos.x.abs() < 53.0 * frame.scale());
+                    assert!((n.world.x_axis.length() - 3.65 * frame.scale() * DETECTOR_SCALE).abs() < 0.001);
+                }
+            }
+        }
+    }
 }
 
 #[test]
-fn a_camera_has_its_sign_and_the_accent_even_close_by() {
-    let quiet = |hud| built(&CustomFeed { radar_beat: 9.0, ..feed(hud) });
-    let nodes = quiet(camera(0.0, 40.0));
-    assert!(!lit(&nodes, keys::ACCENT).is_empty() && lit(&nodes, keys::DANGER).is_empty(), "no danger in a camera");
-    assert_eq!(arrowheads(&nodes), 0, "its sign has the place of the car's mark");
-    assert!(lit(&quiet(cop(0.0, 40.0)), keys::ACCENT).is_empty());
+fn the_detector_leaves_and_returns_without_showing_a_stale_target() {
+    for mirror in [false, true] {
+        let cell = CustomFeedCell::new();
+        let skin = skin(CustomLook::default(), [255, 178, 30, 255]);
+        let mut radar = PoliceRadar::new(cell.clone(), None);
+        let mut frame = |elapsed_s, hud| {
+            cell.set(CustomFeed { elapsed_s, mirror, ..feed(hud) });
+            radar.layout(&LayoutCx::new(&skin, elapsed_s), Rect::SCREEN);
+            let mut out = DrawList::new();
+            radar.build(&mut out);
+            out.iter().cloned().collect::<Vec<_>>()
+        };
+        let chased = |cooldown| HudState {
+            pursuit: Some(PursuitHud { secs: 3.0, cooldown, ..PursuitHud::default() }),
+            ..cop(-24.0, 120.0)
+        };
+        assert_eq!(arrowheads(&frame(1.0, cop(0.0, 240.0))), 0);
+        assert_eq!(arrowheads(&frame(1.5, cop(0.0, 240.0))), 2);
+        assert_eq!(arrowheads(&frame(2.0, chased(false))), 0);
+        let gone = frame(2.5, chased(false));
+        assert!(gone.iter().all(|n| n.z > EDGE_Z));
+        let chasing = CustomFeed { mirror, ..feed(chased(false)) };
+        assert_eq!(taken(&chasing), mirror::down(&chasing));
+        frame(3.0, chased(true));
+        assert_eq!(arrowheads(&frame(3.5, chased(true))), 2);
+        assert_eq!(arrowheads(&frame(4.0, HudState::default())), 0);
+    }
 }
 
 #[test]
-fn the_row_under_the_mirror_lights_more_for_a_nearer_cop_and_slides() {
-    let on = |sight: Sight| lights().map(|at| row_light(sight, at)).sum::<f32>();
-    let near = [290.0, 180.0, 100.0, 40.0].map(|metres| on(sight(0.0, metres, 0.0)));
-    assert!(near.windows(2).all(|two| two[0] + 1.0 < two[1]), "{near:?}");
-    let (a, b) = (sight(10.0, 180.0, 0.0), sight(11.0, 180.0, 0.0));
-    assert!(lights().any(|at| row_light(a, at) != row_light(b, at)), "one degree is seen");
+fn the_speed_trap_race_loses_and_reacquires_a_camera() {
+    use crate::devtools::hud_scenarios::HudScenario;
+    for mirror in [false, true] {
+        let strips = |frame| {
+            let hud = HudScenario::SpeedTrap.state(frame, [1920.0, 1080.0]);
+            let nodes = built(&CustomFeed { mirror, ..feed(hud) });
+            lights_of(&nodes, art::RADAR_STRIP).len()
+        };
+        assert_eq!([0, 120, 240, 480, 600].map(strips), [0, 4, 0, 4, 4]);
+    }
 }
 
 #[test]
@@ -201,38 +276,6 @@ fn it_stays_beside_a_cameras_card_with_and_without_the_mirror() {
         let top = super::super::strike::middle(&look, card) - card / 2.0;
         assert!(taken(&look) < top, "the card is under it: {} {top}", taken(&look));
     }
-}
-
-#[test]
-fn with_the_mirror_the_lights_are_a_row_in_its_edge_and_the_calls_go_under_it() {
-    let feed = feed(cop(30.0, 200.0));
-    let mirrored = CustomFeed { mirror: true, ..feed.clone() };
-    let lights = |feed: &CustomFeed| -> Vec<_> {
-        built(feed).into_iter().filter(|n| n.z == LIGHT_Z).map(|n| n.world.w_axis.truncate()).collect()
-    };
-    let safe = feed.frame().safe().min_y();
-    assert!(lights(&feed).iter().all(|at| at.y >= safe - 0.01 && at.y < safe + SIZE.1));
-    let foot = mirror::glass(&mirrored.frame()).max_y();
-    assert!(lights(&mirrored).iter().all(|at| at.y > foot && at.y < safe + taken(&mirrored)));
-    let lip = mirror::lip(&mirrored.frame());
-    let frame = mirrored.frame();
-    for at in super::lights() {
-        let (middle, _) = mirror::light_place(&frame, at / OPEN);
-        let (w, h) = mirror::light_size(true);
-        let over = [Vec2::new(-w, -h), Vec2::new(w, h)].map(|half| middle + half / 2.0 * frame.scale());
-        assert!(over.iter().all(|at| lip.contains(at.x, at.y)), "the light at {at} has the dark strip behind it");
-    }
-    let heads =
-        built(&mirrored).into_iter().filter(|n| matches!(n.kind, NodeKind::Image { texture: art::CHEVRON, .. }));
-    assert!(heads.into_iter().all(|n| n.world.w_axis.x > 20.0), "the arrowhead is on the cop's side");
-    assert_eq!(taken(&feed), SIZE.1);
-    assert!(taken(&mirrored) > taken(&feed) && taken(&mirrored) < 60.0, "{}", taken(&mirrored));
-    let chase = PursuitHud { secs: 3.0, ..PursuitHud::default() };
-    let chased = HudState { pursuit: Some(chase), ..HudState::default() };
-    let chased = CustomFeed { hud: Arc::new(chased), ..feed };
-    assert_eq!(taken(&chased), 0.0, "no room is kept in a chase");
-    let with_mirror = CustomFeed { mirror: true, ..chased };
-    assert!(taken(&with_mirror) > 0.0 && taken(&with_mirror) < taken(&mirrored), "but the mirror stays clear");
 }
 
 #[test]

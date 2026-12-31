@@ -46,7 +46,7 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
     assert_eq!(advanced.last(), Some(&text("All Graphics Settings")));
     assert_eq!(
         titles(Category::Audio, &test_caps::native()).len(),
-        9 + 2 * usize::from(cfg!(windows)),
+        12 + 2 * usize::from(cfg!(windows)),
         "volume, music and output controls"
     );
     let gameplay = titles(Category::Gameplay, &test_caps::native());
@@ -79,7 +79,7 @@ fn a_full_renderer_has_every_row_next_to_the_setting_it_belongs_with() {
     assert_eq!(at("Renderer (After Restart)"), at("Graphics API (After Restart)") + 1);
     assert_eq!(
         titles(Category::Audio, &test_caps::full()).len(),
-        9 + 2 * usize::from(cfg!(windows)),
+        12 + 2 * usize::from(cfg!(windows)),
         "only the Video screen has them"
     );
 }

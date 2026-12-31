@@ -201,7 +201,7 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
 fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, albedo: vec3<f32>) -> vec3<f32> {
     if shadow_data.local_options.x < 0.5 || light.paint.y <= 0.0 { return vec3(0.0); }
     let width = ROAD_RETRO_WIDTH * (1.0 + ROAD_MARKER_SPREAD * road_marker_cover);
-    let sum = retro_incident(world, normal, view, width, false);
+    let sum = retro_incident(world, normal, view, width, RETRO_PAINT);
     // Water floods the beads of paint; a raised marker's cube corners stand above it and stay bright.
     let wet = mix(mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0) * rain_reach), 1.0, road_marker_cover);
     let retro = sum * light.paint.y * wet * (1.0 + ROAD_MARKER_GAIN * road_marker_cover);
@@ -420,28 +420,4 @@ fn drop_wave(p:vec2<f32>, time:f32)->vec2<f32> {
     let front = (radius-0.32*age)/0.075;
     let envelope = max(0.0,1.0-front*front)*age*(1.0-age);
     return delta/max(radius,0.001)*sin(6.283185*front)*envelope;
-}
-
-// How much of the weather reaches the road: 1 in the open, 0 well inside a tunnel (`RenderBackend::set_sheltered_roads`).
-// `light.shelter` is how many pieces there are and the circle that holds them; each piece is its two ends with how far in
-// from the open they are, then its half width and height.
-var<private> rain_reach: f32;
-fn rain_exposure(world: vec3<f32>) -> f32 {
-    if light.shelter.x < 0.5 || light.water.x <= 0.0 { return 1.0; }
-    if distance(world.xy, light.shelter.yz) > light.shelter.w { return 1.0; }
-    var depth = 0.0;
-    for (var i = 0u; i < u32(light.shelter.x); i++) {
-        let a = light.roofed[3u * i];
-        let b = light.roofed[3u * i + 1u];
-        let half = light.roofed[3u * i + 2u].xy;
-        let along = b.xyz - a.xyz;
-        let t = clamp(dot(world.xy - a.xy, along.xy) / max(dot(along.xy, along.xy), 1e-3), 0.0, 1.0);
-        let off = world - (a.xyz + along * t);
-        // A street over the tunnel is out in the rain.
-        if abs(off.z) > half.y { continue; }
-        depth = max(depth, mix(a.w, b.w, t) * (1.0 - smoothstep(half.x - 1.0, half.x + 1.0, length(off.xy))));
-    }
-    // Cars carry water in and wind blows it: the wet ends raggedly, some car lengths past the mouth.
-    let ragged = depth + 14.0 * (wet_noise(world.xy * 0.22) + 0.35 * wet_noise(world.xy * 1.3) - 0.65);
-    return 1.0 - smoothstep(6.0, 30.0, ragged) * smoothstep(0.0, 8.0, depth);
 }

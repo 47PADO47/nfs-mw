@@ -12,7 +12,6 @@ use crate::settings::{
 };
 use blackbox_gfx::reflection::content::ReflectionContent;
 use blackbox_gfx::reflection::distance::ReflectionDistance;
-use blackbox_gfx::reflection::lod::ReflectionLod;
 
 // The Video pages show fewer rows than before; the others go when the new pages are settled.
 #[cfg_attr(not(test), expect(dead_code, reason = "rows that are only in the graphics panel now"))]
@@ -33,7 +32,6 @@ pub enum GraphicsSetting {
     CubeSize,
     Pow2,
     VehicleBrightness,
-    ReflectionDetail,
     ReflectionContent,
     ReflectionDistance,
     MirrorSize,
@@ -68,7 +66,6 @@ impl GraphicsSetting {
             Self::CubeSize
             | Self::Pow2
             | Self::VehicleBrightness
-            | Self::ReflectionDetail
             | Self::ReflectionContent
             | Self::ReflectionDistance
             | Self::MirrorSize
@@ -89,6 +86,7 @@ impl GraphicsSetting {
     pub fn missing(self, s: &Settings) -> Option<Need> {
         let reason = match s.car_shading {
             CarShading::Simple => Need::GlossyCars,
+            _ if self == Self::ReflectionContent => Need::CarReflections,
             _ => Need::Other,
         };
         unless(self.enabled(s), reason)
@@ -104,7 +102,7 @@ impl GraphicsSetting {
             Self::ShadowCasters => s.appearance.lighting.sun_shadows,
             Self::Reflections => s.car_shading != CarShading::Simple,
             Self::AoIntensity | Self::AoComparison => s.ao != AoQuality::Off,
-            Self::CubeSize | Self::Pow2 | Self::ReflectionDetail | Self::ReflectionContent => {
+            Self::CubeSize | Self::Pow2 | Self::ReflectionContent => {
                 s.car_shading != CarShading::Simple && s.reflections != ReflectionQuality::Off
             }
             Self::VehicleBrightness => s.car_shading != CarShading::Simple,
@@ -228,10 +226,6 @@ impl GraphicsSetting {
             Self::VehicleBrightness => {
                 s.reflection_extra.brightness = step_brightness(s.reflection_extra.brightness, forward);
                 changed.vehicle_reflection_brightness = Some(s.reflection_extra.brightness);
-            }
-            Self::ReflectionDetail => {
-                s.reflection_extra.lod = cycle(&ReflectionLod::ALL, s.reflection_extra.lod, forward);
-                changed.reflection_lod = Some(s.reflection_extra.lod);
             }
             Self::ReflectionContent => {
                 s.reflection_extra.content = cycle(&ReflectionContent::ALL, s.reflection_extra.content, forward);

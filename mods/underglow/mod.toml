@@ -1,0 +1,15 @@
+[mod]
+id = "neon.underglow"
+name = "Underglow"
+title = "Underglow"
+description = "Fit neon and LED kits in the Visual section of the garage."
+version = "1.1.0"
+
+[api]
+blackbox_modding = "0.1"
+
+[games]
+supported = ["nfsmw"]
+
+[content]
+priority = 100

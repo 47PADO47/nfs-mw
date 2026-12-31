@@ -5,11 +5,13 @@ Independent authored-material extension; not original-game parity.
 ## Inputs and eligibility
 
 - Explicit saved Enhanced wet surfaces switch. Original PC style disables it; Enhanced style enables it.
-- Only the authored reflective normal-material family participates. Existing specular red, diffuse alpha and
+- Roads, sidewalks and squares are the authored reflective normal-material family, which this and the next section
+  describe. Existing specular red, diffuse alpha and
   vertex alpha remain reflection eligibility factors. Pools expand nonzero eligibility toward full water
   reflectance because the original mask already attenuates a nonphysical additive reflection. Zero mask
   regions remain excluded. These channels are not depth or roughness maps.
-- Upward-facing geometric normals gate film and pooled water. Walls retain the original result.
+- Upward-facing geometric normals gate film and pooled water. Slopes and walls, and every other material, follow
+  "Scenery" below.
 - Dampness retains the original elapsed-time recurrence. A separate pool history builds after saturation,
   responds to rain amount, and drains after rainfall. Pausing freezes both histories and ripple motion.
 - The Environment wetness override sets both histories for comparison without destroying stored history.
@@ -45,13 +47,58 @@ The renderer takes the 32 pieces nearest to the camera (`RenderBackend::set_shel
 and pools by how far in a point is: full wetness at the mouth, a ragged end some car lengths in, dry from about 30 m. A
 point more than 3.5 m above or below the piece is not on that road; a garage's floors count to 8 m. Without pieces nearby the cost is one distance test.
 
+## Scenery
+
+`rain_film.wgsl` wets what is not a road: the lit world and tree materials, the plain normal-mapped family, the steep parts
+of the reflective one and the walls around authored windows. It runs only in the main view, on opaque and cutout draws,
+while the switch is on and the dampness is above zero. Dampness, standing water and drying are the road's own values, so
+everything dries together. In dry weather and in the original look each shader tests one uniform and changes no pixel.
+
+What a texture shows decides how it takes water. `materials/rain_finish.rs` reads that from words in its name, and it
+travels in the fraction of `TextureVariation::layer_code`:
+
+- **Porous** (the rule: concrete, brick, rock, soil, bark): evenly darker, a little more saturated, a faint sheen. Near-white
+  parts of level ground, mostly painted lines, have no pores and keep their brightness.
+- **Hard** (metal, paint, plastic, tiles, signs): hardly darker, with a tighter reflection of lamps, sun and sky.
+- **Plant** (grass and all leaf materials): slightly darker, a very faint sheen, no lamp highlights. Crowns darken by one factor
+  and lighten a little where one looks along them, without looking for a roof: they overlap over much of the screen.
+- **Never**: water, neon, lamps and backdrops.
+
+The look is deliberately plain: even, without tracks, patches or puddles, so that a wet wall reads as damp and not as painted.
+Upward faces take the full dampness, walls about three quarters of it and undersides none. After the rain level ground dries in
+patches.
+
+The sheen follows the brightness of the picture, so dark gaps stay dark, and fades with distance on rough ground. Colourful
+ground is leaves, grass or soil and takes less than half of it, or it would turn pale and look dry beside a wet road. Along the
+surface the reflectance stops at about a third of the finish's gloss: a rough film is no mirror. Dark, colourless
+level ground is asphalt and shines up to twice as much: a road's mesh ends at its edge line, and the shoulder beyond it is part
+of the grass strip's picture, so the gloss eases off there towards the soil. The film
+reflects a smooth sky of the horizon colour, which is darker near the horizon where buildings and trees stand; it is no
+picture of the surroundings, so neon signs do not show in it. Normal variance inside a pixel widens the highlights, and nothing
+moves with time, so they do not sparkle. Normal-mapped scenery stretches lamps towards the eye on level ground as the road
+does; the plain world material shows a simple, broad highlight, because the longer code slowed that shader even in dry weather.
+
+### Paving
+
+Sidewalks, plazas and lots of the reflective family take the road's own path (`wet_surface`): its film, its lamp streaks and its
+traced puddles. Their slabs darken evenly, more than asphalt, under a dull film that follows the brightness of the picture. That
+film's reflectance is capped low: it is not traced, so near grazing angles it would mirror the open sky and turn the slabs white
+between puddles that show the darker street. `paving_pool` in `wet_ground.wgsl` adds a few small, shallow puddles, in worn low
+spots and rather in the dark lines of the picture, which are cracks and joints. They have no bank but thin out into the slab, and
+reflect at most about half. After the rain the film dries from the high spots first. Colourful texels are leaves or grass on the
+ground and take neither. It needs `road_drainage` like the road's drainage; without that option paving keeps the plain patches.
+
+The tunnel, garage and overpass zones of the region data are the roofs (`RenderBackend::set_rain_roofs`, the 16
+nearest within 250 m): scenery below the ceiling is dry from five metres inside the outline, and above it wet. Awnings, canopies and porches are not
+in that data, so the ground under them gets wet.
+
 ## Contact effects and limits
 
 Player, traffic and police tyre effects keep authored surface groups and speed/slip limits. Enhanced mode
 scales emissions using persistent dampness and local patch coverage, so spray can continue after rainfall.
 Existing actor shelter checks suppress spray under cover. Drying does not depend on reflection quality.
 
-There is no world-space rain-exposure map. Visual water history is global: procedural puddles can therefore
+There is no measured rain-exposure map, only the authored roofs. Visual water history is global: procedural puddles can therefore
 appear on eligible sheltered roads of this game's own city; those of a joined city dry (below). Per-actor shelter is conservative and does not prove the surface is dry.
 Rendered material eligibility and collision surface groups come from different original data; their boundaries
 can differ. No claim of physically simulated drainage or exact contact-to-pixel agreement is made.

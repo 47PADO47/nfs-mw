@@ -7,7 +7,9 @@ use blackbox_gfx::{
 
 /// Side of a grid cell of the decal list in world units, and the slots the cells are hashed into. The shader has both.
 const CELL: f32 = 8.0;
-const SLOTS: usize = 4096;
+// A slot also remembers the next four hash bits as a presence mask. This lets a pixel skip
+// unrelated cells without fetching any decal records. Keep in sync with surface_layers.wgsl.
+const SLOTS: usize = 16_384;
 /// Texels per row of the decal list.
 const ROW: usize = 1024;
 /// Most decals one cell lists: a pixel tests them all.
@@ -32,7 +34,7 @@ impl Views {
         Self {
             maps: one("no variation maps", wgpu::TextureFormat::Rgba8Unorm),
             pictures: one("no decal pictures", wgpu::TextureFormat::Rgba8Unorm),
-            list: list_texture(device, 4).create_view(&Default::default()),
+            list: list_texture(device, (SLOTS / ROW) as u32).create_view(&Default::default()),
         }
     }
 
@@ -122,7 +124,7 @@ impl Renderer {
         let empty = Views::empty(&self.device);
         let maps = &layers.maps[..layers.maps.len().min(MAX_VARIATION_MAPS)];
         let maps = self.picture_array("variation maps", maps, VARIATION_MAP_SIZE, wgpu::TextureFormat::Rgba8Unorm);
-        let pictures = &layers.pictures[..layers.pictures.len().min(MAX_PICTURES)];
+        let pictures = &layers.pictures[..layers.pictures.len().min(2 * MAX_PICTURES)];
         let pictures = self
             .supports_bc()
             .then(|| {
@@ -206,18 +208,20 @@ impl Renderer {
     }
 }
 
-/// `layer_hash(vec3(cell, 0)) & 4095` of the shader.
-fn slot(x: i32, y: i32) -> usize {
+/// The shader uses the same hash on (cell.x, cell.y, 0). All 16 mask bits fit exactly in an f32.
+fn bucket(x: i32, y: i32) -> (usize, u16) {
     let mut h = (x as u32).wrapping_mul(1_597_334_677) ^ (y as u32).wrapping_mul(3_812_015_801);
     h = (h ^ (h >> 16)).wrapping_mul(2_246_822_519);
     h = (h ^ (h >> 13)).wrapping_mul(3_266_489_917);
-    (h ^ (h >> 16)) as usize % SLOTS
+    let key = (h ^ (h >> 16)) as usize;
+    (key % SLOTS, 1 << ((key / SLOTS) & 15))
 }
 
 /// The list as texels: a header per slot (first texel, count), then the decals of each slot in the order given, four
 /// texels each. A decal is listed in every cell its rectangle touches in plan.
 fn pack(decals: &[SurfaceDecal], pictures: u32) -> Vec<Texel> {
     let mut slots: Vec<Vec<u32>> = vec![Vec::new(); SLOTS];
+    let mut masks = vec![0_u16; SLOTS];
     let mut dropped = 0;
     for (index, decal) in decals.iter().enumerate() {
         if u32::from(decal.picture) >= pictures || decal.size.iter().any(|&side| !(side > 0.0 && side < 64.0)) {
@@ -234,7 +238,9 @@ fn pack(decals: &[SurfaceDecal], pictures: u32) -> Vec<Texel> {
         };
         for x in cells(0) {
             for y in cells(1) {
-                let list = &mut slots[slot(x, y)];
+                let (slot, bit) = bucket(x, y);
+                masks[slot] |= bit;
+                let list = &mut slots[slot];
                 // Two cells of one decal can share a slot.
                 if list.last() == Some(&(index as u32)) {
                     continue;
@@ -252,9 +258,11 @@ fn pack(decals: &[SurfaceDecal], pictures: u32) -> Vec<Texel> {
     }
     let mut texels = vec![[0.0; 4]; SLOTS];
     for (slot, list) in slots.iter().enumerate() {
-        texels[slot] = [texels.len() as f32, list.len() as f32, 0.0, 0.0];
+        texels[slot] = [texels.len() as f32, list.len() as f32, f32::from(masks[slot]), 0.0];
         for &index in list {
-            texels.extend(texels_of(&decals[index as usize]));
+            let mut decal = decals[index as usize];
+            decal.relief = decal.relief.filter(|&layer| u32::from(layer) < pictures);
+            texels.extend(texels_of(&decal));
         }
     }
     texels.resize(texels.len().next_multiple_of(ROW), [0.0; 4]);
@@ -268,11 +276,12 @@ fn texels_of(decal: &SurfaceDecal) -> [Texel; 4] {
     let [ux, uy, uz] = per(decal.up, decal.size[1]);
     let [nx, ny, nz] = decal.normal;
     let [r, g, b] = decal.tint.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
-    let kind = f32::from(decal.picture) + if decal.stain { 64.0 } else { 0.0 };
+    let kind = f32::from(decal.picture) + if decal.stain { 128.0 } else { 0.0 };
     [
         [x, y, z, kind],
         [rx, ry, rz, decal.opacity.clamp(0.0, 1.0)],
-        [ux, uy, uz, 0.0],
+        // Zero retains the old colour-only path, including when the companion was unavailable.
+        [ux, uy, uz, decal.relief.map_or(0.0, |layer| f32::from(layer) + 1.0)],
         // 24 bits: exact in an f32.
         [nx, ny, nz, (r | g << 8 | b << 16) as f32],
     ]

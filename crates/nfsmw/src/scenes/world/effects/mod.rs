@@ -21,6 +21,7 @@ mod tests;
 pub mod tint;
 mod windblown;
 mod world;
+pub(in crate::scenes::world) use world::fog_shelters;
 
 use blackbox_gfx::EffectLayer;
 use glam::Vec3;

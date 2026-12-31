@@ -21,9 +21,11 @@ mod streaming;
 #[cfg(test)]
 mod tests;
 mod traffic;
+mod vehicle;
 mod world_contacts;
 
 use body::PropBody;
+pub use contact::VehicleSweep;
 pub use fragments::FragmentSpawn;
 pub use net::MovingProp;
 use obb::obb_overlap;
@@ -83,6 +85,9 @@ impl Collider {
             });
         };
         let mut bounds = Aabb::EMPTY;
+        if self.shape.dynamics.as_ref().is_some_and(|spec| !spec.no_trigger) {
+            contact::include_trigger(&mut bounds, body);
+        }
         for primitive in &body.geometry.primitives {
             for b in [body.obb(primitive), primitive_at(primitive, body.previous)] {
                 let m = Mat4::from_mat3_translation(b.axes, b.centre);
@@ -127,7 +132,11 @@ pub struct PropWorld {
     live_lifetimes: Vec<u32>,
     /// Per-tick scratch lists, kept across ticks so a steady world tick does not allocate.
     active_scratch: Vec<u32>,
-    pair_scratch: Vec<(u32, u32)>,
+    pair_scratch: Vec<pairs::OrderedPair>,
+    span_scratch: Vec<(Vec3, f32)>,
+    endpoint_scratch: Vec<(f32, usize)>,
+    neighbour_scratch: Vec<u32>,
+    sweep_x: bool,
     lifetime_scratch: Vec<u32>,
     candidate_scratch: Vec<u32>,
     contact_scratch: Vec<GroundContact>,
@@ -337,164 +346,5 @@ impl PropWorld {
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let (normal, depth) = deepest?;
         Some(PropOverlap { id, kind: c.shape.kind, normal, depth })
-    }
-
-    /// Object penetration admission runs only after finding an actual primitive contact.
-    pub fn collide_vehicle_admitted(
-        &mut self,
-        vehicle: &mut Vehicle,
-        geometry: Option<BodyGeometryFrame<'_>>,
-        impact: &mut Impact,
-        car_id: u64,
-        player: bool,
-        mut admit: impl FnMut() -> bool,
-    ) {
-        let centre = space::to_render(vehicle.position().to_array());
-        let radius = geometry.map_or(vehicle.body().radius(), |g| {
-            g.geometry.primitives.iter().map(|p| p.centre.length() + p.half.length()).fold(0.0_f32, f32::max)
-        });
-        let previous = geometry.map_or(centre, |g| space::to_render(g.previous.0.to_array()));
-        let bounds = Aabb::new(centre.min(previous) - radius, centre.max(previous) + radius);
-        let mut ids = std::mem::take(&mut self.candidate_scratch);
-        self.candidates(&bounds, &mut ids);
-        for &id in &ids {
-            let Some(p) = self.colliders[&id].body.as_ref() else { continue };
-            let counts = [contact::shape_count(geometry), contact::shape_count(Some(p.geometry_frame()))];
-            for i in 0..counts[0] {
-                for j in 0..counts[1] {
-                    let c = self.colliders.get_mut(&id).unwrap();
-                    let Some(p) = c.body.as_mut() else { continue };
-                    let Some(spec) = &c.shape.dynamics else { continue };
-                    // Separation updates both prepared centres before the next primitive pair.
-                    let first = contact::shape(vehicle.body(), geometry, i).unwrap();
-                    let second = contact::shape(&p.rigid, Some(p.geometry_frame()), j).unwrap();
-                    let Some(hit) = first.contact(&second) else { continue };
-                    if !p.moved && !spec.no_trigger && !contact::enters_trigger(vehicle.body(), geometry, &p.rigid) {
-                        continue;
-                    }
-                    if !admit() {
-                        continue;
-                    }
-                    vehicle.mark_object_contact();
-                    let _surface = second.surface;
-                    let velocity = vehicle.body().point_velocity(hit.point);
-                    let was_attached = p.attached;
-                    let closing = (velocity - p.rigid.point_velocity(hit.point)).length();
-                    let mut damage = DamageHit::capture(
-                        vehicle.body(),
-                        hit.point,
-                        hit.normal,
-                        closing,
-                        OtherBody {
-                            no_car_effect: spec.no_car_effect,
-                            smackable: Some((spec.mass, spec.immobile)),
-                            ..Default::default()
-                        },
-                    );
-                    let mut car = contact::material(vehicle.body(), hit.normal);
-                    let vehicle_immobile = vehicle.body().spec().objects.immobile;
-                    car.immobile = vehicle_immobile || (spec.no_car_effect && !p.attached && !spec.immobile);
-                    vehicle.modify_object_hit(&mut car);
-                    let prop = contact::parameters(&p.rigid, -hit.normal, spec, p.attached, vehicle_immobile);
-                    let relative = vehicle.body().point_velocity(hit.point) - p.rigid.point_velocity(hit.point);
-                    let rot = vehicle.body().rotation();
-                    let sound = CarContact {
-                        body_pair: Some([car_id, u64::from(id)]),
-                        sound_profile: 0,
-                        vehicle: None,
-                        audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(
-                            rot.transpose() * hit.normal,
-                        )),
-                        detached: false,
-                        source: ContactSource::Object,
-                        identity: u64::from(id),
-                        surface: second.surface,
-                        point: hit.point,
-                        normal: hit.normal,
-                        velocity: relative,
-                        delta_v: 0.0,
-                        front: hit.normal.dot(rot.z_axis).abs() > hit.normal.dot(rot.x_axis).abs(),
-                        bottom: false,
-                    };
-                    let response = contact::resolve(vehicle.body_mut(), &mut p.rigid, hit, car, prop, Separation::Mass);
-                    let Some(response) = response else { continue };
-                    p.lifetime.activate(spec);
-                    lifetime::track_lifetime(&mut self.live_lifetimes, id);
-                    p.object_contact = true;
-                    let prop_immobile = response.immobile[1];
-                    impact.drag_crash |= !response.immobile[0] && damage.totals_drag_car(vehicle.body());
-                    damage.arm = vehicle.body().rotation().transpose() * (hit.point - vehicle.body().position);
-                    damage.closing_speed = response.reaction.closing_speed.abs();
-                    damage.shock_force = response.reaction.impulse;
-                    damage.other.smackable = Some((spec.mass, spec.immobile || (p.attached && prop_immobile)));
-                    impact.damage.push(damage.resolved(vehicle.body(), response.notification_delta_v[0], true));
-                    if !prop_immobile {
-                        impact.smacked.push((id, spec.cost_to_state));
-                    }
-                    p.attached &= prop_immobile;
-                    p.moved |= !prop_immobile;
-                    impact.effects.push(super::impact_effects::RawContact::new(
-                        super::impact_effects::Kind::Object,
-                        second.surface,
-                        hit.point,
-                        hit.normal,
-                        relative,
-                        response.notification_delta_v[0],
-                        vehicle.body().linear_velocity,
-                    ));
-                    let mut raw = super::impact_effects::RawContact::new(
-                        super::impact_effects::Kind::Object,
-                        first.surface,
-                        hit.point,
-                        -hit.normal,
-                        -relative,
-                        response.notification_delta_v[1],
-                        p.rigid.linear_velocity,
-                    );
-                    raw.own_surface = spec.base_surface;
-                    raw.detached = was_attached && !p.attached;
-                    raw.detached_normal = hit.normal;
-                    effects::push(
-                        &mut self.effect_contacts,
-                        spec.sound_profile,
-                        c.effect_owner,
-                        &c.effect_lifetime,
-                        raw,
-                    );
-                    let delta_v = response.notification_delta_v[0];
-                    impact.sounds.push(CarContact { delta_v, ..sound });
-                    if spec.sound_profile != 0 {
-                        self.sound_contacts.push(CarContact {
-                            sound_profile: spec.sound_profile,
-                            vehicle: None,
-                            audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(
-                                p.rigid.rotation().transpose() * -hit.normal,
-                            )),
-                            detached: was_attached && !p.attached,
-                            surface: first.surface,
-                            normal: -hit.normal,
-                            velocity: -relative,
-                            delta_v: response.notification_delta_v[1],
-                            front: false,
-                            ..sound
-                        });
-                    }
-                    let kind = match prop_immobile {
-                        true => ContactKind::PropRigid,
-                        false => ContactKind::PropMovable,
-                    };
-                    impact.impulse = impact.impulse.max(delta_v * vehicle.body().mass());
-                    impact.contacts.push(ContactPoint { point: hit.point, normal: hit.normal, kind });
-                    if response.impulse_delta_v[0] > 0.0 {
-                        vehicle.notify_object_collision(response.impulse_delta_v[0]);
-                    }
-                    let speed = response.reaction.closing_speed.abs();
-                    let severity = response.notification_delta_v[1];
-                    self.contact_event(id, was_attached, speed, severity, Some(player));
-                }
-            }
-            self.regrid(id);
-        }
-        self.candidate_scratch = ids;
     }
 }

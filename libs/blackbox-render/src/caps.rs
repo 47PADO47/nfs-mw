@@ -1,7 +1,7 @@
 //! What the native renderer can run, including optional experimental depth-based AO.
 
 use blackbox_gfx::{
-    AaSet, Antialiasing, Capabilities, Denoiser, GraphicsApi, RestartSet, RtSupport, TonemapSet, Upscaler, UpscalerSet,
+    AaSet, Antialiasing, Capabilities, Denoiser, GraphicsApi, RestartSet, RtSupport, Upscaler, UpscalerSet,
 };
 
 use crate::RaySession;
@@ -33,7 +33,6 @@ pub(crate) fn native_capabilities(
             _ => AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa, Antialiasing::Smaa]),
         },
         upscalers,
-        tonemaps: TonemapSet::all(),
         bloom: true,
         scene_treatment: true,
         colour_cube: true,
@@ -67,7 +66,7 @@ pub(crate) fn ray_tracing(session: RaySession) -> RtSupport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use blackbox_gfx::{GraphicsSettings, PostSettings, RayTracing, Setting, Tonemap, UpscaleQuality, resolve};
+    use blackbox_gfx::{GraphicsSettings, PostSettings, RayTracing, Setting, UpscaleQuality, resolve};
 
     fn caps() -> Capabilities {
         native_capabilities(GraphicsApi::Vulkan, true, true, true, false)
@@ -84,7 +83,6 @@ mod tests {
         assert_eq!(caps.renderer, "blackbox");
         assert_eq!(caps.antialiasing, AaSet::of(&[Antialiasing::Off, Antialiasing::Fxaa, Antialiasing::Smaa]));
         assert_eq!(caps.upscalers, UpscalerSet::of(&[Upscaler::Off, Upscaler::Bilinear, Upscaler::Fsr1]));
-        assert_eq!(caps.tonemaps, TonemapSet::all());
         assert!(caps.bloom);
         assert_eq!(caps.ray_tracing, RtSupport::None);
         assert!(caps.restart_required.is_empty());
@@ -104,12 +102,7 @@ mod tests {
     #[test]
     fn a_request_the_renderer_can_run_is_honoured() {
         let wanted = GraphicsSettings {
-            post: PostSettings {
-                tonemap: Tonemap::Aces,
-                physical_bloom: 0.5,
-                antialiasing: Antialiasing::Fxaa,
-                ..PostSettings::default()
-            },
+            post: PostSettings { physical_bloom: 0.5, antialiasing: Antialiasing::Fxaa, ..PostSettings::default() },
             upscaler: Upscaler::Fsr1,
             render_scale: 0.67,
             ..GraphicsSettings::default()

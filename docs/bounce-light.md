@@ -80,7 +80,7 @@ further from the settled picture than theirs, so it is off.
 Reflections and the sun's shadows are the ray-traced ones of the choices before it ([vulkan-ray-reflections.md](vulkan-ray-reflections.md),
 [vulkan-ray-shadows.md](vulkan-ray-shadows.md)). While path tracing (`diffuse_bounces > 1`) is active:
 
-- reflection hits on roads and cars (`ray_reflection.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`)
+- reflection hits on roads and cars (`ray_paths.wgsl`) share the light-cache addressing (`light_cache_key.wgsl`)
   and evaluate hardware ray-traced sun visibility, ray-traced shadows for up to 16 of the local lamps and headlights
   that reach a point, those that would light it most first (`rt_local_lights.wgsl`, using a 256-bit `local_shadow_mask`), and the cached indirect light beside the authored
   ambient;
@@ -96,7 +96,8 @@ Reflections and the sun's shadows are the ray-traced ones of the choices before 
 Blended car glass lies in front of what the depth buffer holds, so it looks up the light cache itself, or traces one probe
 ray where the cache knows nothing. With path tracing car glass is also part of the ray scene: reflections show it with a
 share that grows at grazing angles, together with what lies behind it, and sun and bounce rays pass through it. Without path
-tracing the pictures are the same as before.
+tracing `ray_reflection.wgsl` shades every hit, as before.
 
-Limits: surfaces beyond the ray scene count as open, additive glow cards stay out of the BLAS, and glass is the only
-blended surface rays can hit.
+Limits: surfaces beyond the ray scene count as open, and glass is the only blended surface these rays can hit. Glowing sign
+artwork is in the ray scene for the other choices ([vulkan-ray-reflections.md](vulkan-ray-reflections.md)); paths go
+through it.

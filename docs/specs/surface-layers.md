@@ -21,9 +21,13 @@ their places and there are no seams.
   the target is the inverse gain at a random texel of the map, which needs no second table.
 - **From afar** the exchange fades out before a pixel covers a brick, and the evened mean stays. The map has its own mips: the
   mean of the gains and the most frequent brick.
-- **Wear.** Textures on the older option's list also get its large patches, plus streaks down walls and blotches of 2.3 and
-  0.7 m on level ground. All fields are fixed in the world, centred on their mean in linear light, and gone before a pixel
-  covers a quarter of an octave, as on the roads (`road-surface-detail.md`).
+- **Wear.** A listed material has a slow drift in value and warmth over 19 m and 7.5 m. Upright faces also
+  get runs of damp in groups separated by clean stretches. The same broad fields control where the runoff
+  starts and how much fine detail shows. The downward streaks combine 48 cm fans with 9.5 cm trails.
+  Each octave fades with the screen footprint. Materials with a gain map or their own stain treatment take
+  62% of the effect. The slider scales the result in stops, from none at zero to twice the stops at 200%.
+  Wear is anchored in world coordinates. The shader does not assume a UV seam is the foot of a wall.
+  Authors place contact marks and drip origins at actual edges with decals.
 - **Open ground** (grass, earth, cliffs: the textures the older option shifts) is read with hex tiling: three reads at random
   offsets, blended near the edges of hexagons (Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 11, 2022), without the
   rotation, because mown stripes and relief have a direction.
@@ -40,12 +44,31 @@ multiplies it.
   in front of it, so it does not come through a thin wall.
 - It lies on opaque world textures except glass, water, plants and the sky. Cars and people do not take it. A prop that is
   knocked away leaves the decal behind.
-- Every pixel of such a surface looks up its 8 m cell (in plan, hashed into 4096 slots) and tests the decals listed there, at
-  most 24. A cell without decals costs one read.
+- Each surface pixel looks up its 8 m cell in plan. The low 14 hash bits choose one of 16,384 slots.
+  Four more bits select a bit in the slot's 16-bit presence mask. An absent bit ends the lookup after one read,
+  even when distant cells share the slot. A hit still tests the projected rectangles in order, at most
+  24 listings per slot. The header occupies 256 KiB. A slot collision can add work but cannot project a
+  distant picture onto a different surface.
 - Only the main view and the colour guide of Ray Reconstruction draw them, not reflection captures.
+
+## Relief and gloss
+
+A normal-mapped receiver can also sample a companion BC3 layer. The packed placement holds a
+seven-bit colour index and the stain bit in the centre texel. The up texel's fourth component
+holds the one-based companion layer, zero for colour alone. Companion layers follow the colour
+pictures in the existing array. A missing companion consumes no layer and disables relief for
+that picture. The colour-only passes keep their original projection.
+
+After the plane and rectangle tests, a companion's alpha offsets the projected UV along the view ray
+by up to 6 mm of signed height. Limit grazing slopes to four and reject samples beyond the border.
+Sample both pictures at this UV with the original gradients. Red and green give right and down
+normal components. Rotate them with the placement, then project the result onto the material's
+tangent frame and renormalise. Blue replaces specular intensity. Composite both in placement order
+with the colour coverage before wet shading. This local parallax does not change silhouettes or
+cast shadows.
 
 ## Resources
 
 Two texture arrays and one list texture in the shadow receiver group (three more sampled textures per stage, 21; 22 with
-hardware rays), and in the depth prepass while it draws the surface colour. A map takes 1.4 MB and a decal picture (BC3,
-1024 x 1024) 1.4 MB of video memory.
+hardware rays), and in the depth prepass while it draws the surface colour. Each map and each BC3 decal picture (1024 x 1024) uses about 1.4 MB of video memory.
+The arrays hold up to 64 maps and 128 colour pictures, each with at most one optional companion of the same size.

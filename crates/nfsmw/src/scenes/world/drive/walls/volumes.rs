@@ -1,15 +1,17 @@
-//! The barriers against a car's own collision shapes, as the original tests them (`docs/specs/vehicle-rigid-body.md` §4.3).
+//! The barriers against a car's own collision shapes, as the original tests them (`docs/specs/vehicle-rigid-body.md` Â§4.3).
 //! Each shape is a box or a sphere that moved over the step. A contact pushes the body out and is answered at once, so the
 //! next barrier and the next shape see the corrected body.
 
-use blackbox_collision::{BARRIER_TWO_SIDED, CollisionWorld, RayOptions, Shape, WorldBarrier, bounds_flags};
+#[cfg(test)]
+use blackbox_collision::bounds_flags;
+use blackbox_collision::{BARRIER_TWO_SIDED, CollisionWorld, RayOptions, Shape, WorldBarrier};
 use blackbox_vehicle::Vehicle;
 use blackbox_vehicle::rigid_body::BodyState;
 use glam::Vec3;
 use nfsmw_data::car::physics::WallSpec;
 
 use super::{ContactPoint, HitInfo, Impact, MAX_VISUAL_CONTACTS, WallContact, is_front, react, sound, visual};
-use crate::scenes::world::object_geometry::{BodyGeometryFrame, ObjectGeometry, barrier_shape, primitive_at};
+use crate::scenes::world::object_geometry::{BodyGeometryFrame, visit_world_contacts};
 
 /// Barriers this near the body's centre are tested at least, metres.
 const MIN_REACH: f32 = 3.0;
@@ -54,30 +56,22 @@ pub fn resolve_volumes(
         return;
     }
     let barriers = volumes.barriers(vehicle.body().position);
-    if barriers.is_empty() {
-        return;
-    }
     let mut deepest = 0.0;
     let mut strongest = 0.0_f32;
-    for primitive in &volumes.frame.geometry.primitives {
-        if !primitive.collides(bounds_flags::PRIM_VS_WORLD) {
-            continue;
-        }
-        let bounds = primitive_at(primitive, (vehicle.body().position, vehicle.body().orientation));
-        let travel = bounds.centre - primitive_at(primitive, volumes.frame.previous).centre;
-        let mut shape = ObjectGeometry { bounds, shape: primitive.shape, travel, surface: primitive.surface };
-        for barrier in &barriers {
-            let Some(hit) = shape.contact(&barrier_shape(barrier)) else { continue };
-            if !volumes.stops(barrier, primitive.shape, hit.normal) {
-                continue;
-            }
+    visit_world_contacts(
+        volumes.frame,
+        (vehicle.body().position, vehicle.body().orientation),
+        volumes.collision,
+        &barriers,
+        |b, shape, normal| volumes.stops(b, shape, normal),
+        |hit, barrier| {
             let push = hit.normal * hit.overlap;
             let contact = WallContact {
-                point: if hit.point_on_first { hit.point + push } else { hit.point },
+                point: if barrier.is_some() && hit.point_on_first { hit.point + push } else { hit.point },
                 normal: hit.normal,
                 depth: hit.overlap,
                 prop: None,
-                info: Some(HitInfo {
+                info: barrier.map(|barrier| HitInfo {
                     barrier: true,
                     surface: barrier.surface_hash,
                     section: barrier.section,
@@ -85,7 +79,6 @@ pub fn resolve_volumes(
                 }),
             };
             vehicle.body_mut().position += push;
-            shape.bounds.centre += push;
 
             impact.rigid += 1;
             impact.contacts.push(ContactPoint::from(&contact));
@@ -104,8 +97,8 @@ pub fn resolve_volumes(
             if impact.visuals.len() < MAX_VISUAL_CONTACTS {
                 impact.visuals.push(seen);
             }
-        }
-    }
+        },
+    );
     if strongest > 0.0 {
         vehicle.notify_collision(strongest);
     }

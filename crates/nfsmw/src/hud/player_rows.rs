@@ -31,11 +31,25 @@ pub(super) struct Splits {
 
 /// Applies the player's switches to this frame's state. Runs after the scene's state is taken over.
 pub(super) fn apply(settings: Res<Settings>, time: Res<Time>, mut state: ResMut<HudState>, mut splits: Local<Splits>) {
+    if state.trial.is_some() && settings.hud_options.palette != crate::settings::hud::HudPalette::Default {
+        describe_gap(&mut state);
+    }
     let mut rows = settings.player_rows;
     if gap_is_on_strip(&settings, &state) {
         rows.split_time = SplitTime::Off;
     }
     splits.apply(&mut state, rows, time.delta_secs());
+}
+
+/// Keep the sign and add a word when the player chose an accessible palette.
+fn describe_gap(state: &mut HudState) {
+    let Some(Message { kind: MessageKind::Split { ahead }, text, .. }) = &mut state.message else { return };
+    let Some((caption, value)) = text.split_once('\n') else { return };
+    let line = match *ahead {
+        true => crate::i18n::t!("hud-trial-ahead", value = value),
+        false => crate::i18n::t!("hud-trial-behind", value = value),
+    };
+    *text = format!("{caption}\n{line}");
 }
 
 /// Whether the Custom race strip shows the gap to the rival all the time (`docs/specs/custom-hud/race.md`): the Split Time
@@ -69,6 +83,10 @@ impl Splits {
     fn advance(&mut self, state: &mut HudState, option: SplitTime, dt: f32) {
         let before_start =
             state.race.is_none_or(|race| matches!(race.count, Some(Count::Three | Count::Two | Count::One)));
+        // The race clock owns a trial's split, including its lifetime through pause.
+        if state.trial.is_some() {
+            return;
+        }
         if before_start {
             *self = Self { serial: self.serial, ..Self::default() };
             return;

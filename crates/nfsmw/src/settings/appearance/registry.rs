@@ -56,8 +56,8 @@ pub const FEATURES: &[Feature] = &[
         gap: "Tunnel exposure, pursuit/cinematic profiles and transitions",
     },
     Feature {
-        name: "Bloom / tone mapping",
-        origin: "Energy-conserving bloom and ACES",
+        name: "Bloom",
+        origin: "Energy-conserving bloom",
         coverage: "Enhancement",
         gap: "Original Over Bright is not implemented",
     },

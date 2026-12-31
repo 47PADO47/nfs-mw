@@ -254,6 +254,7 @@ impl WorldScene {
             map_route: None,
             shortcuts: Vec::new(),
             shortcut_seed: 0,
+            trial: None,
             restarted: false,
         });
         Ok(format!("{}: pursuit challenge, {label} at heat {heat}", race.name))

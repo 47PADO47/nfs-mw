@@ -126,3 +126,20 @@ fn mesh_only_geometry_prevents_fallback_and_root_mesh_uses_its_inverse_frame() {
     s.point_clouds[0].clear();
     assert!(BodyGeometry::from_bounds(&s, 1, options()).unwrap().used_fallback);
 }
+
+#[test]
+fn the_box_keeps_the_stored_rotation_and_rounded_millimetres() {
+    let mut bytes = [0_u8; 80];
+    bytes[4] = 1;
+    bytes[16 + 0x17] = 0xff;
+    bytes[16 + 0x10..16 + 0x12].copy_from_slice(&463_i16.to_le_bytes());
+    let bounds = BoundsSet::parse(&bytes).unwrap();
+    let half = bounds.root().half_dimensions[0];
+    assert_eq!(half, 463.0 * 0.001_f32);
+    assert_ne!(half, 463.0 / 1000.0);
+
+    let mut bounds = set();
+    bounds.nodes[1].orientation = [0.0, 0.6, 0.0, 0.79998];
+    let geometry = BodyGeometry::from_bounds(&bounds, 0, options()).unwrap();
+    assert_eq!(geometry.primitives[0].rotation.to_array(), bounds.nodes[1].orientation);
+}

@@ -8,7 +8,7 @@ pub(super) struct Draft {
     pub vertices: Vec<Vertex>,
     /// Three corners and the hit flags, in draw order.
     pub triangles: Vec<[u32; 4]>,
-    /// At least one included triangle uses alpha testing.
+    /// At least one included triangle uses alpha testing or blending.
     pub has_cutouts: bool,
     pub textures: Vec<usize>,
 }
@@ -24,18 +24,18 @@ pub(super) struct Mesh {
     pub cutouts: u32,
 }
 /// Whether `draw` enters the ray scene: its texture layer and whether its triangles belong in non-opaque geometry 0.
-/// Blended draws are admitted only for glossy glass (`add_ray_mesh` leaves non-glass blended layers as `None`).
+/// Car glass and glowing sign artwork are blended: the shaders that want them ask for them, and they cast no shadow
+/// (`shadow::UNSOLID`).
 pub(super) fn draw_layer(draw: &blackbox_gfx::DrawRange, layer: Option<u32>) -> Option<(u32, bool)> {
     if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_)) {
         return None;
     }
     let layer = layer?;
-    match draw.blend {
-        BlendMode::Opaque => Some((layer, false)),
-        BlendMode::AlphaTest => Some((layer, true)),
-        BlendMode::AlphaBlend | BlendMode::AlphaOverlay if matches!(draw.shading, Shading::Glossy(_)) => {
-            Some((layer, true))
-        }
+    match (draw.blend, draw.shading) {
+        (BlendMode::Opaque, _) => Some((layer, false)),
+        (BlendMode::AlphaTest, _)
+        | (BlendMode::AlphaBlend | BlendMode::AlphaOverlay, Shading::Glossy(_))
+        | (BlendMode::Additive, Shading::World | Shading::WorldEmissive) => Some((layer, true)),
         _ => None,
     }
 }

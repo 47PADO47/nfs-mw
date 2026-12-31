@@ -145,14 +145,9 @@ fn career_batch13_owned_car_footer_has_only_supported_bound_actions() {
         let hints =
             crate::frontend::prompts::hint_set(screen::CAR_SELECT, logic.footer(), &Bindings::default(), device);
         let actions: Vec<_> = hints.iter().filter_map(|h| h.2).collect();
-        assert_eq!(actions, [Action::MenuBack, Action::MenuAccept, Action::MenuButton2]);
+        assert_eq!(actions, [Action::MenuBack, Action::MenuAccept, Action::MenuButton3, Action::MenuButton2]);
         let tree = h.presented(device);
-        assert!(
-            !tree
-                .nodes
-                .iter()
-                .any(|n| n.visible && n.text.as_deref().is_some_and(|t| t == "Showcase" || t == "Sell Car"))
-        );
+        assert!(!tree.nodes.iter().any(|n| n.visible && n.text.as_deref().is_some_and(|t| t == "Sell Car")));
         assert!(
             tree.nodes
                 .iter()
@@ -273,6 +268,7 @@ fn installed_safehouse_sale_confirms_the_shown_car_and_refreshes_the_list() {
                 shown().any(|n| matches!(n.kind, NodeKind::Image {texture: ATLAS, uv, ..} if uv == glyph.uv()))
             };
             assert_eq!(icon(glyph), device == InputDevice::Xbox);
+            assert_eq!(icon(Glyph::Rb), device == InputDevice::Xbox, "Showcase");
             assert_eq!(icon(Glyph::X), device == InputDevice::Xbox, "strike marker is separate");
             assert_eq!(shown().any(|n| n.guid == 0 && n.text.as_deref() == Some(key)), device == InputDevice::Keyboard);
         }
@@ -344,4 +340,43 @@ fn installed_safehouse_sale_confirms_the_shown_car_and_refreshes_the_list() {
     h.press(pad::RIGHT);
     assert_car(&h, &cars[2], 9);
     shared.clear();
+}
+
+#[test]
+#[ignore = "requires installed car selection and showcase packages"]
+fn installed_owned_showcase_keeps_the_selected_slot_and_back_target() {
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let (career, cars) = fixture();
+    let handle = CareerHandle::shared();
+    handle.set(career);
+    handle.begin_play();
+    let mut h = Harness::installed().custom();
+    open(&mut h);
+    h.press(pad::RIGHT);
+    assert_car(&h, &cars[1], 8);
+    assert!(h.list().hints.iter().any(|hint| hint.action == Some(Action::MenuButton3)));
+    h.press(pad::BUTTON0);
+    assert_eq!(h.screens.top(), Some(screen::SHOWCASE));
+    assert_eq!(h.screens.pose(), Some("career_showcase"));
+    let Some(Look::SafeHouseShowcase(look)) = h.screens.look() else { panic!("wrong room") };
+    assert_eq!(look.record.unwrap().handle, 8);
+    assert_eq!(h.screens.presented_trees(&Bindings::default(), InputDevice::Xbox).len(), 1);
+    for button in [pad::ACCEPT, pad::BUTTON0, pad::BUTTON0 << 1, pad::BUTTON0 << 4, pad::BUTTON0 << 5] {
+        h.press(button);
+        assert_eq!(h.screens.top(), Some(screen::SHOWCASE));
+    }
+    h.press(pad::BACK);
+    h.run(0, 60); // The PC package sends Back at the end of its 600 ms exit.
+    assert_car(&h, &cars[1], 8);
+    for state in [1, 2] {
+        handle.with(|c| c.stable.career_for_handle_mut(8).unwrap().state = state);
+        h.run(0, 3);
+        assert!(!h.list().hints.iter().any(|hint| hint.action == Some(Action::MenuButton3)));
+        h.press(pad::BUTTON0);
+        assert_eq!(h.screens.top(), Some(screen::CAR_SELECT));
+    }
+    handle.with(|c| c.stable.career_for_handle_mut(8).unwrap().state = 0);
+    h.press(pad::BACK);
+    assert_eq!(handle.with(|c| c.settings.car_handle), Some(7));
+    handle.clear();
 }

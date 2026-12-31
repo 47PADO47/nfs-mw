@@ -125,7 +125,7 @@ impl Window {
             let when = if clip { When::Later } else { When::Now };
             builder.table((Kind::Window, when), (SLOTS, variants::used_slot), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, false, store, clip, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, false, store, clip, None, cache.as_ref())
             })
         });
     }
@@ -192,8 +192,8 @@ impl Window {
                 bound_face = Some(face);
             }
             if bound_mesh != Some(cmd.mesh) {
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0, mesh.geometry.vertices());
+                pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                 bound_mesh = Some(cmd.mesh);
             }
             pass.draw_indexed(

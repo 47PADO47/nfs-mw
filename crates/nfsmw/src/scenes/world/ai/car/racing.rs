@@ -9,6 +9,83 @@ use crate::scenes::world::ai::racer::RacerState;
 use crate::scenes::world::ai::racers::RaceDriving;
 
 impl crate::scenes::world::ai::TrafficWorld {
+    /// Use the normal traffic-aware cruise controller until the rolling start.
+    /// Seed its road cursor once. A requested neighboring lane can be clipped
+    /// to the same lane on a narrow road. The car itself is never repositioned.
+    pub(in crate::scenes::world) fn pace_road_driver(
+        &mut self,
+        id: usize,
+        leg: usize,
+        speed: f32,
+        line_up: Option<(Vec3, Vec3)>,
+    ) -> Option<()> {
+        let car = self.cars.iter_mut().find(|c| c.racer_id() == Some(id))?;
+        let at = car.race_position();
+        let Role::Racer(racer) = &mut car.role else { return None };
+        racer.set_goal(None);
+        // The idle cruise governor can take several seconds to accelerate
+        // away from walking pace. Seed only its request, never the body.
+        racer.roll_from_grid(speed);
+        racer.set_cruise_speed(speed);
+        if let Some((player, forward)) = line_up {
+            let route = racer.route.as_ref()?;
+            let net = &self.network;
+            let _ = super::super::racer_route::follow_route((net, &self.index), route, leg, &mut car.nav, at, false);
+            let side = blackbox_roads::right_of(forward);
+            let sign = if (at - player).dot(side) >= 0. { 1. } else { -1. };
+            let target = car.nav.position + side * ((player - car.nav.position).dot(side) + 3.6 * sign);
+            let _ = car.nav.snap_offset_at(net, target);
+        }
+        Some(())
+    }
+
+    /// Explicit placement for an open-road driver. Keep the existing car,
+    /// hardware and race plan, including its remaining nitrous.
+    pub(in crate::scenes::world) fn place_road_driver(
+        &mut self,
+        id: usize,
+        at: Vec3,
+        forward: Vec3,
+        ground: &crate::scenes::world::drive::WorldGround<'_>,
+    ) -> bool {
+        use crate::scenes::world::{road::Spawn, space};
+        let Some(car) = self.cars.iter_mut().find(|c| c.racer_id() == Some(id)) else { return false };
+        let Role::Racer(racer) = &mut car.role else { return false };
+        if racer.held || racer.human.is_some() || car.sim.reset_collision_active() {
+            return false;
+        }
+        let facing = space::to_render(forward.to_array());
+        let spot = Spawn { position: space::to_render(at.to_array()), heading: facing.y.atan2(facing.x) };
+        if car.stand_in.active {
+            car.sim.place_kinematic(at, forward, 0.);
+            car.stand_in = Default::default();
+            car.stand_in.active = true;
+        } else if !car.sim.place_moving(ground, spot, 0.) {
+            return false;
+        }
+        car.sim.begin_reset_collision_grace();
+        car.nav.init_at_point(&self.network, &self.index, at, forward, true);
+        car.nav.enable_trail(&self.network);
+        racer.reset = Default::default();
+        racer.after_reset();
+        car.driver.reset();
+        car.controls = Default::default();
+        car.previous = car.sim.pose();
+        car.current = car.previous;
+        car.tail_trails.clear();
+        car.target = at + forward * 20.;
+        car.speed = 0.;
+        car.airborne = 0.;
+        car.idle = 0.;
+        true
+    }
+
+    /// Last physics contact for optional road-run diagnostics, excluding inactive stand-ins.
+    pub(in crate::scenes::world) fn race_step(&self, id: usize) -> Option<&crate::scenes::world::drive::StepMemo> {
+        let car = self.cars.iter().find(|car| car.racer_id() == Some(id) && car.race_uses_physics())?;
+        Some(car.sim.step_memo())
+    }
+
     /// Only a physical racer can report a contact from this step. Stand-ins retain an inactive car.
     pub(in crate::scenes::world) fn drag_crashes(&self) -> impl Iterator<Item = usize> + '_ {
         self.cars.iter().filter(|car| car.race_uses_physics() && car.sim.drag_crash()).filter_map(AiCar::racer_id)

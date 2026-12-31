@@ -13,8 +13,7 @@ use crate::settings::hud;
 use crate::settings::net;
 use crate::settings::{
     BikeClass, BikeSteering, BrakeFingers, CameraMode, ClutchFingers, HudLayout, MinimapMode, Percent, PostAa,
-    PostTonemap, RadioHudStyle, RenderScale, RendererKind, RidingStyle, Settings, SpeedUnits, Transmission, UiStyle,
-    parse_bool,
+    RadioHudStyle, RenderScale, RendererKind, RidingStyle, Settings, SpeedUnits, Transmission, UiStyle, parse_bool,
 };
 
 /// The text for `get <key>`, or an error naming the valid keys.
@@ -118,7 +117,6 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
         "motion_blur_style" => settings.blur_style().to_string().to_lowercase(),
         "motion_blur_modern" => settings.modern_blur.strength.to_string(),
         "grading_strength" => settings.grading_strength.to_string(),
-        "post_tonemap" => settings.post_tonemap.to_string(),
         "auto_exposure" => on_off(settings.appearance.auto_exposure).to_owned(),
         "physical_bloom" => (settings.appearance.optics.physical_bloom * 100.0).round().to_string(),
         "sun_glare" => (settings.appearance.optics.sun_glare * 100.0).round().to_string(),
@@ -130,6 +128,8 @@ pub fn get(settings: &Settings, key: &str) -> Result<String, String> {
             settings.colour_strength().map_or_else(|| "none".to_owned(), |v| (v * 100.0).round().to_string())
         }
         "brighter_nights" => on_off(settings.appearance.colour.brighter_nights).to_owned(),
+        "highlight_roll_off" => on_off(settings.appearance.colour.highlight_roll_off).to_owned(),
+        "layered_car_paint" => on_off(settings.appearance.lighting.layered_paint).to_owned(),
         "post_aa" => settings.post_aa.to_string(),
         "visual_treatment" => settings.visual_treatment.to_string(),
         "reflections" => settings.reflections.to_string(),
@@ -283,7 +283,6 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         }
         "motion_blur_strength" => settings.motion_blur_strength = crate::settings::motion_blur::parse_strength(value)?,
         "grading_strength" => settings.grading_strength = crate::settings::grading::parse_strength(value)?,
-        "post_tonemap" => settings.post_tonemap = PostTonemap::from_str(value)?,
         "auto_exposure" => settings.appearance.auto_exposure = parse_bool(value)?,
         "physical_bloom" => settings.appearance.optics.physical_bloom = value.parse::<Percent>()?.amplitude(),
         "sun_glare" => settings.appearance.optics.sun_glare = value.parse::<Percent>()?.amplitude(),
@@ -293,6 +292,8 @@ pub fn set(settings: &mut Settings, key: &str, value: &str) -> Result<String, St
         "colour_look" => settings.select_colour_look(value.parse()?),
         "colour_look_strength" => settings.set_colour_strength(value.parse::<Percent>()?.amplitude()),
         "brighter_nights" => settings.appearance.colour.brighter_nights = parse_bool(value)?,
+        "highlight_roll_off" => settings.appearance.colour.highlight_roll_off = parse_bool(value)?,
+        "layered_car_paint" => settings.appearance.lighting.layered_paint = parse_bool(value)?,
         "post_aa" => settings.post_aa = PostAa::from_str(value)?,
         "visual_treatment" => settings.visual_treatment = value.parse()?,
         "reflections" => settings.reflections = value.parse()?,
@@ -407,7 +408,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "car_shading" => "<simple|glossy|original|original-unshadowed>",
         "smoke_quality" => "<standard|high>",
         "weather" => "<original|continuous|clear|cloudy|overcast|light_rain|heavy_rain|storm|fog>",
-        "rain_style" => "<original|current|new>",
+        "rain_style" => "<original|enhanced>",
         "smoke_color_mode" => "<off|solid|rainbow|speed|slip>",
         "smoke_color" => "<red|orange|yellow|green|cyan|blue|purple|pink|#rrggbb>",
         "spark_style" => "<original-pc|restored-experimental|enhanced>",
@@ -424,12 +425,11 @@ fn syntax(key: &str) -> Option<&'static str> {
         "clutch_fingers" => "<2|4>",
         "bike_steering" | "bike-steering" => "<arcade|reference>",
         "radio_hud" | "radio-hud" => "<ea_trax|custom> (alias of ui_style)",
-        "post_tonemap" => "<off|aces>",
         "auto_exposure" => "<on|off>",
         "physical_bloom" => "<0..100>",
         "sun_glare" | "film_grain" | "lens_bend" | "colour_fringe" | "colour_look_strength" => "<0..100>",
         "colour_look" => "<original|subtle|untouched|natural|modern|film>",
-        "brighter_nights" => "<on|off>",
+        "brighter_nights" | "highlight_roll_off" | "layered_car_paint" => "<on|off>",
         "post_aa" => "<off|fxaa|smaa|taa>",
         "visual_treatment" => "<off|low|high>",
         "reflections" => "<off|low|medium|high>",

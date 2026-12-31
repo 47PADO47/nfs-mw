@@ -81,6 +81,7 @@ impl WorldScene {
         options: RaceOptions,
         course: Option<Course>,
     ) -> Result<String, String> {
+        self.yield_to_grid();
         // A new race takes the screen from the fade of the scene before it.
         self.screen_fade.clear();
         if self.race.is_some() {
@@ -190,7 +191,8 @@ impl WorldScene {
         self.view = View::Chase;
         let previous_traffic = self.traffic_manual;
         let drag = race.race_type == Some(RaceType::Drag);
-        let cars = match drag {
+        let trial = self.begin_trial(&race, &options, &prepared.course, plan.len());
+        let cars = match drag || trial.is_some() {
             true => 0,
             // Event percentages scale the manager's density, not its actor cap.
             false => previous_traffic.unwrap_or(self.traffic_setting.cars as usize),
@@ -198,7 +200,7 @@ impl WorldScene {
         self.traffic_manual = Some(cars);
         // The police stay out at the start and may join later; none do in a race without them (`heat.rs`). A split-screen
         // race has no police (`docs/specs/split-screen.md`).
-        let police = match split.is_some() && coop.is_none() {
+        let police = match trial.is_some() || (split.is_some() && coop.is_none()) {
             true => Police::CallOff,
             false => heat::police_of(options.heat, p.pursuit_race, p.cops_in_race),
         };
@@ -239,8 +241,9 @@ impl WorldScene {
         if options.career {
             self.apply_career_environment(&race.story);
         }
-        self.wear_race_sky(options.time, options.weather);
+        self.wear_race_sky(options.time, options.weather, trial.is_some());
         self.race = Some(RaceSession {
+            trial,
             event: crate::career::race_event_id(&race),
             map: crate::hud::MapSource::of_race(
                 &crate::career::race_event_id(&race),

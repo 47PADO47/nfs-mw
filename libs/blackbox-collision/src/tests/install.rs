@@ -138,7 +138,7 @@ fn real_install_bounds() {
     // Car bounds are keyed by the AttribSys hash of the car type name.
     let m3 = crate::find_bounds(&cars, vlt_hash("BMWM3GTR")).expect("BMWM3GTR");
     assert_eq!(m3.nodes.len(), 10);
-    assert_eq!(m3.root().half_dimensions, [0.938, 0.621, 2.271]);
+    assert_eq!(m3.root().half_dimensions, [938.0, 621.0, 2271.0].map(|mm| mm * 0.001));
     assert_eq!((m3.root().shape(), m3.children(m3.root()).len()), (Shape::Box, 9));
     assert_eq!(m3.point_clouds.iter().map(Vec::len).collect::<Vec<_>>(), [16]);
     let spheres = m3.nodes.iter().filter(|n| n.shape() == Shape::Sphere).count();

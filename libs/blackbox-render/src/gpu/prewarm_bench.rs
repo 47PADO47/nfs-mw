@@ -20,7 +20,6 @@ fn settings(caps: &Capabilities) -> GraphicsSettings {
     GraphicsSettings {
         post: PostSettings {
             colour_treatment: 1.0,
-            tonemap: Tonemap::Aces,
             physical_bloom: 0.5,
             antialiasing: Antialiasing::Smaa,
             ..PostSettings::default()

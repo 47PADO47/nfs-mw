@@ -51,8 +51,14 @@ impl WorldScene {
                 }
             });
         session.result = Some(RaceResult { drag_loss, place, racers, time: me.time });
-        if let (true, Some(time), false) =
-            (me.finished, me.time, session.kind == nfsmw_data::gameplay::RaceType::SpeedTrap)
+        if let Some(trial) = &mut session.trial
+            && let Some(time) = me.time.filter(|_| me.finished)
+        {
+            trial.finish(time);
+        }
+        if session.trial.is_none()
+            && session.kind != nfsmw_data::gameplay::RaceType::SpeedTrap
+            && let Some(time) = me.time.filter(|_| me.finished)
         {
             crate::frontend::custom_race::records::note_time(&session.event, time);
             crate::frontend::custom_race::records::note_lap(&session.event, time - session.lap_mark);
@@ -62,14 +68,16 @@ impl WorldScene {
             crate::frontend::custom_race::records::note_run(&session.event, average, stats.top_speed * 3.6);
         }
         // Winning capture: the photo opens on the finish frame. Losses retain the Lua race-over interval.
-        let photo = me.finished && place == 1 && session.challenge.is_none();
+        let photo = me.finished && place == 1 && session.challenge.is_none() && session.trial.is_none();
         let left = match (photo, drag_loss) {
             (true, _) => 0.0,
             (_, Some(DragLoss::Totalled)) => TOTALLED_SECS,
             _ => RACE_OVER_SECS,
         };
         session.stage = Stage::Results { left };
-        if let Some(paid) = self.palmont_race_finished(session) {
+        if session.trial.is_none()
+            && let Some(paid) = self.palmont_race_finished(session)
+        {
             session.cash_value = paid as f32;
         }
         self.note_race_outcome(session);
@@ -98,6 +106,9 @@ impl WorldScene {
                     state.set_goal(None);
                 }
             }
+        }
+        if session.trial.is_some() {
+            return;
         }
         if session.options.career {
             // A co-op race credits the career with the best human place; the result card keeps player 1's own.

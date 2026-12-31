@@ -16,8 +16,8 @@ pub(super) struct Parameters {
     strengths: [f32; 4],
     black_curve: [f32; 4],
     colour_curve: [f32; 4],
-    /// `x` is the exposure of the fused tone mapping, `y` the brightness, `z` the fused vignette.
-    tonemap: [f32; 4],
+    /// `x` is 1 with the highlight roll-off, `y` the brightness, `z` the fused vignette.
+    finish: [f32; 4],
 }
 
 /// The loaded profile with the settings' parameter replacements: the grade a look blends from.
@@ -33,7 +33,7 @@ fn parameters(settings: &PostSettings, graded: Option<&ColourTreatment>) -> Para
         strengths: [0.0; 4],
         black_curve: [0.0; 4],
         colour_curve: [0.0; 4],
-        tonemap: [0.0, 1.0, 0.0, 0.0],
+        finish: [f32::from(settings.treatment_roll_off), 1.0, 0.0, 0.0],
     };
     let Some(p) = graded.copied() else { return out };
     out.tint[..3].copy_from_slice(&p.tint);
@@ -54,13 +54,10 @@ pub(super) struct Composite {
     /// The settings and the loaded profile the parameters were made from, for a new look (`set_look`).
     settings: PostSettings,
     profile: Option<ColourTreatment>,
-    /// Per output format and whether the tone mapping is fused into the draw.
-    pipelines: HashMap<(wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
+    pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     /// Bind groups per (input, blur) view pair. The gain map never changes for one composite (a new profile
     /// builds a new one), and the sampler and parameter buffer are fixed, so a steady frame makes none.
     bind_groups: BindCache<wgpu::TextureView, wgpu::BindGroup>,
-    /// The exposure of the tone mapping run as part of the draw, when the next pass of the chain was fused in.
-    tonemap: Option<f32>,
     /// Used by the pipeline built per output format.
     cache: Option<wgpu::PipelineCache>,
 }
@@ -135,7 +132,6 @@ impl Composite {
             profile: profile.copied(),
             pipelines: HashMap::new(),
             bind_groups: BindCache::default(),
-            tonemap: None,
             cache: cache.cloned(),
         }
     }
@@ -146,28 +142,20 @@ impl Composite {
     }
 
     /// Grade with the loaded profile blended towards `look` from the next draw on, multiplying the graded colour by its
-    /// brightness; the HDR flag and the fused tone mapping stay. Returns the grade's luminance weights, `None` without a
+    /// brightness; the HDR flag stays. Returns the grade's luminance weights, `None` without a
     /// profile.
     pub(super) fn set_look(&mut self, look: &blackbox_gfx::ColourLook) -> Option<[f32; 3]> {
         let graded = look.grade(base(&self.settings, self.profile?));
-        let (hdr, exposure) = (self.params.tint[3], self.params.tonemap[0]);
+        let hdr = self.params.tint[3];
         self.params = parameters(&self.settings, Some(&graded));
         self.params.tint[3] = hdr;
-        self.params.tonemap[0] = exposure;
-        self.params.tonemap[1] = look.brightness;
+        self.params.finish[1] = look.brightness;
         Some(graded.luminance)
     }
 
-    /// Run the tone mapping with `exposure` as part of the next draw (`None`: not at all).
-    pub(super) fn set_tonemap(&mut self, exposure: Option<f32>) {
-        self.tonemap = exposure;
-        self.params.tonemap[0] = exposure.unwrap_or(0.0);
-    }
-
-    /// Only the plain treatment entry point includes the optional vignette.
-    pub(super) fn set_vignette(&mut self, intensity: f32) -> bool {
-        self.params.tonemap[2] = intensity;
-        self.tonemap.is_none()
+    /// Darken the edges as part of the next draw (0: not at all).
+    pub(super) fn set_vignette(&mut self, intensity: f32) {
+        self.params.finish[2] = intensity;
     }
 
     pub(super) fn draw(
@@ -192,12 +180,7 @@ impl Composite {
                 ],
             })
         });
-        let fused = self.tonemap.is_some();
-        let entry = match fused {
-            true => "fs_main_tonemap",
-            false => "fs_main",
-        };
-        let pipeline = self.pipelines.entry((io.output_format, fused)).or_insert_with(|| {
+        let pipeline = self.pipelines.entry(io.output_format).or_insert_with(|| {
             blackbox_gpu_passes::compile::render(
                 ctx.device,
                 &wgpu::RenderPipelineDescriptor {
@@ -214,7 +197,7 @@ impl Composite {
                     multisample: Default::default(),
                     fragment: Some(wgpu::FragmentState {
                         module: &self.shader,
-                        entry_point: Some(entry),
+                        entry_point: Some("fs_main"),
                         compilation_options: Default::default(),
                         targets: &[Some(wgpu::ColorTargetState {
                             format: io.output_format,

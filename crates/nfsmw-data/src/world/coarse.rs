@@ -192,11 +192,11 @@ fn finer(rest: &LeftOut, textures: &[Texture], path: &Arc<Path>) -> Option<Finer
     Some(FinerLevels::of(rest, format, path))
 }
 
-/// A section's bytes without its texture packs, and where the packs are in the file.
+/// A section's bytes without its texture pixels, and where the packs are in the file.
 pub(super) type Unpacked = (Vec<u8>, Vec<std::ops::Range<u64>>);
 
-/// The section's bytes with each of its texture packs replaced by padding that keeps the alignment of what follows. `None` when the top
-/// level holds a compressed blob or a pack of compressed textures.
+/// Replace each plain pack by its info chunk and padding, preserving scroll records and the alignment of
+/// subsequent chunks. The separate animation packs stay intact. Compressed sections need a whole read.
 pub(super) fn without_packs<F: Read + Seek>(file: &mut F, section: &StreamingSection) -> Result<Option<Unpacked>> {
     let (base, len) = (u64::from(section.file_offset), u64::from(section.size));
     let (mut bytes, mut packs) = (Vec::new(), Vec::new());
@@ -212,11 +212,13 @@ pub(super) fn without_packs<F: Read + Seek>(file: &mut F, section: &StreamingSec
         }
         let whole = (HEADER + size).min(len - at);
         if id == blackbox_chunk::ids::TEXTURE_PACK && whole == HEADER + size {
-            if holds_compressed(file, base + at + HEADER, size)? {
+            let Some(info) = plain_info(file, base + at + HEADER, size)? else {
                 return Ok(None);
-            }
+            };
             packs.push(base + at..base + at + whole);
-            let padding = size % SECTION_ALIGN;
+            // The padding header takes the place of the outer pack header.
+            let padding = (size - info.len() as u64) % SECTION_ALIGN;
+            bytes.extend_from_slice(&info);
             bytes.extend_from_slice(&0u32.to_le_bytes());
             bytes.extend_from_slice(&(padding as u32).to_le_bytes());
             bytes.resize(bytes.len() + padding as usize, 0);
@@ -243,7 +245,7 @@ pub(super) fn stored_plain<F: Read + Seek>(file: &mut F, range: std::ops::Range<
         let id = u32::from_le_bytes(header[..4].try_into().expect("four bytes"));
         let size = u64::from(u32::from_le_bytes(header[4..].try_into().expect("four bytes")));
         let pack = id == blackbox_chunk::ids::TEXTURE_PACK;
-        if id == blackbox_chunk::BARE_JDLZ_ID || (pack && holds_compressed(file, at + HEADER, size)?) {
+        if id == blackbox_chunk::BARE_JDLZ_ID || (pack && plain_info(file, at + HEADER, size)?.is_none()) {
             return Ok(false);
         }
         at += HEADER + size;
@@ -251,8 +253,8 @@ pub(super) fn stored_plain<F: Read + Seek>(file: &mut F, range: std::ops::Range<
     Ok(true)
 }
 
-/// Whether the texture pack with its payload at `at` stores its textures compressed one by one.
-fn holds_compressed<F: Read + Seek>(file: &mut F, at: u64, size: u64) -> Result<bool> {
+/// The info chunk (header included) already needed to distinguish plain and compressed packs.
+fn plain_info<F: Read + Seek>(file: &mut F, at: u64, size: u64) -> Result<Option<Vec<u8>>> {
     let mut pos = at;
     while pos + HEADER <= at + size {
         file.seek(SeekFrom::Start(pos))?;
@@ -260,15 +262,21 @@ fn holds_compressed<F: Read + Seek>(file: &mut F, at: u64, size: u64) -> Result<
         file.read_exact(&mut header)?;
         let id = u32::from_le_bytes(header[..4].try_into().expect("four bytes"));
         let len = u32::from_le_bytes(header[4..].try_into().expect("four bytes"));
+        if pos + HEADER + u64::from(len) > at + size {
+            return Ok(None);
+        }
         if id == blackbox_chunk::ids::TEXTURE_PACK_INFO {
-            let mut info = vec![0; len as usize];
-            file.read_exact(&mut info)?;
+            let mut info = vec![0; header.len() + len as usize];
+            info[..header.len()].copy_from_slice(&header);
+            let payload = &mut info[header.len()..];
+            file.read_exact(payload)?;
             let entries = blackbox_chunk::ids::TEXTURE_PACK_INFO_ENTRIES;
-            return Ok(blackbox_chunk::chunks(&info).filter_map(Result::ok).any(|chunk| chunk.id == entries));
+            let compressed = blackbox_chunk::chunks(payload).filter_map(Result::ok).any(|chunk| chunk.id == entries);
+            return Ok((!compressed).then_some(info));
         }
         pos += HEADER + u64::from(len);
     }
-    Ok(false)
+    Ok(None)
 }
 
 #[cfg(test)]

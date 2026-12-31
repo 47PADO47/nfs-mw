@@ -54,6 +54,7 @@ fn the_other_rows_are_always_enabled() {
                         | Setting::Renderer(_)
                         | Setting::Graphics(_)
                         | Setting::Page(_)
+                        | Setting::ForgetMusic
                         | Setting::Autosave
                 ) {
                     assert!(row.setting.enabled(&s), "{:?}", row.setting);

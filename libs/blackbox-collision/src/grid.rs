@@ -52,6 +52,8 @@ pub struct Grid {
     pub rows: u32,
     pub cols: u32,
     nodes: Vec<Option<GridNode>>,
+    /// Fixed world objects registered from the metadata, independent of streamed packs.
+    pub track_boxes: Vec<crate::TrackBox>,
 }
 
 impl Grid {
@@ -69,7 +71,14 @@ impl Grid {
             .checked_mul(cols)
             .filter(|&n| n <= 1 << 20)
             .ok_or_else(|| malformed("collision grid", format!("{rows} x {cols} cells")))?;
-        let mut grid = Self { min: h.vec3(0)?, edge: h.f32(0x10)?, rows, cols, nodes: vec![None; cells as usize] };
+        let mut grid = Self {
+            min: h.vec3(0)?,
+            edge: h.f32(0x10)?,
+            rows,
+            cols,
+            track_boxes: Vec::new(),
+            nodes: vec![None; cells as usize],
+        };
 
         if let Some(rec) = cdat.record(tag4(b"CGcn"))? {
             let r = Reader::new(rec.data, "collision grid nodes");
@@ -106,7 +115,7 @@ impl Grid {
     /// metres from `min` (x and z). Fill it with [`Grid::add`] and empty it of a pack with [`Grid::remove_section`].
     pub fn empty(min: [f32; 2], edge: f32, rows: u32, cols: u32) -> Self {
         let cells = (rows as usize * cols as usize).min(1 << 20);
-        Self { min: [min[0], 0.0, min[1]], edge, rows, cols, nodes: vec![None; cells] }
+        Self { min: [min[0], 0.0, min[1]], edge, rows, cols, track_boxes: Vec::new(), nodes: vec![None; cells] }
     }
 
     /// The same grid with whole cells added on every side until it covers the xz box `low`-`high`; what it lists stays where
@@ -124,6 +133,7 @@ impl Grid {
         }
         let min = [self.min[0] - left as f32 * self.edge, self.min[2] - down as f32 * self.edge];
         let mut grid = Self::empty(min, self.edge, rows, cols);
+        grid.track_boxes.clone_from(&self.track_boxes);
         for node in self.nodes.iter().flatten() {
             let (row, col) = (u32::from(node.index) / self.cols, u32::from(node.index) % self.cols);
             let at = grid.node_index(row + down, col + left);
@@ -171,7 +181,12 @@ impl Grid {
 
     /// The grid in `data` (the world metadata file), if it has one.
     pub fn read(data: &[u8]) -> Result<Option<Self>> {
-        blackbox_chunk::find(data, ids::CARP_WGRID).map(|c| Self::from_chunk(&c)).transpose()
+        let Some(chunk) = blackbox_chunk::find(data, ids::CARP_WGRID) else { return Ok(None) };
+        let mut grid = Self::from_chunk(&chunk)?;
+        for chunk in blackbox_chunk::find_all(data, ids::TRACK_OBB) {
+            grid.track_boxes.extend(crate::TrackBox::parse(chunk.aligned_payload(PACK_ALIGN))?);
+        }
+        Ok(Some(grid))
     }
 
     pub fn node(&self, index: usize) -> Option<&GridNode> {

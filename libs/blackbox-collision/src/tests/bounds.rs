@@ -68,14 +68,15 @@ fn parses_a_bounds_set() {
     assert_eq!(set.nodes.len(), 3);
     let root = set.root();
     assert_eq!(root.shape(), Shape::Box);
-    assert_eq!(root.half_dimensions, [0.9, 0.6, 2.2]);
+    let metres = |millimetres: f32| millimetres * 0.001;
+    assert_eq!(root.half_dimensions, [900.0, 600.0, 2200.0].map(metres));
     assert_eq!(root.orientation, [0.0, 0.0, 0.0, 1.0]);
     assert_eq!((root.child_count, root.first_child, root.point_cloud), (2, 1, None));
     let kids = set.children(root);
     assert_eq!(kids.len(), 2);
     assert_eq!(kids[0].shape(), Shape::Sphere);
-    assert_eq!(kids[0].position, [0.5, -0.4, 2.0]);
-    assert_eq!(kids[0].pivot, [0.6, -0.3, 2.1]);
+    assert_eq!(kids[0].position, [500.0, -400.0, 2000.0].map(metres));
+    assert_eq!(kids[0].pivot, [600.0, -300.0, 2100.0].map(metres));
     assert_eq!((kids[0].radius, kids[0].surface), (0.3, 0x99));
     assert_eq!(kids[1].point_cloud, Some(0));
     assert_eq!(kids[1].flags & f::MESH_VS_GROUND, f::MESH_VS_GROUND);

@@ -31,7 +31,7 @@ use crate::frontend::options::Setting;
 use crate::{
     app::{FrameSet, Host},
     input::{MouseCapture, UiFocus},
-    settings::{PostAa, PostTonemap, Settings},
+    settings::{PostAa, Settings},
 };
 use bevy_app::{App, PreUpdate, Update};
 use bevy_ecs::prelude::*;

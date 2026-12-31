@@ -1,5 +1,6 @@
 //! Runtime rigid body for an original scenery placement.
 
+use blackbox_collision::ground_reference::GroundReferenceCache;
 use blackbox_collision::{BodyGeometry, BodyPrimitive, BoundsSet, GeometryOptions};
 use blackbox_scenery::ObjectSpawner;
 use blackbox_vehicle::rigid_body::{BodyState, Obb, RigidBody};
@@ -14,15 +15,61 @@ use crate::scenes::world::{
 pub(super) struct PropBody {
     pub rigid: RigidBody,
     pub geometry: BodyGeometry,
+    pub trigger_half: Vec3,
     pub attached: bool,
     pub moved: bool,
     pub previous: (Vec3, Quat),
     pub lifetime: super::lifetime::Lifetime,
     pub object_contact: bool,
+    /// Allocated only for loose bodies that actually meet the world.
+    pub terrain: Option<Box<GroundReferenceCache>>,
     initial: RigidBody,
     /// Original visual matrix, including any model scale/quantization.
     visual: Mat4,
     inverse_initial: Mat4,
+}
+
+/// A centre marker may be internal and therefore absent from the physical primitives.
+fn centre_of_gravity(bounds: &BoundsSet, root: usize, geometry: &BodyGeometry) -> Vec3 {
+    const CENTRE_MARKER: u32 = 0x28b0_bb8d;
+    bounds
+        .children(&bounds.nodes[root])
+        .iter()
+        .find(|child| child.name_hash == CENTRE_MARKER)
+        .map_or_else(|| geometry.centre_of_gravity(), |child| Vec3::from_array(child.position))
+}
+
+/// The trigger and then the body each store a quaternion from the incoming matrix.
+/// See the activation measurements in docs/specs/prop-attributes.md.
+fn placement_rotation(authored: Quat) -> Quat {
+    if !authored.is_normalized() {
+        return authored.normalize();
+    }
+    let trigger = stored_rotation(Mat3::from_quat(authored));
+    stored_rotation(Mat3::from_quat(trigger))
+}
+
+fn stored_rotation(m: Mat3) -> Quat {
+    let (x, y, z) = (m.x_axis, m.y_axis, m.z_axis);
+    let trace = y.y + z.z + x.x;
+    if trace > 0.0 {
+        let root = (1.0 + trace).sqrt();
+        let v = Vec3::new(y.z - z.y, z.x - x.z, x.y - y.x) * (0.5 / root);
+        return Quat::from_xyzw(v.x, v.y, v.z, 0.5 * root);
+    }
+    let mut i = usize::from(y.y > x.x);
+    if z.z > m.col(i)[i] {
+        i = 2;
+    }
+    let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+    let root = (m.col(i)[i] - (m.col(j)[j] + m.col(k)[k]) + 1.0).sqrt();
+    let scale = 0.5 / root;
+    let mut v = Vec3::ZERO;
+    v[i] = 0.5 * root;
+    v[j] = (m.col(i)[j] + m.col(j)[i]) * scale;
+    v[k] = (m.col(i)[k] + m.col(k)[i]) * scale;
+    let w = (m.col(j)[k] - m.col(k)[j]) * scale;
+    Quat::from_xyzw(v.x, v.y, v.z, w)
 }
 
 impl PropBody {
@@ -46,13 +93,15 @@ impl PropBody {
             },
         )?;
         let mut rigid = RigidBody::new(spec.mass, half, spec.tensor_scale, spec.body);
-        rigid.place(pose.0, pose.1);
-        rigid.set_cog(geometry.centre_of_gravity());
+        rigid.place_with_stored_rotation(pose.0, pose.1);
+        rigid.set_cog(centre_of_gravity(bounds, root, &geometry));
         let pose = (rigid.position, rigid.orientation);
         Some(Self {
+            terrain: None,
             initial: rigid.clone(),
             rigid,
             geometry,
+            trigger_half: half,
             attached: false,
             moved: true,
             previous: pose,
@@ -84,17 +133,18 @@ impl PropBody {
         let axis = Vec3::new(orientation.x, orientation.y, orientation.z);
         let cross = 2.0 * axis.cross(pivot);
         let offset = pivot + orientation.w * cross + axis.cross(cross);
-        let orientation = orientation.normalize();
-        rigid.place(position + offset, orientation);
-        // The original uses volume-weighted object primitives unless a centre marker is present.
-        rigid.set_cog(geometry.centre_of_gravity());
+        let orientation = placement_rotation(orientation);
+        rigid.place_with_stored_rotation(position + offset, orientation);
+        rigid.set_cog(centre_of_gravity(bounds, 0, &geometry));
         rigid.state = BodyState::Asleep;
         let previous = (rigid.position, rigid.orientation);
         let inverse_initial = pose_matrix(previous).inverse();
         Some(Self {
+            terrain: None,
             initial: rigid.clone(),
             rigid,
             geometry,
+            trigger_half: Vec3::from_array(root.half_dimensions),
             attached: spec.detach_impulse != 0.0,
             moved: false,
             previous,
@@ -131,6 +181,7 @@ impl PropBody {
     }
 
     pub fn restore(&mut self, spec: &PropDynamics) {
+        self.terrain = None;
         self.rigid = self.initial.clone();
         self.rigid.state = blackbox_vehicle::rigid_body::BodyState::Asleep;
         self.previous = (self.rigid.position, self.rigid.orientation);

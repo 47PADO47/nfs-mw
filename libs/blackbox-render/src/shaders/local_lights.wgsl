@@ -54,7 +54,8 @@ fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
 }
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
-    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0)).diffuse;
+    let local=local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0));
+    return local.diffuse+0.7*local.pool;
 }
 
 // Dielectric GGX directional response, with correlated Smith visibility and Schlick Fresnel.
@@ -80,10 +81,31 @@ fn world_highlight(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,alpha2:f32)->f32 {
 // uses `normal` and `power`, `glint` (skipped when `glint_power` is 0) uses `glint_normal`; all share each light's cone,
 // attenuation and shadow visibility (looked up along `normal`). `size` > 0 (car paint) gives each emitter that radius
 // in metres, so its mirror image grows as it nears, and leaves the glint brighter before it is compressed.
-struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
+// Model the illuminated area below each rear lens in metres. A spotlight's angular cutoff
+// otherwise cuts a short, almost straight line across the asphalt behind the bumper.
+fn rear_pool(along: f32, distance2: f32, drop: f32) -> f32 {
+    let across2 = max(0.0, distance2 - along * along);
+    // Higher lamps reach the ground nearer the bumper. Leave the emitter in place
+    // so the wet reflection continues to follow the lens.
+    let depth = along + 0.58 * smoothstep(0.64, 1.15, drop);
+    let width = 1.05 + 0.39 * max(depth, 0.0);
+    let side = exp2(-0.88 * across2 / (width * width));
+    let front = smoothstep(-0.82, 1.12, depth - 0.16 * across2);
+    return 1.48 * side * front;
+}
+
+// `pool` is the light under a car on whatever lies below or beside it. It wants an even receiver (`pool_albedo`). `returned`
+// is what the car itself catches of it.
+struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32>, returned:vec3<f32>, pool:vec3<f32> };
+
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
-    var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    return surface_lights(world,normal,view,power,glint_normal,glint_power,alpha2,size,wet,false);
+}
+
+fn surface_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
+    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>,glossy:bool)->LocalLights {
+    var result=LocalLights();
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
     let glinting=shiny && glint_power>0.0;
@@ -109,17 +131,23 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let light=shadow_data.local_positions[i];
         let delta=light.xyz-world; let distance2=dot(delta,delta);
         if distance2<=0.000001 || distance2>=light.w*light.w { continue; }
+        if shadow_data.local_uppers[i].w < -1.5 {
+            let under=underbody_light(i,world,n,v,g,select(vec2(0.0),wet,glinting),glossy);
+            result.pool+=under.pool; result.glint+=under.glint; result.returned+=under.body;
+            continue;
+        }
         let d=sqrt(distance2);
         let l=delta/d;
         let lambert=max(dot(n,l),0.0);
         let facing=dot(-l,shadow_data.local_directions[i].xyz);
         var cone=smoothstep(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w,facing);
+        let beam_mode = shadow_data.local_uppers[i].w;
+        if beam_mode < -0.5 { cone = rear_pool(facing*d, distance2, delta.z); }
         // Only a specular image of the emitter can contribute outside its beam.
         // Do this before the projector profile, half-vector and GGX evaluation.
         let side_min=select(-0.1,-0.7,size>0.0);
         if cone<=0.0 && (!glinting || facing<=side_min) { continue; }
         var spill=0.0;
-        let beam_mode = shadow_data.local_uppers[i].w;
         if beam_mode==2.0 || beam_mode==4.0 {
             // Approximate faint reflected light above a dipped projector at close range.
             // Confine it to diffuse, upright receivers inside the visible cone.
@@ -227,8 +255,12 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     return result;
 }
 
+const RETRO_PAINT = 0u;
+const RETRO_STUD = 1u;
+const RETRO_SHEET = 2u;
+
 // Incident light returned toward the observer by a retroreflective surface.
-fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f32, headlights_only: bool) -> vec3<f32> {
+fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f32, kind: u32) -> vec3<f32> {
     let v = view / max(length(view), 1e-5);
     let nn = normal / max(length(normal), 1e-5);
     var sum = vec3(0.0);
@@ -248,12 +280,23 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
         let d = sqrt(distance2);
         let l = delta / d;
         let along = dot(l, v);
-        if headlights_only && shadow_data.local_uppers[i].w < 0.5 { continue; }
+        let upper = shadow_data.local_uppers[i];
+        if upper.w < -1.5 { continue; }
+        if kind == RETRO_STUD && upper.w < 0.5 { continue; }
+        if kind == RETRO_SHEET && upper.w < 2.5 { continue; }
         if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }
         var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w,
             dot(-l, shadow_data.local_directions[i].xyz));
-        if shadow_data.local_uppers[i].w > 0.5 {
-            cone *= cutoff_gain(-l,shadow_data.local_directions[i].xyz,shadow_data.local_uppers[i]);
+        if upper.w > 0.5 {
+            var profile = cutoff_gain(-l,shadow_data.local_directions[i].xyz,upper);
+            if kind == RETRO_SHEET {
+                // Weak spill above the dipped cutoff reaches overhead panels within the headlamp cone.
+                // The long-throw cutoff plane encodes vertical slope at 3.2 units per radian.
+                // High gantries on a descent can sit 20 degrees above the dipped axis at 40 m.
+                let spill = 0.22 * (1.0 - smoothstep(0.78, 1.94, dot(-l,upper.xyz)));
+                profile = max(profile, spill) * smoothstep(0.12, 0.84, dot(nn,l)) * smoothstep(5.0, 17.0, d);
+            }
+            cone *= profile;
         }
         if cone <= 0.0 { continue; }
         var visibility = 1.0;
@@ -271,4 +314,20 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
       }
     }
     return sum;
+}
+
+// Recover the low bits below the rain finish in TextureVariation::layer_code.
+fn sheet_return(layers: f32, world: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>, ink: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
+    let grade = fract(max(-layers, 0.0) * 8.0);
+    let night = shadow_data.local_options.w;
+    if grade == 0.0 || night <= 0.0 || shadow_data.local_options.x < 0.5 { return vec3(0.0); }
+    let incident = retro_incident(world, normal, eye, 0.0028, RETRO_SHEET);
+    var strength = night * select(0.68, 1.0, grade > 0.2);
+    if shadow_data.wet.x > 0.0 {
+        strength *= 1.0 - 0.16 * shadow_data.wet.x;
+    }
+    // Preserve the print and roll off below white even where the ordinary beam already lights the panel.
+    let gain = 240.0 * incident;
+    let headroom = max(vec3(0.94) - lit, vec3(0.0));
+    return headroom * strength * ink * gain / (1.0 + gain);
 }

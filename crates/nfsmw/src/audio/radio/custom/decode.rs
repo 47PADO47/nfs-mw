@@ -5,8 +5,6 @@
 use std::fs::File;
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-use std::thread;
 
 use kira::Frame;
 use symphonia::core::codecs::CodecParameters;
@@ -20,8 +18,6 @@ use symphonia::core::packet::Packet;
 
 use crate::audio::radio::stream::Block;
 
-/// Blocks the thread may run ahead of playback.
-const AHEAD: usize = 16;
 /// The length of a block in seconds of frames, as the EA Trax blocks are.
 const BLOCK_SECS: f64 = 0.2;
 
@@ -33,50 +29,21 @@ pub struct Tags {
     pub album: Option<String>,
 }
 
-/// A file that opened: its rate, length and tags, and the blocks of its frames.
-pub struct Opened {
-    pub sample_rate: u32,
-    /// The length from the container, when it says.
-    pub length_secs: Option<f32>,
-    pub tags: Tags,
-    pub blocks: Receiver<Block>,
-}
-
-/// What the decoder thread sends back before any block: the file's facts.
-struct Header {
-    sample_rate: u32,
-    length_secs: Option<f32>,
-    tags: Tags,
-}
-
-/// Open `path` and start its decoder. A file that cannot be read, is not audio, or uses an unknown codec is an error
-/// here, before anything plays. The error names the file.
-pub fn open(path: &Path) -> Result<Opened, String> {
-    let (header_tx, header_rx) = sync_channel(1);
-    let (blocks_tx, blocks) = sync_channel(AHEAD);
-    let owned = path.to_path_buf();
-    thread::Builder::new()
-        .name("custom-decoder".into())
-        .spawn(move || run(&owned, &header_tx, &blocks_tx))
-        .map_err(|e| format!("cannot start the decoder: {e}"))?;
-    let header = header_rx.recv().map_err(|_| format!("{}: the decoder stopped", path.display()))??;
-    Ok(Opened { sample_rate: header.sample_rate, length_secs: header.length_secs, tags: header.tags, blocks })
-}
-
-/// The decoder thread: prepare the file, report its header, then send blocks until the end.
-fn run(path: &Path, header: &SyncSender<Result<Header, String>>, blocks: &SyncSender<Block>) {
-    let stream = match Stream::prepare(path) {
-        Ok(stream) => stream,
-        Err(e) => {
-            // The caller may have gone; then there is nobody to tell.
-            let _ = header.send(Err(e));
-            return;
-        }
-    };
-    if header.send(Ok(stream.header())).is_err() {
-        return;
+pub(super) fn probe(path: &Path) -> Result<(Tags, u32, Option<f32>), String> {
+    let mut stream = Stream::prepare(path)?;
+    if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+        let _ = super::wave::supplement(path, &mut stream.tags);
     }
-    stream.play(blocks);
+    Ok((stream.tags, stream.sample_rate, stream.length_secs))
+}
+
+pub(super) fn stream(path: &Path, rate: u32, send: impl FnMut(Block) -> bool) -> Result<(), String> {
+    let stream = Stream::prepare(path)?;
+    if stream.sample_rate != rate {
+        return Err("the sample rate changed since the last scan".into());
+    }
+    stream.play(send);
+    Ok(())
 }
 
 /// A probed file with its decoder, made on the decoder thread (the symphonia objects stay there).
@@ -115,12 +82,8 @@ impl Stream {
         Ok(Self { path: shown, format, decoder, track_id, sample_rate, length_secs, tags, samples: Vec::new() })
     }
 
-    fn header(&self) -> Header {
-        Header { sample_rate: self.sample_rate, length_secs: self.length_secs, tags: self.tags.clone() }
-    }
-
     /// Decode the audio track and send blocks of about `BLOCK_SECS` until the end, an error, or a gone receiver.
-    fn play(mut self, blocks: &SyncSender<Block>) {
+    fn play(mut self, mut send: impl FnMut(Block) -> bool) {
         let target = (f64::from(self.sample_rate) * BLOCK_SECS).ceil() as usize;
         let mut block: Block = Vec::with_capacity(target);
         while let Some(packet) = self.next_packet() {
@@ -141,12 +104,12 @@ impl Stream {
                 continue;
             }
             let full = std::mem::replace(&mut block, Vec::with_capacity(target));
-            if blocks.send(full).is_err() {
+            if !send(full) {
                 return;
             }
         }
         if !block.is_empty() {
-            let _ = blocks.send(block);
+            send(block);
         }
     }
 
@@ -229,18 +192,26 @@ mod tests {
     use super::*;
     use crate::audio::radio::custom::test_files::{folder, write_wav};
 
-    fn drain(opened: &Opened) -> usize {
-        opened.blocks.iter().map(|block| block.len()).sum()
+    fn drain(path: &Path) -> usize {
+        let (_, rate, _) = probe(path).unwrap();
+        let mut frames = 0;
+        stream(path, rate, |block| {
+            frames += block.len();
+            true
+        })
+        .unwrap();
+        frames
     }
 
     #[test]
     fn a_mono_wav_opens_with_its_rate_and_length_and_every_frame_arrives() {
         let dir = folder("decode-mono");
         let path = write_wav(&dir, "mono", 8000, 1, 8000);
-        let opened = open(&path).expect("a WAV opens");
-        assert_eq!(opened.sample_rate, 8000);
-        assert!((opened.length_secs.unwrap() - 1.0).abs() < 1e-3);
-        assert_eq!(drain(&opened), 8000);
+        let (tags, rate, seconds) = probe(&path).expect("a WAV opens");
+        assert_eq!(rate, 8000);
+        assert_eq!(tags, Tags::default());
+        assert!((seconds.unwrap() - 1.0).abs() < 1e-3);
+        assert_eq!(drain(&path), 8000);
         let _ = std::fs::remove_file(path);
     }
 
@@ -248,8 +219,7 @@ mod tests {
     fn a_stereo_wav_keeps_both_channels_as_frames() {
         let dir = folder("decode-stereo");
         let path = write_wav(&dir, "stereo", 22050, 2, 5000);
-        let opened = open(&path).expect("a WAV opens");
-        assert_eq!(drain(&opened), 5000);
+        assert_eq!(drain(&path), 5000);
         let _ = std::fs::remove_file(path);
     }
 
@@ -257,7 +227,7 @@ mod tests {
     fn a_file_that_is_not_audio_is_an_error_that_names_it() {
         let path = std::env::temp_dir().join(format!("nfsmw-custom-decode-{}-junk.wav", std::process::id()));
         std::fs::write(&path, b"this is not audio at all").unwrap();
-        let err = open(&path).err().expect("junk does not open");
+        let err = probe(&path).expect_err("junk does not open");
         assert!(err.contains("junk.wav"), "{err}");
         let _ = std::fs::remove_file(path);
     }
@@ -266,7 +236,7 @@ mod tests {
     fn an_sps_file_that_is_not_a_stream_is_an_error_that_names_it() {
         let path = std::env::temp_dir().join(format!("nfsmw-custom-decode-{}-junk.sps", std::process::id()));
         std::fs::write(&path, b"this is not an EA audio stream").unwrap();
-        let err = open(&path).err().expect("junk does not open");
+        let err = probe(&path).expect_err("junk does not open");
         assert!(err.contains("junk.sps"), "{err}");
         let _ = std::fs::remove_file(path);
     }
@@ -274,7 +244,7 @@ mod tests {
     #[test]
     fn a_missing_file_is_an_error() {
         let path = std::env::temp_dir().join("nfsmw-custom-decode-does-not-exist.mp3");
-        assert!(open(&path).is_err());
+        assert!(probe(&path).is_err());
     }
 
     #[test]

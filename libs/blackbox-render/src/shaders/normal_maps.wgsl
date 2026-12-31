@@ -57,7 +57,7 @@ fn read_material(uv: vec2<f32>, world: vec3<f32>, relief: Parallax) -> MaterialT
     let footprint = max(length(wx), length(wy));
     var gain = vec3(1.0);
     if placed {
-        gain = map_gain(layers, material_sampler, relief.uv, relief.gx, relief.gy) * layer_wear(world, layer_upright(wx, wy), footprint, code);
+        gain = map_gain(layers, material_sampler, relief.uv, relief.gx, relief.gy) * layer_wear(world, layer_upright(wx, wy), footprint, code, layers);
     } else {
         gain = tile_tone(world, footprint, code);
         if tile_stains(code) {
@@ -69,7 +69,17 @@ fn read_material(uv: vec2<f32>, world: vec3<f32>, relief: Parallax) -> MaterialT
 }
 
 // The decals on the material (main view only: a capture is too coarse for them).
-fn material_decals(world: vec3<f32>, colour: vec3<f32>) -> vec3<f32> {
+fn material_decals(world: vec3<f32>, colour: vec3<f32>, tangent: vec3<f32>, binormal: vec3<f32>,
+    n: ptr<function, vec3<f32>>, spec: ptr<function, vec4<f32>>) -> vec3<f32> {
     if globals.fog_range.w > 0.5 || !takes_decals(uv_offset.material.w) { return colour; }
-    return surface_decals(material_sampler, world, dpdx(world), dpdy(world), globals.camera_pos.xyz, exp2(globals.fog_range.z), colour);
+    decal_slope = vec3(0.0);
+    decal_specular = vec2(0.0);
+    let painted = surface_decals(material_sampler, world, dpdx(world), dpdy(world),
+        globals.camera_pos.xyz, exp2(globals.fog_range.z), colour, true);
+    if decal_specular.y > 0.0 {
+        let tilt = vec2(dot(decal_slope, unit(tangent)), dot(decal_slope, unit(binormal)));
+        *n = unit(*n + vec3(tilt, 0.0));
+        *spec = vec4((*spec).rgb * (1.0 - decal_specular.y) + decal_specular.x, (*spec).a);
+    }
+    return painted;
 }

@@ -197,16 +197,24 @@ fn installed_breakers_follow_area_chains_and_fragment_traces_at_every_frame_rate
     let Some(install) = installed() else {
         return;
     };
-    for (engine, minimum) in [("donutshoproofsupport_seq", 6), ("scaffoldsupport_seq", 2), ("gaspumpexplosion_seq", 15)]
-    {
+    // Both awnings share one event script. The tire shop releases a post and two roof sections.
+    for (engine, prefix, minimum) in [
+        ("donutshoproofsupport_seq", "XB_CT_TireShopPost", 3),
+        ("donutshoproofsupport_seq", "XO_DonutShopPost", 8),
+        ("scaffoldsupport_seq", "", 2),
+        ("gaspumpexplosion_seq", "", 15),
+    ] {
         let target = install
             .placed
             .iter()
-            .find(|p| p.prop.as_ref().unwrap().dynamics.as_ref().unwrap().event_sequencer == vlt_hash(engine))
+            .find(|p| {
+                let prop = p.prop.as_ref().unwrap();
+                prop.name.starts_with(prefix) && prop.dynamics.as_ref().unwrap().event_sequencer == vlt_hash(engine)
+            })
             .unwrap();
         let baseline = run(&install, target, 60);
         eprintln!(
-            "{engine}: {} fragments, {} hidden roofs, {} stop words",
+            "{engine} {prefix}: {} fragments, {} hidden roofs, {} stop words",
             baseline.fragments,
             baseline.hidden_roofs,
             baseline.stops.len()

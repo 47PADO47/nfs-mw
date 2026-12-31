@@ -176,7 +176,9 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     var road = RoadShading(0.0, 0.0);
     let road_on = road_surface_on();
     if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
-    tex = vec4(material_decals(in.world,tex.rgb),tex.a);
+    tex = vec4(material_decals(in.world, tex.rgb, in.tangent, in.binormal, &n, &spec_tex),tex.a);
+    let film = scenery_film(in,n,receive_ao);
+    if film.wet > 0.0 { tex = vec4(rain_albedo(tex.rgb,film),tex.a); }
     let l = unit(in.light);
     let v = unit(in.eye);
     let d = dot(n,l);
@@ -223,7 +225,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     reflected *= specular_occlusion(ao,dot(n,v),0.32);
     var surface = 2.0*(tex.rgb*ambient*ao+(tex.rgb*diffuse_light*clamp(d,0.0,1.0)+specular)*q+reflected);
     // A wet receiver walks its local lights once, for the dry terms below and its own glint.
-    var local = LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
+    var local = LocalLights();
     var local_done = false;
     // A wet receiver applies the night tint itself, to its own lighting only (`wet_surface`).
     if uv_offset.value.z>0.5 && light.wet_tuning.x>0.5 && light.water.x>0.0 {
@@ -232,9 +234,14 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         surface *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     }
     if globals.fog_range.w < 0.5 {
-        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0,vec2(0.0)); }
-        surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
+        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,film.power,alpha2,0.0,vec2(film.streak,0.0)); }
+        surface += 2.0*(tex.rgb*local.diffuse+pool_albedo(tex.rgb)*local.pool) + spec_tex.rgb*local.specular;
+        if film.wet > 0.0 {
+            surface = rain_shine(surface,film,film_normal(in,shading_normal),globals.camera_pos.xyz-in.world,
+                RainLight(-globals.light_dir.xyz,diffuse_light,globals.fog_color.rgb,local.glint,q,ao));
+        }
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
+        surface += sheet_return(uv_offset.material.w, in.world, in.normal, globals.camera_pos.xyz-in.world, tex.rgb, surface);
     }
     let clear = clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0);
     var rgb = surface*mix(vec3(1.0),in.extinction,clear)+in.scatter*clear*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
@@ -286,35 +293,9 @@ fn road_haze(p:vec2<f32>,rise:f32,lit:f32)->f32 {
     let banks = 0.35+0.6*wet_noise(p*0.06+light.water.z*vec2(0.018,0.011));
     return amount*far*0.22*(1.0-exp(-0.055*banks/max(rise,0.02)));
 }
-// Position stays in world space. Only the cross-section comes from mesh UVs, so
-// the low spots bend with a lane without repeating along its 40 metre texture.
-fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
-    let dx = dpdx(in.world);
-    let dy = dpdy(in.world);
-    let place = road_place(in.uv,dx,dy,dpdx(in.uv),dpdy(in.uv),vec3(0.0),vec3(0.0));
+fn pooled_coverage(in:Output, relief:f32, colour:vec3<f32>, footprint:f32)->f32 {
     let world = in.world.xy;
-    let lane = place.lane * (1.0-place.crossing) * place.sharp;
-    let sway = (road_noise(world,2.4,32.0)-0.5)*0.07;
-    let u = place.u;
-    let track = min(abs(u-0.27-sway),abs(u-0.73-sway));
-    let rut = 1.0-smoothstep(0.025,0.12,track);
-    let edge = 1.0-smoothstep(0.025,0.14,min(u,1.0-u));
-    let verge = edge * (1.0-0.72*road_paint);
-    let trough = max(rut,verge);
-    let basin = 0.74+0.38*road_noise(world,3.8,31.0);
-    let section = lane*(0.205*trough*basin-0.102);
-    let grain = (road_noise(world,0.43,33.0)-0.5)*road_octave(place.footprint,0.43);
-    let flecks = (road_noise(world,0.115,34.0)-0.5)*road_octave(place.footprint,0.115);
-    let depth = field-threshold+section+0.104*grain+0.044*flecks-0.016;
-    // A drying pool ends in damp asphalt rather than at a bank.
-    let width = clamp(0.016+0.29*place.footprint,0.016,0.15)+0.075*road_drying();
-    let bank = smoothstep(-width,width,depth);
-    let fill = smoothstep(0.0,0.115+0.14*road_drying(),depth);
-    // The thin margin breaks highlights up, deeper pools retain a clean reflection.
-    return bank*(0.54+0.46*fill)*smoothstep(0.0,0.76,light.water.y);
-}
-fn pooled_coverage(in:Output, relief:f32)->f32 {
-    let world = in.world.xy;
+    if on_paving() { return paving_pool(world,footprint,relief,colour); }
     if light.wet_tuning.y<0.0 { return 0.0; }
     let p = world/max(light.wet_tuning.z,0.25);
     let field = 0.7*wet_noise(p)+0.3*wet_noise(p*3.7+vec2(19.0));
@@ -338,16 +319,19 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let slope = smoothstep(0.90,0.995,unit(in.normal).z);
     var damp = light.water.x*slope*rain_reach;
     let ray_footprint = max(length(dpdx(in.world)),length(dpdy(in.world)));
-    let pool = pooled_coverage(in,puddle_relief(in)-0.35*(1.0-rain_reach))*slope*min(4.0*rain_reach,1.0);
-    let drainage = light.wet_tuning.x>1.5 && uv_offset.material.y>0.5;
+    let pool = pooled_coverage(in,puddle_relief(in)-0.35*(1.0-rain_reach),tex.rgb,ray_footprint)*slope*min(4.0*rain_reach,1.0);
+    let paving = on_paving();
+    let drainage = light.wet_tuning.x>1.5;
+    if paving { damp *= mix(1.0,0.10+0.90*paving_film,road_drying()); }
     if drainage { damp = max(damp,pool); }
     let p = in.world.xy;
     let footprint = max(length(dpdx(p)),length(dpdy(p)));
     // Normal-map variance within the pixel: a glint narrower than it would sparkle, so it widens instead (Toksvig).
     let normal_variance = dot(dpdx(n),dpdx(n))+dot(dpdy(n),dpdy(n));
-    // The RT redraw adds sharp hits only in pools when contours are on. Outside them
-    // keep the film and any light lenses already drawn. Finish all derivatives first.
-    if RT_ROAD_REDRAW && light.reflection.w > 0.5 && pool <= 0.0 { discard; }
+    // The RT redraw adds sharp hits only in pools when contours are on, unless Ray Reconstruction can resolve the
+    // scattered rays of the film. Elsewhere keep the film and any light lenses already drawn. Finish all derivatives
+    // first.
+    if RT_ROAD_REDRAW && light.reflection.w > 0.5 && pool <= 0.0 && !road_film_traced() { discard; }
     // Finish derivatives before a pixel-dependent return. Vertical receivers are dry.
     // Night dims what the surface itself is lit by, in the encoded space the dry road uses (`shade`); light the
     // water carries from elsewhere (reflections, lamp glints) keeps its own brightness, as wet asphalt at night does.
@@ -376,9 +360,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // detail in the distance. Keep zero sheen and the deep pool response intact.
     let saturation = smoothstep(0.10,0.90,damp);
     if drainage {
-        let polish = smoothstep(0.08,0.62,spec_tex.r);
+        let polish = select(smoothstep(0.08,0.62,spec_tex.r),paving_film,paving);
         let finish = mix(0.63*sheen,sheen+sheen*(1.0-sheen)*(0.36+0.54*polish),saturation);
         sheen = mix(finish,sheen,pool);
+        if paving { sheen *= mix(paving_film,1.0,pool); }
     }
     let film = max(pool,0.45*sheen);
     // Water smooths the road micro-normal, but keeps its geometric slope.
@@ -392,8 +377,12 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let mask = clamp(2.0*spec_tex.r*tex.a*in.ambient.a,0.0,1.0);
     // The legacy mask already attenuates the old nonphysical reflection. Keep its zero regions,
     // but let a continuous water layer approach dielectric reflectance within eligible regions.
-    let water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool+0.46*film_cover);
-    let reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
+    var water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool+0.46*film_cover);
+    // The authored mask of paving is made for a faint dry gloss; its water is as clear as the road's.
+    if paving { water_mask = max(water_mask,max(pool,saturation*0.9*paving_film)); }
+    var reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
+    // Slabs stay rough under their film: along the ground they pale a little, and never turn into a sheet of sky.
+    if paving { reflectance = min(reflectance,mix(0.16*paving_film,0.55,pool)); }
     // Receiver pixel size for the road march's origin bias. Derivatives must stay in uniform control flow.
     let world_footprint = ray_footprint;
     var filtered = vec3(0.0);
@@ -419,7 +408,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let smooth_power = mix(mix(24.0,96.0,sheen),mix(192.0,328.0,night_film),pool);
     // Water hides the micro-normal it covers, in proportion to how flat it made the receiver.
     let covered = max(pool*0.94,0.55*sheen);
-    let power = smooth_power/(1.0+smooth_power*normal_variance*(1.0-covered));
+    // A lamp by a wet sidewalk shows as a soft, broad streak in the slabs, never as a clear mirror.
+    let slab_lamp = select(0.0,shadow_data.local_options.w*damp*(1.0-pool),paving && wet_slabs());
+    let power = smooth_power/(1.0+smooth_power*normal_variance*(1.0-covered))*(1.0-0.55*slab_lamp);
     // Lamp glints and bright reflected sources (F8 "Wet light reflections"); 1 leaves them unboosted.
     let lift = select(1.0,1.0+shadow_data.local_options.w*(0.14+0.48*pool),drainage);
     let light_boost = light.controls.w*lift;
@@ -431,7 +422,8 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
         // road plane, with some of the aggregate tilt visible between pools.
         let wet_gloss = select(0.0,max(pool,smoothstep(0.0,0.35,sheen)),drainage);
         let streak = wet_gloss*(0.32+0.68*night_film);
-        let glint_n = mix(shading_normal,unit(in.normal),0.52*streak*(1.0-pool));
+        // Slabs are smooth and their joints narrow: a lamp in a joint would show as a dotted line.
+        let glint_n = mix(shading_normal,unit(in.normal),select(0.52,0.92,paving)*streak*(1.0-pool));
         let mirror = night_film*smoothstep(0.45,0.95,pool);
         *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,glint_n,power,alpha2,0.0,vec2(streak,mirror));
         *local_done = true;
@@ -439,14 +431,22 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
         let grain = clamp(length(n.xy)*6.0,0.0,1.0);
         let edge = mix(0.78,1.55,fresnel);
         local_glint = (*local).glint * mix(1.0,mix(1.32-0.78*grain,1.20,pool)*edge,streak);
+        // Rough and dirty spots of a slab break the lamp up, or it would shine like varnish.
+        if paving { local_glint *= mix((0.25+0.85*paving_film)*clamp(3.6*road_luma(tex.rgb)-0.35,0.15,1.3)*(1.0+0.9*slab_lamp),1.0,pool); }
     }
     // The glint is light carried from the emitter, added as linear radiance: decoding it like a surface colour would
     // crush the faint, distant reflections that make a wet street's light streaks.
     let glint_linear = local_glint*water_mask*light_boost*(1.0+0.42*film_cover*night_film);
     // A film darkens asphalt beyond the damp look: the water fills the pores that scatter light.
     var soak = mix(1.0,0.72-0.14*sheen,damp)*(1.0-0.14*film_cover);
+    // Bare concrete soaks up more than asphalt, evenly over the slab.
+    if paving { soak *= 1.0-0.20*damp; }
     // ... and barely darkens it.
     if road_paint > 0.0 { soak = mix(soak,mix(1.0,0.92,damp),road_paint); }
+    // Seen at night the damp asphalt between the pools is nearly black: it only sends lamps back, no even grey.
+    var dark = 0.0;
+    if !paving && wet_detail() { dark = shadow_data.local_options.w*damp*(1.0-pool)*(1.0-road_paint)*light.water.x; }
+    soak *= 1.0-0.50*dark;
     let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);
     let h = unit(l+v);
     let glint = pow(max(dot(water_n,h),0.0),power)*(power+2.0)/50.0;
@@ -468,7 +468,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // Only reflected sources that stay bright at night (lit windows, lamp heads, signs) take the light boost; dim
     // surroundings and a daylit background stay as they are.
     let bright = smoothstep(0.08,0.5,dot(source*sqrt(night_linear),vec3(0.2126,0.7152,0.0722)));
-    var env = source*mix(1.0,light_boost,bright)*reflectance*occlusion*select(0.0,1.0,light.reflection.x>0.0);
+    // The boost makes up for a thin film; no mirror is brighter than what it shows.
+    let mirrored = min(mix(1.0,light_boost,bright)*reflectance*occlusion,1.0);
+    var env = source*mirrored*select(0.0,1.0,light.reflection.x>0.0);
+    env *= 1.0-0.60*dark;
     // Oil on the water film breaks the reflection into thin-film colours (`road_variation.wgsl`).
     if road_oil > 0.0 {
         let film = mix(vec3(1.0), 0.6+0.8*road_thin_film(nv,p), clamp(0.5*road_oil*damp,0.0,0.5));

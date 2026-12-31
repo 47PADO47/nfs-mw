@@ -1,10 +1,11 @@
 // Screen-space sun shadows: every thread of a 64-wide wavefront walks one ray towards the light, and the
-// wavefront shares its depth reads, so each pixel tests 60 samples for four depth reads.
+// wavefront shares its depth reads. Each pixel tests 60 samples with four depth reads and up to two
+// extra reads where the slope could be a silhouette.
 //
 // Ported to WGSL from `WriteScreenSpaceShadow` and `ComputeWavefrontExtents` in Bend Studio's
 // `bend_sss_gpu.h` (2023 release). Changed: WGSL, fixed options (no early-out, no debug views, shadow depths
-// biased by the bilinear neighbour), reverse-Z depth with far at zero, bounds-checked loads in place of a
-// border sampler, and the result faded by the receiver's authored normal as contact.wgsl does.
+// biased by the bilinear neighbour), slope continuity check, reverse-Z depth with far at zero, bounds-checked loads
+// in place of a border sampler, and the result faded by the receiver's authored normal as contact.wgsl does.
 //
 // Copyright 2023 Sony Interactive Entertainment.
 //
@@ -44,7 +45,7 @@ const FADE_SAMPLES: i32 = 8;
 const READS: i32 = 2;
 // A pixel's assumed thickness, as a share of its depth's distance from the far value.
 const THICKNESS: f32 = 0.005;
-// The depth difference, as the same share, beyond which two neighbours are an edge and are not interpolated.
+// The depth difference, as the same share, above which we check for an edge.
 const BILINEAR_THRESHOLD: f32 = 0.02;
 const CONTRAST: f32 = 4.0;
 
@@ -93,7 +94,7 @@ fn shadow(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_id)
     var thickness_scale: array<f32, 2>;
     var sample_distance: array<f32, 2>;
     for (var i = 0; i < READS; i++) {
-        // Two depths per read, interpolated on the ray's minor axis unless they form an edge.
+        // Sample beside the ray on its minor axis to estimate the local depth slope.
         let read_xy = vec2<i32>(floor(pixel_xy));
         let minor = select(pixel_xy.x, pixel_xy.y, x_major);
         let bias = select(-1, 1, fract(minor) - 0.5 > 0.0);
@@ -101,7 +102,14 @@ fn shadow(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_id)
         let near = depth_at(read_xy);
         let beside = depth_at(read_xy + offset);
         thickness_scale[i] = abs(near);
-        let edge = abs(near - beside) > thickness_scale[i] * BILINEAR_THRESHOLD;
+        var edge = abs(near - beside) > thickness_scale[i] * BILINEAR_THRESHOLD;
+        if edge && beside > 0.0 && near > 0.0 {
+            // At grazing angles a single plane can change depth faster than the edge threshold.
+            // Device depth is affine on a triangle. Keep the slope bias if it continues on
+            // the other side, but leave isolated thin casters at their own depth.
+            let opposite = depth_at(read_xy - offset);
+            edge = opposite <= 0.0 || abs((opposite - near) + (beside - near)) > near * BILINEAR_THRESHOLD;
+        }
         sampling_depth[i] = near;
         // Any sample of this wavefront may lie towards the neighbour, so it shadows from the farther depth.
         shadowing_depth[i] = select(near + abs(near - beside) * z_sign, near, edge);

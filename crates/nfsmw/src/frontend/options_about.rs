@@ -34,9 +34,14 @@ pub fn about(setting: Setting) -> String {
         Setting::MenuMusicVolume => t!("options-about-menu-music"),
         Setting::GameMusicVolume => t!("options-about-game-music"),
         Setting::SpeechVolume => t!("options-about-police-dispatch"),
+        Setting::OpenMusic => t!("options-about-music-folder"),
+        Setting::ChooseMusic => t!("options-about-choose-music"),
+        Setting::ForgetMusic => t!("options-about-forget-music"),
         Setting::AudioOutput => t!("options-about-audio-output"),
         Setting::SpeakerTest => t!("options-about-speaker-test"),
         Setting::MovieSurround => t!("options-about-movie-surround"),
+        Setting::Custom(Row::TimeTrial) => t!("options-time-trial-help"),
+        Setting::Custom(Row::Ghost) => t!("options-ghost-help"),
         Setting::Custom(Row::Heat) => t!("options-about-race-police"),
         Setting::Custom(Row::Time) => t!("options-about-race-time"),
         Setting::Custom(Row::Weather) => t!("options-about-race-weather"),
@@ -161,8 +166,10 @@ fn about_switch(switch: Switch) -> String {
         Switch::ContactShadows => t!("options-about-contact-shadows"),
         Switch::WetRoads => t!("options-about-wet-roads"),
         Switch::RoadReflections => t!("options-about-road-reflections"),
+        Switch::LayeredCarPaint => t!("options-about-layered-car-paint"),
         Switch::SunShafts => t!("options-about-sun-shafts"),
         Switch::LitFog => t!("options-about-lit-fog"),
+        Switch::HighlightRollOff => t!("options-about-highlight-roll-off"),
     }
 }
 

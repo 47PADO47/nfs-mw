@@ -20,6 +20,9 @@ struct ShadowData {
     car_night: vec4<f32>,
     // One `casts_shadow` bit per local light (256 bits) for ray-traced local shadows (`rt_local_lights.wgsl`).
     local_shadow_mask: array<vec4<u32>, 2>,
+    // Rain on the scenery (`gpu/rain_film.rs`, `rain_film.wgsl`). wet: dampness (0 off), puddle threshold (below 0 none),
+    // patch scale, roofs. rain_air: standing water, drying, lamp reflections.
+    wet: vec4<f32>, rain_air: vec4<f32>, rain_roofs: array<RainRoof, 16>,
 };
 @group(SHADOW_GROUP) @binding(1) var<uniform> shadow_data: ShadowData;
 @group(SHADOW_GROUP) @binding(2) var shadow_map: texture_depth_2d_array;

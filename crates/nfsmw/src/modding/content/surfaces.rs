@@ -35,6 +35,7 @@ struct Manifest {
 struct Picture {
     name: String,
     file: String,
+    relief: Option<String>,
     #[serde(default)]
     blend: Blend,
 }
@@ -114,7 +115,7 @@ impl Catalog {
             })
         };
         let maps = self.maps.iter().map(|map| picture(&map.file, VARIATION_MAP_SIZE, PixelFormat::Argb8888)).collect();
-        let pictures = self.pictures.iter().map(|p| picture(&p.file, LAYER_PICTURE_SIZE, PixelFormat::Dxt5)).collect();
+        let (pictures, relief) = self.picture_layers(|path| picture(path, LAYER_PICTURE_SIZE, PixelFormat::Dxt5));
         let mut decals = Vec::new();
         for path in &self.places {
             match dir.read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()) {
@@ -122,7 +123,26 @@ impl Catalog {
                 Err(error) => log::warn!("surface decals: {path} is not read: {error}"),
             }
         }
+        for decal in &mut decals {
+            decal.relief = relief[usize::from(decal.picture)];
+        }
         SurfaceLayers { maps, pictures, decals }
+    }
+
+    /// Keep colour indices stable. Only valid companions occupy extra layers, one per picture
+    /// at most. A failed companion read leaves all placements of that picture colour-only.
+    fn picture_layers(&self, read: impl Fn(&str) -> Vec<u8>) -> (Vec<Vec<u8>>, Vec<Option<u8>>) {
+        let mut layers: Vec<_> = self.pictures.iter().map(|p| read(&p.file)).collect();
+        let mut relief = vec![None; layers.len()];
+        for (index, picture) in self.pictures.iter().enumerate() {
+            let Some(path) = &picture.relief else { continue };
+            let data = read(path);
+            if !data.is_empty() {
+                relief[index] = Some(u8::try_from(layers.len()).expect("two layers per picture at most"));
+                layers.push(data);
+            }
+        }
+        (layers, relief)
     }
 
     /// The decals of a places file. A line that cannot be read is left out; the first is logged.
@@ -175,6 +195,7 @@ impl Catalog {
         let up = turn * (above - normal * above.dot(normal)).normalize();
         Ok(SurfaceDecal {
             picture: picture as u8,
+            relief: None,
             stain: self.pictures[picture].blend == Blend::Stain,
             centre: [x, y, z],
             normal: normal.to_array(),

@@ -235,6 +235,9 @@ fn known_slots(
     saved
         .into_iter()
         .filter(|(slot, id)| {
+            if super::light_kit::active().is_some_and(|kit| kit.accepts(slot, id)) {
+                return true;
+            }
             let accepted = own.and_then(|own| own.vehicle.slot(slot)).is_some_and(|slot| match id.is_empty() {
                 true => slot.can_be_empty(),
                 false => slot.offer(id).is_some(),

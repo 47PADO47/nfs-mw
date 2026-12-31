@@ -63,10 +63,11 @@ pub(crate) fn has_components(car: &Car) -> bool {
 }
 
 impl VehicleOptions {
-    /// The options of `car` with `selection` fitted, for a car that has components (`None` for the others: their categories are
-    /// the shop's own rows).
+    /// The slots the component shop owns. With a light catalog, a plain car
+    /// uses these for accessories and retains the original rows for everything else.
     pub(crate) fn of_selection(car: &Car, selection: &Selection) -> Option<Self> {
-        if !has_components(car) {
+        let own = has_components(car);
+        if !own && (car.hero || crate::garage::light_kit::active().is_none()) {
             return None;
         }
         let key = key(car, selection);
@@ -76,12 +77,14 @@ impl VehicleOptions {
         let options = Self::build(&Inputs {
             folder: &car.folder,
             name: &car.name,
-            catalog: car.parts.as_deref(),
+            // Plain cars keep their original categories. Only the accessory
+            // slots belong to the component shop in that case.
+            catalog: car.parts.as_deref().filter(|_| own),
             parts: &selection.parts,
             color: selection.color,
             paintable: car.paintable,
             original_color: car.original_color,
-            performance: Some((&car.performance, selection.performance)),
+            performance: own.then_some((&car.performance, selection.performance)),
         });
         RECENT.with_borrow_mut(|recent| {
             recent.insert(0, (key, options.clone()));

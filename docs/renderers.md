@@ -9,7 +9,7 @@ Two things decide how the game is drawn, and they are separate settings:
   and the Bevy renderer skips `gl`.
 
 The Bevy renderer is a **spike**: it draws the world (meshes, textures, fog, alpha test, blending, sky), the post
-chain (bloom, tone mapping, FXAA, SMAA, TAA, FSR 1), and the temporal and ray-traced options its build includes
+chain (bloom, FXAA, SMAA, TAA, FSR 1), and the temporal and ray-traced options its build includes
 (`fsr3`, `dlss` or `dlss-mock`, `ray-tracing`). It is in the default build, with FSR 3; `--no-default-features` leaves both out. The settings, menu rows
 and checks described here work the same way for either renderer. What it draws, how it was measured and what
 is missing: [bevy-backend.md](bevy-backend.md). The design is in
@@ -58,7 +58,6 @@ setting.
 | Upscalers `off`, `bilinear`, `fsr1` | yes | yes |
 | Anti-aliasing `fxaa` | yes | yes |
 | Bloom | yes | no |
-| Tone mapping `aces` | yes | yes |
 | Anti-aliasing `smaa` | yes (Vulkan, DX12) | yes |
 | Anti-aliasing `taa` | no | yes (Vulkan and DX12) |
 | Upscaler `fsr3` (temporal, any GPU) | yes (Vulkan, DX12; a device with 4 storage textures and 8 storage buffers per stage) | yes (Vulkan, DX12; `fsr3` build) |
@@ -88,7 +87,6 @@ a warning and the next layer decides.
 | Upscale quality | `upscale_quality` | `NFSMW_UPSCALE_QUALITY` | `--upscale-quality` | `auto`, `native`, `quality`, `balanced`, `performance`, `ultra_performance` | `auto` in a new profile, else `quality` |
 | Render scale | `render_scale` | `NFSMW_RENDER_SCALE` | `--render-scale` | `50` to `200` (percent) | `100` |
 | Upscale sharpness | `upscale_sharpness` | `NFSMW_UPSCALE_SHARPNESS` | `--upscale-sharpness` | `0` to `100` | `80` |
-| Tone mapping | `post_tonemap` | `NFSMW_POST_TONEMAP` | `--post-tonemap` | `off`, `aces` | `off` |
 | Bloom (native) | `physical_bloom` in `[appearance.optics]` | - | - | `0` to `1` | `0` |
 | Ray tracing | `ray_tracing` | `NFSMW_RAY_TRACING` | `--ray-tracing` | `off`, `low`, `medium`, `high` | `off` |
 | Preset | `graphics_preset` | `NFSMW_GRAPHICS_PRESET` | `--graphics-preset` | `custom`, `low`, `medium`, `high`, `ultra` | `custom` |
@@ -149,7 +147,6 @@ adapter:      <your GPU>
 capabilities:
   anti-aliasing: off, fxaa, smaa
   upscalers:     off, bilinear, fsr1
-  tone mapping:  off, aces
   bloom:         yes
   ray tracing:   no
   render scale:  0.25 to 2.00

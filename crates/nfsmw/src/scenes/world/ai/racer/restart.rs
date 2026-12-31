@@ -2,10 +2,10 @@
 //! Spec: `docs/specs/ai-driver-control.md` section 7.1, `docs/specs/ai-racers-route.md` ("Getting unstuck").
 
 use blackbox_driver::SpeedGovernor;
-use blackbox_roads::{RoadNav, RoadNetwork, SegmentIndex};
+use blackbox_roads::{NavKind, RoadNav, RoadNetwork, SegmentFilter, SegmentIndex};
 use glam::Vec3;
 
-use super::RacerState;
+use super::{RacerState, off_path::RaceRoads};
 use crate::scenes::world::ai::traffic::CarState;
 
 impl RacerState {
@@ -37,9 +37,34 @@ impl RacerState {
         self.nitrous_on = false;
         self.repath = 0.0;
         self.path_state = None;
+        self.reset_cursor(net, index, nav, car, false);
+    }
+
+    /// Cancel the old path and seat the cursor in a centre lane for the manoeuvre or a valid lane on restart.
+    pub(in crate::scenes::world::ai) fn reset_cursor(
+        &self,
+        net: &RoadNetwork,
+        index: &SegmentIndex,
+        nav: &mut RoadNav,
+        car: &CarState,
+        centre: bool,
+    ) {
+        let at = car.body.position;
         let heading = Vec3::new(car.body.forward.x, 0.0, car.body.forward.y);
-        if nav.seat_in_valid_lane(net, index, car.body.position, heading) {
-            nav.enable_trail(net);
+        let filter = SegmentFilter { no_decision: true, ..nav.filter };
+        let mut fresh = RoadNav::new(NavKind::Direction, nav.lane_type, filter);
+        fresh.half_width = nav.half_width;
+        let placed = match RaceRoads::of(self.route.as_deref(), self.leg, &self.alternatives) {
+            Some(race) => race.place(net, index, &mut fresh, at, heading, centre).is_some(),
+            None => fresh.init_at_point(net, index, at, heading, centre),
+        };
+        if !placed {
+            return;
         }
+        if !centre {
+            let _ = fresh.snap_offset_at(net, at);
+        }
+        fresh.enable_trail(net);
+        *nav = fresh;
     }
 }

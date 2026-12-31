@@ -218,9 +218,9 @@ impl HudBinding {
         self.frame_dt = dt;
     }
 
-    /// Seconds since the police detector's last click, or since it saw the cop.
-    pub fn radar_beat(&self) -> f32 {
-        self.police.radar_beat()
+    /// Fraction of the lights revealed by the police detector.
+    pub fn radar_reveal(&self) -> f32 {
+        self.police.radar_reveal()
     }
 
     /// The career's total bounty while its flasher is up, and the seconds it has been.
@@ -273,7 +273,8 @@ impl HudBinding {
             pursuit: chase.is_some(),
             cooldown: chase.is_some_and(|p| p.cooldown_shown()),
             race: s.race_board() && !s.race_info_hidden,
-            countdown: s.race.is_some_and(|r| r.count.is_some()),
+            trial: s.trial.is_some(),
+            countdown: s.road_count.is_some() || s.race.is_some_and(|r| r.count.is_some()),
             leaders: s.leaders.as_ref().map_or(0, |l| l.shown_rows() as u8),
             message: self.race.show_message(rt, s),
             milestones: s.milestone_board.is_some() && chase.is_some(),
@@ -302,7 +303,10 @@ impl HudBinding {
         self.tachometer(rt, s);
         self.speedbreaker.update(rt, s.speedbreaker, s.speedbreaker_active);
         self.pursuit(rt, s);
-        self.race.apply(rt, s.race);
+        match s.road_count {
+            Some(count) => self.race.count(rt, Some(count)),
+            None => self.race.apply(rt, s.race),
+        }
         self.leaderboard.apply(rt, s);
         self.pursuit_meter.apply(rt, chase);
         self.hiding_mark.apply(rt, chase.is_some_and(|p| p.hiding_shown()));
@@ -329,6 +333,9 @@ impl HudBinding {
         self.pursuit_meter.finish_frame(rt, s.pursuit_board());
         if s.race_board() {
             self.layout.hide_chase_board(rt);
+        }
+        if s.trial.is_some() {
+            self.race.trial_colour(rt, s);
         }
         self.gauge_colors.apply(rt, s.gauge_colors);
         self.launch_needle.apply(rt, self.needle, s.perfect_launch_range, s.gauge_colors[1]);

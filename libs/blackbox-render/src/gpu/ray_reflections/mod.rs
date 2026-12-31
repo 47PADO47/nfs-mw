@@ -18,7 +18,7 @@ mod triangles;
 mod vertex;
 
 use super::Renderer;
-use blackbox_gfx::{BlendMode, Instance, MeshDesc, Shading};
+use blackbox_gfx::Instance;
 use std::collections::HashMap;
 
 /// Looked up for every instance of every frame, with handles of our own as keys.
@@ -31,6 +31,14 @@ pub(super) use detail::SLOTS as DETAIL_SLOTS;
 pub(super) const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_RAY_QUERY
     .union(wgpu::Features::TEXTURE_BINDING_ARRAY)
     .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
+/// Lets a shader with rays write beside its colour and still skip hidden pixels first. Without it Ray Reconstruction
+/// gets no guide of the reflections (`ray_guide.wgsl`).
+pub(super) const GUIDE_FEATURE: wgpu::Features = wgpu::Features::SHADER_EARLY_DEPTH_TEST;
+/// The entry point that also writes the guide, for the shader source of a material: `None` where the device cannot.
+pub(super) fn guide_source(device: &wgpu::Device, material: &'static str) -> Option<String> {
+    let guide = include_str!("../../shaders/ray_guide.wgsl");
+    device.features().contains(GUIDE_FEATURE).then(|| format!("{guide}\n{material}"))
+}
 #[allow(unsafe_code)]
 pub(super) fn experimental_features(enabled: bool) -> wgpu::ExperimentalFeatures {
     if !enabled {
@@ -49,6 +57,9 @@ pub(super) struct Scene {
     detail_target: std::collections::HashSet<usize>,
     quality: u32,
     camera: glam::Vec3,
+    frame: u32,
+    /// The switches of path tracing, as last given to [`Renderer::sync_reflection_light_cache`].
+    paths: u32,
     ranked_at: Option<glam::Vec3>,
     pub bindings: Bindings,
     /// The groups of `bindings`, made again whenever those change resources; the TLAS is rebuilt in place.
@@ -100,6 +111,8 @@ impl Scene {
             detail_target: Default::default(),
             quality: 1,
             camera: glam::Vec3::ZERO,
+            frame: 0,
+            paths: 0,
             ranked_at: None,
             bindings,
             groups,
@@ -120,6 +133,12 @@ impl Scene {
             limits: staging::Limits::FRAME,
             preparing: Default::default(),
         })
+    }
+    /// The switches the reflection shaders read in `rt_control.scene.w`: bits 1, 2 and 8 to 11 path tracing, 4 to 7
+    /// the parts that are on, and from 12 a frame count that gives every frame other rays (`ray_reflection.wgsl`).
+    fn write_switches(&self, queue: &wgpu::Queue, parts: u32) {
+        let word = self.paths | parts | self.frame << 12;
+        queue.write_buffer(&self.bindings.control, 12, bytemuck::bytes_of(&word));
     }
     pub(in crate::gpu) fn set_material(&self, queue: &wgpu::Queue, handle: usize, packed: Option<&[u8]>) {
         if handle >= bindings::MAX_MATERIALS {
@@ -391,45 +410,6 @@ impl Renderer {
             false => staging::Limits::FRAME,
         };
     }
-    pub(super) fn add_ray_mesh(&mut self, handle: usize, desc: &MeshDesc<'_>) {
-        let Some(rt) = &mut self.ray_reflections else { return };
-        let layers: Vec<_> = desc
-            .draws
-            .iter()
-            .map(|draw| {
-                if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
-                    || (matches!(draw.blend, BlendMode::AlphaBlend | BlendMode::AlphaOverlay)
-                        && !matches!(draw.shading, Shading::Glossy(h) if self.glossy.as_ref().is_some_and(|g| g.is_glass(h))))
-                {
-                    return None;
-                }
-                let texture = match draw.shading {
-                    Shading::WorldNormal(h) => self.normal.as_ref().and_then(|n| n.capture_diffuse(h)),
-                    Shading::WorldWindow(h) => self.window.as_ref().and_then(|w| w.capture_diffuse(h)).or(draw.texture),
-                    _ => draw.texture,
-                }
-                .map_or(0, |h| h.raw());
-                u16::try_from(texture).ok().map(u32::from)
-            })
-            .collect();
-        let surfaces: Vec<_> = desc
-            .draws
-            .iter()
-            .map(|draw| match draw.shading {
-                Shading::WorldNormal(h) => self.normal.as_ref().and_then(|n| n.hit_surface(h)),
-                _ => None,
-            })
-            .collect();
-        rt.preparing.cancel(handle);
-        if desc.vertices.len() >= preparing::ASYNC_VERTICES {
-            rt.preparing.spawn(handle, desc, layers, surfaces);
-            return;
-        }
-        if let Some(mesh) = preparing::prepare(desc, &layers, &surfaces) {
-            rt.meshes.insert(handle, mesh);
-            rt.dirty = true;
-        }
-    }
     pub(super) fn prepare_ray_reflections(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -449,12 +429,26 @@ impl Renderer {
             rt.dirty = true;
             rt.ranked_at = None;
         }
-        let changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
+        let mut changed = rt.prepare(&self.device, &self.queue, encoder, instances, &self.texture_views) || resized;
+        let mirror = self.surfaces.as_ref().and_then(|s| s.targets.mirror.as_ref());
+        match mirror {
+            Some(mirror) if rt.bindings.mirror != *mirror => {
+                rt.bindings.mirror = mirror.clone();
+                changed = true;
+            }
+            None if rt.bindings.mirror.texture().width() > 1 => {
+                rt.bindings.mirror = super::surface::targets::mirror(&self.device, (1, 1));
+                changed = true;
+            }
+            _ => {}
+        }
         if changed {
             rt.groups = rt.bindings.groups(&self.device, &self.shared.bindings.globals);
             rt.reflection_groups =
                 [rt.groups[0].clone(), rt.bindings.reflection_uniforms(&self.device, &self.shared.bindings.globals)];
         }
+        rt.frame = rt.frame.wrapping_add(1);
+        rt.write_switches(&self.queue, self.experiments.ray_parts.bits());
         self.queue.write_buffer(
             &rt.bindings.control,
             16,
@@ -480,7 +474,8 @@ impl Renderer {
     /// path-lighting control lanes.
     pub(super) fn sync_reflection_light_cache(&mut self, cells: Option<&wgpu::Buffer>, flags: u32, bounce: [f32; 4]) {
         let Some(rt) = &mut self.ray_reflections else { return };
-        self.queue.write_buffer(&rt.bindings.control, 12, bytemuck::bytes_of(&flags));
+        rt.paths = flags;
+        rt.write_switches(&self.queue, self.experiments.ray_parts.bits());
         self.queue.write_buffer(&rt.bindings.control, 32, bytemuck::cast_slice(&bounce));
         let next = cells.cloned().unwrap_or_else(|| rt.empty_light_cache.clone());
         if rt.bindings.light_cache == next {

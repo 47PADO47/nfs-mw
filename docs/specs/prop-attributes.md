@@ -12,14 +12,21 @@ There is no 150 kg cutoff for movable scenery. Names do not determine behavior.
 ### Placed trigger and physical contact
 
 The PC spawner registers a box with the root half dimensions and physical centre. Its trigger keeps
-the placement's right and forward axes and uses world up. The full rigid vehicle box at the end of
-its motion must intersect this trigger to activate the prop. The detailed contact solver still
+the placement's right and forward axes and uses world up. [exe] The first distance check is horizontal for
+a box. It uses the predicted vehicle position and both radii plus one step of travel. The full
+rigid vehicle box at the end of its motion must intersect this trigger to activate the prop. The detailed contact solver still
 uses the original physical orientation. A barrel lying on its side can therefore be close enough
 for a collision primitive to reach the vehicle while its activation box misses.
 
-The port checks this condition on first vehicle contact with a placed model. Moving props,
-fragments and models without a trigger bypass the check. This approximates the separate trigger
-phase by using the integrated pose and the actual travel since the previous step.
+[exe] Trigger processing can start the placed model's simulation before the first physical
+contact. Once active, the model participates in ordinary collision checks even if the vehicle
+no longer passes the trigger test. The activation box and the physical shapes can occupy different
+parts of the model. Entering the box alone does not detach it or cause an impact. Releasing the
+simulation and restoring the placement re-arms the trigger.
+
+The port tests the integrated vehicle box and its travel before the primitive pairs. Moving props,
+fragments and models without a trigger bypass that test. This approximates the original's separate
+trigger processing and does not change impact admission during a reset.
 
 The linked `rigidbodyspecs` collection supplies gravity, drag, sleep threshold,
 ground and object friction, elasticity and contact inertia scales just as it does
@@ -80,8 +87,8 @@ preserve those world contacts and the spawner-driven prop path. A bounds record'
 existence alone does not establish that every matching visual placement has
 collision. See [collision sources](../formats/collision.md#collision-objects-co-decomp).
 
-The rewrite's standalone `TrackOBB` collision integration remains a baseline
-gap. Scenery-name fallback boxes are not a substitute for that authored list.
+The rigid-body world pass uses the [track boxes](../formats/collision.md#fixed-boxes-in-the-track-metadata)
+before barriers. Scenery-name fallback boxes are not a substitute for that authored list.
 This bounded registration audit does not establish the original collision of
 every individual scenery placement.
 
@@ -151,3 +158,47 @@ sources; a sphere with ground flags must not be treated as a box. Keep at most
 All support queries and impulse resolution run on the shared fixed clock.
 This fixes missing support geometry; it does not certify the existing plane
 solver or query tolerances against the original.
+
+### Vehicle prediction for placement triggers
+
+Before integrating the car, advance its centre by its current velocity times
+the simulation step. Use that displacement and the current orientation for
+the activation test. Keep the unpadded root extents, including zero on a
+planar trigger. Physical contact still uses integrated primitive poses and
+the displacement of each primitive since the start of the step.
+
+### Authored centre of gravity
+
+For each placement or fragment, search only the selected bounds node's
+immediate children, in file order. The first child named `0x28b0bb8d`
+provides its local position as the centre of gravity, even when internal.
+The marker does not change the root inertia dimensions. Without one, use
+the volume calculation above.
+
+### Ordering simultaneous contacts
+
+The original sweeps body intervals on one horizontal axis and checks overlap
+on the other. The keys are the two lower endpoints, in ascending order.
+The extent includes the primitive offset plus its radius. When counting the
+previous overlaps, a start followed immediately by its own end contributes
+zero. Fewer interleaved X intervals selects X, otherwise Z. A car can thus
+reach a group of fragments before they contact one another.
+
+The host retains its spatial cells. When loose bodies are active it merges their pairs with
+the first participating vehicle's list and orders these together. Its axis
+choice covers this local set. With no loose pairs it retains placement order.
+Other vehicles still dispatch independently,
+so this does not establish a global pair order across a fleet.
+
+### Rotation at activation
+
+The placement expands the authored quaternion into a matrix to position
+its pivot. The trigger stores a quaternion reconstructed from this matrix.
+Activation expands that quaternion back into a matrix and the rigid body
+extracts a quaternion from it again. Each conversion uses single precision.
+For positive trace, extract the scalar first. Otherwise extract the largest
+diagonal component first, preferring X then Y on ties. Use the reciprocal
+scale from the square root, without a final normalization. A fragment
+with identity local rotation retains this stored orientation. Angular
+integration resumes the normal unit rotation update. Small differences
+in nearly parallel axes can change the support point at first contact.

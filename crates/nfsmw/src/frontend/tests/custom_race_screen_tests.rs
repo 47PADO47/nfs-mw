@@ -229,3 +229,29 @@ fn a_drag_race_starts_at_once_with_the_transmission_setting() {
     assert_ne!(h.screens.top(), Some(screen::DIALOG), "a drag race does not ask: {:?}", h.commands);
     assert!(h.commands.iter().any(|c| matches!(c, Command::StartCustomRace(_))), "{:?}", h.commands);
 }
+
+#[test]
+fn time_trial_pad_switches_to_ghost_choices_and_restores_race_options() {
+    use crate::frontend::custom_race::{options, settings::Ghost};
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mut h) = open_in(Mode::Circuit, screen::TRACK_OPTIONS, Args::default()) else { return };
+    for _ in 0..3 {
+        h.press(pad::DOWN);
+    }
+    h.press(pad::RIGHT);
+    h.wait(0.25);
+    assert_eq!(options::rows(), [Row::Laps, Row::TimeTrial, Row::Ghost]);
+    h.press(pad::DOWN);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::PersonalBest);
+    h.press(pad::RIGHT);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::CarBest);
+    h.press(pad::RIGHT);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::LastRun);
+    h.press(pad::RIGHT);
+    assert_eq!(state::with(|s| s.settings().ghost), Ghost::Off);
+    h.press(pad::UP);
+    h.press(pad::LEFT);
+    h.wait(0.25);
+    assert!(options::rows().contains(&Row::Opponents));
+    assert_eq!(state::with(|s| s.settings().opponents), 3);
+}

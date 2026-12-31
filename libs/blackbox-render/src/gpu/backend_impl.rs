@@ -1,24 +1,33 @@
-//! The native renderer as a [`RenderBackend`].
-//!
-//! Every method forwards to the inherent method of the same job, so existing callers keep working
-//! until they migrate to the trait. Where the two differ in shape (sizes as arrays, `FrameStatus`
-//! instead of a `bool`) the conversion happens here.
+//! The native [`RenderBackend`] forwards to the renderer's inherent methods,
+//! converting argument and return types where the two interfaces differ.
 
 use blackbox_gfx::{
     BackendInfo, Capabilities, CaptureId, EffectLayer, Environment, FrameParams, FrameStatus, GlossyMaterial,
     GlossyMaterialHandle, GraphicsSettings, Instance, LightingRig, MeshDesc, MeshHandle, RenderBackend, RenderError,
-    RenderStats, Resolved, RgbaImage, TextureDesc, TextureHandle, UiLayer, UiTextureId, UiTexturePatch, resolve,
-    suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
+    RenderStats, Resolved, RgbaImage, TextureDesc, TextureHandle, UiLayer, UiTextureId, UiTexturePatch,
+    WindowMaterialDesc, WindowMaterialHandle, resolve, suggested_temporal_texture_lod_bias, suggested_texture_lod_bias,
 };
 
 use super::Renderer;
 
 impl RenderBackend for Renderer {
+    fn set_translucent_model(&mut self, instances: &[Instance], opacity: f32) {
+        self.translucent.set(instances, opacity);
+    }
     fn set_night_blend(&mut self, blend: Option<f32>) {
         self.take_night_blend(blend);
     }
+    fn set_underbody_lights(&mut self, lights: &[blackbox_gfx::UnderbodyLight]) {
+        self.underbody_lights.clear();
+        // Each takes two records of the local light table.
+        let spare = blackbox_gfx::MAX_LOCAL_LIGHTS.saturating_sub(self.local_lights.len()) / 2;
+        self.underbody_lights.extend(lights.iter().copied().filter(|s| s.valid()).take(spare));
+    }
     fn set_local_lights(&mut self, lights: &[blackbox_gfx::LocalLight]) {
         Renderer::set_local_lights(self, lights);
+    }
+    fn set_local_light_runs(&mut self, lights: &[blackbox_gfx::LocalLight], runs: blackbox_gfx::LightRuns) {
+        self.take_lights(lights, &runs);
     }
     fn set_display_settings(&mut self, settings: blackbox_gfx::DisplaySettings) {
         Renderer::set_display_settings(self, settings);
@@ -26,14 +35,11 @@ impl RenderBackend for Renderer {
     fn display_status(&self) -> blackbox_gfx::DisplayStatus {
         Renderer::display_status(self)
     }
-    fn create_window_material(
-        &mut self,
-        desc: &blackbox_gfx::WindowMaterialDesc,
-    ) -> Option<blackbox_gfx::WindowMaterialHandle> {
+    fn create_window_material(&mut self, desc: &WindowMaterialDesc) -> Option<WindowMaterialHandle> {
         self.touch_scene();
         Renderer::create_window_material(self, desc)
     }
-    fn destroy_window_material(&mut self, handle: blackbox_gfx::WindowMaterialHandle) {
+    fn destroy_window_material(&mut self, handle: WindowMaterialHandle) {
         self.touch_scene();
         Renderer::destroy_window_material(self, handle);
     }
@@ -174,55 +180,28 @@ impl RenderBackend for Renderer {
     fn info(&self) -> &BackendInfo {
         &self.info
     }
-
     fn capabilities(&self) -> &Capabilities {
         &self.caps
     }
-
     fn resize(&mut self, size: [u32; 2]) {
         Renderer::resize(self, size[0], size[1]);
     }
-
     fn surface_size(&self) -> [u32; 2] {
         let (width, height) = Renderer::surface_size(self);
         [width, height]
     }
-
     fn begin_latency_frame(&mut self, settings: blackbox_gfx::LatencySettings) -> bool {
-        #[cfg(windows)]
-        self.anti_lag.iter_mut().for_each(|anti_lag| anti_lag.frame(settings));
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            let output_changed = (self.presentation.request.generated_frames > 0) != (settings.generated_frames > 0);
-            let pacing = self.presentation.begin(settings);
-            if output_changed {
-                self.refresh_display(true);
-            }
-            return pacing;
-        }
-        let _ = settings;
-        false
+        self.begin_latency(settings)
     }
     fn end_latency_simulation(&mut self) {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            self.presentation.render_start();
-        }
+        self.latency_simulated();
     }
     fn latency_input(&mut self) {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            self.presentation.marker(7);
-        }
+        self.latency_input_read();
     }
     fn latency_status(&self) -> blackbox_gfx::LatencyStatus {
-        #[cfg(all(windows, feature = "streamline", streamline_sdk))]
-        if self.dlss.is_some() {
-            return self.presentation.status;
-        }
-        blackbox_gfx::LatencyStatus { note: self.latency_note(), ..Default::default() }
+        self.current_latency()
     }
-
     fn set_vsync(&mut self, vsync: bool) {
         Renderer::set_vsync(self, vsync);
     }
@@ -342,22 +321,18 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         Renderer::finish_texture_resize(self, handle, resized)
     }
-
     fn set_texture_uv_offset(&mut self, texture: TextureHandle, offset: [f32; 2]) {
         self.touch_scene();
         Renderer::set_texture_uv_offset(self, texture, offset);
     }
-
     fn set_texture_variation(&mut self, texture: TextureHandle, variation: blackbox_gfx::TextureVariation) {
         self.touch_scene();
         Renderer::set_texture_variation(self, texture, variation);
     }
-
     fn set_surface_layers(&mut self, layers: &blackbox_gfx::SurfaceLayers) {
         self.touch_scene();
         self.upload_surface_layers(layers);
     }
-
     fn set_texture_retroreflective(&mut self, handle: TextureHandle) {
         self.touch_scene();
         self.mark_retroreflective(handle);
@@ -378,10 +353,18 @@ impl RenderBackend for Renderer {
     fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {
         self.sheltered_roads = roads.to_vec();
     }
+    fn set_rain_roofs(&mut self, roofs: Vec<blackbox_gfx::FogShelter>) {
+        self.take_rain_roofs(roofs);
+    }
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         self.touch_scene();
         Renderer::create_mesh(self, desc)
+    }
+
+    fn create_meshes(&mut self, meshes: &[MeshDesc<'_>]) -> Vec<MeshHandle> {
+        self.touch_scene();
+        self.upload_meshes(meshes)
     }
 
     fn destroy_mesh(&mut self, handle: MeshHandle) {
@@ -442,6 +425,9 @@ impl RenderBackend for Renderer {
         Ok(if presented { FrameStatus::Presented } else { FrameStatus::Skipped })
     }
 
+    fn capture_next_frame(&mut self) -> Result<blackbox_gfx::capture::FrameReadback, RenderError> {
+        self.request_output()
+    }
     /// The frame is drawn and read back before this returns, so the first poll has the image.
     fn request_capture(
         &mut self,

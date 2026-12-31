@@ -3,7 +3,6 @@
 
 use blackbox_driver::VehicleView;
 use blackbox_roads::RandomSource;
-use glam::Vec3;
 
 use super::{AiCar, Ctx, RECOVERY_SECONDS, Role, shift};
 use crate::scenes::world::ai::{racer, traffic};
@@ -32,11 +31,7 @@ impl AiCar {
         if stuck {
             log::info!("race: {} is stuck, reversing", self.name);
             let gear = self.driver.start_reverse_override(RECOVERY_SECONDS, view.gear_is_reverse);
-            // The manoeuvre seats the cursor once, in the centre lane; the drive target stays the last race target.
-            let forward = Vec3::new(state.body.forward.x, 0.0, state.body.forward.y);
-            if self.nav.init_at_point(ctx.net, ctx.index, state.body.position, forward, true) {
-                self.nav.enable_trail(ctx.net);
-            }
+            racer.reset_cursor(ctx.net, ctx.index, &mut self.nav, state, true);
             racer.begin_unstuck();
             shift(&mut self.sim, Some(gear));
         }

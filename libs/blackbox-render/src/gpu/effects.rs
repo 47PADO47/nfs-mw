@@ -15,12 +15,16 @@ impl Renderer {
         let regions = distortion.map_or(&[][..], |d| d.regions.as_slice());
         self.post.set_distortion(&self.device, view, regions);
         self.effects.upload(&self.device, &self.queue, layer);
-        self.rain.upload(layer.rainfall.as_ref(), &self.local_lights, &layer.fog_shelters);
+        self.post.set_blur_emitters(&self.device, &self.queue, layer);
+        let skipped = &self.light_runs.surface_only;
+        let in_air = self.local_lights.iter().enumerate().filter(|(index, _)| !skipped.contains(index));
+        let in_air: Vec<_> = in_air.map(|(_, light)| *light).collect();
+        self.rain.upload(layer.rainfall.as_ref(), &in_air, &layer.fog_shelters);
         self.lamp_glare.sources.clone_from(&layer.flares);
         self.effects.upload_light_fog(
             layer.light_fog,
             &layer.fog_shelters,
-            &self.local_lights,
+            &in_air,
             self.experiments.local_light_fog_count as usize,
             self.experiments.local_light_fog_distance,
             self.experiments.local_light_fog_quality,

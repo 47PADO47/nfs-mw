@@ -9,6 +9,7 @@ mod bench;
 mod cursor;
 pub(crate) mod graphics;
 mod host;
+mod icon;
 mod latency;
 pub(crate) mod mirror;
 // The world host of a multiplayer server (`scenes::world::net`) draws with it: the listen server's thread and
@@ -19,6 +20,7 @@ pub(crate) mod null_backend;
 pub mod pacing;
 pub(crate) mod render;
 mod screenshot;
+mod screenshots;
 mod split;
 pub mod start_screen;
 mod streaks;
@@ -224,7 +226,9 @@ pub fn run(scene: Box<dyn Scene>, settings: &Settings, options: RunOptions) -> R
     .add_systems(
         Update,
         (
+            window::set_icon,
             window::shortcut,
+            screenshots::prepare,
             window::update,
             render::create_renderer.run_if(render::using_blackbox),
             render::create_bevy_renderer.run_if(render::using_bevy),

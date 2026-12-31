@@ -97,8 +97,10 @@ pub(super) fn advanced(caps: &Capabilities) -> Vec<Row> {
         switch(Switch::ContactShadows),
         switch(Switch::WetRoads),
         switch(Switch::RoadReflections),
+        switch(Switch::LayeredCarPaint),
         page(PageSetting::Colours),
         page(PageSetting::ColourStrength),
+        switch(Switch::HighlightRollOff),
         page(PageSetting::Bloom),
         page(PageSetting::Vignette),
         page(PageSetting::Wear),
@@ -155,7 +157,7 @@ pub(super) fn first_group_of(setting: Setting) -> Option<Group> {
 /// The section of the Advanced page a row is in; `None` for the quality choices at its top.
 pub(super) fn group_of(setting: Setting) -> Option<Group> {
     match setting {
-        Setting::Page(PageSetting::Switch(Switch::LitFog)) => Some(Group::Picture),
+        Setting::Page(PageSetting::Switch(Switch::LitFog | Switch::HighlightRollOff)) => Some(Group::Picture),
         Setting::Page(PageSetting::Level(_) | PageSetting::Switch(_))
         | Setting::TrafficPreset
         | Setting::Graphics(GraphicsSetting::TextureFiltering) => None,

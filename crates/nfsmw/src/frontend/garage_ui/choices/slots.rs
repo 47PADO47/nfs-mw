@@ -24,7 +24,7 @@ const PERFORMANCE_ICON: u32 = 0x3987_d054;
 /// The entries of `section` for the vehicle `model` shows; `None` for a vehicle without components and for the Visual section
 /// (which keeps its own pages, with the components' slots added by [`visual`]).
 pub(super) fn section(section: Section, model: &Model, backroom: bool) -> Option<Vec<Item>> {
-    let car = model.selected()?;
+    let car = model.selected().filter(|car| crate::garage::options::has_components(car))?;
     let options = VehicleOptions::of_draft(model)?;
     // The fixed hero cars of the original have no parts to sell; a mod car is never one.
     if car.hero {
@@ -91,5 +91,34 @@ fn entry(at: usize, slot: &Slot, backroom: bool) -> Item {
 /// The Visual section's entries only the components know (a slot of group `appearance` or `visual`), after the pages every vehicle has.
 pub(super) fn visual(model: &Model) -> Vec<Item> {
     let Some(options) = VehicleOptions::of_draft(model) else { return Vec::new() };
-    options.listed(ShopSection::Visual).map(|(at, slot)| entry(at, slot, false)).collect()
+    let mut list: Vec<_> = options.listed(ShopSection::Visual).map(|(at, slot)| entry(at, slot, false)).collect();
+    if let Some(kit) = crate::garage::light_kit::active()
+        && options.in_group("light_kit").next().is_some()
+    {
+        list.push(Item::page(&kit.name, crate::ui::strip_icon::KIT, Page::LightKit, true));
+    }
+    list
+}
+
+pub(super) fn light_kit(model: &Model) -> Vec<Item> {
+    let Some(kit) = crate::garage::light_kit::active() else { return Vec::new() };
+    let Some(options) = VehicleOptions::of_draft(model) else { return Vec::new() };
+    options
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, slot)| slot.group == "light_kit")
+        .map(|(at, slot)| {
+            let mut item = entry(at, slot, false);
+            let name = slot.label.trim_start_matches(&kit.name).trim();
+            item.texture = match slot.id.as_str() {
+                "light_color" | "light_color_ends" => 0xa3b7_6154,
+                "light_placement" => 0x028c_24f6,
+                "light_brightness" => 0x3f23_165c,
+                _ => crate::ui::strip_icon::KIT,
+            };
+            item.label = name.to_owned();
+            item
+        })
+        .collect()
 }

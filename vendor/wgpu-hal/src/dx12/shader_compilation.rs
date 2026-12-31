@@ -362,7 +362,7 @@ fn as_err_str(blob: &Dxc::IDxcBlobUtf8) -> Result<&str, crate::DeviceError> {
         .map_err(|_| crate::DeviceError::Unexpected)
 }
 
-/// A function of the reflection passes' hit shading (`ray_reflection.wgsl` in blackbox-render); naga keeps the name.
+/// A function of the reflection passes' hit shading (`ray_paths.wgsl` in blackbox-render); naga keeps the name.
 /// With DXC's optimizer on, a pixel shader that has it hangs an AMD GPU at the first reflection that traces
 /// (`DXGI_ERROR_DEVICE_HUNG`, Radeon RX 9070 XT, DXC 1.10.2611), so on AMD adapters such a shader is compiled
 /// without it.

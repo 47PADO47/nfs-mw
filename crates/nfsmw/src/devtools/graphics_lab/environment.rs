@@ -169,13 +169,12 @@ pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
     let styles = RainStyle::ALL.map(|(style, _)| style);
     let name = |style: &RainStyle| match style {
         RainStyle::Original => "Original".to_owned(),
-        RainStyle::Current => "Current".to_owned(),
-        RainStyle::New => "New".to_owned(),
+        RainStyle::Enhanced => "Enhanced".to_owned(),
     };
-    let help = "The falling rain, to compare while driving. Original: the 2005 game's. Current: that of build v16. New: \
-                every drop at its own place in the world.";
+    let help = "The falling rain. Original: the 2005 game's. Enhanced: every drop at its own place in the world, slanted by \
+                the wind.";
     let style = &mut settings.enhanced_weather.rain_style;
-    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::New, name, help);
+    kit::pick_named(ui, "Rain style", style, &styles, RainStyle::Enhanced, name, help);
     let help = "Water drops on the camera. Off by default.";
     kit::toggle(ui, "Lens droplets", &mut settings.enhanced_weather.lens_drops, false, help);
 }
@@ -227,6 +226,8 @@ pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Setti
     kit::needs(ui, dark, "Turn on Day/night cycle, or Always night.", |ui| {
         let value = &mut o.night_sky_brightness;
         kit::slider(ui, "Night sky brightness", value, 0.05..=0.4, d.night_sky_brightness, Fmt::NUMBER, "");
+        let help = "The light of the city on the clouds. It is weaker out of town. Needs the enhanced sky.";
+        kit::slider(ui, "City sky glow", &mut o.city_sky_glow, 0.0..=2.0, d.city_sky_glow, Fmt::NUMBER, help);
         let help = "The share of night light that comes from the moon and casts shadows. The rest is soft.";
         kit::slider(ui, "Moonlight", &mut o.moonlight, 0.0..=1.0, d.moonlight, Fmt::NUMBER, help);
         let help = "How much of it a full overcast takes away.";

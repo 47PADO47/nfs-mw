@@ -1,4 +1,4 @@
-// Shared night-time lighting helpers for path tracing (`bounce_trace.wgsl`) and reflection hits (`ray_reflection.wgsl`):
+// Shared night-time lighting helpers for path tracing (`bounce_trace.wgsl`) and reflection hits (`ray_paths.wgsl`):
 // hardware ray-traced shadows for all 256 local lamps/headlights, architectural window night emission matching
 // `window.wgsl`, and emissive vehicle lamps matching `glossy.wgsl`.
 // Callers provide `rt_lamp_occluded(origin, ray, max_t) -> bool`.
@@ -37,9 +37,11 @@ fn rt_lamp(i: u32, origin: vec3<f32>, n: vec3<f32>) -> RtLamp {
     if lambert <= 0.0 { return none; }
     let facing = dot(-l, shadow_data.local_directions[i].xyz);
     var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w, facing);
+    let beam_mode = shadow_data.local_uppers[i].w;
+    // A tail lamp lights a pool instead of a cone (`local_lights.wgsl`).
+    if beam_mode < -0.5 { cone = rear_pool(facing * d, distance2, delta.z); }
     if cone <= 0.0 { return none; }
     var spill = 0.0;
-    let beam_mode = shadow_data.local_uppers[i].w;
     if beam_mode == 2.0 || beam_mode == 4.0 {
         let height = dot(-l, shadow_data.local_uppers[i].xyz);
         let near_wall = (1.0 - smoothstep(5.0, 18.0, d)) * (1.0 - smoothstep(0.35, 0.8, abs(n.z)));
@@ -83,6 +85,7 @@ fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     let n = normal / max(length(normal), 0.0001);
     let complete = rt_control.scene.y != 0u;
     var diffuse = vec3<f32>(0.0);
+    var under = vec3<f32>(0.0);
     // The lamps that get a ray so far, and how bright each is here.
     var traced: array<u32, RT_MAX_LAMP_RAYS>;
     var brightness: array<f32, RT_MAX_LAMP_RAYS>;
@@ -96,6 +99,14 @@ fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
             mask &= mask - 1u;
             let i = bucket * 32u + bit;
             if i >= u32(shadow_data.local_options.x) { continue; }
+            // The light under a car is one soft shape without a lamp to aim a ray at (`underbody.wgsl`).
+            if shadow_data.local_uppers[i].w < -1.5 {
+                let away = shadow_data.local_positions[i].xyz - origin;
+                if dot(away, away) < shadow_data.local_positions[i].w * shadow_data.local_positions[i].w {
+                    under += underbody_light(i, origin, n, n, n, vec2<f32>(0.0), false).pool;
+                }
+                continue;
+            }
             let lamp = rt_lamp(i, origin, n);
             let luma = dot(lamp.light, vec3<f32>(0.2126, 0.7152, 0.0722));
             if luma <= 0.0 { continue; }
@@ -126,7 +137,7 @@ fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         let lamp = rt_lamp(traced[k], origin, n);
         if !rt_lamp_occluded(origin, lamp.direction, lamp.ray) { diffuse += lamp.light; }
     }
-    return diffuse / (vec3<f32>(1.0) + diffuse * 0.65);
+    return diffuse / (vec3<f32>(1.0) + diffuse * 0.65) + 0.7 * under;
 }
 
 // Night interior glow of architectural glass (`window.wgsl`), recovering the exact UV-plane room origin analytically
@@ -138,6 +149,7 @@ fn rt_window_emission(
     uv0: vec2<f32>,
     uv1: vec2<f32>,
     uv2: vec2<f32>,
+    uv: vec2<f32>,
     tex: vec4<f32>,
     night: f32,
     enhanced: bool,
@@ -152,29 +164,22 @@ fn rt_window_emission(
     let du = (e1 * d2.y - e2 * d1.y) / det;
     let dv = (e2 * d1.x - e1 * d2.x) / det;
     let origin = wp0 - du * uv0.x - dv * uv0.y;
-    let cell = floor(origin * 0.5 + 0.5);
-    let p = fract(cell * vec3<f32>(0.1031, 0.1030, 0.0973));
-    let h = p + dot(p, p.yzx + vec3<f32>(33.33));
-    let seed = fract((h.x + h.y) * h.z);
-    if seed <= 0.42 { return vec3<f32>(0.0); }
-    let fade = smoothstep(0.08 + 0.32 * seed, 0.66 + 0.28 * seed, night);
-    let luminance = dot(tex.rgb, vec3<f32>(0.299, 0.587, 0.114));
-    let lamp = mix(vec3<f32>(1.0, 0.56, 0.27), vec3<f32>(1.0, 0.83, 0.59), seed);
-    let glow = (0.30 * sqrt(max(luminance, 0.0)) + 1.5 * luminance) * tex.a;
-    return fade * glow * lamp * 0.88;
+    return room_glow(room_light(origin, uv), tex, night);
 }
 
-// Emissive car lenses (`glossy.wgsl`: Emissive = 12, EmissiveRed = 13, RunningRed = 14) in display space.
+// The light of a lit car lens (`glossy.wgsl`: Emissive = 12, EmissiveRed = 13, RunningRed = 14), linear: the car itself
+// is drawn with the same.
+fn rt_car_lamp(kind: u32, tex: vec3<f32>, night: f32) -> vec3<f32> {
+    let source = rt_srgb_to_linear(tex);
+    let strength = smoothstep(0.22, 0.7, max(source.r, max(source.g, source.b)));
+    if kind == 12u { return source * strength * mix(0.6, 1.25, night); }
+    let day = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
+    let lens = smoothstep(0.04, 0.30, tex.r - max(tex.g, tex.b)) * smoothstep(0.09, 0.59, source.r);
+    return vec3<f32>(1.0, 0.015, 0.005) * source.r * mix(day, lens, night) * mix(0.4, select(0.94, 0.42, kind == 14u), night);
+}
+
+// The same in display space, nothing for the other surfaces.
 fn rt_glossy_emission(surface_w: f32, tex: vec3<f32>, night: f32) -> vec3<f32> {
     if surface_w <= 11.5 || surface_w > 14.5 { return vec3<f32>(0.0); }
-    let source = rt_srgb_to_linear(tex);
-    let peak = max(source.r, max(source.g, source.b));
-    let strength = smoothstep(0.22, 0.7, peak);
-    if surface_w > 12.5 {
-        let red_share = smoothstep(0.25, 0.65, source.r / max(source.r + source.g + source.b, 1e-4));
-        let red_mask = strength * red_share;
-        let level = select(0.94, 0.42, surface_w > 13.5);
-        return rt_linear_to_srgb(vec3<f32>(1.0, 0.015, 0.005) * source.r * red_mask * mix(0.4, level, night));
-    }
-    return rt_linear_to_srgb(source * strength * mix(0.6, 1.25, night));
+    return rt_linear_to_srgb(rt_car_lamp(u32(surface_w + 0.1), tex, night));
 }

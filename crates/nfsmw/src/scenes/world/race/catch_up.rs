@@ -43,7 +43,42 @@ pub(in crate::scenes::world) struct Glue {
     normalized: f32,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Sample {
+    pub length: f32,
+    pub player: f32,
+    pub rival: f32,
+    pub rating: f32,
+    pub speed_trap: bool,
+    pub enabled: bool,
+    pub strength: [f32; 2],
+}
+
 impl Glue {
+    /// Apply the same decision cadence, gap history, skill scaling and force limits to either race source.
+    pub(super) fn drive(
+        &mut self,
+        traffic: &mut super::super::ai::TrafficWorld,
+        id: usize,
+        s: Sample,
+        base_boost: f32,
+    ) {
+        let emulated = traffic.racer_is_emulated(id);
+        if !s.enabled
+            && !emulated
+            && let Some(state) = traffic.racer_mut(id)
+        {
+            state.glue = 0.;
+        }
+        let Some(interval) = traffic.racer_decision_interval(id) else { return };
+        let error = blackbox_race::CatchUp::error(s.length, s.player, s.rival, s.rating);
+        let Some(state) = traffic.racer_mut(id) else { return };
+        let raw = self.update(error, interval, s.rival, emulated, s.enabled);
+        let skill = if emulated { raw } else { super::setup::scale_glue(raw, state.base_skill, s.speed_trap) };
+        let weight = s.strength[usize::from(skill < 0.)];
+        state.set_catch_up(skill * weight + base_boost, self.shortcut_output() * weight);
+    }
+
     pub fn new(context: Context) -> Self {
         let boss = matches!(context, Context::Career { boss: true, .. });
         Self { clock: 0.0, history: PidError::new(10, 5, 1.0), difficulty: context.factor(), boss, normalized: 0.0 }

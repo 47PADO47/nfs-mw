@@ -92,10 +92,11 @@ pub fn caption(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: 
 pub fn entry(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &Motion) {
     let Some(entry) = &feed.hud.context.entry else { return };
     parts.fade(frame.opacity(|mode| mode != HudMode::Hidden, motion) * entry.opacity);
-    let line = prompt(parts, feed, &entry.title);
+    let detail = entry.action.is_none().then_some(entry.line.as_str());
+    let line = prompt(parts, feed, &entry.title, detail);
     let (Some(action), Some(key)) = (entry.action, feed.interact.as_ref()) else {
         let label = Label::label(entry.line.clone(), LINE_SIZE).colour(keys::TEXT_SECONDARY).justify(centred());
-        parts.text(label, line);
+        parts.text(parts.fitted(label, 0.94 * line.w), line);
         return;
     };
     let word = match action {
@@ -119,16 +120,20 @@ pub fn letter(parts: &mut Parts<'_>, feed: &CustomFeed, frame: &Frame, motion: &
         return;
     }
     parts.fade(shown);
-    let line = prompt(parts, feed, &t!("hud-letter"));
+    let line = prompt(parts, feed, &t!("hud-letter"), None);
     if let Some(key) = &feed.inbox {
         press(parts, key, &t!("hud-letter-read"), line);
     }
 }
 
 /// The panel at the bottom centre with `title` on it. Returns the place of the line under the title.
-fn prompt(parts: &mut Parts<'_>, feed: &CustomFeed, title: &str) -> Rect {
+fn prompt(parts: &mut Parts<'_>, feed: &CustomFeed, title: &str, detail: Option<&str>) -> Rect {
     let (s, t) = (parts.scale(), feed.settings.text_size);
-    let rect = parts.place(Anchor::BottomCentre, (0.0, -PROMPT_RAISE), (PROMPT.0, PROMPT.1 * t));
+    let width = detail.map_or(PROMPT.0, |text| {
+        let label = Label::label(text.to_owned(), LINE_SIZE);
+        (parts.width(&label) / s + 28.).clamp(PROMPT.0, 460.)
+    });
+    let rect = parts.place(Anchor::BottomCentre, (0.0, -PROMPT_RAISE), (width, PROMPT.1 * t));
     parts.band(rect, keys::ACCENT);
     let split = rect.min_y() + 0.54 * rect.h;
     let title = Label::display(title.to_uppercase(), PROMPT_SIZE).justify(centred());

@@ -22,7 +22,7 @@ pub(super) fn simple(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Se
             }
         });
         if native {
-            super::look::colours(ui, settings, &d);
+            super::look::colours(ui, lab, settings, &d);
         }
     }
     let help = "Lists the pages with every single value. The search finds them either way.";

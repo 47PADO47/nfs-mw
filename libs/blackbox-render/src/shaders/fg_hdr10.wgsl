@@ -11,6 +11,8 @@ fn hdr10_encode(scrgb: vec3<f32>) -> vec3<f32> {
         (vec3(1.0) + (2392.0 / 128.0) * power), vec3(2523.0 / 32.0));
 }
 
+@group(0) @binding(2) var noise: texture_2d<f32>;
+
 struct HdrComposed {
     @location(0) final_color: vec4<f32>,
     @location(1) ui: vec4<f32>,
@@ -24,13 +26,17 @@ struct HdrComposed {
     let additive = layer.a == 0.0 && any(layer.rgb != vec3(0.0));
     let alpha = select(layer.a, 1.0, additive);
     // Blend in linear light before the nonlinear PQ encoding, including UI white calibration.
-    let final_pq = hdr10_encode(layer.rgb + (1.0 - layer.a) * background);
-    let background_pq = hdr10_encode(background);
+    let composed_pq = hdr10_encode(layer.rgb + (1.0 - layer.a) * background);
+    let clean_pq = hdr10_encode(background);
+    // Ten bits show bands too. The noise is in the scene only, and as strong as the scene shows through the UI.
+    let grain = textureLoad(noise, position & (vec2<i32>(textureDimensions(noise)) - 1), 0).rgb;
+    let background_pq = dithered(clean_pq, grain, 1023.0);
+    let final_pq = composed_pq + (1.0 - alpha) * (background_pq - clean_pq);
     var result: HdrComposed;
     result.final_color = vec4(final_pq, 1.0);
     result.hudless = vec4(background_pq, 1.0);
     // SDK recomposition operates in the tagged output encoding. Compensate the UI term so
     // final_pq = ui.rgb + (1 - ui.a) * background_pq exactly, with no UI alpha quantized to 2 bits.
-    result.ui = vec4(final_pq - (1.0 - alpha) * background_pq, alpha);
+    result.ui = vec4(composed_pq - (1.0 - alpha) * clean_pq, alpha);
     return result;
 }

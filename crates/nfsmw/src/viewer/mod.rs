@@ -7,7 +7,7 @@ mod static_hash;
 mod vehicle;
 pub use race_report::{
     MILESTONE_LINES, MilestoneLine, MilestoneStatus, PhotoKind, PhotoMoment, PhotoReport, PursuitPage, PursuitReport,
-    RaceAnswer, RaceReport, ReportLap, ReportRacer, RewardLine, RewardsReport, photo_picture,
+    RaceAnswer, RaceReport, ReportLap, ReportRacer, RewardLine, RewardsReport, TrialResult, photo_picture,
 };
 pub use static_hash::StaticHash;
 pub use vehicle::VehicleScene;

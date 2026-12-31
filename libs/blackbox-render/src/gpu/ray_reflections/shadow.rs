@@ -6,6 +6,10 @@ use blackbox_gfx::{
 
 /// A vertex no draw has used yet in [`classify`].
 const UNSEEN: u8 = u8::MAX;
+/// Glass and glowing artwork: no shadow, and only rays that ask for it stop there.
+const UNSOLID: u8 = 6;
+/// The same for glass drawn over its surroundings, which only path tracing sees.
+const UNSOLID_OVERLAY: u8 = 7;
 
 pub(super) fn classify(
     mesh: &mut Draft,
@@ -26,9 +30,10 @@ pub(super) fn classify(
         if super::mesh::draw_layer(draw, *layer).is_none() {
             continue;
         }
-        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 glass.
+        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 and 7 not solid.
         let mode: u8 = match (draw.blend, draw.shading) {
-            (BlendMode::AlphaBlend | BlendMode::AlphaOverlay, Shading::Glossy(_)) => 6,
+            (BlendMode::AlphaBlend | BlendMode::Additive, _) => UNSOLID,
+            (BlendMode::AlphaOverlay, _) => UNSOLID_OVERLAY,
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
             (

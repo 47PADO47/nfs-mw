@@ -84,7 +84,7 @@ size. A profile from before Auto keeps its upscaler too ([graphics-menu.md](grap
 | Render scale | Upscaler | Result |
 |---|---|---|
 | 100 | any but `fsr3` | The scene is drawn at the window size; no upscale pass runs, and with no post effect it goes straight to the window with no copy. |
-| from the quality mode | `fsr3` | The scene is drawn jittered at the size of the quality mode (100 % at `native`, where FSR 3 only anti-aliases), then upscaled by FSR 3 before bloom and tone mapping. |
+| from the quality mode | `fsr3` | The scene is drawn jittered at the size of the quality mode (100 % at `native`, where FSR 3 only anti-aliases), then upscaled by FSR 3 before bloom. |
 | below 100 | `fsr1` | The scene is drawn small, then upscaled by FSR 1 (EASU) and sharpened (RCAS). |
 | below 100 | `bilinear` | The scene is drawn small and stretched with bilinear filtering: soft, cheapest. |
 | above 100 | `fsr1` or `bilinear` | Supersampling: the scene is drawn large and filtered down with bilinear filtering (the upscaler does not apply). |
@@ -188,7 +188,7 @@ add it on Vulkan and DirectX 12 (and Metal) without subgroup operations or vendo
 implies `renderer-bevy`), when the device has the storage limits its passes use. The wiring is in
 `libs/blackbox-bevy-render/src/fsr3/`: the screen camera gets the depth and motion-vector prepasses, the jitter, `Hdr`
 and the temporal mip bias; the render-world node sets the jitter on the projection, runs the upscale in place of TAA,
-and blits the display-size result into the view target before bloom and tone mapping. The render size comes from the
+and blits the display-size result into the view target before bloom. The render size comes from the
 shared quality table. The static-scene GPU test passes on an RTX 4070 SUPER over Vulkan
 (`cargo test -p blackbox-bevy-render --features fsr3 --lib fsr3 -- --ignored`).
 
@@ -230,7 +230,7 @@ What changes for a frame while FSR 3 is the upscaler (`gpu/temporal/`, `gpu/post
    object's own motion comes from the previous transform of the instance with the same `InstanceKey`; an instance
    without a key (`InstanceKey::TRANSIENT`), or one that was not there last frame, has only the camera's motion. The sky
    is drawn too, with the camera's motion. `FrameParams::camera_cut` resets the history.
-4. **Upscale.** FSR 3 is the first link of the post chain. Bloom, tone mapping, colour treatment and the radial blur
+4. **Upscale.** FSR 3 is the first link of the post chain. Bloom, colour treatment and the radial blur
    then run on the upscaled image at the output size, and the HUD is drawn after that, as always.
 5. **Anti-aliasing and sharpening.** `resolve` turns FXAA and SMAA off for it, and FSR 1 is not in the chain. The
    sharpness setting drives FSR 3's own RCAS pass (0 turns it off).

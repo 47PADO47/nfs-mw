@@ -288,6 +288,9 @@ pub fn pose_for(name: &str, args: &Args) -> Option<&'static str> {
         return Some("quickrace_car_select");
     }
     if is(screen::SHOWCASE) {
+        if args.showcase_handle.is_some() {
+            return Some("career_showcase");
+        }
         return Some(if args.safehouse { "carlot_showcase" } else { "quickrace_showcase" });
     }
     // The Blacklist's pages in the safe house. Opened from the pause menu they keep the world behind them.

@@ -26,6 +26,8 @@ pub(in crate::gpu) struct Bindings {
     pub light_cache: wgpu::Buffer,
     /// The full-detail textures (`detail.rs`).
     pub detail: Vec<wgpu::TextureView>,
+    /// Where the rays of the colour pass leave their guide: a single pixel while nothing reads it.
+    pub mirror: wgpu::TextureView,
 }
 pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -48,6 +50,7 @@ impl Bindings {
             triangles: storage(device, "RT empty triangles", &[]),
             atlas: atlas.view.clone(),
             detail,
+            mirror: crate::gpu::surface::targets::mirror(device, (1, 1)),
             sampler: atlas.resampler.sampler.clone(),
             materials: storage(device, "RT hit materials", &vec![0; MAX_MATERIALS * MATERIAL_STRIDE]),
             winding: storage(device, "RT instance winding", &vec![0; MAX_INSTANCES * 8]),
@@ -59,7 +62,8 @@ impl Bindings {
             }),
         }
     }
-    /// The reflection uniform group: globals, scene control and the read-only light cache (`reflection_layouts`).
+    /// The reflection uniform group: globals, scene control, the guide the rays leave and the
+    /// read-only light cache (`reflection_layouts`).
     pub(super) fn reflection_uniforms(&self, device: &wgpu::Device, globals: &wgpu::Buffer) -> wgpu::BindGroup {
         let layout = reflection_uniform_layout(device);
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -68,7 +72,8 @@ impl Bindings {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: self.control.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: self.light_cache.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.mirror) },
+                wgpu::BindGroupEntry { binding: 3, resource: self.light_cache.as_entire_binding() },
             ],
         })
     }
@@ -137,11 +142,12 @@ pub(in crate::gpu) fn layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 
     let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
     };
-    [layout("RT scene", &scene), layout("RT uniforms", &[entry(0, stages, uniform), entry(1, rays, uniform)])]
+    let uniforms = [entry(0, stages, uniform), entry(1, rays, uniform)];
+    [layout("RT scene", &scene), layout("RT uniforms", &uniforms)]
 }
 
 /// The layouts for reflection passes (roads and cars): the shared scene, plus the uniform group carrying the
-/// read-only light cache. Separate from [`layouts`] so `bounce_trace` never binds the cache read-only and read-write
+/// guide and the read-only light cache. Separate from [`layouts`] so `bounce_trace` never binds the cache read-only and read-write
 /// in the same compute pass.
 pub(in crate::gpu) fn reflection_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 2] {
     let [scene, _] = layouts(device);
@@ -153,12 +159,18 @@ fn reflection_uniform_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let buffer = |ty| wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None };
     let uniform = buffer(wgpu::BufferBindingType::Uniform);
     let cells = buffer(wgpu::BufferBindingType::Storage { read_only: true });
+    let mirror = wgpu::BindingType::StorageTexture {
+        access: wgpu::StorageTextureAccess::WriteOnly,
+        format: crate::gpu::surface::targets::MIRROR_FORMAT,
+        view_dimension: wgpu::TextureViewDimension::D2,
+    };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("RT reflection uniforms"),
         entries: &[
             entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, uniform),
             entry(1, wgpu::ShaderStages::FRAGMENT, uniform),
-            entry(2, wgpu::ShaderStages::FRAGMENT, cells),
+            entry(2, wgpu::ShaderStages::FRAGMENT, mirror),
+            entry(3, wgpu::ShaderStages::FRAGMENT, cells),
         ],
     })
 }

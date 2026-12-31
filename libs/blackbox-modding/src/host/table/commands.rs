@@ -110,6 +110,8 @@ unsafe extern "C" fn unregister(ctx: *mut c_void, handle: u64) -> BbStatus {
 /// # Safety
 /// `user` must be the pointer the mod gave for this command, still valid (the command is registered).
 unsafe fn call_command(callback: BbCommandCallbackFn, user: *mut c_void, args: &[&str]) -> BackendResult<String> {
+    // The console dispatches outside the event loop. This is a new mod callback in its own right.
+    let _scope = crate::host::gate::enter();
     let words: Vec<BbStr> = args.iter().map(|word| BbStr::new(word)).collect();
     let mut output = String::new();
     let sink_user: *mut c_void = (&mut output as *mut String).cast();

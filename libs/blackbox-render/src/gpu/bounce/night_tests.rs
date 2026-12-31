@@ -304,18 +304,18 @@ fn night_neon_windows_and_taillights_emit_into_paths_and_reflections() {
         "neon sign must cast blue indirect light into paths: off={neon_off}, on={neon_on}"
     );
 
-    // 2. Architectural window (`WorldWindow`) with room origin (2,2,2) -> room_seed = 0.845 > 0.42 glows warm at night.
+    // 2. Architectural window (`WorldWindow`) with room origin (2,4,2): seed 0.615, a lit room with a warm bulb (`window_rooms.wgsl`).
     let win_tex = solid_texture(&mut r, [200, 200, 200, 255], "lit window pane");
     let win_mat = r
         .create_window_material(&WindowMaterialDesc { diffuse: win_tex, reflection: win_tex })
         .expect("window material");
-    // Align UV origin to (2, 2, 2) while placing the quad right in front of the camera/mirror at y=5, x=-4..4, z=0..6.
-    // world(u, v) = (2, 2, 2) + (8, 0, 0)*u + (0, 0, 6)*v -> at u=0..1, v=0..1: x=2..10, y=2, z=2..8.
-    // Eye (6,-3,5) -> mirror (6,0,0) reflects to y=2, z=3.33, right inside the window pane.
-    let win_frame = night_frame(Vec3::new(6.0, -3.0, 5.0), Vec3::new(6.0, 0.0, 0.0));
+    // Align UV origin to (2, 4, 2) while placing the quad right in front of the camera/mirror.
+    // world(u, v) = (2, 4, 2) + (8, 0, 0)*u + (0, 0, 6)*v -> at u=0..1, v=0..1: x=2..10, y=4, z=2..8.
+    // Eye (6,-1,5) -> mirror (6,2,0) reflects to y=4, z=3.33, right inside the window pane.
+    let win_frame = night_frame(Vec3::new(6.0, -1.0, 5.0), Vec3::new(6.0, 2.0, 0.0));
     let win_quad = textured_quad(
         &mut r,
-        [Vec3::new(2.0, 2.0, 2.0), Vec3::new(10.0, 2.0, 2.0), Vec3::new(10.0, 2.0, 8.0), Vec3::new(2.0, 2.0, 8.0)],
+        [Vec3::new(2.0, 4.0, 2.0), Vec3::new(10.0, 4.0, 2.0), Vec3::new(10.0, 4.0, 8.0), Vec3::new(2.0, 4.0, 8.0)],
         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         [0.1; 3],
         None,

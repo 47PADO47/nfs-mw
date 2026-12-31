@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+presented-frames = []
 streamline = ["dep:ash", "dep:cc"]
 
 [build-dependencies]

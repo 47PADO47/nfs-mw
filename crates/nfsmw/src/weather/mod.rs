@@ -12,7 +12,6 @@ pub mod lens;
 pub mod lens_water;
 pub mod lightning;
 pub mod rain;
-pub mod shower;
 #[cfg(test)]
 mod tests;
 pub mod wind;

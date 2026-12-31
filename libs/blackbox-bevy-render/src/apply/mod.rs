@@ -131,8 +131,7 @@ fn draw(
     data: &FrameData,
     settings: &crate::ops::CameraSettings,
 ) {
-    let params =
-        Params::with_tonemap(&data.frame, settings.post.tonemap).with_original_world(settings.original_world_materials);
+    let params = Params::of(&data.frame).with_original_world(settings.original_world_materials);
     assets::sync_scene(state, stores, params);
     instances::sync(state, stores, commands, placed, &data.instances, stand_ins);
 }

@@ -24,14 +24,20 @@ pub(super) struct GridFrame {
 }
 
 /// Fill `grid` with one bit per light per overlapped cell, and return where the grid lies.
-pub(super) fn populate(grid: &mut Masks, lights: &[LocalLight]) -> GridFrame {
-    let lights = &lights[..lights.len().min(MAX_LOCAL_LIGHTS)];
+pub(super) fn populate(grid: &mut Masks, spots: &[LocalLight], cars: &[blackbox_gfx::UnderbodyLight]) -> GridFrame {
+    let lights = spots
+        .iter()
+        .map(|s| (s.position, s.range))
+        .map(Some)
+        // A car's second record only carries more of its shape.
+        .chain(cars.iter().flat_map(|c| [Some((c.center, c.reach())), None]))
+        .take(MAX_LOCAL_LIGHTS);
     let mut lo = Vec2::splat(f32::INFINITY);
     let mut hi = Vec2::splat(f32::NEG_INFINITY);
-    for light in lights {
-        let position = Vec2::new(light.position[0], light.position[1]);
-        lo = lo.min(position - light.range);
-        hi = hi.max(position + light.range);
+    for (center, range) in lights.clone().flatten() {
+        let position = Vec2::new(center[0], center[1]);
+        lo = lo.min(position - range);
+        hi = hi.max(position + range);
     }
     if !lo.is_finite() || !hi.is_finite() {
         return GridFrame { origin: Vec2::ZERO, cell: MIN_CELL };
@@ -39,12 +45,13 @@ pub(super) fn populate(grid: &mut Masks, lights: &[LocalLight]) -> GridFrame {
     // A small margin keeps the far sphere edges inside the last cell after rounding.
     let cell = ((hi - lo).max_element() / SIDE as f32 * 1.001).max(MIN_CELL);
     let frame = GridFrame { origin: lo, cell };
-    for (index, light) in lights.iter().enumerate() {
-        let position = Vec2::new(light.position[0], light.position[1]);
-        let first = ((position - light.range - lo) / cell).floor().as_ivec2();
-        let last = ((position + light.range - lo) / cell).floor().as_ivec2();
+    for (index, light) in lights.enumerate() {
+        let Some((center, range)) = light else { continue };
+        let position = Vec2::new(center[0], center[1]);
+        let first = ((position - range - lo) / cell).floor().as_ivec2();
+        let last = ((position + range - lo) / cell).floor().as_ivec2();
         // The bounding square's corner cells lie outside the circle. The margin covers the shader's rounding.
-        let reach = (light.range + 0.01 * cell).powi(2);
+        let reach = (range + 0.01 * cell).powi(2);
         for y in first.y.max(0)..=last.y.min(SIDE - 1) {
             for x in first.x.max(0)..=last.x.min(SIDE - 1) {
                 let near = lo + Vec2::new(x as f32, y as f32) * cell;
@@ -87,11 +94,36 @@ mod tests {
     }
 
     #[test]
+    fn underbody_light_covers_the_whole_car_after_spots() {
+        let mut grid = [[0; 4]; CELLS * WORDS];
+        let car = blackbox_gfx::UnderbodyLight {
+            center: [10.0, 0.0, 0.0],
+            axis: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            half: [2.2, 0.9],
+            clearance: 0.12,
+            wheels: [[1.3, 0.85], [-1.3, 0.85]],
+            wheel_radius: 0.33,
+            gains: [1.0; 3],
+            sweep: None,
+            chase: None,
+            color: [1.0; 3],
+            ends: [1.0; 3],
+        };
+        assert!(car.valid());
+        assert!(!blackbox_gfx::UnderbodyLight { half: [f32::NAN, 0.9], ..car }.valid());
+        let frame = populate(&mut grid, &[light(0.0, 0.0, 1.0)], &[car]);
+        for x in [6.4, 13.6] {
+            assert_eq!(grid[cell_of(frame, Vec2::new(x, 0.0)).unwrap()][0], 2);
+        }
+    }
+
+    #[test]
     fn bins_cover_spheres_across_cells_and_every_mask() {
         let mut grid = [[0; 4]; CELLS * WORDS];
         let mut lights = vec![light(0.0, 0.0, 1.0); 256];
         lights[255] = light(256.0, 256.0, 1.0);
-        let frame = populate(&mut grid, &lights);
+        let frame = populate(&mut grid, &lights, &[]);
         assert_eq!(frame.origin, Vec2::splat(-1.0));
         let masks = |at: Vec2| {
             let cell = cell_of(frame, at).unwrap();
@@ -111,7 +143,7 @@ mod tests {
             .map(|(x, y)| light(camera.x + x, camera.y + y, 35.0))
             .collect();
         let mut grid = [[0; 4]; CELLS * WORDS];
-        let frame = populate(&mut grid, &lights);
+        let frame = populate(&mut grid, &lights, &[]);
         for (index, l) in lights.iter().enumerate() {
             let at = Vec2::new(l.position[0], l.position[1]);
             for offset in [Vec2::ZERO, Vec2::X * 34.9, -Vec2::X * 34.9, Vec2::Y * 34.9, -Vec2::Y * 34.9] {
@@ -127,7 +159,7 @@ mod tests {
     #[test]
     fn no_lights_leave_an_empty_grid() {
         let mut grid = [[0; 4]; CELLS * WORDS];
-        let frame = populate(&mut grid, &[]);
+        let frame = populate(&mut grid, &[], &[]);
         assert!(frame.cell > 0.0);
         assert!(grid.iter().all(|cell| *cell == [0; 4]));
     }

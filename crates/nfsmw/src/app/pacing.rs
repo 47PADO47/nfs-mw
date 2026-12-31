@@ -139,6 +139,29 @@ fn refresh_hz(
     monitor.refresh_rate_millihertz.map(|mhz| mhz as f32 / 1000.0)
 }
 
+/// When the window title was last refreshed, and how many frames had been drawn by then.
+pub struct TitleClock {
+    since: Instant,
+    frames: u32,
+}
+
+impl TitleClock {
+    pub fn new(now: Instant) -> Self {
+        Self { since: now, frames: 0 }
+    }
+
+    /// The frame rate since the last refresh, once a second. `frames` counts from the start of the program.
+    fn fps(&mut self, now: Instant, frames: u32) -> Option<f32> {
+        let elapsed = now.duration_since(self.since).as_secs_f32();
+        if elapsed < 1.0 {
+            return None;
+        }
+        let fps = frames.wrapping_sub(self.frames) as f32 / elapsed;
+        *self = Self { since: now, frames };
+        Some(fps)
+    }
+}
+
 /// Last system of the frame: refresh the title every second, then sleep to the frame-rate cap.
 pub fn end_of_frame(
     mut host: NonSendMut<Host>,
@@ -172,11 +195,9 @@ pub fn end_of_frame(
         println!("bench: presentation {:?}", renderer.latency_status());
         exit.write(AppExit::Success);
     }
-    let elapsed = host.title_timer.elapsed().as_secs_f32();
-    if elapsed >= 1.0 {
+    if let Some(fps) = host.title_clock.fps(Instant::now(), host.frames) {
         // A title has one line: the status's later lines (the world's camera pose) follow the first.
         let status = host.scene.status().map(|s| format!(" - {}", s.replace('\n', " · "))).unwrap_or_default();
-        let fps = host.frames as f32 / elapsed;
         log::debug!("{fps:.1} fps");
         window.title = crate::i18n::t!(
             "menus-window-title",
@@ -185,7 +206,6 @@ pub fn end_of_frame(
             fps = fps.round() as i64,
             status = status,
         );
-        (host.title_timer, host.frames) = (Instant::now(), 0);
     }
     if host.latency_pacing {
         return;
@@ -213,6 +233,16 @@ mod tests {
         assert_eq!("0".parse::<MaxFps>().unwrap(), MaxFps(None));
         assert!("fast".parse::<MaxFps>().is_err());
         assert_eq!(MaxFps(Some(144)).to_string(), "144");
+    }
+
+    #[test]
+    fn the_title_rate_covers_the_time_since_the_last_refresh_of_a_running_count() {
+        let start = Instant::now();
+        let mut clock = TitleClock::new(start);
+        assert_eq!(clock.fps(start + Duration::from_millis(900), 54), None);
+        assert_eq!(clock.fps(start + Duration::from_secs(1), 60), Some(60.0));
+        assert_eq!(clock.fps(start + Duration::from_millis(1500), 75), None);
+        assert_eq!(clock.fps(start + Duration::from_secs(3), 120), Some(30.0));
     }
 
     #[test]

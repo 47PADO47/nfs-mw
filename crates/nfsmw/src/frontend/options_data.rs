@@ -16,7 +16,14 @@ impl Setting {
     /// What the data string shows for a toggle.
     pub fn data(self, s: &Settings) -> Data {
         match self {
-            Setting::AdvancedGraphics => message("options-open"),
+            Setting::AdvancedGraphics | Setting::OpenMusic => message("options-open"),
+            Setting::ChooseMusic => crate::audio::music_library::folder()
+                .and_then(|path| path.file_name().map(|name| Data::Text(name.to_string_lossy().into_owned())))
+                .unwrap_or_else(|| message("options-choose")),
+            Setting::ForgetMusic => match crate::audio::music_library::folder() {
+                Some(_) => message("options-unlink"),
+                None => message("options-off"),
+            },
             Setting::Autosave => autosave::data(),
             Setting::Custom(row) => super::super::custom_race::options::data(row),
             Setting::TrafficPreset => Data::Text(s.traffic_preset().menu_label()),

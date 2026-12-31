@@ -13,7 +13,7 @@ use super::disabled;
 use super::ids::{self, screen};
 use super::logic::{Args, Command, Cx, Pick, ScreenLogic, Way};
 use super::mod_options;
-use super::options::{self, Control, Data, Row, Title};
+use super::options::{self, Control, Data, Row, Setting, Title};
 use super::widget_layout::{
     Layout, RowObjects, draw_slider, hide_short_scrollbar, hide_unused, scrollbar_arrow_at, show_overflow_arrows,
 };
@@ -21,6 +21,7 @@ use crate::i18n::t;
 use crate::ui::theme::MenuEntry;
 
 mod advanced;
+mod folders;
 mod heading;
 mod navigate;
 mod vertical;
@@ -57,6 +58,7 @@ pub struct WidgetMenu {
     /// (`heading.rs`).
     authored: Option<[u8; 3]>,
     titled: Vec<bool>,
+    folders: Option<folders::Picker>,
 }
 
 fn top_left(cx: &Cx, o: ObjectRef) -> Option<(Vec2, Vec2)> {
@@ -88,7 +90,20 @@ impl WidgetMenu {
             nudge: None,
             authored: None,
             titled: Vec::new(),
+            folders: None,
         }
+    }
+
+    /// The trial toggle changes which choices apply. Keep focus on the same setting
+    /// when the row moves, including after resetting the race options.
+    pub(super) fn reload_choices(&mut self, cx: &mut Cx) {
+        let focused = self.rows.get(self.selected).map(|row| row.setting);
+        self.load_rows(cx);
+        self.selected = self.rows.iter().position(|row| Some(row.setting) == focused).unwrap_or_default();
+        self.top = 0;
+        self.nudge = None;
+        self.refresh(cx);
+        self.layout_rows(cx);
     }
 
     fn find_rows(&mut self, cx: &mut Cx) {
@@ -172,6 +187,9 @@ impl WidgetMenu {
     /// Writes the title, the value and the slider of a row from the settings.
     fn draw_row(&self, cx: &mut Cx, index: usize, slot: usize) {
         let (Some(row), Some(r)) = (self.rows.get(index), self.objects.get(slot)) else { return };
+        if let Some(picker) = &self.folders {
+            return picker.draw(cx, index, r);
+        }
         match (mod_options::shown(cx.mods, row.setting), row.title) {
             (Some(shown), _) => cx.rt.set_text(r.name, &shown.label),
             (None, Title::Label(label)) => cx.rt.set_label(r.name, label),
@@ -317,6 +335,29 @@ impl ScreenLogic for WidgetMenu {
         cue
     }
 
+    fn local_buttons(&self) -> u32 {
+        use blackbox_feng::runtime::pad;
+        if self.folders.is_some() {
+            return pad::ACCEPT | pad::BACK;
+        }
+        let setting = self.rows.get(self.selected).map(|row| row.setting);
+        match setting {
+            Some(Setting::OpenMusic | Setting::ChooseMusic | Setting::ForgetMusic) => pad::ACCEPT,
+            _ => 0,
+        }
+    }
+
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        use blackbox_feng::runtime::pad;
+        let local = self.local_buttons() & bits;
+        if local & pad::BACK != 0 {
+            return self.close_folders(cx);
+        }
+        if local & pad::ACCEPT != 0 {
+            self.change(cx, true);
+        }
+    }
+
     fn accepts_input(&self) -> bool {
         !self.leaving
     }
@@ -383,6 +424,7 @@ impl ScreenLogic for WidgetMenu {
             PAD_ACCEPT if self.rows.get(self.selected).is_some_and(|row| row.setting.opens()) => self.change(cx, true),
             PAD_ACCEPT if self.vertical => self.leave(cx),
             PAD_ACCEPT => self.leaving = true,
+            PAD_BACK if self.folders.is_some() => self.close_folders(cx),
             PAD_BACK => self.leave(cx),
             PAD_START if self.args.pause => cx.send(Command::Resume),
             ids::EXIT_COMPLETE => self.finish(cx),
@@ -425,6 +467,7 @@ impl ScreenLogic for WidgetMenu {
     /// back where the layout wants them after every update.
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         self.changed_value = false;
+        self.poll_folders(cx);
         hide_short_scrollbar(cx, self.rows.len(), self.on_screen, self.top);
         show_overflow_arrows(cx, self.rows.len(), self.on_screen);
         self.clock += dt;

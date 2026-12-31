@@ -26,6 +26,9 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 // Per-frame normalisation scale written by `compute_sky_scale` (`bounce_sky_mean.wgsl`).
 @group(0) @binding(8) var<storage, read> sky_scale: vec4<f32>;
 
+// Whether light is followed over more than one surface (`bounce.path.x`): a pipeline is made for one or the other.
+override PATHS: bool = false;
+
 // The light of open surroundings when a ray leaves the scene: rendered sky above (when enhanced sky is active),
 // neutral sunlit ground below.
 fn surroundings(ray: vec3<f32>) -> vec3<f32> {
@@ -59,7 +62,8 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
         // Only cutouts get here: the opaque triangles commit by themselves.
         let hit = rayQueryGetCandidateIntersection(&query);
         let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
-        if (rt_vertices[t.x].surface >> 28u) == 6u { continue; }
+        // Glass and glowing artwork (`ray_reflections/shadow.rs`).
+        if rt_vertices[t.x].surface >> 28u >= 6u { continue; }
         let bary = vec3<f32>(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
         let uv = rt_vertices[t.x].uv * bary.x + rt_vertices[t.y].uv * bary.y + rt_vertices[t.z].uv * bary.z;
         if hit_texture(t.w & 65535u, uv, 1.0).a < 0.5 { continue; }
@@ -114,7 +118,7 @@ fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     let texel = hit_texture(t.w & 65535u, a.uv * bary.x + b.uv * bary.y + c.uv * bary.z, 3.0);
     let family = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
     // Artwork with its light painted in shows just that. To a single bounce windows are such artwork too.
-    if family == 0u || (family == 4u && bounce.path.x == 1u) { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
+    if family == 0u || (family == 4u && !PATHS) { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
     let plane = transpose(mat3x3<f32>(hit.world_to_object[0], hit.world_to_object[1], hit.world_to_object[2]))
         * cross(b.position - a.position, c.position - a.position);
     if dot(plane, plane) < 1e-24 { return brings(vec3<f32>(0.0)); }
@@ -141,12 +145,13 @@ fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
         let wp1 = hit.object_to_world * vec4<f32>(b.position, 1.0);
         let wp2 = hit.object_to_world * vec4<f32>(c.position, 1.0);
         let night = saturate(shadow_data.local_options.w);
-        found.emission = rt_window_emission(wp0, wp1, wp2, a.uv, b.uv, c.uv, texel, night, (bounce.path.w & 16u) != 0u);
+        let uv = a.uv * bary.x + b.uv * bary.y + c.uv * bary.z;
+        found.emission = rt_window_emission(wp0, wp1, wp2, a.uv, b.uv, c.uv, uv, texel, night, (bounce.path.w & 16u) != 0u);
     } else if family >= 5u {
         let material = rt_materials[family - 5u];
         found.albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
         found.shade = vec3<f32>(1.0);
-        if bounce.path.x > 1u {
+        if PATHS {
             found.emission = rt_glossy_emission(material.surface.w, texel.rgb, saturate(shadow_data.local_options.w));
         }
     }
@@ -198,7 +203,7 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let pixel = cell_pixel(cell);
     let d = textureLoad(depth, pixel, 0);
     let encoded = textureLoad(normals, pixel, 0);
-    if d <= 0.0 || encoded.a < 0.5 {
+    if d <= 0.0 || encoded.a == 0.0 {
         textureStore(out_light, cell, vec4<f32>(0.0));
         textureStore(out_surface, cell, vec4<f32>(0.0));
         return;
@@ -207,11 +212,17 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let world = at_depth(bounce.clip_to_world, pixel_uv(pixel), d);
     let away = world - bounce.camera.xyz;
     let distance = length(away);
-    textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), 1.0));
+    textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), abs(encoded.a)));
     if rt_control.scene.y == 0u {
         // Part of the scene is still loading: no gap in it may pass for open sky.
         let none = select(0.0, bounce.camera.w, (bounce.path.w & 4u) != 0u);
         textureStore(out_light, cell, vec4<f32>(open_light(normal), none));
+        return;
+    }
+    // A small tree card (contact_prepass.wgsl) used to skip the trace and resolve straight to
+    // neutral. Express that same estimate in light units for the spatial filter. It costs no ray.
+    if encoded.a < 0.0 {
+        textureStore(out_light, cell, vec4<f32>(open_light(normal), 1.0));
         return;
     }
     let origin = world + normal * (bounce.sun.w + distance * 0.0015) - away * 0.0005;
@@ -229,7 +240,7 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
         let radius = sqrt(r.x);
         let angle = 6.28318531 * r.y;
         let ray = tangent * (radius * cos(angle)) + bitangent * (radius * sin(angle)) + normal * sqrt(max(1.0 - r.x, 0.0));
-        if bounce.path.x == 1u {
+        if !PATHS {
             sum += shown_light(find(origin, normalize(ray)));
             lengths += ray_length;
             continue;

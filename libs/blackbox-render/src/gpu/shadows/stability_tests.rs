@@ -2,7 +2,7 @@
 use crate::{Renderer, gpu::test_support};
 use blackbox_gfx::{
     AoQuality, AoSettings, BlendMode, FrameParams, GraphicsSettings, Instance, LightingDebug, PostSettings, Projection,
-    RenderBackend, RenderExperiments, Shading, SurfaceLight, Tonemap,
+    RenderBackend, RenderExperiments, Shading, SurfaceLight,
 };
 use blackbox_gfx_testkit::mesh::{MeshBuilder, prelit};
 use glam::{Mat4, Vec3};
@@ -176,7 +176,7 @@ fn surface_debug_views_are_spatial_and_restore_the_lit_scene() {
     r.set_shadow_casters(Some(&ground));
     r.apply_graphics(&GraphicsSettings {
         ao: AoSettings { quality: AoQuality::Medium, ..Default::default() },
-        post: PostSettings { tonemap: Tonemap::Aces, physical_bloom: 0.7, ..Default::default() },
+        post: PostSettings { physical_bloom: 0.7, ..Default::default() },
         ..Default::default()
     });
     let mut settings = RenderExperiments { sun_shadows: true, world_ambient: true, ..Default::default() };
@@ -205,7 +205,7 @@ fn surface_debug_views_are_spatial_and_restore_the_lit_scene() {
                 "debug white bypasses colour effects"
             );
         }
-        assert_eq!(r.graphics().post.tonemap, Tonemap::Aces, "debug does not change the selected effects");
+        assert_eq!(r.graphics().post.physical_bloom, 0.7, "debug does not change the selected effects");
     }
     settings.lighting_debug = LightingDebug::Off;
     r.set_render_experiments(settings);

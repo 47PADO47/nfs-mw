@@ -183,6 +183,8 @@ fn the_blacklist_sheets_and_the_race_car_select_have_their_own_poses() {
     assert_eq!(pose_for(screen::CAR_SELECT, &custom), Some("quickrace_car_select"));
     assert_eq!(pose_for(screen::SHOWCASE, &custom), Some("quickrace_showcase"));
     assert_eq!(pose_for(screen::SHOWCASE, &room), Some("carlot_showcase"));
+    let owned = Args { showcase_handle: Some(7), ..Args::default() };
+    assert_eq!(pose_for(screen::SHOWCASE, &owned), Some("career_showcase"));
 }
 
 #[test]
@@ -191,6 +193,7 @@ fn every_pose_the_screens_ask_for_is_in_the_install() {
     let dir = game_install::GameDir::open(dir).unwrap();
     let book = nfsmw_data::frontend_camera::PoseBook::load(&dir).unwrap();
     let looks = [
+        Args { showcase_handle: Some(7), ..Args::default() },
         Args { safehouse: true, ..Args::default() },
         Args { custom: true, ..Args::default() },
         Args { sub: Sub::Career, ..Args::default() },

@@ -13,7 +13,7 @@ macro_rules! lighting {
             local_traffic_headlight_strength: Option<f32>,
             $($field: $kind,)*
         }
-        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, ..Default::default() }) } }
+        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, layered_paint: true, ..Default::default() }) } }
         impl From<RenderExperiments> for Lighting {
             fn from(v: RenderExperiments) -> Self {
                 Self {
@@ -37,11 +37,11 @@ macro_rules! lighting {
 }
 lighting! {
     local_player_beam_reach: f32, local_player_beam_lift: f32,
-    street_optics: bool, vehicle_glare: bool, road_drainage: bool,
+    street_optics: bool, vehicle_glare: bool, road_drainage: bool, wet_road_detail: bool, wet_sidewalk_detail: bool,
     enhanced_windows: bool, per_car_environment: bool,
-    moving_spill_shadows: bool, heli_searchlight: bool, heli_searchlight_strength: f32,
+    moving_spill_shadows: bool, heli_searchlight: bool, heli_searchlight_strength: f32, local_city_lights: bool, local_street_variety: bool, local_city_strength: f32,
     enhanced_sky: bool, cloud_shadows: bool, sun_shafts: bool, sun_shaft_strength: f32,
-    local_lamps: bool, local_street_lights: bool, local_headlights: bool, local_traffic_headlights: bool, local_traffic_limit: u32, experimental_night: bool, full_day_night: bool, auto_player_lights: bool, local_tail_lights: bool, local_emergency_lights: bool, local_emergency_strength: f32, night_sky_brightness: f32, local_light_distance: f32, local_light_strength: f32,
+    local_lamps: bool, local_street_lights: bool, local_headlights: bool, local_traffic_headlights: bool, local_traffic_limit: u32, experimental_night: bool, full_day_night: bool, auto_player_lights: bool, local_tail_lights: bool, local_emergency_lights: bool, local_emergency_strength: f32, night_sky_brightness: f32, city_sky_glow: f32, local_light_distance: f32, local_light_strength: f32,
     local_headlight_strength: f32, local_street_strength: f32, local_street_range: f32, local_street_glow: f32, local_light_fog: f32, local_light_fog_distance: f32, local_light_fog_quality: u32, local_street_haze_count: u32, local_light_fog_count: u32, local_light_limit: u32, local_shadow_count: u32, local_shadow_resolution: u32, local_shadow_filter: f32, local_shadow_distance: f32, local_specular_strength: f32,
     enhanced_wet_surfaces: bool, puddle_coverage: f32, puddle_scale: f32, water_ripples: f32,
     wet_sheen: f32, wet_light_strength: f32,
@@ -58,7 +58,7 @@ lighting! {
     ray_car_reflections: bool, ray_car_range: f32, ray_car_blend: f32,
     ray_road_reflections: bool, ray_road_blend: f32, ray_road_screen_reuse: f32,
     sky_wind_speed: f32, sky_sun_size: f32, sky_sun_brightness: f32, sky_brightness: f32, sky_sunset_warmth: f32,
-    original_world_materials: bool, sun_shadows: bool, cascade_temporal: bool, far_shadows: bool, far_shadow_scale: f32, contact_shadows: bool, screen_space_shadows: bool, clearcoat: bool, paint_response: bool,
+    original_world_materials: bool, sun_shadows: bool, cascade_temporal: bool, far_shadows: bool, far_shadow_scale: f32, contact_shadows: bool, screen_space_shadows: bool, clearcoat: bool, paint_response: bool, layered_paint: bool,
     local_reflection_correction: bool, weather_car_lighting: bool,
     car_skylight: bool, world_ambient: bool, world_ambient_share: f32, world_ambient_tint: f32,
     world_skylight: bool, world_skylight_strength: f32, texture_variation: bool,
@@ -140,6 +140,11 @@ pub(super) fn read(value: &toml::Value, origin: &str) -> Option<Appearance> {
     if stored.style == VisualStyle::OriginalPc {
         lighting.enhanced_sky &= !missing("enhanced_sky");
         lighting.surface_variation &= !missing("surface_variation");
+        lighting.local_city_lights &= !missing("local_city_lights");
+        lighting.local_street_variety &= !missing("local_street_variety");
+        if missing("city_sky_glow") {
+            lighting.city_sky_glow = 0.0;
+        }
     }
     if stored.style == VisualStyle::Enhanced && missing("enhanced_windows") {
         lighting.enhanced_windows = true;

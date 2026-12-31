@@ -9,8 +9,9 @@ use super::ids::{LABEL_OFF, LABEL_ON};
 use super::needs::{Need, Running, unless};
 use super::options::{Data, message};
 use super::post_options::pick;
+use crate::settings::appearance::colour::Look;
 use crate::settings::detail::DrawDistance;
-use crate::settings::{GraphicsQuality, Partial, RayTracingLevel, RoadReflections, Settings, UpscaleMode};
+use crate::settings::{CarShading, GraphicsQuality, Partial, RayTracingLevel, RoadReflections, Settings, UpscaleMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch {
@@ -24,8 +25,10 @@ pub enum Switch {
     ContactShadows,
     WetRoads,
     RoadReflections,
+    LayeredCarPaint,
     SunShafts,
     LitFog,
+    HighlightRollOff,
 }
 
 /// Whether rays are traced now, or will be after the restart that was asked for.
@@ -50,8 +53,10 @@ impl Switch {
             Self::ContactShadows => "options-contact-shadows",
             Self::WetRoads => "options-wet-roads",
             Self::RoadReflections => "options-road-reflections",
+            Self::LayeredCarPaint => "options-layered-car-paint",
             Self::SunShafts => "options-sun-shafts",
             Self::LitFog => "options-lit-fog",
+            Self::HighlightRollOff => "options-highlight-roll-off",
         }
     }
 
@@ -60,6 +65,7 @@ impl Switch {
         let native = caps.renderer == "blackbox";
         match self {
             Self::DrawDistance => true,
+            Self::HighlightRollOff => native && caps.scene_treatment,
             Self::RayReconstruction => {
                 let reconstructs = RtSupport::Available { denoiser: Some(Denoiser::DlssRr) };
                 native && caps.upscalers.contains(Upscaler::Dlss) && caps.ray_tracing == reconstructs
@@ -68,7 +74,7 @@ impl Switch {
                 native && caps.ray_tracing.is_available()
             }
             Self::WetRoads | Self::RoadReflections => native && caps.projected_reflections,
-            Self::SoftShadows | Self::ContactShadows | Self::SunShafts | Self::LitFog => native,
+            Self::SoftShadows | Self::ContactShadows | Self::LayeredCarPaint | Self::SunShafts | Self::LitFog => native,
         }
     }
 
@@ -87,10 +93,14 @@ impl Switch {
                 rays.or_else(|| unless(light.ray_car_reflections || light.ray_road_reflections, Need::RayReflections))
             }
             Self::DrawDistance => None,
+            Self::HighlightRollOff => enhanced
+                .or_else(|| unless(matches!(s.colour_look(), Look::Original | Look::Subtle), Need::VisualTreatment))
+                .or_else(|| unless(!running.hdr_output, Need::NoHdr)),
             Self::SoftShadows | Self::SunShafts => {
                 enhanced.or_else(|| unless(light.sun_shadows && light.shadow_projection.is_none(), Need::SunShadows))
             }
             Self::ContactShadows | Self::LitFog => enhanced,
+            Self::LayeredCarPaint => enhanced.or_else(|| unless(s.car_shading == CarShading::Glossy, Need::GlossyCars)),
             Self::WetRoads | Self::RoadReflections => {
                 unless(self.shown(&running.caps) && light.original_world_materials, Need::RoadMaterials)
             }
@@ -109,7 +119,9 @@ impl Switch {
             Self::ContactShadows => light.contact_shadows,
             Self::WetRoads => light.enhanced_wet_surfaces,
             Self::RoadReflections => s.road_reflections != RoadReflections::Off,
+            Self::LayeredCarPaint => light.layered_paint,
             Self::SunShafts => light.sun_shafts,
+            Self::HighlightRollOff => s.appearance.colour.highlight_roll_off,
             Self::RayTextures | Self::DrawDistance | Self::LitFog => true,
         }
     }
@@ -151,7 +163,9 @@ impl Switch {
             Self::SoftShadows => light.soft_shadows = on,
             Self::ContactShadows => light.contact_shadows = on,
             Self::WetRoads => light.enhanced_wet_surfaces = on,
+            Self::LayeredCarPaint => light.layered_paint = on,
             Self::SunShafts => light.sun_shafts = on,
+            Self::HighlightRollOff => s.appearance.colour.highlight_roll_off = on,
             Self::LitFog => light.local_light_fog = nudge(light.local_light_fog, 0.25, forward, (0.0, 2.0)),
             Self::RoadReflections => {
                 s.road_reflections = RoadReflections::switched(on, light.enhanced_wet_surfaces);

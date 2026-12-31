@@ -31,8 +31,9 @@ struct Out { @invariant @builtin(position) clip: vec4<f32>, @location(0) normal:
     out.uv = v.uv; out.alpha = v.color.a;
     return out;
 }
+const MIN_NORMAL_LENGTH = 0.001;
 fn encoded(n: vec3<f32>) -> vec4<f32> {
-    if length(n) < 0.001 { return vec4<f32>(0.0); }
+    if length(n) < MIN_NORMAL_LENGTH { return vec4<f32>(0.0); }
     return vec4<f32>(normalize(n) * 0.5 + 0.5, 1.0);
 }
 // surface output: begin
@@ -63,7 +64,13 @@ fn biased(uv: vec2<f32>) -> f32 { return textureSampleBias(image, image_sampler,
     // AO/contact rays need the visible geometric plane; evaluate before discard.
     let plane = -cross(dpdx(in.world), dpdy(in.world));
     if biased(in.uv) < 0.5 { discard; }
-    return surface(encoded(plane), in.uv, in.world);
+    // The alpha test for a usable normal (>= 0.5) stays the same for AO, shadows and reconstruction.
+    // Bounce recognises tree cards by magnitude 2. A small footprint keeps its direction and its
+    // unoccluded ambient estimate, so the crown can combine it with nearby traced samples.
+    let area = length(plane);
+    let kind = select(-2.0, 2.0, area >= MIN_NORMAL_LENGTH);
+    let card = vec4<f32>(plane * (0.5 / max(area, 1e-12)) + 0.5, kind);
+    return surface(select(vec4<f32>(0.0), card, area > 1e-12), in.uv, in.world);
 }
 
 @fragment fn fs_prelit_cutout(in: Out) -> Surface {

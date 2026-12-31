@@ -19,29 +19,53 @@ mod catalog;
 pub(super) mod city;
 mod exhaust;
 mod fixtures;
+mod lamp_state;
 pub(super) mod lantern;
 mod light_bars;
+mod mounted;
 mod profile;
 pub(super) mod roadside;
 #[cfg(test)]
 mod roadside_tests;
+mod rooms;
 pub(super) mod searchlight;
 mod selection;
+pub(super) mod shop_signs;
 mod spill_shadows;
+mod storefront;
+mod street_fronts;
+pub(super) mod swatch;
 mod taillights;
+mod traffic_tail;
 pub(super) use fixtures::{Fixture, FixturePlace};
-pub(super) use light_bars::{LightBar, siren_colour};
+#[cfg(test)]
+pub(super) use lamp_state::LampState;
+pub(super) use light_bars::siren_colour;
 pub(super) use selection::StreetGlow;
 use selection::{Candidate, Switches};
+pub(super) use storefront::Fronts;
+pub(super) use street_fronts::{FrontPlace, Signal};
 
 /// Glass emission power by owning placement.
 pub(super) type Emission = HashMap<InstanceKey, f32, foldhash::fast::FixedState>;
+
+/// One vehicle's lamps in the frame used for its body and flares.
+pub(super) struct VehicleLamps<'a> {
+    pub key: u32,
+    pub lamps: &'a super::car_lights::CarLights,
+    pub transform: glam::Mat4,
+    pub state: super::car_lights::LampState,
+}
 
 /// The light scan's per-frame lists, kept between frames so a warmed-up frame allocates nothing.
 #[derive(Default)]
 pub(super) struct Scratch {
     lights: Vec<LocalLight>,
     tail: Vec<LocalLight>,
+    /// Signals, signs and shop windows.
+    city: Vec<LocalLight>,
+    near_fronts: Vec<(f32, InstanceKey, LocalLight)>,
+    runs: blackbox_gfx::LightRuns,
     traffic: Vec<LocalLight>,
     bars: Vec<LocalLight>,
     candidates: Vec<Candidate>,
@@ -117,17 +141,32 @@ fn player_beam(
 }
 
 impl WorldScene {
+    pub(super) fn player_light_kit(&self, renderer: &mut dyn RenderBackend) {
+        let Some(kit) = crate::garage::light_kit::active() else { return };
+        let parts = &self.garage.applied.parts;
+        let Some(drive) =
+            self.players.lead().filter(|d| d.car_name == self.garage.applied.car && !parts.slots.is_empty())
+        else {
+            return;
+        };
+        let Some(mount) = drive.light_mount() else { return };
+        let dark = self.street_night(&self.lighting_options(renderer)).max(self.city_weather.tunnel_blend());
+        kit.submit(renderer, parts, &mount, self.clock, dark);
+    }
+
     pub(super) fn update_local_lights(&mut self, renderer: &mut dyn RenderBackend) {
         let options = self.lighting_options(renderer);
         self.street_glows.clear();
         self.fixture_emission.clear();
         let mut scratch = std::mem::take(&mut self.local_scratch);
-        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn, .. } = &mut scratch;
+        let Scratch { lights, tail, traffic, bars, candidates, owners, drawn, city, near_fronts, .. } = &mut scratch;
         lights.clear();
         tail.clear();
         traffic.clear();
         bars.clear();
         candidates.clear();
+        city.clear();
+        near_fronts.clear();
         if options.local_headlights
             && let Some(drive) = self.players.lead()
         {
@@ -201,34 +240,61 @@ impl WorldScene {
             lamp_strength: options.local_light_strength,
             street_glow: options.local_street_glow,
         };
+        if options.local_city_lights && switches.street {
+            let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
+            let strength = street_night * options.local_city_strength;
+            let signals = self.traffic.iter().flat_map(|cars| cars.signals(camera, self.residency.props())).collect();
+            street_fronts::signals(signals, camera, strength, city);
+            self.scan_fronts(camera, street_night, near_fronts);
+            street_fronts::choose(near_fronts, options.local_light_limit, strength, city);
+        }
         if switches.any() {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
-            self.scan_fixtures(camera, &switches, selection::glow_distance(options.local_light_distance), candidates);
+            let varied = options.street_optics && options.local_street_variety;
+            let distance = selection::glow_distance(options.local_light_distance);
+            self.scan_fixtures(camera, &switches, distance, varied, candidates);
             if options.street_optics {
                 for fixture in candidates.iter_mut().filter(|c| c.street) {
                     if fixture.glow.style != city::Style::Road {
                         continue;
                     }
-                    let tint = street_tint(fixture.glow.x, fixture.glow.y);
-                    // Broader pools overlap as the car passes between fixtures.
-                    fixture.light.color = (Vec3::from_array(fixture.light.color) * tint * 1.16).to_array();
-                    fixture.light.outer_cos = 0.22;
-                    fixture.light.inner_cos = 0.69;
+                    // Broader pools overlap as the car passes between fixtures. Varied lamps have a clearer pool each.
+                    let (gain, outer, inner) = if varied { (1.45, 0.30, 0.79) } else { (1.16, 0.22, 0.69) };
+                    let colour = fixture.glow.state.colour * gain;
+                    fixture.light.color = (Vec3::from_array(fixture.light.color) * colour).to_array();
+                    fixture.light.outer_cos = outer;
+                    fixture.light.inner_cos = inner;
                 }
             }
             selection::sort(candidates);
             // The main view of the last frame says which LOD each lantern shows.
             selection::resolve_drawn_glass(candidates, &self.visible, owners, drawn);
             selection::push_glows(candidates, &switches, &mut self.street_glows);
-            let used = lights.len() + traffic.len() + bars.len() + tail.len();
+            let used = lights.len() + traffic.len() + bars.len() + tail.len() + city.len();
             let remaining = selection::remaining_slots(options.local_light_limit, used);
             selection::push_lights(candidates, options.local_light_distance, remaining, lights);
         }
         // Additional traffic beams still illuminate but do not take nearby tunnel shadow slots.
         lights.append(traffic);
         lights.append(bars);
-        let remaining = selection::remaining_slots(options.local_light_limit, lights.len());
+        let remaining = selection::remaining_slots(options.local_light_limit, lights.len() + city.len());
         lights.extend(tail.drain(..).take(remaining));
+        // Only spend slots left after all beams, police, street lamps and the player's rear lights.
+        let spare = selection::remaining_slots(options.local_light_limit, lights.len() + city.len());
+        let first_tail = lights.len();
+        if options.local_tail_lights
+            && (options.full_day_night || options.experimental_night)
+            && traffic_strength > 0.0
+            && spare >= 2
+            && let Some(cars) = &self.traffic
+        {
+            let lens = self.gameplay_lens(renderer.aspect_ratio());
+            traffic_tail::emit(cars.rear_lamps(), lens, traffic_strength, spare, lights);
+        }
+        let first_front = lights.len();
+        lights.append(city);
+        scratch.runs =
+            blackbox_gfx::LightRuns { tails: first_tail..first_front, surface_only: first_front..lights.len() };
         // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
     }
@@ -248,8 +314,30 @@ impl WorldScene {
         self.searchlight.update(sight, self.clock, strength)
     }
 
+    /// The lights of the signs and shop windows around `camera`, recording the emission of the signs.
+    fn scan_fronts(&mut self, camera: Vec3, night: f32, out: &mut Vec<(f32, InstanceKey, LocalLight)>) {
+        let props = self.residency.props();
+        for (placed, front) in self.residency.front_placements() {
+            let prop = placed.prop_id != super::visibility::NOT_A_PROP;
+            if !self.scenery_groups.admits(placed.group) || (prop && !props.fixture_powered(placed.prop_id)) {
+                continue;
+            }
+            if let Some(power) = front.panel {
+                self.fixture_emission.entry(placed.key).or_insert(power * night);
+            }
+            front.push(camera, out, placed.key);
+        }
+    }
+
     /// The admitted fixtures of the drawn tiles within `distance` of `camera`, recording street glass emission.
-    fn scan_fixtures(&mut self, camera: Vec3, switches: &Switches, distance: f32, out: &mut Vec<Candidate>) {
+    fn scan_fixtures(
+        &mut self,
+        camera: Vec3,
+        switches: &Switches,
+        distance: f32,
+        varied: bool,
+        out: &mut Vec<Candidate>,
+    ) {
         let props = self.residency.props();
         let cross_on = roadside::cross_on(&self.residency.shared.anims, self.clock);
         for (placed, place) in self.residency.fixture_placements() {
@@ -265,16 +353,20 @@ impl WorldScene {
                 if !roadside::lit(fixture, transform, &self.environment_lights.blink, cross_on) {
                     continue;
                 }
-                if fixture.street {
-                    self.fixture_emission.insert(placed.key, switches.emission() * fixture.style.emission());
-                }
-                if fixture.style == city::Style::Sign {
-                    continue;
-                }
                 let lods = placed.lods.iter().enumerate().filter(|(_, mesh)| mesh.is_some());
                 let all = lods.fold(0u8, |mask, (slot, _)| mask | 1 << slot);
                 let glass = place.glass_lods != 0 && place.glass_lods & all == all;
                 let mut candidate = selection::candidate(fixture, transform, placed.key, index, camera, switches);
+                if varied && fixture.street {
+                    candidate.vary(self.clock);
+                }
+                if fixture.street {
+                    let power = switches.emission() * fixture.style.emission() * candidate.glow.state.level;
+                    self.fixture_emission.insert(placed.key, power);
+                }
+                if fixture.style == city::Style::Sign {
+                    continue;
+                }
                 roadside::shape(fixture.style, &mut candidate.light);
                 candidate.glass = glass;
                 if !glass && place.glass_lods != 0 {

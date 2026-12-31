@@ -38,6 +38,7 @@ pub(super) fn volumes_in_context(settings: &Settings, driving: bool, preview: bo
 
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
+        super::music_library::refresh();
         let volumes = app.world().get_resource::<Settings>().map(volumes_of).unwrap_or_default();
         let mode = app.world().get_resource::<Settings>().map(|s| s.audio_output).unwrap_or_default();
         let mut audio = Audio::configured(self.dir.clone(), volumes, mode);

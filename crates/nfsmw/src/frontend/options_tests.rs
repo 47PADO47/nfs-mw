@@ -81,7 +81,7 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 }
 #[test]
 fn every_category_has_rows() {
-    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 9 + 2 * usize::from(cfg!(windows)));
+    assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 12 + 2 * usize::from(cfg!(windows)));
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
     assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
     assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 12);
@@ -286,5 +286,17 @@ fn audio_output_modes_and_speaker_test_are_in_both_menus() {
         assert!(Setting::AudioOutput.advance(&mut s, &mut changes, true, &caps));
         assert_eq!(changes.audio_output, Some(mode));
         assert_eq!(Settings::from(changes).audio_output, mode);
+    }
+}
+
+#[test]
+fn music_folder_actions_are_available_in_every_audio_menu() {
+    let caps = crate::settings::test_caps::native();
+    for style in [UiStyle::Original, UiStyle::Custom, UiStyle::Remastered] {
+        let rows = category_rows::rows(Category::Audio, &caps, style);
+        for action in [Setting::OpenMusic, Setting::ChooseMusic, Setting::ForgetMusic] {
+            assert!(action.opens());
+            assert_eq!(rows.iter().filter(|row| row.setting == action).count(), 1);
+        }
     }
 }

@@ -245,7 +245,10 @@ impl Renderer {
             });
         }
         self.ui.encode_with_coverage(&self.device, &self.queue, encoder, &raw_ui, &coverage, self.surface_size());
-        let copy = self.presentation.copy.get_or_insert_with(|| Composite::new(&self.device, self.output.format()));
+        let copy = self
+            .presentation
+            .copy
+            .get_or_insert_with(|| Composite::new(&self.device, &self.queue, self.output.format()));
         let encoded_scene = self.presentation.encoded_scene.clone();
         let mut outputs = vec![output, &ui];
         outputs.extend(encoded_scene.as_ref());

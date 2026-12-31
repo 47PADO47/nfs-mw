@@ -89,3 +89,14 @@ solver remain separate parity work.
 This is a construction/support audit, not proof of every object's gameplay
 behavior. Query tolerances, plane solver, centre markers, constraints, set-piece
 sequencing and lifecycle still require original comparison.
+
+## Fixed track boxes and the slow scenery update
+
+2026-12-29. Inspected the PC 1.3 track box loader, basis change, static registration, collider
+refresh, world-object and barrier passes, and the scenery callbacks for the per-body counter,
+contact flags and speed test. Checked against the unmodified track metadata. In a running PC
+upper exit crossing the loose section beside the car first met the fixed box on its twentieth
+step after birth. The first correction raised it by 8.2 cm. Another falling section moved
+39.1 cm sideways in this pass. The separate barrier list could not account for either move.
+The recorded query decisions agree with the step and contact rules on the upper window and
+on the street props tested. These observations concern rigid-body contacts, not ray queries.

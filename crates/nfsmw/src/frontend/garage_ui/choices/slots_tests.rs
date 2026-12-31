@@ -181,3 +181,50 @@ fn the_riders_gear_is_for_sale_in_a_bikes_career_shop_only() {
     model.shop = false;
     assert!(rider_pages(&model).is_empty());
 }
+
+#[test]
+fn light_kit_shop_preserves_stock_categories_and_keeps_removed_kits_in_the_save() {
+    use crate::garage::{light_kit::test_catalog, presets, pricing::components};
+    let mut model = plain();
+    let visual = Page::Categories { section: Section::Visual, backroom: false };
+    test_catalog(false);
+    let before = labels(visual, &model);
+    let original = labels(parts(false), &model);
+    test_catalog(true);
+    assert_eq!(labels(parts(false), &model), original);
+    assert!(items(visual, &model).iter().any(|i| i.next == Some(Page::LightKit)));
+    assert_eq!(items(Page::LightKit, &model).len(), 6);
+    assert!(
+        !items(Page::Categories { section: Section::Visual, backroom: true }, &model)
+            .iter()
+            .any(|i| i.next == Some(Page::LightKit))
+    );
+    let row = Row::Slot(0);
+    let stock = model.draft.clone();
+    row.set(&mut model, 1);
+    Row::Slot(1).set(&mut model, 2);
+    let price =
+        components::session(row, &model.draft, &stock, model.selected().unwrap(), || panic!("kit price")).unwrap();
+    assert_eq!(price.cost, 500);
+    assert_eq!(model.draft.parts.slots["light_color"], "purple");
+    // The bumpers follow the sides until they get a color of their own, picked from the same swatches.
+    let ends = Row::Slot(2);
+    assert_eq!(ends.options(&model).0[..2], ["Same as Sides", "Cyan"]);
+    assert!(!model.draft.parts.slots.contains_key("light_color_ends"));
+    ends.set(&mut model, 4);
+    assert_eq!((model.draft.parts.slots["light_color_ends"].as_str(), ends.options(&model).1), ("pink", 4));
+    ends.set(&mut model, 0);
+    assert!(!model.draft.parts.slots.contains_key("light_color_ends"));
+    ends.set(&mut model, 4);
+    let text = presets::encode(&model.draft).unwrap();
+    assert_eq!(presets::decode(&text, &model).unwrap().parts.slots, model.draft.parts.slots);
+    row.set(&mut model, 0);
+    assert_eq!(row.options(&model).1, 0);
+    test_catalog(false);
+    assert_eq!(labels(visual, &model), before);
+    let off = presets::restore(&text, &model).unwrap().selection;
+    assert_eq!(off.parts, stock.parts);
+    let saved = presets::keep_missing(&off, Some(&text), &model);
+    assert_eq!(saved.parts.slots["light_type"], "solid");
+    assert_eq!(saved.parts.slots["light_color"], "purple");
+}

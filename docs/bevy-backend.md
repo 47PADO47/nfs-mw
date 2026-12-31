@@ -8,7 +8,7 @@ missing. The decision it feeds is in [ADR 0004](decisions/0004-swappable-rendere
 
 **Status: PR 10 landed.** The spike's world path (textures, meshes, instances, camera, fog, alpha test,
 blending, sky, headless capture) has glossy shading, the lighting rig and environment, texture redirects,
-the world effect layer and the UI layer (PR 9), and now bloom, tone mapping, FXAA, SMAA, TAA (jitter,
+the world effect layer and the UI layer (PR 9), and now bloom, FXAA, SMAA, TAA (jitter,
 motion vectors, `camera_cut`), the render scale and FSR 1 (PR 10); see "PR 9" and "PR 10" below. Temporal
 upscalers (FSR 3/4) still belong to later PRs; ray tracing (PR 12, Solari, `solari.rs`) is startup-gated, see
 status.md section 3d. The facade logs once that other calls are ignored, and draws nothing for them.
@@ -93,7 +93,7 @@ blended layers, is off by up to about 12 levels for that reason. See the results
   `FOG`, `GLOSSY`) by `Opaque`, `AlphaTest` (`Mask(0.5)`, discard in the shader), `AlphaBlend` and
   `Additive` (the exact native blend states, colour written only so captures stay opaque). Culling is off,
   as native. The camera prepass is off; optional shadow depth handles opaque and alpha-tested materials
-  (see [soft shadows](soft-shadows.md)). The scene's fog, light direction, tone-map flag and glossy lighting rig
+  (see [soft shadows](soft-shadows.md)). The scene's fog, light direction and glossy lighting rig
   are not in the material: they live in one shared `ShaderBuffer` (`material/scene.rs`), bound by every material as
   a read-only storage buffer (binding 0) and rewritten only when a frame's values differ from the last. Its size
   never changes, so Bevy writes the same GPU buffer in place and touches no material, bind group or entity; the
@@ -324,7 +324,7 @@ through the facade's `apply()` queue:
   view-screen MainMenu.fng --renderer bevy --screenshot` (the main menu, previously solid black under
   `--renderer bevy`, now draws normally).
 
-## PR 10: bloom, tone mapping, FXAA, SMAA, TAA, render scale, FSR 1
+## PR 10: bloom, FXAA, SMAA, TAA, render scale, FSR 1
 
 Every post component is driven by the full effective `PostSettings`/`Upscaler` now, not just the FXAA bool
 and render-scale float the spike carried (`ops::CameraSettings` widened to hold `PostSettings`, `Upscaler`
@@ -342,20 +342,18 @@ is allocated when off", `docs/plans/gfx-renderers/upscalers-settings.md` §5): n
   `PostProcessPlugin` to `plugin.rs`'s plugin set (it also builds depth-of-field and motion blur, both
   unused and dormant: `BlackboxMaterial` requests no depth prepass for them to read). `post::set` maps
   `PostSettings::physical_bloom` and a fixed threshold onto `Bloom`'s own fields on top of its `NATURAL`
-  preset, and `Tonemap::Aces` onto `Tonemapping::AcesFitted` (Bevy's closest match — `TonyMcMapface`/`AgX`
-  need the `tonemapping_luts` feature, not pulled in, and would not match `Tonemap`'s two-value contract
-  anyway).
-- **Bloom and tone mapping need an `Hdr` camera; the world material needed no changes for it.** Both
-  `Bloom` and `Tonemapping` other than `None` only do anything useful on an HDR-rendered scene (`Bloom`
+  preset. Tone mapping stays off.
+- **Bloom needs an `Hdr` camera; the world material needed no changes for it.**
+  `Bloom` only does anything useful on an HDR-rendered scene (it
   even `#[require(Hdr)]`s it), so `post::set` inserts `Hdr` exactly when `PostSettings::needs_hdr()` is
   true. The material's own "Colour" trick (above) already makes this work for free: `linear_from_gamma`
   decodes once and an sRGB *target* re-encodes it on write, netting out to native's gamma bytes — but an
   `Hdr` target (`Rgba16Float`) does not re-encode anything, so the same decoded value is simply stored as
-  the linear colour Bevy's own bloom and tone-mapping passes expect. The effect layer and UI layer passes
+  the linear colour Bevy's own bloom pass expects. The effect layer and UI layer passes
   (`blackbox-gpu-passes`) were not given the same treatment: their `_srgb`/plain entry-point split
   (PR 9) only knows about `is_srgb`, not "linear HDR", so their colours are **not yet correct when bloom
-  or tone mapping is on** — a gap scoped out here (see "Known gaps") because the testkit scenes used to
-  verify bloom and tone mapping (`Grid`, the strict ones) never exercise the effect or UI layer.
+  is on** — a gap scoped out here (see "Known gaps") because the testkit scenes used to
+  verify bloom (`Grid`, the strict ones) never exercise the effect or UI layer.
 - **SMAA needed no spike.** `bevy_anti_alias::smaa::Smaa` is already a plain drop-in component (its own
   plugin was already in the `AntiAliasPlugin` bundle PR 9 added), so `Antialiasing::Smaa` maps onto it the
   same way `Fxaa` already did. Not separately measured against native (native has no SMAA to compare
@@ -454,7 +452,7 @@ is allocated when off", `docs/plans/gfx-renderers/upscalers-settings.md` §5): n
 
 - Blended and additive draws: linear blending and distance sorting (PR 9); the UI layer and the effect
   layer inherit the same gap where their own meshes overlap translucently.
-- The effect layer and the UI layer are not yet HDR-aware: when bloom or tone mapping is on, their colours
+- The effect layer and the UI layer are not yet HDR-aware: when bloom is on, their colours
   are wrong (their shared shaders only branch on `is_srgb`, not "linear HDR") — not caught by the PR 10
   tests, which use testkit scenes without an effect or UI layer. A follow-up needs a third entry-point
   variant in `blackbox-gpu-passes` for a linear, non-sRGB target.
@@ -489,7 +487,7 @@ is allocated when off", `docs/plans/gfx-renderers/upscalers-settings.md` §5): n
 ## Testing
 
 - CPU tests: `cargo test -p blackbox-bevy-render` (axes, mesh compaction, textures, capabilities, material
-  parameters, readback unpadding, the probe, bloom/tone-map mapping, the render-scale LOD bias curve).
+  parameters, readback unpadding, the probe, bloom mapping, the render-scale LOD bias curve).
 - GPU tests (`#[ignore = "needs a GPU"]`, all take `blackbox_gpu_passes::test_support::serial()`):
   `parity_tests.rs` (the strict scenes against native, the blend stack report, back-to-back captures, the
   instance stress timing) and `post_tests.rs` (PR 10: TAA convergence, the camera-cut reset, no prepass

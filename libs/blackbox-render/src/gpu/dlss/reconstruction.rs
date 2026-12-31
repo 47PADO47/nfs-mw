@@ -1,6 +1,7 @@
-//! The noise-free images that guide DLSS Ray Reconstruction: normals with roughness, diffuse and specular albedo.
+//! The noise-free images that guide DLSS Ray Reconstruction: normals with roughness, diffuse and specular albedo,
+//! and how far away the reflections are.
 use super::super::post::PassContext;
-use super::super::surface::targets::Targets;
+use super::super::surface::targets::{Targets, mirror};
 use super::super::temporal::TemporalFrame;
 
 #[repr(C)]
@@ -12,8 +13,8 @@ struct Params {
 
 /// The images of one render size and the surfaces they are made from.
 struct Images {
-    surfaces: [wgpu::TextureView; 3],
-    views: [wgpu::TextureView; 3],
+    surfaces: [wgpu::TextureView; 4],
+    views: [wgpu::TextureView; 4],
     group: wgpu::BindGroup,
 }
 
@@ -21,6 +22,8 @@ pub(super) struct Guides {
     pipeline: wgpu::ComputePipeline,
     params: wgpu::Buffer,
     images: Option<Images>,
+    /// Read in place of the reflection rays' image while there is none.
+    no_mirror: wgpu::TextureView,
 }
 
 impl Guides {
@@ -46,10 +49,10 @@ impl Guides {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        Self { pipeline, params, images: None }
+        Self { pipeline, params, images: None, no_mirror: mirror(device, (1, 1)) }
     }
 
-    /// Write the guides of `surfaces`: normals and roughness, diffuse albedo, specular albedo.
+    /// Write the guides of `surfaces`: normals and roughness, diffuse albedo, specular albedo, reflection distance.
     pub(super) fn encode(
         &mut self,
         ctx: &PassContext<'_>,
@@ -57,13 +60,14 @@ impl Guides {
         surfaces: &Targets,
         material: &wgpu::TextureView,
         frame: &TemporalFrame,
-    ) -> [&wgpu::TextureView; 3] {
+    ) -> [&wgpu::TextureView; 4] {
         let params = Params {
             clip_to_world: frame.unjittered.inverse().to_cols_array(),
             camera: frame.camera_to_world.w_axis.to_array(),
         };
         ctx.queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
-        let sources = [&surfaces.depth, &surfaces.normals, material];
+        let mirror = surfaces.mirror.as_ref().unwrap_or(&self.no_mirror);
+        let sources = [&surfaces.depth, &surfaces.normals, material, mirror];
         let made = self.images.take().filter(|images| images.surfaces.iter().eq(sources));
         let images = self.images.insert(
             made.unwrap_or_else(|| Images::new(ctx.device, &self.pipeline, &self.params, sources, surfaces.size)),
@@ -84,7 +88,7 @@ impl Images {
         device: &wgpu::Device,
         pipeline: &wgpu::ComputePipeline,
         params: &wgpu::Buffer,
-        surfaces: [&wgpu::TextureView; 3],
+        surfaces: [&wgpu::TextureView; 4],
         size: (u32, u32),
     ) -> Self {
         let make = |label, format| {
@@ -105,8 +109,12 @@ impl Images {
             make("guide normals and roughness", wgpu::TextureFormat::Rgba16Float),
             make("guide diffuse albedo", wgpu::TextureFormat::Rgba8Unorm),
             make("guide specular albedo", wgpu::TextureFormat::Rgba8Unorm),
+            make("guide reflection distance", wgpu::TextureFormat::R32Float),
         ];
-        let textures = surfaces.into_iter().chain(&views).enumerate().map(|(index, view)| wgpu::BindGroupEntry {
+        let [depth, normals, material, mirror] = surfaces;
+        let [normal, diffuse, specular, distance] = &views;
+        let bound = [depth, normals, material, normal, diffuse, specular, mirror, distance];
+        let textures = bound.into_iter().enumerate().map(|(index, view)| wgpu::BindGroupEntry {
             binding: index as u32 + 1,
             resource: wgpu::BindingResource::TextureView(view),
         });

@@ -1,5 +1,7 @@
 # Custom music: folders, playlists and the radio
 
+For in-game folder selection, linked sources and per-track modes see [Music library](music-library.md).
+
 Plays the player's own audio files on the radio, next to or instead of the EA Trax songs. Companion of
 [music-graph.md](music-graph.md) (the EA Trax songs and play lists, sections 6 and 7) and
 [interactive-music.md](interactive-music.md) (the pursuit music, which custom tracks do not replace).
@@ -28,7 +30,7 @@ Plays the player's own audio files on the radio, next to or instead of the EA Tr
 - Per-context sources: the menus and free roam can each have their own folders and playlists. [design; the mod has
   one list]
 
-Off by default. With the feature off, nothing is scanned or decoded and the radio behaves as before.
+The config section is optional. With no linked install, imports or active music mod, the stock lists play unchanged.
 
 ## 2. Behaviour
 
@@ -119,8 +121,8 @@ before this feature.
 
 ### 2.8 When the config is read
 
-- The config is read when the radio is first loaded (the first drive, or the first `radio` command). Changing the
-  file while the game runs takes effect on the next start. [design]
+The library worker reads the config at audio startup and on entering EA Trax. The current song can finish
+while the next selection uses the updated lists. [design]
 
 ## 3. The config: `[custom_music]` in the per-user config file
 
@@ -231,22 +233,19 @@ frames go to the radio's stream, which resamples to the device rate with the sam
 
 ### 5.3 Flow
 
-1. The radio loads (first drive). The config is read, the library is built: folders are read, playlists parsed,
-   tracks listed; nothing is decoded yet.
-2. The radio asks `rotation::choose` for the next source of the current context, then the queue of that context
-   (the EA Trax list for `Trax`) for the next track.
-3. A custom track is opened: the decoder thread starts, the header (sample rate, tags, length) comes back before the
-   call returns; the blocks follow on a channel. The stream is handed to the mixer's music track.
-4. The label is built: M3U text, then tags, then the file stem. The `NowPlaying` is set, the serial moves, the HUD
-   announces it.
-5. Ends and skips work as for EA Trax songs, with the fade of section 2.6 for an early stop.
-
-The decoder thread does the probing before the header is sent, and the header is awaited on the game thread (a few
-milliseconds). Blocks are sent through a bounded channel, so the thread runs at most a few blocks ahead.
+1. The scan worker reads the sources and prepares captions, duration and sample rate. Each entry
+   has an identity independent of its position. A refresh remaps history by that identity.
+2. The radio asks `rotation::choose` for a source, then gets a song from the corresponding queue.
+3. The game thread uses the stored sample rate and queues playback. The decoder opens the file and
+   sends bounded blocks. A stream that closes without supplying any frames drops out until the next scan.
+4. The HUD uses the caption from the same entry as the jukebox. M3U text takes precedence over tags,
+   followed by the file stem.
+5. The configured fade applies to existing custom lists. Automatic mixes use the original short fade.
 
 ### 5.4 Threads
 
-- Game thread: the library, the choice, the header wait.
+- Library worker: folder and playlist reads, tags, linked install and stream headers.
+- Game thread: playlist selection and commands to the mixer.
 - Decoder thread (one per track, as for the EA Trax songs): decode and send. Ends at the end of the file, on a
   decoding error (logged), or when the receiver is gone.
 - Audio thread: the stream sound, unchanged except for the fade length it reads from the handle.
@@ -289,23 +288,23 @@ milliseconds). Blocks are sent through a bounded channel, so the thread runs at 
 
 ## 8. Port status
 
-What the port does now, against sections 1 to 7. The feature is off unless `[custom_music] enabled = true`. The
+What the port does now, against sections 1 to 7. Configured sources require `enabled = true`. The
 config reader is `settings/custom_music.rs`; the radio's custom side is `audio/radio/custom/`.
 
 | Item | Status | Where |
 |---|---|---|
 | 2.6 fade of a stopped custom track | done: the track's stream is given `fade_ms` (default 5000) when it starts; dropping its handle fades it over that time. Every early stop goes through `Radio::stop`: next, previous, radio off, leaving the game, and a pursuit holding the radio. A track that ends by itself is not faded. EA Trax songs keep their 80 ms fade | `audio/radio/mod.rs` `start_custom`, `stream.rs` `set_fade_out`; tests `tests/custom.rs` (default 5 s), `tests/stream.rs` (`fade_ms = 0` cuts at once) |
 | 2.5 controls | done, no new binding was needed: `RadioToggle` (N), `RadioNext` (`.`, media next, pad D-pad right), `RadioPrevious` (`,`, media previous, pad D-pad left) are in `input/bindings.rs` and change with `bind`. Note: `music-graph.md` section 7 still names M for the toggle; the bound key is N | `input/action.rs`, `input/bindings.rs`, `audio/radio/controls.rs` |
-| 2.2 menu context | done: the menu sources feed the front-end list, which plays on `radio next` outside the game | `custom/library.rs` `Library::build` |
+| 2.2 menu context | done: the menu sources feed the front-end list, which plays in the menus | `custom/library.rs` `Library::scan` |
 | 2.2 free roam context | done: the free-roam sources feed the in-game list | `custom/library.rs` |
 | 2.3 replace and mix, 2.4 order | done, with the rules tested | `custom/rotation.rs`, `custom/queue.rs` |
 | 2.5 history across both kinds | done | `audio/radio/mod.rs` `start_entry`, `record`; `controls.rs` |
 | 2.7 failures | done: a custom track that will not open is skipped, at most once per track in one start | `audio/radio/mod.rs` `start_next` |
 | 2.2 pursuit context | **not played (decision needed).** The radio already holds its place while a pursuit has the music (`update_held`, fed by `Scene::is_pursuing`), so no custom track plays in a chase. Playing the pursuit sources would put custom tracks over the pursuit music, which section 1 says they do not replace. Pick one: the pursuit sources play instead of the pursuit music (needs the music's gating changed), or they stay unplayed | `audio/radio/glue.rs` `update_radio`, `audio/plugin.rs` |
-| 2.2 race context | **not played.** The port has no race mode: Quick Race stops at its options screen (`frontend/custom_race/track_options.rs`) | none |
-| 2.8 config read at the first drive | done | `audio/radio/glue.rs` `load_radio` |
+| 2.2 race context | the regular driving list plays in races that allow licensed music. The separate `race` config override is reserved | `audio/plugin.rs` |
+| 2.8 config refresh | at startup and when opening EA Trax | `custom/catalog.rs` |
 | 4 formats (mp3, ogg, flac, wav) | done through symphonia; the decoder streams blocks. `sps` (the 2012 songs) is repacked to MP3 in memory first, so the install's own files play with no conversion | `custom/decode.rs` |
-| EA Trax playlist screen (`frontend-menus.md` 2.2) | **done for stock songs**: the jukebox screen drives `EA_Trax_Jukebox.fng` with the four-state song mode, table order and random flag reversed from `speed.exe` ([eatrax-jukebox.md](eatrax-jukebox.md)). Custom tracks are not listed: the package has four fixed rows | `frontend/jukebox.rs`, `settings/eatrax.rs` |
+| EA Trax playlist screen | four visible rows scroll over every source, see [Music library](music-library.md) | `frontend/jukebox.rs`, `frontend/jukebox/sources.rs` |
 | 7 per-track amplitude and loop points | **not done, and no source defines them.** The M3U `#EXTINF` line gives only the length and the text, and this spec has no sidecar format. Stays deferred | none |
 
 Tests in this pass: `tests/custom.rs` (the 5 s default fade), `tests/stream.rs` (the zero fade). The earlier tests of
@@ -314,10 +313,7 @@ sections 6 cover the rest.
 ## 9. Next leads
 
 - Per-track amplitude and loop points in the config (`[custom_music.tracks."<path>"]`), after a decoder that seeks.
-- Pursuit context: decide the question in section 8 (play over the pursuit music or not). Race context waits for a race mode.
-- EA Trax playlist screen: an R task on `EA_Trax_Jukebox.fng`'s game messages (what each reads and writes, the 28-bit
-  mask and the per-song rows), then an I task to drive it and to add the custom rows.
-- A prefetch of the next track's header on the decoder thread, so a track change never waits on the game thread.
+- Separate race and pursuit overrides remain deferred. The interactive score retains priority.
 - Windows-1252 for legacy M3U files.
 - Streams: a network client with a licence check (ureq or reqwest, both MIT or Apache-2.0 with their own dependency
   trees), ICY metadata for the caption.

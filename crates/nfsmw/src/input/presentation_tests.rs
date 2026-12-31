@@ -220,3 +220,20 @@ fn career_shortcuts_take_prompt_ownership_on_each_device_switch() {
         app.update();
     }
 }
+
+#[test]
+fn screenshot_pulse_while_driving_preserves_the_xbox_prompts() {
+    let mut app = app();
+    let pad = connect(&mut app);
+    button(&mut app, pad, GamepadButton::East, 1.0);
+    button(&mut app, pad, GamepadButton::RightTrigger2, 1.0);
+    app.update();
+    key(&mut app, KeyCode::PrintScreen);
+    app.update();
+    let state = app.world().resource::<ActionState>();
+    assert!(state.just_pressed(Action::Screenshot));
+    assert!(state.pressed(Action::Throttle) && state.pressed(Action::Nos));
+    assert_eq!(app.world().resource::<InputPresentation>().device, InputDevice::Xbox);
+    app.update();
+    assert!(!app.world().resource::<ActionState>().pressed(Action::Screenshot));
+}

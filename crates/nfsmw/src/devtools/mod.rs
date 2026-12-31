@@ -113,7 +113,10 @@ fn run_ui(
     let now = time.elapsed_secs_f64();
     extra.follow_testing(host.scene.extra_options().is_some_and(|state| state.testing.active()), now);
     extra.follow_toast(host.scene.extra_options(), now);
-    let notices = notices::all(trace::notice(&lab.recorder), &extra, now);
+    let mut notices = notices::all(trace::notice(&lab.recorder), &extra, now);
+    if let Some(text) = host.screenshots.notice() {
+        notices.push(notices::Notice { text: text.into(), tone: notices::Tone::Plain, strength: 1.0 });
+    }
     let visible = ui_gate::Visible {
         scene: host.scene.wants_ui(),
         console: console.open,

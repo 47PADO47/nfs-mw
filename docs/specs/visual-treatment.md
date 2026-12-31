@@ -8,7 +8,7 @@ Sources read: original PC 1.3 shader bytecode and runtime inspection (private),
 ## Inputs and order
 
 The source is the scene before the HUD. Work in the original display-range colour
-space, with scene values clamped to [0, 1]. Visual Treatment precedes optional modern bloom, tone mapping and anti-aliasing.
+space, with scene values clamped to [0, 1]. Visual Treatment follows optional modern bloom and precedes anti-aliasing.
 
 ## Local luminance
 
@@ -43,6 +43,12 @@ preserves the existing render. The pursuit and arrest looks change the profile's
 values per frame and multiply the graded colour by a brightness, without rebuilding
 the pass ([pursuit-look](pursuit-look.md)); time-of-day blending is not included.
 No temporal history or frame-rate-dependent state is introduced.
+
+## Roll-off (port addition)
+
+The equations above end in a clamp at white. That is what runs with `highlight_roll_off` off and in the Original PC style. With it on,
+the default, highlights bend into the range, sources of light still reach white, and the lowest black factors are lifted by
+`0.22 * (1 - black)^2`; see [colour looks](../colour-looks.md#highlights-of-the-treatment). This is no behaviour of the original.
 
 ## Failure and lifetime
 

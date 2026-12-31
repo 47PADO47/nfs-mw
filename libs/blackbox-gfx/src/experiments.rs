@@ -2,8 +2,10 @@
 
 mod debug;
 mod nights;
+mod rays;
 mod sanitize;
 pub use debug::LightingDebug;
+pub use rays::RayParts;
 
 /// The most local lights (lamps, headlights) a frame may shade, and the most of them with a shadow map.
 pub const MAX_LOCAL_LIGHTS: usize = 256;
@@ -25,6 +27,10 @@ pub struct RenderExperiments {
     pub vehicle_glare: bool,
     /// Lane-aware pooling and slower runoff on wet roads.
     pub road_drainage: bool,
+    /// With drainage: water gathers unevenly along the street, and damp asphalt between the pools is dark at night.
+    pub wet_road_detail: bool,
+    /// Small puddles and soft lamp streaks on wet sidewalks. Needs `road_drainage`.
+    pub wet_sidewalk_detail: bool,
     pub puddle_ripples: bool,
     pub puddle_coverage: f32,
     /// World-space patch size in metres.
@@ -46,6 +52,8 @@ pub struct RenderExperiments {
     pub car_lamp_size: f32,
     /// Use hardware geometry queries when the renderer was started with RT support.
     pub ray_road_reflections: bool,
+    /// Parts of the hardware reflections that can be compared from the console; never saved.
+    pub ray_parts: RayParts,
     /// Hardware reflections on custom glossy materials; rough lobes keep their filtered probe.
     pub ray_car_reflections: bool,
     /// Reflection-only texture cache budget: Low, Balanced, High, Very High.
@@ -94,8 +102,16 @@ pub struct RenderExperiments {
     pub heli_searchlight: bool,
     /// Brightness of that searchlight.
     pub heli_searchlight_strength: f32,
+    /// Street lamps differ: warm in side streets, cool on main roads, a few weak or failing. Needs `street_optics`.
+    pub local_street_variety: bool,
+    /// Signals, signs and shop windows cast their light on the street at night.
+    pub local_city_lights: bool,
+    /// Brightness of that light.
+    pub local_city_strength: f32,
     /// Enhanced sky brightness during the experimental night mode.
     pub night_sky_brightness: f32,
+    /// How much the lamps of the cities light the enhanced sky at night. 0 switches it off.
+    pub city_sky_glow: f32,
     /// At night the sun's direct light becomes moonlight: the share of it kept on a clear night (shadows and
     /// highlights); the rest turns into soft ambient light.
     pub moonlight: f32,
@@ -189,6 +205,9 @@ pub struct RenderExperiments {
     pub clearcoat: bool,
     /// Opt-in surfaces use calibrated highlights and filtered environment reflections.
     pub paint_response: bool,
+    /// With `paint_response`: paint, metal and glass as layers of clear coat, flakes and body colour with physical
+    /// reflectance (docs/specs/layered-car-paint.md). Off keeps the response from before.
+    pub layered_paint: bool,
     /// Reproject current local capture depth for nearby custom surfaces.
     pub local_reflection_correction: bool,
     /// The game may match custom car lights to authored world lighting.
@@ -292,6 +311,8 @@ impl Default for RenderExperiments {
             street_optics: false,
             vehicle_glare: false,
             road_drainage: false,
+            wet_road_detail: true,
+            wet_sidewalk_detail: true,
             puddle_ripples: false,
             puddle_coverage: 0.7,
             puddle_scale: 7.0,
@@ -330,6 +351,7 @@ impl Default for RenderExperiments {
             ray_car_range: 320.0,
             ray_car_blend: 1.0,
             ray_road_blend: 1.0,
+            ray_parts: RayParts::default(),
             ray_road_screen_reuse: 1.0,
             sky_wind_speed: 2.0,
             sky_sun_size: 2.0,
@@ -353,7 +375,11 @@ impl Default for RenderExperiments {
             local_emergency_strength: 1.0,
             heli_searchlight: true,
             heli_searchlight_strength: 1.0,
+            local_street_variety: true,
+            local_city_lights: true,
+            local_city_strength: 1.0,
             night_sky_brightness: 0.18,
+            city_sky_glow: 1.0,
             moonlight: 0.2,
             moon_cloud_block: 0.9,
             local_light_distance: 160.0,
@@ -389,6 +415,7 @@ impl Default for RenderExperiments {
             screen_space_shadows: false,
             clearcoat: false,
             paint_response: true,
+            layered_paint: false,
             local_reflection_correction: true,
             weather_car_lighting: true,
             car_skylight: false,

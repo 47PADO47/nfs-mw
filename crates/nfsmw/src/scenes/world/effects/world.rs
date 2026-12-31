@@ -8,7 +8,11 @@ use super::rain::RainView;
 use super::windblown::LeafLight;
 use super::{entry_marks, entry_rings};
 
-fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
+pub(in crate::scenes::world) fn fog_shelters(
+    zones: &blackbox_roads::TrackZones,
+    camera: glam::Vec3,
+    range: f32,
+) -> Vec<blackbox_gfx::FogShelter> {
     let point = camera.truncate();
     let mut nearby: Vec<_> = zones
         .zones
@@ -97,7 +101,7 @@ impl WorldScene {
         let fog_strength = options.local_light_fog * (1.0 + 1.5 * fog);
         let drops = rain > 0.0
             && options.enhanced_wet_surfaces
-            && self.tuning.weather.rain_style == crate::settings::RainStyle::New;
+            && self.tuning.weather.rain_style == crate::settings::RainStyle::Enhanced;
         let shelters = match (fog_strength > 0.0 && weather > 0.0) || drops {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -106,12 +110,14 @@ impl WorldScene {
             ),
             false => Vec::new(),
         };
+        // Rain gives varied lamps a soft ball of light too.
+        let damp = if options.local_street_variety { fog.max(0.4 * weather * night_optics) } else { fog };
         let mut lamp_flares = Vec::new();
         for lamp in &self.street_glows {
             if night_optics > 0.0 && glow_strength > 0.0 && lamp.intensity > 0.0 && lamp.style.optics() {
                 lamp_flares.push(blackbox_gfx::effects::FlareSource {
                     position: lamp.at,
-                    colour: super::super::local_lights::street_tint(lamp.x, lamp.y),
+                    colour: lamp.state.colour,
                     gain: lamp.intensity * glow_strength * (1.0 + 0.5 * weather),
                 });
             }
@@ -123,7 +129,7 @@ impl WorldScene {
                 glow_strength,
                 options.street_optics.then_some(haze),
             );
-            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * fog);
+            super::street_lamps::halo(&mut street_glows, lamp, flare_view, glow_strength * damp);
         }
         if let Some(lens) = self.searchlight.lens() {
             super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
@@ -146,7 +152,6 @@ impl WorldScene {
             camera: position,
             night: night_optics * glow_strength.min(1.0),
             enhanced: options.enhanced_wet_surfaces.then_some(&water_light),
-            pixel: 2.0 * (fov.to_radians() * 0.5).tan() / renderer.render_size()[1].max(1) as f32,
         });
         let rider_visibility = self.bike_rider_visibility();
         let show_route = !self.extra.hide_ui && !self.split_on() && self.drive_camera_shown();
@@ -236,7 +241,17 @@ impl WorldScene {
         let car = drive.position();
         let lamps_near = &self.street_glows[..self.street_glows.len().min(12)];
         let smoke_light = super::smoke_body::SmokeLight { night, lamps: lamps_near };
+        let fitted = &self.garage.applied;
+        let lamps_below = match drive.car_name == fitted.car {
+            true => drive.draw_light_kit(&fitted.parts, self.clock, position),
+            false => None,
+        };
         let layer = drive.effects.build(position, forward, &smoke_light);
+        if let Some(lamps) = lamps_below {
+            layer.surfaces.extend(lamps.surfaces);
+            layer.streaks.extend(lamps.streaks);
+            layer.glows.extend(lamps.glows);
+        }
         if show_route && let Some(traffic) = self.traffic.as_ref() {
             let sun = self.sun.visible() * (1.0 - night) * (1.0 - 2.0 * weather).max(0.0);
             self.guide.draw_trail(car, traffic, self.residency.collision(), sun, &mut layer.surfaces);

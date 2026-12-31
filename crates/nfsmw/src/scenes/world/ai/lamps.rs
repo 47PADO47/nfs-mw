@@ -10,6 +10,7 @@ use glam::{Mat4, Vec3};
 
 use super::TrafficWorld;
 use crate::scenes::world::drive::upload_box;
+use crate::scenes::world::local_lights::{Signal, VehicleLamps};
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::vehicle_effects::geometry;
 
@@ -81,6 +82,15 @@ fn glow_colour(light: Light) -> [f32; 4] {
     }
 }
 
+/// The colour a light throws on the street. The green of a real signal leans to blue.
+fn street_colour(light: Light) -> Vec3 {
+    match light {
+        Light::Green => Vec3::new(0.08, 1.0, 0.58),
+        Light::Amber => Vec3::new(1.0, 0.52, 0.08),
+        Light::Red => Vec3::new(1.0, 0.08, 0.04),
+    }
+}
+
 /// Where the lamp of `light` shows on a head: the lamp point, moved up for red and down for green by the pitch of the lenses of a three-lens
 /// head (`signal_props::HEAD_C`), so the lit lens is the one the colour belongs to. A head with no lens pitch shows it at the point.
 fn lit_position(lamp: &super::signal_props::Lamp, light: Light) -> Vec3 {
@@ -138,13 +148,12 @@ impl TrafficWorld {
     }
 
     /// Every car whose light bar runs this frame: its key, lamps, frame and lamp state (see `AiCar::light_bar`).
-    pub(in crate::scenes::world) fn light_bars(
-        &self,
-    ) -> impl Iterator<Item = crate::scenes::world::local_lights::LightBar<'_>> + '_ {
-        self.cars.iter().filter_map(|car| {
-            let (lamps, transform, state) = car.light_bar(self.alpha)?;
-            Some(crate::scenes::world::local_lights::LightBar { key: car.key(), lamps, transform, state })
-        })
+    pub(in crate::scenes::world) fn light_bars(&self) -> impl Iterator<Item = VehicleLamps<'_>> + '_ {
+        self.cars.iter().filter_map(|car| car.light_bar(self.alpha))
+    }
+
+    pub(in crate::scenes::world) fn rear_lamps(&self) -> impl Iterator<Item = VehicleLamps<'_>> + '_ {
+        self.cars.iter().map(|car| car.vehicle_lamps(self.alpha))
     }
 
     /// The colour the lamp of an approach is shown in: its own, or the one `signals force` asks for.
@@ -165,6 +174,20 @@ impl TrafficWorld {
             let cosine = lamp.forward.dot((camera - lamp.position).normalize_or_zero());
             let fade = ((cosine - 0.03) / 0.38).clamp(0.0, 1.0);
             (fade > 0.0).then(|| (lamp, self.signal_light(index), fade))
+        })
+    }
+
+    /// The signal lamps within sight as lights on the street.
+    pub(in crate::scenes::world) fn signals<'a>(
+        &'a self,
+        camera: Vec3,
+        props: &'a PropWorld,
+    ) -> impl Iterator<Item = Signal> + 'a {
+        self.visible_lamps(camera, props).map(|(lamp, light, seen)| Signal {
+            at: lit_position(&lamp, light),
+            forward: lamp.forward,
+            colour: street_colour(light),
+            seen,
         })
     }
 

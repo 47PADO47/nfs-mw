@@ -126,9 +126,15 @@ fn only_the_compared_screens_draw_their_package_footer() {
     let owns = |name: &str, footer| owns(name, footer, &Bindings::default(), InputDevice::Xbox);
     assert!(owns(screen::PHOTO, Footer::RacePhoto { race: true }));
     assert!(owns("SMS_Message.fng", Footer::SmsMessage { replay: true }));
-    assert!(owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: false, sell: false, back: true }));
+    assert!(owns(
+        screen::CAR_SELECT,
+        Footer::CareerCarSelect { accept: None, showcase: false, marker: false, sell: false, back: true }
+    ));
     assert!(
-        !owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: true, sell: false, back: true }),
+        !owns(
+            screen::CAR_SELECT,
+            Footer::CareerCarSelect { accept: None, showcase: false, marker: true, sell: false, back: true }
+        ),
         "the marker offer keeps the host hints"
     );
     assert!(owns(screen::CAR_SELECT, Footer::CarSelect), "the car lot's and the quick race's car select");

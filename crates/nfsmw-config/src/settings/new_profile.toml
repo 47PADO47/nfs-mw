@@ -32,7 +32,7 @@ car_rain = true
 lens_drops = true
 lightning = true
 mode = "original"
-rain_style = "new"
+rain_style = "enhanced"
 reduced_flashes = false
 
 [modern_motion_blur]

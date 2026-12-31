@@ -82,6 +82,10 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
 fn parts(ui: &mut egui::Ui, o: &mut RenderExperiments, d: &RenderExperiments) {
     let help = "Highlights and reflections by paint, metal, glass and carbon.";
     kit::toggle(ui, "Material response", &mut o.paint_response, d.paint_response, help);
+    kit::needs(ui, o.paint_response, "Turn on Material response.", |ui| {
+        let help = "Clear coat, metal flakes, pearl, matte and chrome with physical reflections. Off is the earlier enhanced paint.";
+        kit::toggle(ui, "Layered car paint", &mut o.layered_paint, d.layered_paint, help);
+    });
     let help = "A gloss coat over the paint. Matte paint gets a weak one, glass none.";
     kit::toggle(ui, "Clearcoat", &mut o.clearcoat, d.clearcoat, help);
     let help = "Puts nearby things at the right place in the reflection.";

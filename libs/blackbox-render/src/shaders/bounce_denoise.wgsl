@@ -1,7 +1,7 @@
 // Turning one noisy ray per half-resolution pixel into smooth light: history, then widening blurs that stay on the
 // surface, then a surface-aware step up to full resolution.
 @group(0) @binding(1) var light: texture_2d<f32>;
-// View depth, octahedral normal, 1 where there is a surface.
+// View depth, octahedral normal, surface class (0 empty, 1 solid, 2 tree card).
 @group(0) @binding(2) var surface: texture_2d<f32>;
 @group(0) @binding(3) var history_light: texture_2d<f32>;
 @group(0) @binding(4) var history_surface: texture_2d<f32>;
@@ -12,6 +12,14 @@
 
 // Frames a pixel averages at most.
 const MEMORY = 32.0;
+// Leaf cards in one crown intersect at arbitrary angles. A plane test isolates individual
+// fragments and gives a single ray the whole weight. Share only indirect light between cards
+// at similar depths, tapering to zero at a quarter of the view depth or four metres.
+fn crown_weight(depth_here: f32, depth_there: f32) -> f32 {
+    let reach = min(4.0, depth_here * 0.25);
+    return 1.0 - smoothstep(0.0, reach, abs(depth_here - depth_there));
+}
+
 // Cells between the taps of a blur.
 override SPACING: i32 = 1;
 
@@ -43,7 +51,7 @@ fn accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
         let q = base + corner;
         if any(q < vec2<i32>(0)) || any(q >= size) { continue; }
         let old = textureLoad(history_surface, q, 0);
-        if old.w < 0.5 || dot(normal, decode_normal(old.yz)) < 0.85 { continue; }
+        if old.w != here.w || dot(normal, decode_normal(old.yz)) < 0.85 { continue; }
         let point = at_depth(bounce.previous_to_world, pixel_uv(cell_pixel(q)), bounce.view.y / old.x);
         if abs(dot(point - expected, normal)) > tolerance { continue; }
         let share = select(1.0 - f, f, corner != vec2<i32>(0));
@@ -90,12 +98,13 @@ fn blur(@builtin(global_invocation_id) id: vec3<u32>) {
         let q = cell + step * SPACING;
         if all(step == vec2<i32>(0)) || any(q < vec2<i32>(0)) || any(q >= size) { continue; }
         let there = textureLoad(surface, q, 0);
-        if there.w < 0.5 { continue; }
+        if there.w != here.w { continue; }
         let facing = max(dot(normal, decode_normal(there.yz)), 0.0);
         let value = textureLoad(light, q, 0);
         let kernel = select(0.125, 0.0625, step.x != 0 && step.y != 0);
-        let weight = kernel * max(value.a, 1.0) * pow(facing, 24.0)
-            * beside(cell_point(q, there.x), world, normal, tolerance);
+        let plane = pow(facing, 24.0) * beside(cell_point(q, there.x), world, normal, tolerance);
+        let support = select(plane, crown_weight(here.x, there.x), here.w == 2.0);
+        let weight = kernel * max(value.a, 1.0) * support;
         sum += value.rgb * weight;
         total += weight;
     }
@@ -109,7 +118,7 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
     if any(pixel >= vec2<i32>(bounce.size.xy)) { return; }
     let d = textureLoad(depth, pixel, 0);
     let encoded = textureLoad(normals, pixel, 0);
-    if d <= 0.0 || encoded.a < 0.5 {
+    if d <= 0.0 || encoded.a == 0.0 {
         textureStore(out_light, pixel, vec4<f32>(1.0));
         return;
     }
@@ -125,10 +134,12 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
         let corner = vec2<i32>(i & 1, i >> 1u);
         let q = clamp(base + corner, vec2<i32>(0), vec2<i32>(bounce.size.zw) - 1);
         let there = textureLoad(surface, q, 0);
-        if there.w < 0.5 { continue; }
+        if there.w != abs(encoded.a) { continue; }
         let share = select(1.0 - f, f, corner != vec2<i32>(0)) + 0.02;
         let facing = max(dot(normal, decode_normal(there.yz)), 0.0);
-        let weight = share.x * share.y * (pow(facing, 8.0) * beside(cell_point(q, there.x), world, normal, tolerance) + 1e-4);
+        let plane = pow(facing, 8.0) * beside(cell_point(q, there.x), world, normal, tolerance) + 1e-4;
+        let support = select(plane, crown_weight(bounce.view.x / d, there.x), there.w == 2.0);
+        let weight = share.x * share.y * support;
         sum += textureLoad(light, q, 0).rgb * weight;
         total += weight;
     }

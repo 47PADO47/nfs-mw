@@ -65,6 +65,9 @@ impl VehicleOptions {
             }
         }
         let bike = bike::is_bike(inputs.folder);
+        if !bike && let Some(kit) = crate::garage::light_kit::active() {
+            slots.extend(kit.slots(inputs.parts));
+        }
         Self {
             folder: inputs.folder.to_owned(),
             name: inputs.name.to_owned(),

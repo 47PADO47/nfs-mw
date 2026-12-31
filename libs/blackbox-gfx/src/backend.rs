@@ -80,6 +80,12 @@ pub trait RenderBackend {
     fn set_shadow_casters(&mut self, _casters: Option<&[Instance]>) {}
     /// Up to four shadowed local spotlights; unsupported backends ignore them.
     fn set_local_lights(&mut self, _lights: &[crate::LocalLight]) {}
+    /// As above, with the runs of lights that are treated differently.
+    fn set_local_light_runs(&mut self, lights: &[crate::LocalLight], _runs: crate::LightRuns) {
+        self.set_local_lights(lights);
+    }
+    /// Replace the lights under cars after setting the local lights. The next local lights submission clears them.
+    fn set_underbody_lights(&mut self, _lights: &[crate::UnderbodyLight]) {}
     /// Override the scene night blend; None uses the manual night option.
     fn set_night_blend(&mut self, _blend: Option<f32>) {}
     /// Optional hardware reflection geometry, including objects outside the camera view.
@@ -197,7 +203,17 @@ pub trait RenderBackend {
     /// most [`crate::MAX_SHELTERED_ROADS`] count; none by default.
     fn set_sheltered_roads(&mut self, _roads: &[crate::ShelteredRoad]) {}
 
+    /// The roofs near the camera, nearest first, under which rain never wets the scenery
+    /// (`RenderExperiments::enhanced_wet_surfaces`). None by default.
+    fn set_rain_roofs(&mut self, _roofs: Vec<crate::FogShelter>) {}
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
+    /// Create a group of meshes in input order. Each handle is independent, but meshes released
+    /// together can share storage. Backends without shared buffers use the ordinary path.
+    fn create_meshes(&mut self, meshes: &[MeshDesc<'_>]) -> Vec<MeshHandle> {
+        meshes.iter().map(|mesh| self.create_mesh(mesh)).collect()
+    }
+
     fn destroy_mesh(&mut self, handle: MeshHandle);
 
     /// Replace the vertices of a mesh made with [`create_mesh`](Self::create_mesh), keeping its indices and draw ranges.
@@ -258,6 +274,10 @@ pub trait RenderBackend {
     /// Supply persistent surface water independently of reflection capture quality.
     fn set_surface_water(&mut self, _water: crate::SurfaceWater) {}
 
+    /// A translucent model drawn over the main view, testing scene depth but excluded from
+    /// lighting, motion history and secondary views. An empty slice clears the model.
+    fn set_translucent_model(&mut self, _instances: &[Instance], _opacity: f32) {}
+
     // --- layers ----------------------------------------------------------------------------------
 
     /// Replace the world effects drawn in every following frame, until replaced again.
@@ -307,6 +327,12 @@ pub trait RenderBackend {
 
     /// Draw `instances` and present. Instances of the same mesh should be adjacent.
     fn render(&mut self, frame: &FrameParams, instances: &[Instance]) -> Result<FrameStatus, RenderError>;
+
+    /// Copy the next call to [`Self::render`] before presentation, without redrawing the scene.
+    /// The returned readback waits for the GPU and belongs on a worker thread.
+    fn capture_next_frame(&mut self) -> Result<crate::capture::FrameReadback, RenderError> {
+        Err(RenderError::Device("display readback unavailable on this backend".into()))
+    }
 
     /// Start rendering one frame off-screen at `size` (width, height); poll the result with
     /// [`poll_capture`](Self::poll_capture). The scene is drawn like on screen, UI included.

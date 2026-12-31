@@ -6,12 +6,17 @@ use super::{Renderer, targets::SceneTargets};
 use crate::{FrameParams, Instance, RenderError};
 use blackbox_gfx::{CaptureId, RgbaImage};
 
+mod output;
+#[cfg(feature = "presented-frames")]
+mod presented;
+
 /// Captures this renderer finished and nobody has polled for yet. The renderer reads a frame back
 /// before `request_capture` returns, so the first poll always finds it.
 #[derive(Default)]
 pub(super) struct Captures {
     next: u64,
     done: HashMap<u64, RgbaImage>,
+    pub(super) output: Option<output::Request>,
 }
 
 impl Captures {
@@ -175,12 +180,7 @@ impl Renderer {
         result
     }
 
-    pub(in crate::gpu) fn read_raw_texture(
-        &self,
-        texture: &wgpu::Texture,
-        size: (u32, u32),
-        bytes_per_pixel: u32,
-    ) -> Result<Vec<u8>, RenderError> {
+    fn copy_to_readback(&self, texture: &wgpu::Texture, size: (u32, u32), bytes_per_pixel: u32) -> (wgpu::Buffer, u32) {
         let (width, height) = size;
         let row = (width * bytes_per_pixel).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -204,6 +204,17 @@ impl Renderer {
             wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         );
         self.queue.submit([encoder.finish()]);
+        (readback, row)
+    }
+
+    pub(in crate::gpu) fn read_raw_texture(
+        &self,
+        texture: &wgpu::Texture,
+        size: (u32, u32),
+        bytes_per_pixel: u32,
+    ) -> Result<Vec<u8>, RenderError> {
+        let (width, height) = size;
+        let (readback, row) = self.copy_to_readback(texture, size, bytes_per_pixel);
         let slice = readback.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());

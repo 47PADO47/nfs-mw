@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use super::{Gpu, near};
+use crate::PostSettings;
 use crate::gpu::post::{PostChain, colour_cube};
-use crate::{PostSettings, Tonemap};
 use blackbox_gfx::{ColourCube, ColourGrade};
 
 /// A cube that swaps and bends the channels, so a wrong axis or channel order shows.
@@ -68,11 +68,11 @@ fn colour_cube_vulkan() {
         }
     }
 
-    // After tone mapping: the pass is the last of the effects and the chain keeps tone mapping first.
-    chain.set_effects(&gpu.device, PostSettings { tonemap: Tonemap::Aces, ..Default::default() });
+    // The pass is the last of the effects.
+    chain.set_effects(&gpu.device, PostSettings { vignette: 0.2, ..Default::default() });
     let names = chain.names();
     assert_eq!(names.last(), Some(&colour_cube::NAME), "{names:?}");
-    assert!(names.contains(&"tonemap"));
+    assert!(names.contains(&"vignette"));
 
     // No grade takes the work out of the chain (the pass stays, inactive).
     assert_eq!(chain.set_colour_grade(&gpu.device, &gpu.queue, None), Some(true));

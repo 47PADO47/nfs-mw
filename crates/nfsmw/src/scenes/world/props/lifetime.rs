@@ -3,6 +3,7 @@
 use nfsmw_data::world::PropDynamics;
 
 const REST_DELAY: f32 = 0.125;
+const REST_INTERVAL: f32 = 1.0 / 6.0;
 
 #[derive(Debug, Clone)]
 pub(super) struct Lifetime {
@@ -11,6 +12,9 @@ pub(super) struct Lifetime {
     offscreen: f32,
     part_offscreen: f32,
     rest: f32,
+    rest_elapsed: f32,
+    world_tick: u8,
+    has_motion: bool,
     sink: f32,
     off_world: f32,
 }
@@ -23,6 +27,9 @@ impl Default for Lifetime {
             offscreen: 0.0,
             part_offscreen: 0.0,
             rest: REST_DELAY,
+            rest_elapsed: 0.0,
+            world_tick: 0,
+            has_motion: false,
             sink: 0.0,
             off_world: 0.0,
         }
@@ -36,6 +43,7 @@ pub(super) struct Observation {
     pub visible: bool,
     pub in_world: bool,
     pub resting: bool,
+    pub attached: bool,
 }
 
 pub(super) enum Change {
@@ -54,6 +62,27 @@ impl Lifetime {
         self.part_offscreen = 0.0;
         self.rest = REST_DELAY;
         self.off_world = 0.0;
+        self.rest_elapsed = 0.0;
+        self.world_tick = 0;
+        self.has_motion = false;
+    }
+
+    /// The world pass is less frequent for slow scenery, except on a new object contact.
+    pub fn check_world(&mut self, speed_squared: f32, object_contact: bool) -> bool {
+        // Fresh, motionless fragments can overlap before they have received any impulse.
+        self.has_motion |= speed_squared > 0.0;
+        if !self.has_motion {
+            return false;
+        }
+        if object_contact || speed_squared >= 225.0 {
+            return true;
+        }
+        let mask = if speed_squared < 4.0 { 3 } else { 1 };
+        self.world_tick & mask == 0
+    }
+
+    pub fn finish_world_step(&mut self) {
+        self.world_tick = self.world_tick.wrapping_add(1);
     }
 
     pub fn tick(&mut self, spec: &PropDynamics, view: Observation, dt: f32) -> Change {
@@ -92,25 +121,27 @@ impl Lifetime {
         if self.off_world >= 1.0 {
             return Change::Release;
         }
-        if !view.resting {
-            self.rest = REST_DELAY;
-            return Change::Keep;
-        }
-        if self.rest > 0.0 {
-            self.rest -= dt;
-            return Change::Keep;
-        }
-        // A rewrite choice: a visible prop stays where it came to rest, so the sink and placement restore wait for it to leave the view.
-        if spec.dropout[0] > 0.0 {
-            if view.visible {
+        self.rest_elapsed += dt;
+        while self.rest_elapsed >= REST_INTERVAL {
+            self.rest_elapsed -= REST_INTERVAL;
+            if !view.resting {
+                self.rest = REST_DELAY;
+                self.rest_elapsed %= REST_INTERVAL;
+                break;
+            }
+            if self.rest > 0.0 {
+                self.rest -= REST_INTERVAL;
+                continue;
+            }
+            if view.attached || spec.dropout[0] <= 0.0 {
+                self.active = view.vehicle_part;
                 return Change::Keep;
             }
-            self.sinking = true;
-            self.sink = spec.dropout[0];
-            return Change::Keep;
-        }
-        if !view.vehicle_part {
-            self.active = false;
+            if !view.visible {
+                self.sinking = true;
+                self.sink = spec.dropout[0];
+                break;
+            }
         }
         Change::Keep
     }
@@ -167,9 +198,8 @@ impl super::PropWorld {
                 vehicle_part: self.fragments.get(&id).is_some_and(|fragment| !fragment.scenery),
                 visible,
                 in_world,
-                resting: body.rigid.state == blackbox_vehicle::rigid_body::BodyState::Asleep
-                    && !body.attached
-                    && !body.object_contact,
+                attached: body.attached,
+                resting: body.rigid.state == blackbox_vehicle::rigid_body::BodyState::Asleep && !body.object_contact,
             };
             match body.lifetime.tick(spec, observation, dt) {
                 Change::Keep => {}

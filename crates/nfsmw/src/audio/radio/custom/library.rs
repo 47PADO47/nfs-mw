@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use blackbox_playlist::{Entry, parse, resolve, select};
 
 use super::CustomTrack;
-use crate::modding::content::{MusicSource, music_sources};
+use crate::modding::content::MusicSource;
+#[cfg(test)]
+use crate::modding::content::music_sources;
 use crate::settings::{CustomContext, CustomMusic, CustomSources};
 
 /// The extensions a folder source may hold: the formats the decoder reads (`sps` is the song format of the 2012 game).
@@ -20,25 +22,39 @@ pub const EXTENSIONS: [&str; 5] = ["mp3", "ogg", "flac", "wav", "sps"];
 pub struct Library {
     pub tracks: Vec<CustomTrack>,
     /// Track numbers of the front-end list and of the in-game list, in the order of the sources.
-    lists: [Vec<usize>; 2],
+    pub(super) lists: [Vec<usize>; 2],
+    pub(super) first_mod: usize,
 }
 
 impl Library {
     /// The library `config` describes, with the music of the loaded mods. Empty when the feature is off and no mod asks
     /// for its music, so nothing is read from disk.
+    #[cfg(test)]
     pub fn build(config: &CustomMusic) -> Self {
         Self::build_with(config, music_sources())
     }
 
     /// [`Library::build`] with the mods' sources given. The player's own folders and playlists are read only when the
     /// feature is on. A mod's music is read when the feature is on, or when the mod sets `always`.
+    #[cfg(test)]
     pub fn build_with(config: &CustomMusic, mods: &[MusicSource]) -> Self {
+        Self::scan(config, mods, &[])
+    }
+
+    pub(super) fn scan(config: &CustomMusic, mods: &[MusicSource], folders: &[PathBuf]) -> Self {
         let mut builder = Builder::default();
         let mut lists: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
         if config.enabled {
             lists[0] = builder.add_sources(config.sources_for(CustomContext::Menu));
             lists[1] = builder.add_sources(config.sources_for(CustomContext::FreeRoam));
         }
+        for folder in folders {
+            let numbers = builder.add_folder(folder);
+            for list in &mut lists {
+                extend_unique(list, &numbers);
+            }
+        }
+        let first_mod = builder.tracks.len();
         for source in mods.iter().filter(|source| config.enabled || source.always) {
             let numbers = builder.add_mod(source);
             for context in &source.contexts {
@@ -49,10 +65,11 @@ impl Library {
                 extend_unique(&mut lists[list], &numbers);
             }
         }
-        Self { tracks: builder.tracks, lists }
+        Self { tracks: builder.tracks, lists, first_mod }
     }
 
     /// The track numbers of list `list` (0 front end, 1 in game).
+    #[cfg(test)]
     pub fn list(&self, list: usize) -> &[usize] {
         match self.lists.get(list) {
             Some(numbers) => numbers,
@@ -60,6 +77,7 @@ impl Library {
         }
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.tracks.is_empty()
     }
@@ -67,11 +85,8 @@ impl Library {
 
 /// Append the numbers of `numbers` that `list` does not have yet, in order.
 fn extend_unique(list: &mut Vec<usize>, numbers: &[usize]) {
-    for &number in numbers {
-        if !list.contains(&number) {
-            list.push(number);
-        }
-    }
+    let mut seen: HashSet<_> = list.iter().copied().collect();
+    list.extend(numbers.iter().copied().filter(|n| seen.insert(*n)));
 }
 
 /// The files of one build: numbers by path, and the tracks that a playlist captioned (the first caption wins).
@@ -147,11 +162,12 @@ impl Builder {
     /// The number of `path`'s track, made if it is new. A playlist entry with a caption sets the caption of a track
     /// that has none from a playlist yet.
     fn number(&mut self, path: PathBuf, caption: Option<&Entry>) -> usize {
-        let n = match self.numbers.get(&path) {
+        let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let n = match self.numbers.get(&canonical) {
             Some(&n) => n,
             None => {
                 let n = self.tracks.len();
-                self.numbers.insert(path.clone(), n);
+                self.numbers.insert(canonical, n);
                 self.tracks.push(CustomTrack { path, title: None, artist: None, length_secs: None });
                 n
             }

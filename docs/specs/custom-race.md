@@ -207,6 +207,7 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
   A locked car shows `Unlock this car by beating <alias>, Blacklist member <n>.` or the bonus sentences of the Quick Play brief; Accept
   and Showcase refuse it.
 - **Keys:** left and right the cars, up and down the lists, Accept, Back (to the options), `3` Showcase (`PAD_BUTTON0`).
+- **[exe]** LAN omits Showcase. A lobby pick requires Accept. See [the selection handler](../provenance/career-flow.md#owned-car-buttons).
 - **Accept** plays the package's leave (message `0x2E76EDFB`); on `EXIT_COMPLETE` the race starts after the transmission question.
   Back sends `0x93E8A57C` and returns to the options.
 - **A saved car is itself everywhere** (`saved_cars.rs`) **[exe]**: a Career or My Cars car is shown, rated and raced with its own
@@ -221,8 +222,8 @@ package gets the message `0xDE511657` (the quick race look: the list header, the
 `3` on an open car plays the package's transition (`0x89D0649C`) and opens the Showcase over the same car. The package shows the
 manufacturer logo and the model picture (the rival block of the career's Showcase stays hidden). The backdrop camera turns round
 the car with the arrow keys, tilts, and zooms with `9` and `0` (`Look::Showcase`, `scene.rs`); footer: `Back`, `9 0 Zoom`,
-arrows `View Car` **[verified]** (screenshot 5). The shoulder buttons zoom on a pad. Accept or Back returns to the car select with
-the same car **[decomp]**. The camera, its rates and limits
+arrows `View Car` **[verified]** (screenshot 5). The triggers zoom on a pad. Back returns to the car select with
+the same car **[verified, PC]**. The PC package does not forward Accept to the handler. The camera, its rates and limits
 are those of the garage's Showcase ([menu-backdrop-looks.md](menu-backdrop-looks.md) section 4.4).
 
 **[host]** Up raises the inspection camera and Down lowers it, whether the source is the keyboard,
@@ -272,3 +273,45 @@ collections without a bin. Use the owner for sorting and lock text. In a loaded
 profile honour the quick-race flag 0x04 for that precise event. A career-only 0x08
 does not by itself open a custom event. Preserve initial unlocks and progress-based
 availability for saves without a complete score table, including the last completed bin.
+
+## 10. Time Trial [ours]
+
+Turn on **Time Trial** in Custom Race options for a single-player Sprint or Circuit. The only other
+choices are the number of laps (Circuit) and **Ghost**. There are no opponents, traffic or police.
+The clock stays at noon with sunny weather and a fixed cloud amount of 0.15. Turning the option
+off restores the previous race options.
+Career, Quick Play, split screen and the stock rules do not start a trial.
+
+- Car Select shows the track best across cars and the best with this model. A Circuit time covers
+  the whole race, including its start. Each lap count is separate. The track list still shows the
+  original records, including times set before recordings were available.
+- **Personal Best** (default) follows the fastest completed run in any car. **Best With This Car**
+  follows only the selected model. **Last Run** follows the latest finish in any car. **Off** hides
+  the ghost and keeps personal best splits. A missing target gives no ghost or splits. Quitting or
+  restarting leaves all records alone.
+- The Custom HUD shows the reference time in place of the position, or only progress and time on a
+  first run. The Original HUD hides the position and its backing. Both use their regular center
+  messages for splits and the finish. Color blind palettes add the words ahead or behind.
+- Splits compare elapsed times at quarters of a Sprint and every half lap of a Circuit, excluding
+  the finish. Negative green means ahead, positive red means behind. A new track best takes priority
+  at the finish. Otherwise a first or faster run with this model earns a car best. The improvement
+  always compares with the previous record of that kind, regardless of the ghost setting.
+- These are local records, shared like the other track records. Upgrades, transmission, assists
+  and installed mods can affect times and share the same model record. Changing cars, tuning or
+  performance during a run, or using unlimited nitrous or Speedbreaker, prevents saving it.
+
+### Recordings
+
+Each track and lap count in `time-trial-v1` has one best file per car model and one shared
+`track.last`. Until the first shared finish, Last Run reads the newest per-model last file. Each file
+starts with the eight bytes `TIMETR01`, then two little-endian 32-bit words giving the JSON header
+length and CRC-32. The header includes the full key, finish, splits, garage setup, preset and a
+separate CRC-32 of the remaining bytes. A damaged pose stream leaves the times readable. A file with
+an unreadable header is left in place. The writer flushes a sibling file before replacing the slot.
+
+Each 58-byte little-endian sample stores race seconds and XYZ as four floats, two signed 16-bit
+unit quaternions (body and tilt), four wheel triples (steer, spin, travel), signed byte steering
+and a lamp, nitrous and cut mask. Sampling follows physics ticks. Playback uses the interpolated
+race clock, cuts at resets and never advances during a pause. The native renderer blends the
+visible skin after temporal effects, using the scene depth only for occlusion. No actor, lights,
+shadows, reflections, audio or effects are registered for the recording.

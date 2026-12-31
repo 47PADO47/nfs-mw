@@ -1,8 +1,8 @@
 //! End-to-end HDR composition, resizing and SDR preview lifecycle.
 use super::{post::display::Mapping, test_support};
 use blackbox_gfx::{
-    Antialiasing, FrameParams, PostSettings, Projection, Tonemap, UiLayer, UiMesh, UiTextureId, UiTexturePatch,
-    UiVertex, Upscaler,
+    Antialiasing, FrameParams, PostSettings, Projection, UiLayer, UiMesh, UiTextureId, UiTexturePatch, UiVertex,
+    Upscaler,
 };
 use glam::{Mat4, Vec3};
 fn frame(colour: [f32; 3]) -> FrameParams {
@@ -46,9 +46,7 @@ fn layer(colour: [u8; 4]) -> UiLayer {
 fn hdr_highlights_survive_scaling_aa_and_sdr_preview_capture() {
     let _serial = test_support::serial();
     let mut r = test_support::headless((16, 8)).expect("HDR adapter");
-    r.set_post_effects(PostSettings { tonemap: Tonemap::Aces, ..Default::default() });
     hdr(&mut r);
-    assert!(!r.post_passes().contains(&"tonemap"), "Do not apply two tone mappers");
     let bright = frame([16.0; 3]);
     let baseline = r.capture_hdr_linear(16, 8, &bright, &[]).unwrap()[64][0];
     assert!((12.0..=12.5).contains(&baseline), "A 1000-nit peak must survive in scRGB: {baseline}");
@@ -61,7 +59,7 @@ fn hdr_highlights_survive_scaling_aa_and_sdr_preview_capture() {
     ] {
         r.set_render_scale(scale);
         r.set_upscaler(upscale);
-        r.set_post_effects(PostSettings { tonemap: Tonemap::Aces, antialiasing: aa, ..Default::default() });
+        r.set_post_effects(PostSettings { antialiasing: aa, ..Default::default() });
         let pixels = r.capture_hdr_linear(16, 8, &bright, &[]).unwrap();
         for value in pixels.iter().flat_map(|p| &p[..3]) {
             assert!((*value - baseline).abs() < 0.035, "scale={scale}, {upscale:?}/{aa:?}: {value} vs {baseline}");
@@ -74,8 +72,6 @@ fn hdr_highlights_survive_scaling_aa_and_sdr_preview_capture() {
         assert_eq!(r.ui.hdr_white(), ui);
         assert!(r.capture_hdr_linear(16, 8, &bright, &[]).unwrap().iter().all(|p| p[0] > 1.0));
     }
-    r.post.set_display(&r.device, None);
-    assert!(r.post_passes().contains(&"tonemap"), "Restore the stored SDR selection");
 }
 
 #[test]
@@ -236,4 +232,24 @@ fn authored_surface_and_treatment_keep_highlights_only_in_hdr() {
     let restored = r.capture(16, 8, &lit, &instances).unwrap();
     assert_eq!(restored, sdr, "SDR retains original arithmetic and clamp");
     r.destroy_mesh(mesh);
+}
+
+#[test]
+#[ignore = "requires a real GPU"]
+fn screenshot_keeps_the_requested_upscaled_frame_and_hud() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((32, 16)).expect("screenshot adapter");
+    r.set_render_scale(0.5);
+    r.update_ui_texture(&UiTexturePatch { id: UiTextureId::from_raw(7), offset: None, size: [1, 1], rgba: &[255; 4] });
+    r.set_ui_layer(layer([255, 0, 0, 255]));
+    let read = blackbox_gfx::RenderBackend::capture_next_frame(&mut r).unwrap();
+    r.render(&frame([0.0, 0.0, 0.5]), &[]).unwrap();
+    let expected = r.read_output().unwrap().unwrap();
+    r.set_ui_layer(UiLayer::default());
+    r.render(&frame([0.0; 3]), &[]).unwrap();
+    let image = std::thread::spawn(read).join().unwrap().unwrap();
+    assert_eq!(image, expected);
+    assert_eq!((image.width, image.height), (32, 16));
+    assert_eq!(image.pixel(4, 4), Some([255, 0, 0, 255]));
+    assert_ne!(image.pixel(24, 12), image.pixel(4, 4));
 }

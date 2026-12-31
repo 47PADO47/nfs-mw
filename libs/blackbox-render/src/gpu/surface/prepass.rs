@@ -313,8 +313,8 @@ impl Prepass {
                 }
             }
             if !bound_mesh {
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0, mesh.geometry.vertices());
+                pass.set_index_buffer(mesh.geometry.indices(), wgpu::IndexFormat::Uint16);
                 bound_mesh = true;
             }
             pass.draw_indexed(

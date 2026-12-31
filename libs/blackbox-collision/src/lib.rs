@@ -31,6 +31,7 @@ mod object;
 mod pack;
 mod pack_writer;
 mod query;
+mod track_box;
 mod window;
 mod world;
 
@@ -54,5 +55,6 @@ pub use object::Object;
 pub use pack::{CollisionPack, GROUP_EXCLUSION, read_collision_packs};
 pub use pack_writer::{MAX_TRIANGLES_PER_ARTICLE, SoupOptions, SoupReport, SoupTriangle, write_soup_pack};
 pub use query::{Hit, HitKind, RayOptions};
+pub use track_box::TrackBox;
 pub use window::CandidateSet;
 pub use world::CollisionWorld;

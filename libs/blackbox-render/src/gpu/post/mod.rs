@@ -25,6 +25,7 @@ mod display_vectors;
 mod distortion;
 #[cfg(test)]
 mod distortion_tests;
+pub(in crate::gpu) mod dither;
 #[cfg(test)]
 mod effect_tests;
 mod effects;
@@ -47,7 +48,6 @@ mod radial_blur_tests;
 pub(in crate::gpu) mod resolve;
 #[cfg(test)]
 mod tests;
-mod tonemap;
 mod treatment;
 mod treatment_composite;
 mod vignette;
@@ -160,14 +160,6 @@ pub(super) trait PostPass {
     fn absorb_vignette(&mut self, _intensity: f32) -> bool {
         false
     }
-    fn tonemap_exposure(&self) -> Option<f32> {
-        None
-    }
-
-    /// A true result lets the chain drop the following tone map.
-    fn absorb_tonemap(&mut self, _exposure: Option<f32>) -> bool {
-        false
-    }
 
     /// The size of the image this pass writes when it is not the last one.
     fn extent(&self) -> Extent {
@@ -212,6 +204,7 @@ pub(super) struct PostChain {
     passes: Vec<Box<dyn PostPass>>,
     /// The copy to the output, run after `passes` only when the last pass cannot write the output itself.
     resolve: resolve::Resolve,
+    dither: dither::Dither,
     /// The temporal upscaler, which runs before `passes` when the frame has temporal data.
     temporal: Option<Box<dyn PostPass>>,
     /// The velocity motion blur, while the scene asks for it (see [`PostChain::set_motion_blur`]).
@@ -251,6 +244,7 @@ impl PostChain {
         Self {
             passes: Vec::new(),
             resolve: resolve::Resolve::new(device, cache),
+            dither: dither::Dither::new(device, cache),
             display: None,
             temporal: None,
             motion_blur: None,
@@ -403,7 +397,7 @@ impl PostChain {
         output: (&wgpu::TextureView, wgpu::TextureFormat),
         timer: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize, &'static str, bool),
     ) {
-        let Self { passes, resolve, temporal, motion_blur, scratch, scratch_idle, .. } = self;
+        let Self { passes, resolve, dither, temporal, motion_blur, scratch, scratch_idle, .. } = self;
         let Self { signature, extents, steps, fuse, warming, .. } = self;
         let scene = ctx.scene;
         // A different set of passes (settings changed) frees the images; the same set with fewer passes running
@@ -439,12 +433,14 @@ impl PostChain {
             rain.draw(encoder, &scene.color_view, scene.color_format);
         }
         let scene_last = chain.len() == rain_after && (ctx.rain.is_some() || reconstructed && rain_after == 1);
-        fusion::fuse_tonemap(&mut chain, *fuse);
         fusion::fuse_edges(&mut chain, ctx, *fuse, self.settings.vignette);
         extents.clear();
         extents.extend(chain.iter().map(|pass| pass.extent()));
-        if plan::needs_resolve(extents.as_slice(), scene_last, scene.size, ctx.output_size, output.1) {
-            chain.push(resolve as &mut dyn PostPass);
+        let dithers = self.settings.dither && !ctx.secondary_view && dither::helps(output.1);
+        match plan::needs_resolve(extents.as_slice(), scene_last, scene.size, ctx.output_size, output.1) {
+            _ if dithers => chain.push(dither as &mut dyn PostPass),
+            true => chain.push(resolve as &mut dyn PostPass),
+            false => (),
         }
         plan::plan_into(chain.len(), steps);
         // A slot the chain no longer uses keeps its images for a while: another view of the same frame (the mirror)

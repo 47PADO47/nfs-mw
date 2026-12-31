@@ -1,7 +1,9 @@
 //! Bounded spotlights sharing the material-identical raster caster path, without an RT scene.
 use super::{Shadows, draw::Part, maps, upload};
 use crate::gpu::Renderer;
-use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend, RenderExperiments};
+use blackbox_gfx::{
+    ExperimentStats, FrameParams, Instance, LightRuns, LocalLight, Projection, RenderBackend, RenderExperiments,
+};
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec3};
 
@@ -58,8 +60,28 @@ impl Renderer {
     }
 
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
+        self.take_lights(lights, &LightRuns::default());
+    }
+
+    pub(in crate::gpu) fn take_lights(&mut self, lights: &[LocalLight], runs: &LightRuns) {
         self.local_lights.clear();
-        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());
+        self.underbody_lights.clear();
+        self.light_runs = LightRuns::default();
+        // Remap the marked runs after rejecting invalid sources and applying the hardware limit.
+        for (index, &light) in lights.iter().enumerate().filter(|(_, l)| l.valid()).take(LIGHTS) {
+            let slot = self.local_lights.len();
+            let kept = &mut self.light_runs;
+            for (run, kept) in [(&runs.tails, &mut kept.tails), (&runs.surface_only, &mut kept.surface_only)] {
+                if !run.contains(&index) {
+                    continue;
+                }
+                if kept.start == kept.end {
+                    kept.start = slot;
+                }
+                kept.end = slot + 1;
+            }
+            self.local_lights.push(light);
+        }
     }
     /// Makes the lamps' shadow maps before the first lamp shines: their images and pipelines take several frames' time.
     pub(in crate::gpu) fn prepare_lamp_maps(&mut self) {
@@ -120,8 +142,10 @@ impl Renderer {
             glossy.sync_sky_night(&self.queue, night);
         }
         let offset = size_of::<super::fit::Params>() as u64;
+        self.write_rain_film(frame, offset + size_of::<Params>() as u64);
         // With no lights `options.x` stays zero, which the shader treats as "skip all local lighting".
-        if self.local_lights.is_empty() || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
+        let count = self.local_lights.len() + 2 * self.underbody_lights.len();
+        if count == 0 || !matches!(frame.projection, Projection::PerspectiveInfiniteReverse { .. }) {
             self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
             return;
         }
@@ -169,7 +193,22 @@ impl Renderer {
                 .max(instance.transform.z_axis.truncate().length());
             depth.bounds.push((index, center, mesh.radius * scale));
         }
-        let grid = light_grid::populate(&mut params.grid, &self.local_lights);
+        let grid = light_grid::populate(&mut params.grid, &self.local_lights, &self.underbody_lights);
+        // The light under a car (mode -2) shares the spotlight bins, but not their shadow, glare or fog lists.
+        for (index, light) in self.underbody_lights.iter().enumerate() {
+            let at = self.local_lights.len() + 2 * index;
+            let [front, rear] = light.wheels;
+            params.positions[at] = Vec3::from_array(light.center).extend(light.reach()).to_array();
+            params.directions[at] = Vec3::from_array(light.axis).extend(light.half[0]).to_array();
+            params.colors[at] = Vec3::from_array(light.color).extend(light.half[1]).to_array();
+            params.uppers[at] = Vec3::from_array(light.up).extend(-2.0).to_array();
+            params.positions[at + 1] = [front[0], rear[0], front[1], rear[1]];
+            // One moving light at a time: a place along the car, or from 200 the angle of one that runs around it.
+            let moving = light.chase.map(|angle| 200.0 + angle).or(light.sweep).unwrap_or(1000.0);
+            params.directions[at + 1] = Vec3::from_array(light.gains).extend(moving).to_array();
+            params.uppers[at + 1] = Vec3::from_array(light.ends).extend(0.0).to_array();
+            params.colors[at + 1] = [light.wheel_radius, light.clearance, 0.0, 0.0];
+        }
         params.tuning[1] = grid.origin.x;
         params.tuning[2] = grid.origin.y;
         params.tuning[3] = grid.cell;
@@ -194,6 +233,9 @@ impl Renderer {
             params.positions[slot] = position.extend(light.range).to_array();
             params.directions[slot] = direction.extend(light.outer_cos).to_array();
             params.colors[slot] = Vec3::from_array(light.color).extend(light.inner_cos).to_array();
+            if self.light_runs.tails.contains(&slot) {
+                params.uppers[slot][3] = -1.0;
+            }
             if let Some(up) = light.upper_plane {
                 // Zero denotes an ordinary spot. Modes 1/2 have a cutoff, 3/4 add the long-throw core.
                 let mode = 1 + u8::from(up.asymmetric_projector) + 2 * u8::from(up.long_throw);
@@ -368,12 +410,12 @@ impl Renderer {
         local.cache.end();
         local.reused = reused;
         local.redraws = local.cache.redraws();
-        params.options = [self.local_lights.len() as f32, shadow_count as f32, options.local_shadow_filter, night];
+        params.options = [count as f32, shadow_count as f32, options.local_shadow_filter, night];
         self.queue.write_buffer(&self.shared.shadows.buffer, offset, bytemuck::bytes_of(&params));
         blackbox_trace::global().counter(
             "Local lamp shadows",
             &[
-                ("lights", self.local_lights.len() as f64),
+                ("lights", count as f64),
                 ("caster_draws", f64::from(stats.shadow_draws)),
                 ("reused_maps", f64::from(reused)),
                 ("redrawn_kept", f64::from(local.redraws)),

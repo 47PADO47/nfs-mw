@@ -75,6 +75,8 @@ impl WorldScene {
             self.career.hud.apply(state);
             state.milestone_board = self.milestone_board(state.pursuit.is_some());
             state.race = self.race_hud();
+            state.road_count = self.road_count();
+            state.trial = self.race.as_ref().and_then(|s| s.trial.as_ref()).map(|trial| trial.hud_target());
             state.pursuit_event = self.race.as_ref().is_some_and(|s| s.origin.race.params.pursuit_race);
             state.race_info = self.race_info();
             state.camera = self.hud_camera();
@@ -82,7 +84,7 @@ impl WorldScene {
             state.markers = self.nav_markers();
             state.world_marks = self.world_marks(state);
             state.map_roads = self.map_roads.clone();
-            state.race_route = super::race::map_route_of(self.race.as_ref());
+            state.race_route = super::race::map_route_of(self.race.as_ref()).or_else(|| self.guide.course_map());
             state.events = self.hud_feed.events().to_vec();
             state.events_frame = self.hud_feed.frame();
             state.leaders = self.race_leaders();

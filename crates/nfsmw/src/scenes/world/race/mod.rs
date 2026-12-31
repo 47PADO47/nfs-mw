@@ -43,6 +43,7 @@ pub(in crate::scenes::world) mod reset;
 mod restart;
 mod rival;
 mod road_progress;
+mod road_run;
 pub(in crate::scenes::world) mod route;
 pub(in crate::scenes::world) mod scene_report;
 pub(in crate::scenes::world) mod scripted_chase;
@@ -66,6 +67,7 @@ mod wrong_way;
 
 pub(crate) use adaptive::base_skill;
 pub(super) use command::race_command;
+pub(super) use flow::next_banner_serial;
 pub use grid::MAX_RACERS;
 pub(super) use restart::Kit as RestartKit;
 pub(in crate::scenes::world) use setup::Opponent;
@@ -196,6 +198,7 @@ pub(super) struct Banner {
 }
 
 pub(super) struct RaceSession {
+    pub trial: Option<Box<super::time_trial::Trial>>,
     /// The race's collection name, for example `race_bin_10/10_2_1_sprint`.
     pub name: String,
     /// The career event id, for example `10.2.1`.
@@ -269,6 +272,9 @@ impl RaceSession {
     /// Whether the police are part of this race: the pursuit races, the pursuit challenges and the races with a Heat Level
     /// above None, or a stock race with `CopsInRace` enabled.
     pub fn has_police(&self) -> bool {
+        if self.trial.is_some() {
+            return false;
+        }
         let params = &self.origin.race.params;
         let police = heat::police_of(self.options.heat, params.pursuit_race, params.cops_in_race);
         self.challenge.is_some() || police != heat::Police::CallOff
@@ -288,6 +294,9 @@ impl crate::scenes::world::WorldScene {
 
     /// Whether the race `session` keeps the cops out of the world.
     pub(in crate::scenes::world) fn bars_cops_in(&self, session: &RaceSession) -> bool {
+        if session.trial.is_some() {
+            return true;
+        }
         if session.event == scripted_chase::CHASE_EVENT {
             return self.career.chase.as_ref().is_none_or(|run| !run.cops_allowed());
         }

@@ -31,6 +31,8 @@ pub(crate) struct RacesFns {
     race_set_opponent_skill: Option<BbRaceSetOpponentSkillFn>,
     race_set_reward: Option<BbRaceSetRewardFn>,
     race_results: Option<BbRaceResultsFn>,
+    road_order: Option<crate::abi::road::RoadOrderFn>,
+    road_state: Option<crate::abi::road::RoadStateFn>,
 }
 
 /// Read the `nfsmw.races` table the host offered.
@@ -58,6 +60,8 @@ pub(crate) unsafe fn read_raw(base: *const BbIface, size: u32) -> RacesFns {
             race_register: read_field(base, size, offset_of!(BbNfsmwRaces, race_register), None),
             race_set_opponent_skill: read_field(base, size, offset_of!(BbNfsmwRaces, race_set_opponent_skill), None),
             race_set_reward: read_field(base, size, offset_of!(BbNfsmwRaces, race_set_reward), None),
+            road_state: read_field(base, size, offset_of!(BbNfsmwRaces, road_state), None),
+            road_order: read_field(base, size, offset_of!(BbNfsmwRaces, road_order), None),
             race_results: read_field(base, size, offset_of!(BbNfsmwRaces, race_results), None),
         }
     }
@@ -145,6 +149,21 @@ pub(crate) fn race_set_reward(fns: &RacesFns, id: u32, cash: u32) -> ModResult<(
     let call = fns.race_set_reward.ok_or(Error::Unsupported)?;
     // SAFETY: scalar arguments.
     check(unsafe { call(fns.ctx, id, cash) })
+}
+
+pub(crate) fn road_state(fns: &RacesFns) -> ModResult<crate::abi::road::RoadState> {
+    let call = fns.road_state.ok_or(Error::Unsupported)?;
+    let mut out = crate::abi::road::RoadState::default();
+    // SAFETY: out is a writable record, sized for this version.
+    check(unsafe { call(fns.ctx, &mut out) })?;
+    Ok(out)
+}
+
+pub(crate) fn road_order(fns: &RacesFns, order: &crate::abi::road::RoadOrder) -> ModResult<()> {
+    let call = fns.road_order.ok_or(Error::Unsupported)?;
+    let order = crate::abi::road::RoadOrder { size: size_of::<crate::abi::road::RoadOrder>() as u32, ..*order };
+    // SAFETY: order lives for the duration of this call and has a correct size word.
+    check(unsafe { call(fns.ctx, &order) })
 }
 
 /// The result of race `id`.

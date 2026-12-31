@@ -79,6 +79,8 @@ pub struct CarRig {
     driver_poses: (usize, bool),
     /// The live screen of a bike's instrument cluster, when its manifest has one (`dash.rs`).
     dash: Option<dash::DashFeed>,
+    /// Where a light kit's lamps sit under this body.
+    lamps_below: std::cell::OnceCell<Vec<crate::garage::light_kit::Lamp>>,
 }
 
 impl CarRig {
@@ -166,6 +168,7 @@ impl CarRig {
             hinges,
             driver_poses,
             dash: dash::DashFeed::of(&model_name),
+            lamps_below: Default::default(),
         }
     }
 
@@ -222,6 +225,10 @@ impl CarRig {
 
     pub fn enhanced_lamps(&self) -> bool {
         self.appearance.borrow().materials.enhanced_lamps()
+    }
+
+    pub fn lamps_below(&self) -> &[crate::garage::light_kit::Lamp] {
+        self.lamps_below.get_or_init(|| crate::garage::light_kit::fit(&self.model))
     }
 
     /// The model the rig was uploaded from.
