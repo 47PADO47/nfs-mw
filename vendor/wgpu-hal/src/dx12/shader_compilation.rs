@@ -363,12 +363,15 @@ fn as_err_str(blob: &Dxc::IDxcBlobUtf8) -> Result<&str, crate::DeviceError> {
 }
 
 /// A function of the reflection passes' hit shading (`ray_reflection.wgsl` in blackbox-render); naga keeps the name.
-/// With DXC's optimizer on, a pixel shader that has it hangs the GPU at the first reflection that traces
-/// (`DXGI_ERROR_DEVICE_HUNG`, Radeon RX 9070 XT, DXC 1.10.2611), so such a shader is compiled without it.
+/// With DXC's optimizer on, a pixel shader that has it hangs an AMD GPU at the first reflection that traces
+/// (`DXGI_ERROR_DEVICE_HUNG`, Radeon RX 9070 XT, DXC 1.10.2611), so on AMD adapters such a shader is compiled
+/// without it.
 const RAY_HIT_SHADING: &str = "rt_shade_hit(";
 
-fn skips_optimizer(source: &str, stage: wgt::ShaderStages) -> bool {
-    stage == wgt::ShaderStages::FRAGMENT && source.contains(RAY_HIT_SHADING)
+fn skips_optimizer(source: &str, stage: wgt::ShaderStages, ray_hit_optimizer_hangs: bool) -> bool {
+    ray_hit_optimizer_hangs
+        && stage == wgt::ShaderStages::FRAGMENT
+        && source.contains(RAY_HIT_SHADING)
 }
 
 fn compile_dxc(
@@ -418,7 +421,11 @@ fn compile_dxc(
     {
         compile_args.push(Dxc::DXC_ARG_DEBUG);
         compile_args.push(Dxc::DXC_ARG_SKIP_OPTIMIZATIONS);
-    } else if skips_optimizer(source, stage_bit) {
+    } else if skips_optimizer(
+        source,
+        stage_bit,
+        device.shared.private_caps.ray_hit_optimizer_hangs,
+    ) {
         compile_args.push(Dxc::DXC_ARG_SKIP_OPTIMIZATIONS);
     }
 
