@@ -125,7 +125,7 @@ impl Window {
             let when = if clip { When::Later } else { When::Now };
             builder.table((Kind::Window, when), (SLOTS, variants::used_slot), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, false, store, clip, false, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, false, store, clip, None, cache.as_ref())
             })
         });
     }

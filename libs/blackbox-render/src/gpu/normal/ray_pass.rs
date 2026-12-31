@@ -9,7 +9,10 @@ pub(super) struct RayPass {
     pub enabled: bool,
     /// The ray scene and the uniforms, `SCENE_GROUP` and `UNIFORM_GROUP`.
     pub groups: Option<[wgpu::BindGroup; 2]>,
-    pub pipelines: HashMap<wgpu::TextureFormat, Variants>,
+    /// By target format and whether hits are lit by path tracing.
+    pipelines: HashMap<(wgpu::TextureFormat, bool), Variants>,
+    /// Which of the two the frame draws with.
+    pub paths: bool,
 }
 impl RayPass {
     pub fn new(
@@ -59,7 +62,12 @@ impl RayPass {
                 ),
             },
         );
-        Some(Self { enabled: true, guided: guide.is_some(), shader, layout, groups: None, pipelines: HashMap::new() })
+        let (guided, pipelines) = (guide.is_some(), HashMap::new());
+        Some(Self { enabled: true, guided, shader, layout, groups: None, pipelines, paths: false })
+    }
+    /// The redraw's pipelines for this frame.
+    pub fn table(&self, format: wgpu::TextureFormat) -> Option<&Variants> {
+        self.pipelines.get(&(format, self.paths))
     }
     /// Build the redraw's pipelines, once there is a ray scene for it to read.
     pub fn prepare(
@@ -75,12 +83,13 @@ impl RayPass {
         }
         // The redraw covers the first blend modes only.
         let redrawn = |slot| slot % BLEND_ORDER.len() < water::REDRAWN_MODES;
-        self.pipelines.entry(format).or_insert_with(|| {
+        let rays = pipeline::Rays { guided: self.guided, paths: self.paths };
+        self.pipelines.entry((format, self.paths)).or_insert_with(|| {
             let (shader, layout) = (self.shader.clone(), self.layout.clone());
-            let (device, cache, guided) = (device.clone(), cache.cloned(), self.guided);
+            let (device, cache) = (device.clone(), cache.cloned());
             builder.table((Kind::Normal, When::Now), (SLOTS, redrawn), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, true, store, false, guided, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, true, store, false, Some(rays), cache.as_ref())
             })
         });
     }

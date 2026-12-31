@@ -107,6 +107,11 @@ impl Renderer {
         self.experiments.bounce_light && self.ray_reflections.is_some() && self.screen_lighting_active(frame)
     }
 
+    /// Whether this frame's light, reflections included, is followed over several surfaces.
+    pub(super) fn paths_active(&self, frame: &FrameParams) -> bool {
+        self.experiments.diffuse_bounces > 1 && self.bounce_light_active(frame)
+    }
+
     /// Trace and smooth this frame's bounce light. `still` marks a picture drawn between the window's frames: it
     /// takes more rays and leaves the history alone.
     pub(super) fn encode_bounce_light(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &FrameParams, still: bool) {
@@ -275,7 +280,7 @@ impl Renderer {
         };
         let [first, second] = &pass.images.work;
         let noisy = if lengths == 0 { first } else { second };
-        pass.pipelines.trace(&self.device, encoder, &sources, rt, noisy);
+        pass.pipelines.trace(&self.device, encoder, &sources, rt, (noisy, paths));
         #[cfg(windows)]
         let light = match (&regeneration, &mut pass.regeneration, sources.motion) {
             (Some(runtime), Some(regenerated), Some(motion)) => {
@@ -315,8 +320,7 @@ impl Renderer {
         }
         let output = pass.images.output.clone();
         let reflection_cells = pass.cache.as_ref().filter(|_| caches).map(|c| c.cells.clone());
-        let reflection_flags = u32::from(bounces > 1)
-            | u32::from(reflection_cells.is_some()) << 1
+        let reflection_flags = u32::from(reflection_cells.is_some()) << 1
             | u32::from(self.experiments.enhanced_windows) << 2
             | (bounces << 8);
         let reflection_bounce = [

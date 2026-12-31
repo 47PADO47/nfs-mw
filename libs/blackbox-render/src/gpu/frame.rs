@@ -405,7 +405,7 @@ impl Renderer {
         self.select_clip_variant(planar);
         self.pipelines.use_format(&mut self.builder, format, self.glossy.is_some());
         if !reflection && !reduced && self.ray_cars_active(frame) {
-            self.prepare_ray_cars(format);
+            self.prepare_ray_cars(format, self.paths_active(frame));
         }
         self.effects.use_format(&self.device, format);
         if let Some(sky) = &mut self.sky {

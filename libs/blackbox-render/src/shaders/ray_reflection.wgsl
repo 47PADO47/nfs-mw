@@ -105,9 +105,11 @@ var<private> rt_pixel: vec2<f32> = vec2<f32>(0.0);
 var<private> rt_plane: vec3<f32> = vec3<f32>(0.0);
 // How many times wider than a flat mirror's the view of one pixel opens after the reflection.
 var<private> rt_spread: f32 = 1.0;
-// The switches in `rt_control.scene.w` (`Scene::write_switches`): path tracing, then the parts of `RayParts`, which the
-// console switches.
-fn rt_paths() -> bool { return (rt_control.scene.w & 1u) != 0u; }
+// Whether hits are lit by path tracing (`ray_paths.wgsl`). A pipeline is made for one or the other: the code of both in
+// one shader cost the plain reflections 0.8 ms at 4K without ever running.
+override PATHS: bool = false;
+fn rt_paths() -> bool { return PATHS; }
+// The parts of `RayParts` in `rt_control.scene.w` (`Scene::write_switches`), which the console switches.
 const RT_CARS = 16u;
 const RT_ROAD = 32u;
 const RT_SIGNS = 64u;

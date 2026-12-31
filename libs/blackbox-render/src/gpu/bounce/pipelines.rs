@@ -1,4 +1,6 @@
 //! The compute passes of the bounce light.
+use std::sync::OnceLock;
+
 use super::{BLURS, cache::LightCache, images::Images};
 use crate::gpu::ray_reflections::{self, Scene};
 use crate::gpu::shadows::maps::Maps;
@@ -14,7 +16,11 @@ const RT_LOCAL: &str = include_str!("../../shaders/rt_local_lights.wgsl");
 
 pub(super) struct Pipelines {
     sky_mean: wgpu::ComputePipeline,
-    trace: wgpu::ComputePipeline,
+    /// The rays of a single bounce and of paths, each made when it is first used.
+    traces: [OnceLock<wgpu::ComputePipeline>; 2],
+    tracing: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+    cache: Option<wgpu::PipelineCache>,
     settle: wgpu::ComputePipeline,
     accumulate: wgpu::ComputePipeline,
     blurs: [wgpu::ComputePipeline; BLURS],
@@ -82,6 +88,26 @@ fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) }
 }
 
+fn compute(
+    device: &wgpu::Device,
+    (module, entry): (&wgpu::ShaderModule, &str),
+    layout: Option<&wgpu::PipelineLayout>,
+    constants: &[(&str, f64)],
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::ComputePipeline {
+    blackbox_gpu_passes::compile::compute(
+        device,
+        &wgpu::ComputePipelineDescriptor {
+            label: Some(entry),
+            layout,
+            module,
+            entry_point: Some(entry),
+            compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
+            cache,
+        },
+    )
+}
+
 impl Pipelines {
     pub fn new(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
         let module = |label, source: String| {
@@ -102,19 +128,8 @@ impl Pipelines {
         let denoising = module("bounce light smoothing", format!("{COMMON}\n{OPEN}\n{denoise}"));
         let settle = include_str!("../../shaders/light_cache_settle.wgsl");
         let settling = module("light cache", format!("{CACHE}\n{settle}"));
-        let pipeline = |module, entry, layout: Option<&wgpu::PipelineLayout>, constants: &[(&str, f64)]| {
-            blackbox_gpu_passes::compile::compute(
-                device,
-                &wgpu::ComputePipelineDescriptor {
-                    label: Some(entry),
-                    layout,
-                    module,
-                    entry_point: Some(entry),
-                    compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
-                    cache,
-                },
-            )
-        };
+        let pipeline =
+            |module, entry, layout, constants: &[_]| compute(device, (module, entry), layout, constants, cache);
         let [rays, uniforms] = ray_reflections::layouts(device);
         let own = own_layout(device);
         let lamps = lamp_layout(device);
@@ -131,7 +146,10 @@ impl Pipelines {
         });
         Self {
             sky_mean: pipeline(&sky_scale, "compute_sky_scale", Some(&sky_layout), &[]),
-            trace: pipeline(&tracing, "trace_bounce", Some(&layout), &[]),
+            traces: Default::default(),
+            tracing,
+            layout,
+            cache: cache.cloned(),
             settle: pipeline(&settling, "settle", None, &[]),
             accumulate: pipeline(&denoising, "accumulate", None, &[]),
             blurs: std::array::from_fn(|i| pipeline(&denoising, "blur", None, &[("SPACING", f64::from(1 << i))])),
@@ -139,14 +157,15 @@ impl Pipelines {
         }
     }
 
-    /// The rays, and what they bring to the light cache. The noisy light goes to `noisy`.
+    /// The rays, and what they bring to the light cache. The noisy light goes to `noisy`. `paths`: they go on from the
+    /// first surface.
     pub fn trace(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         sources: &Sources<'_>,
         rt: &Scene,
-        noisy: &wgpu::TextureView,
+        (noisy, paths): (&wgpu::TextureView, bool),
     ) {
         let Sources {
             params,
@@ -180,11 +199,15 @@ impl Pipelines {
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
+        let trace = self.traces[usize::from(paths)].get_or_init(|| {
+            let constants = [("PATHS", f64::from(u8::from(paths)))];
+            compute(device, (&self.tracing, "trace_bounce"), Some(&self.layout), &constants, self.cache.as_ref())
+        });
         let [rays, uniforms] = &rt.groups;
         let groups = [
             own(
                 device,
-                &self.trace,
+                trace,
                 params,
                 &[
                     texture(1, &surfaces.depth),
@@ -200,7 +223,7 @@ impl Pipelines {
             rays.clone(),
             bind(
                 device,
-                &self.trace.get_bind_group_layout(2),
+                &trace.get_bind_group_layout(2),
                 &[
                     wgpu::BindGroupEntry { binding: 1, resource: shadows.buffer.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&shadows.sampler) },
@@ -209,7 +232,7 @@ impl Pipelines {
             ),
             uniforms.clone(),
         ];
-        run(encoder, "bounce light rays", &self.trace, &groups, Images::half(images.size));
+        run(encoder, "bounce light rays", trace, &groups, Images::half(images.size));
         if settles {
             let cells = [wgpu::BindGroupEntry { binding: 5, resource: cells.as_entire_binding() }];
             let group = bind(device, &self.settle.get_bind_group_layout(0), &cells);

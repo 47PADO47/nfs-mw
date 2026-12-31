@@ -176,7 +176,7 @@ impl Normal {
             let when = if clip { When::Later } else { When::Now };
             builder.table((Kind::Normal, when), (SLOTS, variants::used_slot), move |slot| {
                 let key = variants::key(slot);
-                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, false, cache.as_ref())
+                pipeline::create(&device, &shader, &layout, format, key, true, store, clip, None, cache.as_ref())
             })
         });
         if redrawn && let Some(ray) = &mut self.ray {
@@ -264,10 +264,8 @@ impl Normal {
         if list.is_empty() {
             return;
         }
-        let pipelines = match (water_pass, &self.ray) {
-            (true, Some(ray)) if ray.enabled && ray.groups.is_some() => ray.pipelines.get(&format),
-            _ => self.pipelines.get(&(format, self.clip)),
-        };
+        let rays = self.ray.as_ref().filter(|ray| water_pass && ray.enabled && ray.groups.is_some());
+        let pipelines = rays.map_or_else(|| self.pipelines.get(&(format, self.clip)), |ray| ray.table(format));
         let Some(pipelines) = pipelines else { return };
         let mut bound_face = None;
         pass.set_bind_group(2, shadows, &[]);
@@ -327,7 +325,11 @@ impl Renderer {
             self.ensure_glossy();
         }
         let environment = self.glossy.as_ref().map(|g| g.road_environment());
+        let paths = self.paths_active(frame);
         let Some(normal) = &mut self.normal else { return };
+        if redrawn && let Some(ray) = &mut normal.ray {
+            ray.paths = paths;
+        }
         if let Some(([environment, base, filtered, depth], [origin, sky])) = environment {
             if normal.water.base_environment != base || normal.water.sky != sky {
                 normal.water.base_environment = base;

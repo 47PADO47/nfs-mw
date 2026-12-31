@@ -134,7 +134,7 @@ impl Scene {
             preparing: Default::default(),
         })
     }
-    /// The switches the reflection shaders read in `rt_control.scene.w`: bits 0 to 2 and 8 to 11 path tracing, 4 to 7
+    /// The switches the reflection shaders read in `rt_control.scene.w`: bits 1, 2 and 8 to 11 path tracing, 4 to 7
     /// the parts that are on, and from 12 a frame count that gives every frame other rays (`ray_reflection.wgsl`).
     fn write_switches(&self, queue: &wgpu::Queue, parts: u32) {
         let word = self.paths | parts | self.frame << 12;
