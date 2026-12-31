@@ -99,6 +99,11 @@ impl Glossy {
     pub(super) fn has_material(&self, handle: GlossyMaterialHandle) -> bool {
         self.materials.get(handle.raw()).is_some()
     }
+    pub(super) fn is_glass(&self, handle: GlossyMaterialHandle) -> bool {
+        self.materials
+            .get(handle.raw())
+            .is_some_and(|m| m.source.surface.is_some_and(|s| s.kind == blackbox_gfx::SurfaceKind::Glass))
+    }
     pub(super) fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,

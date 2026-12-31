@@ -23,6 +23,23 @@ pub(super) struct Mesh {
     /// shadow-ray hits commit without shader involvement; see [`Draft::finish`].
     pub cutouts: u32,
 }
+/// Whether `draw` enters the ray scene: its texture layer and whether its triangles belong in non-opaque geometry 0.
+/// Blended draws are admitted only for glossy glass (`add_ray_mesh` leaves non-glass blended layers as `None`).
+pub(super) fn draw_layer(draw: &blackbox_gfx::DrawRange, layer: Option<u32>) -> Option<(u32, bool)> {
+    if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_)) {
+        return None;
+    }
+    let layer = layer?;
+    match draw.blend {
+        BlendMode::Opaque => Some((layer, false)),
+        BlendMode::AlphaTest => Some((layer, true)),
+        BlendMode::AlphaBlend | BlendMode::AlphaOverlay if matches!(draw.shading, Shading::Glossy(_)) => {
+            Some((layer, true))
+        }
+        _ => None,
+    }
+}
+
 impl Draft {
     pub fn new(desc: &MeshDesc<'_>, layers: &[Option<u32>]) -> Option<Self> {
         let mut has_cutouts = false;
@@ -30,13 +47,7 @@ impl Draft {
         // The layers of the draws that gave triangles: the low half of every triangle's flags, collected per draw.
         let mut textures = std::collections::BTreeSet::new();
         for (draw, layer) in desc.draws.iter().zip(layers) {
-            if !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest) {
-                continue;
-            }
-            if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_)) {
-                continue;
-            }
-            let Some(layer) = layer else { continue };
+            let Some((layer, non_opaque)) = draw_layer(draw, *layer) else { continue };
             let kind = match draw.shading {
                 Shading::World
                 | Shading::WorldFoliage
@@ -45,20 +56,21 @@ impl Draft {
                 | Shading::Tree => 1,
                 Shading::Lit => 2,
                 Shading::WorldEmissive => 3,
-                Shading::Glossy(h) if h.raw() < super::bindings::MAX_MATERIALS => h.raw() as u32 + 4,
+                Shading::WorldWindow(_) => 4,
+                Shading::Glossy(h) if h.raw() < super::bindings::MAX_MATERIALS => h.raw() as u32 + 5,
                 Shading::Glossy(_) => 2,
                 _ => 0,
             };
             let flags = layer
                 | ((kind & 255) << 16)
                 | ((kind >> 8) << 26)
-                | (u32::from(draw.blend == BlendMode::AlphaTest) << 24)
+                | (u32::from(non_opaque) << 24)
                 | (u32::from(!draw.two_sided) << 25);
             let start = draw.first_index as usize;
             let end = start.checked_add(draw.index_count as usize)?;
             if end - start >= 3 {
-                has_cutouts |= draw.blend == BlendMode::AlphaTest;
-                textures.insert(*layer as usize);
+                has_cutouts |= non_opaque;
+                textures.insert(layer as usize);
             }
             for triangle in desc.indices.get(start..end)?.as_chunks::<3>().0 {
                 let mut ids = [0; 3];

@@ -45,6 +45,7 @@ options-ray-textures = RT Texture Quality
 options-rays-reflections = Reflections
 options-rays-shadows = Reflections and Shadows
 options-rays-everything = Everything
+options-rays-paths = Path Tracing
 # A choice that waits for the next start. $value is the choice.
 options-after-restart = { $value } (Restart)
 

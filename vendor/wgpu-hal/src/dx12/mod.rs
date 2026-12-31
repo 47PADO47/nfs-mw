@@ -680,6 +680,8 @@ struct PrivateCapabilities {
     shader_model: naga::back::hlsl::ShaderModel,
     max_sampler_descriptor_heap_size: u32,
     unrestricted_buffer_texture_copy_pitch_supported: bool,
+    /// An AMD adapter: its driver hangs on optimized ray reflection pixel shaders (`skips_optimizer`).
+    ray_hit_optimizer_hangs: bool,
 }
 
 impl PrivateCapabilities {

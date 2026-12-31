@@ -246,25 +246,30 @@ impl Entry {
 
     /// Whether the upscalers these DLLs have for `device` include a version 4.
     pub(super) fn has_fsr4(&self, device: &wgpu::Device) -> bool {
+        self.versions(device, CREATE_UPSCALE).iter().any(|name| name.starts_with("4."))
+    }
+
+    /// The versions these DLLs have for `device` of the effect that `create_type` makes.
+    pub(super) fn versions(&self, device: &wgpu::Device, create_type: u64) -> Vec<String> {
         // SAFETY: the raw device is borrowed only for the duration of the call.
-        let Some(hal) = (unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }) else { return false };
+        let Some(hal) = (unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }) else { return Vec::new() };
         let mut names = [std::ptr::null::<c_char>(); 16];
         let mut count = names.len() as u64;
         let mut query = Versions {
             header: Header::new(QUERY_VERSIONS),
-            create_type: CREATE_UPSCALE,
+            create_type,
             device: hal.raw_device().as_raw(),
             count: &mut count,
             ids: std::ptr::null_mut(),
             names: names.as_mut_ptr(),
         };
         // SAFETY: no context is needed for this query; the arrays hold as many entries as `count` says.
-        let result = unsafe { (self.query)(std::ptr::null_mut(), &mut query.header) };
-        result == 0
-            && names.iter().take(count as usize).filter(|name| !name.is_null()).any(|&name| {
-                // SAFETY: the loader returns terminated static strings.
-                unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes().starts_with(b"4.")
-            })
+        if unsafe { (self.query)(std::ptr::null_mut(), &mut query.header) } != 0 {
+            return Vec::new();
+        }
+        let named = names.iter().take(count as usize).filter(|name| !name.is_null());
+        // SAFETY: the loader returns terminated static strings.
+        named.map(|&name| unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned()).collect()
     }
 
     /// The version of the upscaler behind `context`, such as "4.1.2". The driver may replace the DLL's own.

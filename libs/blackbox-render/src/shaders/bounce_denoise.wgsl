@@ -140,5 +140,8 @@ fn resolve(@builtin(global_invocation_id) id: vec3<u32>) {
     let floor_light = to_light(vec3<f32>(0.14));
     let ratio = to_display((sum / total + floor_light) / (open_light(normal) + floor_light));
     let bounded = clamp(ratio, vec3<f32>(bounce.direct.w), vec3<f32>(6.0));
-    textureStore(out_light, pixel, vec4<f32>(mix(vec3<f32>(1.0), bounded, bounce.ambient.w), 1.0));
+    // Alpha above 1 marks light from paths, and 2 that their rays already sampled the directional rendered sky so
+    // materials skip the unoccluded spherical-harmonic skylight (`shadow_receiver.wgsl`).
+    let tag = select(select(1.0, 1.25, bounce.path.x > 1u), 2.0, bounce.sky_flags.w > 0.5);
+    textureStore(out_light, pixel, vec4<f32>(mix(vec3<f32>(1.0), bounded, bounce.ambient.w), tag));
 }

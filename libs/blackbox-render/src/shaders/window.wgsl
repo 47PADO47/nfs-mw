@@ -99,7 +99,7 @@ fn room_seed(world: vec3<f32>, uv: vec2<f32>) -> f32 {
     return select(0.0, fract((h.x+h.y)*h.z), abs(det)>1e-14);
 }
 
-fn shade(v: Output) -> vec4<f32> {
+fn shade(v: Output, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(v.world, 1.0)) < 0.0 { discard; }
     let tex = textureSampleBias(diffuse_texture,material_sampler,v.uv,globals.fog_range.z);
 
@@ -110,6 +110,12 @@ fn shade(v: Output) -> vec4<f32> {
     var q = 1.0;
     if globals.fog_range.w<0.5 && v.receives_shadow != 0u { q = direct_visibility(v.world,plane,v.clip.xy); }
     q *= cloud_visibility(v.world);
+    var ambient = v.ambient;
+    if receive_ao && globals.fog_range.w < 0.5 {
+        let ao = take_bounce_light(v.clip.xy, ambient_visibility(v.clip.xy));
+        // Path tracing lights windows like the walls round them; the other choices keep them as authored.
+        if bounced_by_paths { ambient *= world_environment(world_ambient_normal(plane, v.clip.xy, ao)) * ao; }
+    }
     // Daytime sky reflections and in-scattering are baked into these authored windows.
     // Reduce those two terms at night while retaining the source window pattern.
     let night = shadow_data.local_options.w;
@@ -156,7 +162,7 @@ fn shade(v: Output) -> vec4<f32> {
         let behind = textureSampleBias(diffuse_texture,material_sampler,v.uv + uv_shift,globals.fog_range.z).a;
         let reveal = 1.0 - 0.38 * max(tex.a - behind, 0.0);
         base_weight = (1.0 - weight) * reveal;
-        let surface = 2.0 * tex.rgb * (v.ambient + v.diffuse*q);
+        let surface = 2.0 * tex.rgb * (ambient + v.diffuse*q);
         // The photographed display behind the pane has its own diffuse light, even under an awning.
         let display = max(surface, 0.60 * sqrt(tex.rgb));
         let interior = mix(surface, display, smoothstep(0.02,0.55,tex.a) * (1.0-night)) * reveal;
@@ -169,7 +175,7 @@ fn shade(v: Output) -> vec4<f32> {
         reflected = tex.a * reflection.rgb * mix(1.0, 0.45, night);
     }
     let scatter = v.scatter * clamp(2.0-globals.scatter_rayleigh.w,0.0,1.0) * mix(1.0, 0.035, night);
-    var rgb = 2.0*(base_weight*tex.rgb*(v.ambient+v.diffuse*q)+2.0*tex.a*highlight*q)+reflected+scatter;
+    var rgb = 2.0*(base_weight*tex.rgb*(ambient+v.diffuse*q)+2.0*tex.a*highlight*q)+reflected+scatter;
     if shadow_data.local_options.w > 0.0 {
         rgb *= mix(vec3(1.0), vec3(0.30, 0.35, 0.45), shadow_data.local_options.w);
         if globals.fog_range.w < 0.5 { rgb += shadow_data.local_options.w*2.0*tex.rgb*local_lighting(v.world,plane); }
@@ -184,13 +190,13 @@ fn shade(v: Output) -> vec4<f32> {
     }
     return extended_output(vec4(weather_fogged(rgb,v.world,1.0,night),tex.a));
 }
-@fragment fn fs_opaque(v: Output) -> @location(0) vec4<f32> { return shade(v); }
+@fragment fn fs_opaque(v: Output) -> @location(0) vec4<f32> { return shade(v, true); }
 @fragment fn fs_alpha_test(v: Output) -> @location(0) vec4<f32> {
-    let color = shade(v);
+    let color = shade(v, true);
     if color.a < 0.5 { discard; }
     return color;
 }
-@fragment fn fs_blend(v: Output) -> @location(0) vec4<f32> { return shade(v); }
+@fragment fn fs_blend(v: Output) -> @location(0) vec4<f32> { return shade(v, false); }
 
 // HDR-only extension of final RGB; intermediate authored arithmetic remains intact.
 fn extended_output(c:vec4<f32>)->vec4<f32> {

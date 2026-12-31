@@ -450,6 +450,8 @@ fn assemble(
         #[cfg(windows)]
         ffx,
         #[cfg(windows)]
+        regeneration: Default::default(),
+        #[cfg(windows)]
         anti_lag,
         shared,
         pipelines,

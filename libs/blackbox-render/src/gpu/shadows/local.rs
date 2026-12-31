@@ -32,6 +32,8 @@ pub(in crate::gpu) struct Params {
     grid: light_grid::Masks,
     /// Car paint at night: reflection level, light strength, RT lamp lighting (0 or 1), lamp radius.
     car: [f32; 4],
+    /// One shadow-casting bit per local light (256 lights) for hardware ray-traced lamp shadows (`rt_local_lights.wgsl`).
+    shadow_mask: [[u32; 4]; 2],
 }
 
 pub(in crate::gpu) struct Local {
@@ -196,6 +198,9 @@ impl Renderer {
                 // Zero denotes an ordinary spot. Modes 1/2 have a cutoff, 3/4 add the long-throw core.
                 let mode = 1 + u8::from(up.asymmetric_projector) + 2 * u8::from(up.long_throw);
                 params.uppers[slot] = Vec3::from_array(up.normal).extend(f32::from(mode)).to_array();
+            }
+            if light.casts_shadow {
+                params.shadow_mask[slot / 128][(slot % 128) / 32] |= 1u32 << (slot % 32);
             }
             if slot >= shadow_count || !light.casts_shadow {
                 continue;

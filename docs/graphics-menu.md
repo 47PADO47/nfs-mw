@@ -2,7 +2,7 @@
 
 The Video page starts with the graphics preset, the visual style, the window, the resolution, the frame limit and VSync. Below
 them are the sections **Upscaling** (the upscaler, its quality, frame generation, Ray Reconstruction, sharpening, anti-aliasing,
-Reflex), **Ray Tracing** (all of it, or reflections, shadows and global illumination one by one) and **Picture** (HDR, motion blur (off, original or modern), sun
+Reflex), **Ray Tracing** (all of it with one bounce or path tracing, or reflections, shadows and global illumination one by one) and **Picture** (HDR, motion blur (off, original or modern), sun
 shafts, the brightness of the night). Its last row opens **Advanced Graphics** with the quality choices one by one, the
 distances, texture filtering, shadows and wet roads, and the sections Picture, Effects, Display and Extras. The last row there opens the
 [graphics panel](graphics-lab.md) (F8). Renderer and graphics API choices explicitly say they apply after restarting.

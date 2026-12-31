@@ -23,14 +23,12 @@ pub(super) fn classify(
     let mut copies = FastMap::default();
     let mut at = 0;
     for ((draw, layer), surface) in desc.draws.iter().zip(layers).zip(surfaces) {
-        if layer.is_none()
-            || !matches!(draw.blend, BlendMode::Opaque | BlendMode::AlphaTest)
-            || matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
-        {
+        if super::mesh::draw_layer(draw, *layer).is_none() {
             continue;
         }
-        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world.
+        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 glass.
         let mode: u8 = match (draw.blend, draw.shading) {
+            (BlendMode::AlphaBlend | BlendMode::AlphaOverlay, Shading::Glossy(_)) => 6,
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
             (

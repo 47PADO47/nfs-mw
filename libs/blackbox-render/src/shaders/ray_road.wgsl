@@ -15,7 +15,8 @@ fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,f
     if !result.found { return road_ray_background(ray); }
     let fade=1.0-smoothstep(road_control.z*(1.0-road_control.w),road_control.z,result.distance);
     let weight=fade*rt_control.tuning.x*mirror;
-    let traced=clamp(result.radiance,vec3(0.0),vec3(1.0));
+    let ceiling=select(1.0,mix(1.0,2.5,saturate(rt_control.bounce.w)),(rt_control.scene.w&1u)!=0u);
+    let traced=clamp(result.radiance,vec3(0.0),vec3(ceiling));
     if weight>=1.0 { return traced; }
     return mix(road_ray_background(ray),traced,weight);
 }
@@ -40,6 +41,10 @@ fn rt_hit_environment(position:vec3<f32>,direction:vec3<f32>,roughness:f32)->vec
     return road_probe_at(position,direction,roughness);
 }
 
-// Road reflections keep their tuned hit lighting (`reflection_ray_car.wgsl` lights car hits for the night).
+// Road reflections keep their tuned hit lighting unless path tracing is active (`ray_reflection.wgsl`).
 fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->vec3<f32> { return lit; }
-fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> { return lit; }
+fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> {
+    if (rt_control.scene.w&1u)==0u { return lit; }
+    let night=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
+    return lit*night+albedo*rt_local_lighting(position+n*0.015,n);
+}

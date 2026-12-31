@@ -22,7 +22,18 @@ the explicit instance winding flag, matching raster culling through mirrored pla
 Two-sided foliage retains both sides. Instance reuse includes the winding flag.
 An exact visible hit may reuse current scene colour to retain decals and detailed
 material shading. Offscreen hits interpolate texture UVs, vertex colour and normals,
-with approximate authored ambient/sun light and existing shadow-map visibility.
+with approximate authored ambient/sun light and existing shadow-map visibility. When
+path tracing (`bounce_light` with `diffuse_bounces > 1`) is active, reflection hits
+instead trace hardware sun shadow rays and hardware shadows for up to 16 of the local lamps and
+headlights that reach a point (falling back to shadow maps beyond that and while the TLAS is incomplete), add night window
+and emissive car-lens glow, modulate their ambient term with the settled indirect light
+stored in the world-space light cache, and chain up to `diffuse_bounces` (2 or 3)
+specular bounces across smooth car paint/chrome/glass, architectural windows and wet
+asphalt (`bounce-light.md`).
+On Direct3D 12 with an AMD GPU these pixel shaders are compiled without DXC's optimizer, which otherwise gives shaders
+that hang it (`vendor/README.md`). Other GPUs keep the optimizer.
+On Vulkan with an AMD GPU the same shaders are made without naga's loop bounding, with which the driver's pipelines lost
+the device (`gpu/ray_shader.rs`).
 Misses and distant hits blend to the existing environment, using the road range/fade.
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 

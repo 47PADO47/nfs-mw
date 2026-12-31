@@ -436,6 +436,7 @@ impl super::Adapter {
             naga::back::hlsl::ShaderModel::V5_1
         };
         let private_caps = super::PrivateCapabilities {
+            ray_hit_optimizer_hangs: desc.VendorId == auxil::db::amd::VENDOR,
             instance_flags,
             workarounds,
             heterogeneous_resource_heaps: options.ResourceHeapTier

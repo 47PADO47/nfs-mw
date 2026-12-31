@@ -18,6 +18,8 @@ struct ShadowData {
     local_weights: array<vec4<f32>,16>, local_layers: array<vec4<u32>,16>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
     // Car paint at night: reflection level, light strength, RT lamp lighting, lamp radius (`shadows/local.rs`).
     car_night: vec4<f32>,
+    // One `casts_shadow` bit per local light (256 bits) for ray-traced local shadows (`rt_local_lights.wgsl`).
+    local_shadow_mask: array<vec4<u32>, 2>,
 };
 @group(SHADOW_GROUP) @binding(1) var<uniform> shadow_data: ShadowData;
 @group(SHADOW_GROUP) @binding(2) var shadow_map: texture_depth_2d_array;
@@ -33,6 +35,8 @@ struct ShadowData {
 fn tile_varies(code: f32) -> bool { return code > 0.0 && shadow_data.debug.y > 0.5; }
 fn layer_switches() -> f32 { return shadow_data.debug.w; }
 var<private> bounced: vec3<f32> = vec3<f32>(1.0);
+var<private> bounced_has_sky: bool = false;
+var<private> bounced_by_paths: bool = false;
 // What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
 // amount would darken corners twice; they miss only detail smaller than their pixels.
 const AO_BESIDE_BOUNCE = 0.4;
@@ -42,6 +46,8 @@ fn take_bounce_light(pixel: vec2<f32>, ao: f32) -> f32 {
     let factor = textureLoad(bounce_map, min(vec2<u32>(pixel), textureDimensions(bounce_map) - 1u), 0);
     if factor.a <= 0.5 { return ao; }
     bounced = factor.rgb;
+    bounced_by_paths = factor.a > 1.1;
+    bounced_has_sky = factor.a > 1.5;
     return mix(1.0, ao, AO_BESIDE_BOUNCE);
 }
 
@@ -67,8 +73,9 @@ fn cloud_visibility(world: vec3<f32>) -> f32 {
 
 // Low-frequency sky colour and direction, normalized to the authored ambient energy.
 // Keep baked occlusion and AO; this global field does not know local sky visibility.
+// When the bounce pass already traced the directional rendered sky (`bounced_has_sky`), skip this unoccluded SH tint.
 fn world_environment(normal: vec3<f32>) -> vec3<f32> {
-    if shadow_data.world.w <= 0.0 { return bounced; }
+    if bounced_has_sky || shadow_data.world.w <= 0.0 { return bounced; }
     let n = normal / max(length(normal), 1e-6);
     let basis = array<f32,9>(0.282095,0.488603*n.y,0.488603*n.z,0.488603*n.x,
         1.092548*n.x*n.y,1.092548*n.y*n.z,0.315392*(3.0*n.z*n.z-1.0),

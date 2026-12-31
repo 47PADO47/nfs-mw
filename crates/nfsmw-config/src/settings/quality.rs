@@ -11,9 +11,11 @@ pub const PRESETS: [(&str, &str); 4] =
 /// The same four for a single choice.
 pub const STEPS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What can be traced with rays.
-pub const RAYS: [&str; 4] = ["Off", "Reflections", "Reflections and shadows", "Everything"];
+pub const RAYS: [&str; 5] = ["Off", "Reflections", "Reflections and shadows", "Everything", "Path tracing"];
 
 const RAY_SWITCH: &str = "ray_tracing";
+/// How many surfaces the bounced light visits, and the switch without which that means nothing.
+const BOUNCES: (&str, &str) = ("appearance.lighting.diffuse_bounces", "appearance.lighting.bounce_light");
 /// Other car materials choose these themselves.
 const ONLY_GLOSSY: [&str; 4] = ["reflection_content", "reflection_cube_size", "reflection_distance", "reflection_lod"];
 
@@ -155,9 +157,10 @@ pub fn rays(table: &Table, asked: bool) -> Option<usize> {
         return Some(0);
     }
     let keys = part("rays")?;
+    let unused = |key: &str| key == RAY_SWITCH || (key == BOUNCES.0 && !is_text(table, BOUNCES.1, "true"));
     (0..RAYS.len()).find(|mode| {
         keys.iter()
-            .filter(|(key, _)| *key != RAY_SWITCH)
+            .filter(|(key, _)| !unused(key.as_str()))
             .all(|(key, values)| is_now(table, key, values.as_array().and_then(|values| values.get(*mode))))
     })
 }
