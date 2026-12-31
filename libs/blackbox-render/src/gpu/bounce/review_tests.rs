@@ -1,5 +1,6 @@
 //! Regressions found in review: single-bounce mode must not take the path-tracing features, two-sided leaves must not
-//! shadow themselves in reflections, and the lamp shadow rays of one hit have a fixed budget.
+//! shadow themselves in reflections, and the lamp shadow rays of one hit have a fixed budget
+//! that goes to the lamps that light it most.
 use crate::{Renderer, gpu::test_support};
 use blackbox_gfx::*;
 use glam::{Mat4, Vec3, Vec4};
@@ -270,7 +271,7 @@ fn a_leaf_seen_from_behind_does_not_shadow_itself_in_a_reflection() {
 
 #[test]
 #[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
-fn lamps_beyond_the_ray_budget_of_a_hit_trace_no_shadow_ray() {
+fn the_ray_budget_of_a_hit_goes_to_the_lamps_that_light_it_most() {
     if !rt_enabled() {
         return;
     }
@@ -319,11 +320,16 @@ fn lamps_beyond_the_ray_budget_of_a_hit_trace_no_shadow_ray() {
     let shadowed = reflected(&[lamp]);
     let open = reflected(&[LocalLight { casts_shadow: false, ..lamp }]);
     assert!(open.y > shadowed.y + 6.0, "the blocker must shadow the lamp: {shadowed} then {open}");
-    // Sixteen all but dark lamps in the same place take the whole budget before the bright one.
+    // Sixteen all but dark lamps in earlier slots do not take the budget from the bright one.
     let mut lights = vec![LocalLight { color: [0.0001; 3], ..lamp }; 16];
     lights.push(lamp);
+    let after_dim = reflected(&lights);
+    assert!((after_dim.y - shadowed.y).abs() < 2.0, "lamp 17 must trace a ray: {shadowed} then {after_dim}");
+    // Sixteen brighter lamps do, and the green one is left without a ray and shines through.
+    let mut lights = vec![LocalLight { color: [12.0, 0.0, 0.0], ..lamp }; 16];
+    lights.push(lamp);
     let over_budget = reflected(&lights);
-    assert!((over_budget.y - open.y).abs() < 2.0, "lamp 17 must trace no ray: {open} then {over_budget}");
+    assert!((over_budget.y - open.y).abs() < 2.0, "the dimmest lamp must trace no ray: {open} then {over_budget}");
     r.set_local_lights(&[]);
 }
 

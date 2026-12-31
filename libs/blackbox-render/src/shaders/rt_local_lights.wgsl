@@ -17,18 +17,75 @@ fn rt_local_casts_shadow(index: u32) -> bool {
     return (shadow_data.local_shadow_mask[index / 128u][(index % 128u) / 32u] & (1u << (index % 32u))) != 0u;
 }
 
-// Shadow rays one surface point may trace. The lamps after that, in slot order, take their shadow map where they have
-// one and are unshadowed otherwise; without this a point under many lamps would trace up to 256 rays.
+// Shadow rays one surface point may trace. They go to the shadow-casting lamps that would light it most; the others
+// take their shadow map where they have one and are unshadowed otherwise. Without this a point under many lamps would
+// trace up to 256 rays.
 const RT_MAX_LAMP_RAYS = 16u;
 
+// What lamp `i` brings to `origin` with shading normal `n` when nothing is in the way, and its shadow ray.
+struct RtLamp { light: vec3<f32>, direction: vec3<f32>, ray: f32 };
+
+fn rt_lamp(i: u32, origin: vec3<f32>, n: vec3<f32>) -> RtLamp {
+    let none = RtLamp(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
+    let light = shadow_data.local_positions[i];
+    let delta = light.xyz - origin;
+    let distance2 = dot(delta, delta);
+    if distance2 <= 0.000001 || distance2 >= light.w * light.w { return none; }
+    let d = sqrt(distance2);
+    let l = delta / d;
+    let lambert = max(dot(n, l), 0.0);
+    if lambert <= 0.0 { return none; }
+    let facing = dot(-l, shadow_data.local_directions[i].xyz);
+    var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w, facing);
+    if cone <= 0.0 { return none; }
+    var spill = 0.0;
+    let beam_mode = shadow_data.local_uppers[i].w;
+    if beam_mode == 2.0 || beam_mode == 4.0 {
+        let height = dot(-l, shadow_data.local_uppers[i].xyz);
+        let near_wall = (1.0 - smoothstep(5.0, 18.0, d)) * (1.0 - smoothstep(0.35, 0.8, abs(n.z)));
+        spill = 0.19 * cone * near_wall * (1.0 - smoothstep(0.30, 1.65, height));
+    }
+    if beam_mode > 0.5 {
+        cone *= cutoff_gain(-l, shadow_data.local_directions[i].xyz, shadow_data.local_uppers[i]);
+    }
+    let diffuse_cone = max(cone, spill);
+    if diffuse_cone <= 0.0 { return none; }
+    let reach = max(1.0 - distance2 / (light.w * light.w), 0.0);
+    let falloff = reach * reach / (1.0 + 0.04 * distance2);
+    var diffuse = shadow_data.local_colors[i].rgb * (falloff * lambert * diffuse_cone);
+    if beam_mode > 2.5 {
+        let focus = smoothstep(0.915, 0.998, facing) * smoothstep(3.0, 15.0, d);
+        let core = focus * reach * reach / (1.0 + 0.0016 * distance2);
+        let receiver = lambert / (1.0 + 4.0 * lambert);
+        diffuse += shadow_data.local_colors[i].rgb * (1.55 * receiver * cone * core);
+    }
+    // Stop short of the lamp housing (street fixture globe/pole or headlight bezel).
+    let end_margin = select(0.65, 0.22, beam_mode > 0.5);
+    return RtLamp(diffuse, l, d - end_margin);
+}
+
+// How much of a lamp that gets no ray arrives: its shadow map's answer, or all of it without one.
+fn rt_lamp_mapped(i: u32, origin: vec3<f32>) -> f32 {
+    if i >= u32(shadow_data.local_options.y) || shadow_data.local_weights[i / 4u][i % 4u] <= 0.0 { return 1.0; }
+    let projected = shadow_data.local_matrices[i] * vec4<f32>(origin, 1.0);
+    let p = projected.xyz / max(projected.w, 1e-6);
+    let uv = p.xy * vec2<f32>(0.5, -0.5) + 0.5;
+    let outside = projected.w <= 0.0 || p.z < 0.0 || p.z > 1.0 || any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0));
+    if outside { return 0.0; }
+    return mix(1.0, local_shadow_visibility(uv, p.z - 0.00003, i), shadow_data.local_weights[i / 4u][i % 4u]);
+}
+
 // Diffuse contribution of all local lamps and headlights reaching `origin` (already offset off the surface plane)
-// with shading normal `normal`. Traces a hardware shadow ray per shadow-casting lamp, up to `RT_MAX_LAMP_RAYS`,
-// when the TLAS is complete, so lamps past the 64 shadow maps do not leak through walls and overpasses.
+// with shading normal `normal`. When the TLAS is complete, up to `RT_MAX_LAMP_RAYS` shadow-casting lamps trace a
+// hardware shadow ray, so lamps past the 64 shadow maps do not leak through walls and overpasses.
 fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     if shadow_data.local_options.x < 0.5 { return vec3<f32>(0.0); }
     let n = normal / max(length(normal), 0.0001);
     let complete = rt_control.scene.y != 0u;
     var diffuse = vec3<f32>(0.0);
+    // The lamps that get a ray so far, and how bright each is here.
+    var traced: array<u32, RT_MAX_LAMP_RAYS>;
+    var brightness: array<f32, RT_MAX_LAMP_RAYS>;
     var rays = 0u;
     let buckets = local_light_buckets();
     for (var bucket = 0u; bucket < buckets; bucket++) {
@@ -39,55 +96,35 @@ fn rt_local_lighting(origin: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
             mask &= mask - 1u;
             let i = bucket * 32u + bit;
             if i >= u32(shadow_data.local_options.x) { continue; }
-            let light = shadow_data.local_positions[i];
-            let delta = light.xyz - origin;
-            let distance2 = dot(delta, delta);
-            if distance2 <= 0.000001 || distance2 >= light.w * light.w { continue; }
-            let d = sqrt(distance2);
-            let l = delta / d;
-            let lambert = max(dot(n, l), 0.0);
-            if lambert <= 0.0 { continue; }
-            let facing = dot(-l, shadow_data.local_directions[i].xyz);
-            var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w, facing);
-            if cone <= 0.0 { continue; }
-            var spill = 0.0;
-            let beam_mode = shadow_data.local_uppers[i].w;
-            if beam_mode == 2.0 || beam_mode == 4.0 {
-                let height = dot(-l, shadow_data.local_uppers[i].xyz);
-                let near_wall = (1.0 - smoothstep(5.0, 18.0, d)) * (1.0 - smoothstep(0.35, 0.8, abs(n.z)));
-                spill = 0.19 * cone * near_wall * (1.0 - smoothstep(0.30, 1.65, height));
+            let lamp = rt_lamp(i, origin, n);
+            let luma = dot(lamp.light, vec3<f32>(0.2126, 0.7152, 0.0722));
+            if luma <= 0.0 { continue; }
+            var unranked = i;
+            var light = lamp.light;
+            if complete && rt_local_casts_shadow(i) && lamp.ray > 0.05 {
+                if rays < RT_MAX_LAMP_RAYS {
+                    traced[rays] = i;
+                    brightness[rays] = luma;
+                    rays++;
+                    continue;
+                }
+                var dimmest = 0u;
+                for (var k = 1u; k < RT_MAX_LAMP_RAYS; k++) {
+                    if brightness[k] < brightness[dimmest] { dimmest = k; }
+                }
+                if luma > brightness[dimmest] {
+                    unranked = traced[dimmest];
+                    light = rt_lamp(unranked, origin, n).light;
+                    traced[dimmest] = i;
+                    brightness[dimmest] = luma;
+                }
             }
-            if beam_mode > 0.5 {
-                cone *= cutoff_gain(-l, shadow_data.local_directions[i].xyz, shadow_data.local_uppers[i]);
-            }
-            let diffuse_cone = max(cone, spill);
-            if diffuse_cone <= 0.0 { continue; }
-            var visibility = 1.0;
-            // Stop short of the lamp housing (street fixture globe/pole or headlight bezel).
-            let end_margin = select(0.65, 0.22, beam_mode > 0.5);
-            let casts = complete && rt_local_casts_shadow(i);
-            if casts && rays < RT_MAX_LAMP_RAYS && d > end_margin + 0.05 {
-                rays++;
-                if rt_lamp_occluded(origin, l, d - end_margin) { visibility = 0.0; }
-            } else if i < u32(shadow_data.local_options.y) && shadow_data.local_weights[i / 4u][i % 4u] > 0.0 {
-                let projected = shadow_data.local_matrices[i] * vec4<f32>(origin, 1.0);
-                let p = projected.xyz / max(projected.w, 1e-6);
-                let uv = p.xy * vec2<f32>(0.5, -0.5) + 0.5;
-                let outside = projected.w <= 0.0 || p.z < 0.0 || p.z > 1.0 || any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0));
-                if outside { continue; }
-                visibility = mix(1.0, local_shadow_visibility(uv, p.z - 0.00003, i), shadow_data.local_weights[i / 4u][i % 4u]);
-            }
-            if visibility <= 0.0 { continue; }
-            let reach = max(1.0 - distance2 / (light.w * light.w), 0.0);
-            let falloff = reach * reach / (1.0 + 0.04 * distance2);
-            diffuse += shadow_data.local_colors[i].rgb * (falloff * visibility * lambert * diffuse_cone);
-            if beam_mode > 2.5 {
-                let focus = smoothstep(0.915, 0.998, facing) * smoothstep(3.0, 15.0, d);
-                let core = focus * reach * reach / (1.0 + 0.0016 * distance2);
-                let receiver = lambert / (1.0 + 4.0 * lambert);
-                diffuse += shadow_data.local_colors[i].rgb * (1.55 * receiver * cone * core * visibility);
-            }
+            diffuse += light * rt_lamp_mapped(unranked, origin);
         }
+    }
+    for (var k = 0u; k < rays; k++) {
+        let lamp = rt_lamp(traced[k], origin, n);
+        if !rt_lamp_occluded(origin, lamp.direction, lamp.ray) { diffuse += lamp.light; }
     }
     return diffuse / (vec3<f32>(1.0) + diffuse * 0.65);
 }
