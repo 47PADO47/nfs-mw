@@ -8,7 +8,7 @@ struct RtMaterial {
     diffuse_min: vec4<f32>, diffuse_range: vec4<f32>, specular_min: vec4<f32>,
     specular_range: vec4<f32>, params: vec4<f32>, surface: vec4<f32>, live: vec4<f32>
 };
-struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
+struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(1) @binding(1) var rt_scene: acceleration_structure;
 @group(1) @binding(2) var<storage, read> rt_vertices: array<RtVertex>;
 @group(1) @binding(3) var<storage, read> rt_triangles: array<vec4<u32>>;
@@ -23,6 +23,16 @@ struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
 @group(0) @binding(2) var normals: texture_2d<f32>;
 @group(0) @binding(3) var out_light: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var out_surface: texture_storage_2d<rgba16float, write>;
+// Per-frame normalisation scale written by `compute_sky_scale` (`bounce_sky_mean.wgsl`).
+@group(0) @binding(8) var<storage, read> sky_scale: vec4<f32>;
+
+// The light of open surroundings when a ray leaves the scene: rendered sky above (when enhanced sky is active),
+// neutral sunlit ground below.
+fn surroundings(ray: vec3<f32>) -> vec3<f32> {
+    if ray.z < 0.0 { return open_ground(); }
+    if bounce.sky_flags.x < 0.5 { return open_sky(); }
+    return raw_sky(ray) * sky_scale.rgb;
+}
 
 // Reflection and shadow instances alike.
 const EVERY_INSTANCE = 3u;
@@ -50,7 +60,7 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
         let hit = rayQueryGetCandidateIntersection(&query);
         let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
         // Glass and glowing artwork (`ray_reflections/shadow.rs`).
-        if rt_vertices[t.x].surface >> 28u == 6u { continue; }
+        if rt_vertices[t.x].surface >> 28u >= 6u { continue; }
         let bary = vec3<f32>(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
         let uv = rt_vertices[t.x].uv * bary.x + rt_vertices[t.y].uv * bary.y + rt_vertices[t.z].uv * bary.z;
         if hit_texture(t.w & 65535u, uv, 1.0).a < 0.5 { continue; }
@@ -59,10 +69,42 @@ fn trace(origin: vec3<f32>, ray: vec3<f32>, reach: f32, flags: u32) -> RayInters
     return rayQueryGetCommittedIntersection(&query);
 }
 
-// What a ray brings back, in light amounts.
-fn gather(origin: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
+fn rt_lamp_occluded(origin: vec3<f32>, ray: vec3<f32>, max_t: f32) -> bool {
+    return trace(origin, ray, max_t, FIRST_HIT).kind != 0u;
+}
+
+// How far the last ray that looked for a surface went.
+var<private> ray_length: f32;
+
+// The surface a ray came to, or the light it brings when there is none that reflects any.
+struct Hit {
+    ends: bool,
+    light: vec3<f32>,
+    distance: f32,
+    // Off the surface, on the side the ray came from.
+    point: vec3<f32>,
+    normal: vec3<f32>,
+    // Where a ray to the sun starts, and how much the surface faces it.
+    lit_from: vec3<f32>,
+    facing: f32,
+    family: u32,
+    texel: vec4<f32>,
+    // The art's vertex colour; white on glossy surfaces, which have their own diffuse colour in `albedo`.
+    shade: vec3<f32>,
+    albedo: vec3<f32>,
+    // Display-domain self-emission (lit signs/neon, night windows, vehicle headlamps/taillights).
+    emission: vec3<f32>,
+};
+fn brings(light: vec3<f32>) -> Hit {
+    var hit: Hit;
+    hit.ends = true;
+    hit.light = light;
+    return hit;
+}
+fn find(origin: vec3<f32>, ray: vec3<f32>) -> Hit {
     let hit = trace(origin, ray, bounce.camera.w, 0u);
-    if hit.kind == 0u { return vec4<f32>(surroundings(ray.z), bounce.camera.w); }
+    ray_length = select(hit.t, bounce.camera.w, hit.kind == 0u);
+    if hit.kind == 0u { return brings(surroundings(ray)); }
     let t = hit_triangle(hit.instance_custom_data, hit.instance_index, hit.geometry_index, hit.primitive_index);
     let a = rt_vertices[t.x];
     let b = rt_vertices[t.y];
@@ -71,45 +113,85 @@ fn gather(origin: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
     let colour = (unpack4x8unorm(a.colour) * bary.x + unpack4x8unorm(b.colour) * bary.y
         + unpack4x8unorm(c.colour) * bary.z).rgb;
     let texel = hit_texture(t.w & 65535u, a.uv * bary.x + b.uv * bary.y + c.uv * bary.z, 3.0);
-    let coded = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
-    // World glazing (`RT_GLASS` in `ray_reflection.wgsl`) is artwork here.
-    let family = select(coded, 0u, coded == 16383u);
-    // Artwork with its light painted in shows just that.
-    if family == 0u { return vec4<f32>(to_light(2.0 * texel.rgb * colour * bounce.night.rgb), hit.t); }
+    let family = ((t.w >> 16u) & 255u) | ((t.w >> 26u) << 8u);
+    // Artwork with its light painted in shows just that. To a single bounce windows are such artwork too.
+    if family == 0u || (family == 4u && bounce.path.x == 1u) { return brings(to_light(2.0 * texel.rgb * colour * bounce.night.rgb)); }
     let plane = transpose(mat3x3<f32>(hit.world_to_object[0], hit.world_to_object[1], hit.world_to_object[2]))
         * cross(b.position - a.position, c.position - a.position);
+    if dot(plane, plane) < 1e-24 { return brings(vec3<f32>(0.0)); }
     var normal = normalize(plane);
     normal = select(normal, -normal, dot(normal, ray) > 0.0);
-    var facing = dot(normal, bounce.sun.xyz);
+    let towards = dot(normal, bounce.sun.xyz);
     // Leaves, the alpha-tested triangles, pass on part of the sun on their far side.
-    let through = (t.w & (1u << 24u)) != 0u && facing < 0.0;
-    let position = origin + ray * hit.t + select(normal, -normal, through) * bounce.sun.w;
-    facing *= select(1.0, -LEAF_LIGHT, through);
-    var albedo = 2.0 * texel.rgb;
-    var shade = colour;
-    if family >= 4u {
-        let material = rt_materials[family - 4u];
-        albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
-        shade = vec3<f32>(1.0);
+    let through = (t.w & (1u << 24u)) != 0u && towards < 0.0;
+    var found: Hit;
+    found.distance = hit.t;
+    found.normal = normal;
+    found.point = origin + ray * hit.t + normal * bounce.sun.w;
+    found.lit_from = origin + ray * hit.t + select(normal, -normal, through) * bounce.sun.w;
+    found.facing = towards * select(1.0, -LEAF_LIGHT, through);
+    found.family = family;
+    found.texel = texel;
+    found.shade = colour;
+    found.albedo = 2.0 * texel.rgb;
+    found.emission = vec3<f32>(0.0);
+    if family == 3u {
+        found.emission = texel.rgb * texel.a * bitcast<f32>(rt_instance[hit.instance_index].y);
+    } else if family == 4u {
+        let wp0 = hit.object_to_world * vec4<f32>(a.position, 1.0);
+        let wp1 = hit.object_to_world * vec4<f32>(b.position, 1.0);
+        let wp2 = hit.object_to_world * vec4<f32>(c.position, 1.0);
+        let night = saturate(shadow_data.local_options.w);
+        let uv = a.uv * bary.x + b.uv * bary.y + c.uv * bary.z;
+        found.emission = rt_window_emission(wp0, wp1, wp2, a.uv, b.uv, c.uv, uv, texel, night, (bounce.path.w & 16u) != 0u);
+    } else if family >= 5u {
+        let material = rt_materials[family - 5u];
+        found.albedo = texel.rgb * max(material.diffuse_min.rgb + material.diffuse_range.rgb * 0.5, vec3<f32>(0.0));
+        found.shade = vec3<f32>(1.0);
+        if bounce.path.x > 1u {
+            found.emission = rt_glossy_emission(material.surface.w, texel.rgb, saturate(shadow_data.local_options.w));
+        }
     }
-    var direct = vec3<f32>(0.0);
-    if facing > 0.0 && any(bounce.direct.rgb > vec3<f32>(0.0)) {
-        if trace(position, bounce.sun.xyz, 300.0, FIRST_HIT).kind == 0u { direct = bounce.direct.rgb * facing; }
-    }
-    let shaded = min(albedo * bounce.ambient.rgb * shade * bounce.night.rgb, vec3<f32>(2.0));
-    var shown = shaded + albedo * direct * bounce.night.rgb + texel.rgb * local_lighting(position, normal);
-    if family == 3u { shown += texel.rgb * texel.a * bitcast<f32>(rt_instance[hit.instance_index].y); }
-    return vec4<f32>(bright_side(shaded, min(shown, vec3<f32>(2.0)), 1.0), hit.t);
+    return found;
+}
+// The part of the sun's light a surface gets.
+fn sun_share(hit: Hit) -> f32 {
+    if hit.facing <= 0.0 || all(bounce.direct.rgb <= vec3<f32>(0.0)) { return 0.0; }
+    return select(0.0, hit.facing, trace(hit.lit_from, bounce.sun.xyz, 300.0, FIRST_HIT).kind == 0u);
 }
 
-fn hash(v: vec3<u32>) -> vec3<u32> {
-    // A 3-in 3-out integer hash of the PCG family (Jarzynski and Olano, 2020).
-    var p = v * 1664525u + 1013904223u;
-    p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y;
-    p ^= p >> vec3<u32>(16u);
-    p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y;
-    return p;
+// The light a surface shows on screen, for a single bounce.
+fn shown_light(hit: Hit) -> vec3<f32> {
+    if hit.ends { return hit.light; }
+    let direct = bounce.direct.rgb * sun_share(hit);
+    let lamps = local_lighting(hit.lit_from, hit.normal);
+    let shaded = min(hit.albedo * bounce.ambient.rgb * hit.shade * bounce.night.rgb, vec3<f32>(2.0));
+    var shown = shaded + hit.albedo * direct * bounce.night.rgb + hit.texel.rgb * lamps;
+    shown += hit.emission;
+    return bright_side(shaded, min(shown, vec3<f32>(2.0)), 1.0);
 }
+
+// The same surface to a path (`diffuse_path.wgsl`), in amounts of light: what it glows with by itself
+// (scaled by `bounce.night.w` like direct sun and lamps so neon, signs, windows and car lenses match single-bounce),
+fn path_emission(hit: Hit) -> vec3<f32> {
+    return to_light(min(hit.emission, vec3<f32>(2.0))) * bounce.night.w;
+}
+// how much it passes on (a vertex colour of a half changes nothing, and much of the art's shade is what paths find),
+fn path_reflectance(hit: Hit) -> vec3<f32> {
+    let painted = select(0.1, 0.45, bounce.path.y != 0u);
+    let world = hit.texel.rgb * mix(vec3<f32>(1.0), 2.0 * hit.shade, painted);
+    return min(to_light(select(world, hit.albedo, hit.family >= 5u)), vec3<f32>(0.95));
+}
+// and what sun and lamps give it. The art adds its lights up in the display domain, on top of the ambient light, and the
+// sun meets a world texture at twice its value. The gain is the one that the light of open surroundings has too.
+fn path_direct(hit: Hit) -> vec3<f32> {
+    let ambient = bounce.ambient.rgb * bounce.night.rgb;
+    let sun = bounce.direct.rgb * bounce.night.rgb * sun_share(hit) * select(2.0, 1.0, hit.family >= 5u);
+    let lit = ambient + sun + rt_local_lighting(hit.lit_from, hit.normal);
+    return (to_light(lit) - to_light(ambient)) * bounce.night.w;
+}
+
+fn hash(v: vec3<u32>) -> vec3<u32> { return cache_hash(v); }
 
 @compute @workgroup_size(8, 8)
 fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -130,7 +212,8 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out_surface, cell, vec4<f32>(bounce.view.x / d, encode_normal(normal), abs(encoded.a)));
     if rt_control.scene.y == 0u {
         // Part of the scene is still loading: no gap in it may pass for open sky.
-        textureStore(out_light, cell, vec4<f32>(open_light(normal), 0.0));
+        let none = select(0.0, bounce.camera.w, (bounce.path.w & 4u) != 0u);
+        textureStore(out_light, cell, vec4<f32>(open_light(normal), none));
         return;
     }
     // A small tree card (contact_prepass.wgsl) used to skip the trace and resolve straight to
@@ -146,6 +229,7 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
     let count = u32(bounce.sampling.w);
     let seed = vec2<f32>(hash(vec3<u32>(id.xy, 7u)).xy >> vec2<u32>(8u)) / 16777216.0;
     var sum = vec3<f32>(0.0);
+    var lengths = 0.0;
     for (var i = 0u; i < count; i++) {
         // The R2 sequence over the frames, shifted per pixel: each pixel fills its hemisphere evenly in time.
         let turn = f32((u32(bounce.sampling.z) * count + i) & 4095u);
@@ -153,7 +237,15 @@ fn trace_bounce(@builtin(global_invocation_id) id: vec3<u32>) {
         let radius = sqrt(r.x);
         let angle = 6.28318531 * r.y;
         let ray = tangent * (radius * cos(angle)) + bitangent * (radius * sin(angle)) + normal * sqrt(max(1.0 - r.x, 0.0));
-        sum += gather(origin, normalize(ray)).rgb;
+        if bounce.path.x == 1u {
+            sum += shown_light(find(origin, normalize(ray)));
+            lengths += ray_length;
+            continue;
+        }
+        sum += path_light(origin, normalize(ray), vec3<u32>(id.xy, u32(bounce.sampling.z) * count + i));
+        lengths += first_length;
     }
-    textureStore(out_light, cell, vec4<f32>(sum / f32(count), 1.0));
+    // Alpha: a surface was traced, or for Ray Regeneration how far its rays went.
+    let alpha = select(1.0, lengths / f32(count), (bounce.path.w & 4u) != 0u);
+    textureStore(out_light, cell, vec4<f32>(sum / f32(count), alpha));
 }

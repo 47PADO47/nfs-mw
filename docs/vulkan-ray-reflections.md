@@ -22,7 +22,18 @@ the explicit instance winding flag, matching raster culling through mirrored pla
 Two-sided foliage retains both sides. Instance reuse includes the winding flag.
 An exact visible hit may reuse current scene colour to retain decals and detailed
 material shading. Offscreen hits interpolate texture UVs, vertex colour and normals,
-with approximate authored ambient/sun light and existing shadow-map visibility.
+with approximate authored ambient/sun light and existing shadow-map visibility. When
+path tracing (`bounce_light` with `diffuse_bounces > 1`) is active, reflection hits
+instead trace hardware sun shadow rays and hardware shadows for up to 16 of the local lamps and
+headlights that reach a point (falling back to shadow maps beyond that and while the TLAS is incomplete), add night window
+and emissive car-lens glow, modulate their ambient term with the settled indirect light
+stored in the world-space light cache, and chain up to `diffuse_bounces` (2 or 3)
+specular bounces across smooth car paint/chrome/glass, architectural windows and wet
+asphalt (`bounce-light.md`).
+On Direct3D 12 with an AMD GPU these pixel shaders are compiled without DXC's optimizer, which otherwise gives shaders
+that hang it (`vendor/README.md`). Other GPUs keep the optimizer.
+On Vulkan with an AMD GPU the same shaders are made without naga's loop bounding, with which the driver's pipelines lost
+the device (`gpu/ray_shader.rs`).
 Misses and distant hits blend to the existing environment, using the road range/fade.
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 
@@ -126,6 +137,22 @@ hands them on. Bent panels act as convex mirrors, so their image lies closer tha
 Rays also meet blended car windows and glowing sign artwork. Windows count as a hit only for car materials, artwork adds
 its light and lets the ray through, and neither blocks sun or bounce light (`shadow::UNSOLID`). Lit lamps of a reflected
 car glow as on the car itself.
+
+## Two ways to shade a hit
+
+`trace_environment` (`ray_reflection.wgsl`) shades one hit with the shadow maps and the lamps of the raster. With the path
+tracing choice of [bounce-light.md](bounce-light.md) it hands over to `trace_paths` (`ray_paths.wgsl`), which lights hits
+with shadow rays and the light cache and follows mirrors and panes further. Both share the geometry, textures and tests of
+a candidate. `rt_control.scene.w` tells them apart (`Scene::write_switches`):
+
+| Bits | Meaning |
+|---|---|
+| 0, 1, 2 | path tracing on, light cache readable, lit rooms behind windows |
+| 4, 5, 6, 7 | `RayParts`: cars, wet roads, signs, distance |
+| 8 to 11 | specular bounces of a path |
+| 12 and up | frame count, for rays that scatter |
+
+Triangle families 0 to 3 are world shading, 4 is world glazing and glossy materials start at 5.
 
 With Ray Reconstruction the whole wet road traces, not just the pools: each pixel follows one direction of the lobe that
 belongs to its roughness, and the frames together make the streak. Without it the film keeps the smooth sky response.

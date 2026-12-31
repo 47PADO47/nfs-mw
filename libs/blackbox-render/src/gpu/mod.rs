@@ -70,6 +70,7 @@ mod projected;
 mod queued;
 mod rain_film;
 mod ray_reflections;
+mod ray_shader;
 mod ray_shadows;
 mod redirects;
 mod reflection_queue;
@@ -192,6 +193,9 @@ pub struct Renderer {
     /// AMD's FidelityFX upscaler, where this adapter and this folder have it.
     #[cfg(windows)]
     ffx: Option<ffx::Runtime>,
+    /// AMD Ray Regeneration for the bounced light, looked up when first asked for.
+    #[cfg(windows)]
+    regeneration: ffx::Regeneration,
     /// AMD Anti-Lag 2, where the driver has it.
     #[cfg(windows)]
     anti_lag: Option<antilag::AntiLag>,

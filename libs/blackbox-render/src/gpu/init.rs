@@ -378,13 +378,12 @@ fn assemble(
         false => None,
     };
     #[cfg(windows)]
-    if ffx.is_some() {
-        caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
-    }
-    #[cfg(windows)]
     let anti_lag = super::antilag::AntiLag::new(&adapter_info, &device);
     #[cfg(windows)]
     {
+        if ffx.is_some() {
+            caps.upscalers.insert(blackbox_gfx::Upscaler::Fsr4);
+        }
         caps.anti_lag = anti_lag.is_some();
     }
     if !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
@@ -454,6 +453,8 @@ fn assemble(
         temporal: Default::default(),
         #[cfg(windows)]
         ffx,
+        #[cfg(windows)]
+        regeneration: Default::default(),
         #[cfg(windows)]
         anti_lag,
         shared,

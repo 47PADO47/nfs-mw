@@ -21,12 +21,13 @@ fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,mirrored:vec3<f32>,pool:
     let fade=1.0-smoothstep(road_control.z*(1.0-road_control.w),road_control.z,result.distance);
     let weight=fade*rt_control.tuning.x*mirror;
     // A single scattered ray that meets a small lamp would sparkle.
-    let ceiling=mix(1.0,select(4.0,mix(2.5,4.0,pool),film),shadow_data.local_options.w);
+    var ceiling=mix(1.0,select(4.0,mix(2.5,4.0,pool),film),shadow_data.local_options.w);
+    if rt_paths() { ceiling=mix(1.0,2.5,saturate(rt_control.bounce.w)); }
     let traced=clamp(result.radiance+result.card,vec3(0.0),vec3(ceiling));
     if weight>=1.0 { return traced; }
     return mix(road_ray_background(ray),traced,weight);
 }
-fn road_film_traced()->bool { return rt_pixel.x>0.0 && rt_part(RT_ROAD) && textureDimensions(rt_mirror).x>1u; }
+fn road_film_traced()->bool { return !rt_paths() && rt_pixel.x>0.0 && rt_part(RT_ROAD) && textureDimensions(rt_mirror).x>1u; }
 // One direction of the lobe of a wet surface: its visible microfacets (E. Heitz, "Sampling the GGX Distribution of
 // Visible Normals", 2018). The road's relief is in the roughness, so the film scatters about the road's own plane.
 fn road_scattered(world:vec3<f32>,normal:vec3<f32>,mirrored:vec3<f32>,pool:f32,roughness:f32)->vec3<f32> {
@@ -38,7 +39,7 @@ fn road_scattered(world:vec3<f32>,normal:vec3<f32>,mirrored:vec3<f32>,pool:f32,r
     let wide=normalize(vec3(alpha*v.xy,max(v.z,0.001)));
     let t1=normalize(select(vec3(1.0,0.0,0.0),vec3(-wide.y,wide.x,0.0),dot(wide.xy,wide.xy)>1e-8));
     let t2=cross(wide,t1);
-    let u=ray_random(vec3(vec2<u32>(rt_pixel),rt_control.scene.w>>8u));
+    let u=ray_random(vec3(vec2<u32>(rt_pixel),rt_control.scene.w>>12u));
     let radius=sqrt(u.x);
     let turn=6.2831853*u.y;
     let x=radius*cos(turn);
@@ -76,18 +77,25 @@ fn rt_screen_radiance(position:vec3<f32>)->vec4<f32> {
 }
 
 // The wet surface dims all it mirrors by the square root of the night tint. A lamp, or a pixel that has the tint
-// already, must not get it a second time.
-fn rt_own_light(c:vec3<f32>)->vec3<f32> { return c/sqrt(mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w)); }
+// already, must not get it a second time. Path tracing keeps its own balance.
+fn rt_own_light(c:vec3<f32>)->vec3<f32> {
+    if rt_paths() { return c; }
+    return c/sqrt(mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w));
+}
 
 fn rt_hit_environment(position:vec3<f32>,direction:vec3<f32>,roughness:f32)->vec3<f32> {
     return road_probe_at(position,direction,roughness);
 }
 
 // At night a hit is lit as the raster lights it: the tint over the sky, then the lamps around it. Without this a dark
-// building that no pixel shows is brighter in a puddle than it is itself.
+// building that no pixel shows is brighter in a puddle than it is itself. Path tracing lights its hits itself.
 fn rt_hit_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>)->vec3<f32> {
     let level=shadow_data.local_options.w;
     if level<=0.0 { return lit; }
     return rt_own_light(lit*mix(vec3(1.0),vec3(0.30,0.35,0.45),level)+albedo*local_lighting(position,n));
 }
-fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> { return lit; }
+fn rt_body_lit(lit:vec3<f32>,albedo:vec3<f32>,position:vec3<f32>,n:vec3<f32>,sun:f32)->vec3<f32> {
+    if !rt_paths() { return lit; }
+    let night=mix(vec3<f32>(1.0),vec3<f32>(0.30,0.35,0.45),saturate(rt_control.bounce.w));
+    return lit*night+albedo*rt_local_lighting(position+n*0.015,n);
+}

@@ -1029,6 +1029,15 @@ impl crate::Device for super::Device {
                 .max(self.shared.private_caps.scratch_buffer_alignment as u64);
         }
 
+        if desc
+            .usage
+            .contains(wgt::BufferUses::TOP_LEVEL_ACCELERATION_STRUCTURE_INPUT)
+        {
+            // Vulkan wants the address of TLAS instance data aligned to 16 bytes, which the buffer's own requirements
+            // need not ask for (VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03715).
+            requirements.alignment = requirements.alignment.max(16);
+        }
+
         let allocation = self
             .mem_allocator
             .lock()

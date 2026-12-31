@@ -93,6 +93,8 @@ pub trait RenderBackend {
         false
     }
     fn set_ray_reflection_instances(&mut self, _instances: &[Instance]) {}
+    /// The world is unloaded or replaced: forget the light remembered at its places.
+    fn forget_world_light(&mut self) {}
 
     /// `None` requests the caller's explicit legacy sky fallback on unsupported backends.
     fn create_sky_material(&mut self, _desc: &crate::SkyMaterialDesc) -> Option<crate::SkyMaterialHandle> {

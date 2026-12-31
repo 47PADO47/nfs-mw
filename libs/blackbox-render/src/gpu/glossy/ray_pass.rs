@@ -25,7 +25,7 @@ impl RayPass {
         layouts: &Layouts,
         groups: &[wgpu::BindGroup; 2],
     ) -> Self {
-        let [scene, uniforms] = crate::gpu::ray_reflections::layouts(device);
+        let [scene, uniforms] = crate::gpu::ray_reflections::reflection_layouts(device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("car RT pipeline"),
             bind_group_layouts: &[
@@ -39,20 +39,26 @@ impl RayPass {
         });
         let source = crate::gpu::ray_reflections::with_uniform_group(super::RAY_SHADER);
         let guide = crate::gpu::ray_reflections::guide_source(device, include_str!("../../shaders/ray_guide_car.wgsl"));
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("car RT shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}",
-                    source,
-                    blackbox_gpu_passes::WEATHER_FOG_WGSL,
-                    crate::shadow_receiver_source("3"),
-                    include_str!("../../shaders/ray_reflection.wgsl"),
-                    guide.as_deref().unwrap_or_default()
-                )
-                .into(),
-            ),
-        });
+        let shader = crate::gpu::ray_shader::module(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("car RT shader"),
+                source: wgpu::ShaderSource::Wgsl(
+                    format!(
+                        "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                        source,
+                        blackbox_gpu_passes::WEATHER_FOG_WGSL,
+                        crate::shadow_receiver_source("3"),
+                        include_str!("../../shaders/light_cache_key.wgsl"),
+                        include_str!("../../shaders/rt_local_lights.wgsl"),
+                        include_str!("../../shaders/ray_reflection.wgsl"),
+                        include_str!("../../shaders/ray_paths.wgsl"),
+                        guide.as_deref().unwrap_or_default()
+                    )
+                    .into(),
+                ),
+            },
+        );
         Self { shader, layout, guided: guide.is_some(), groups: groups.clone(), pipelines: HashMap::new() }
     }
     pub fn set_scene(&mut self, groups: &[wgpu::BindGroup; 2]) {
@@ -158,8 +164,9 @@ impl Renderer {
     pub(in crate::gpu) fn prepare_ray_cars(&mut self, format: wgpu::TextureFormat) {
         let Some(rt) = &self.ray_reflections else { return };
         let Some(glossy) = &mut self.glossy else { return };
-        let ray =
-            glossy.ray.get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.groups));
+        let ray = glossy
+            .ray
+            .get_or_insert_with(|| RayPass::new(&self.device, &self.shared, &glossy.layouts, &rt.reflection_groups));
         ray.prepare(&self.device, format, &mut self.builder, self.pipeline_cache.as_ref());
     }
 }

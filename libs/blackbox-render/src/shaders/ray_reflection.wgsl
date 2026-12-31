@@ -5,7 +5,7 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(0) @binding(5) var rt_sampler: sampler;
-struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
+struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(4) @binding(1) var<uniform> rt_control: RtControl;
 // Per TLAS instance: bit 0 baked winding flip, bits 1.. the triangle index where the mesh's second
 // (opaque) BLAS geometry starts.
@@ -79,8 +79,10 @@ fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,v:ve
     let gain=max(m.params.y+m.params.z*pow(facing,m.params.w),0.0)*0.5*diffuse.a;
     return base+env*gain*occlusion;
 }
-// The family of world glazing: painted scenery that lit rooms shine through.
-const RT_GLASS=16383u;
+// The families from here on are glossy materials. The one before it is world glazing: painted scenery that lit rooms
+// shine through.
+const RT_GLOSSY=5u;
+const RT_GLASS=4u;
 // The room glow of a pane, from the triangle's own texture mapping.
 fn rt_window(a:RtVertex,b:RtVertex,c:RtVertex,bary:vec3<f32>,to_world:mat4x3<f32>,tex:vec4<f32>)->vec3<f32> {
     let night=shadow_data.local_options.w;
@@ -103,20 +105,13 @@ var<private> rt_pixel: vec2<f32> = vec2<f32>(0.0);
 var<private> rt_plane: vec3<f32> = vec3<f32>(0.0);
 // How many times wider than a flat mirror's the view of one pixel opens after the reflection.
 var<private> rt_spread: f32 = 1.0;
-// The parts of `RayParts`, which the console switches.
-const RT_CARS = 2u;
-const RT_ROAD = 4u;
-const RT_SIGNS = 8u;
+// The switches in `rt_control.scene.w` (`Scene::write_switches`): path tracing, then the parts of `RayParts`, which the
+// console switches.
+fn rt_paths() -> bool { return (rt_control.scene.w & 1u) != 0u; }
+const RT_CARS = 16u;
+const RT_ROAD = 32u;
+const RT_SIGNS = 64u;
 fn rt_part(part: u32) -> bool { return (rt_control.scene.w & part) != 0u; }
-// The light of a lit lamp, linear: `glossy.wgsl` draws the same on the car itself.
-fn rt_lamp(kind: u32, tex: vec3<f32>, night: f32) -> vec3<f32> {
-    let source = rt_linear(tex);
-    let strength = smoothstep(0.22, 0.7, max(source.r, max(source.g, source.b)));
-    if kind == 12u { return source * strength * mix(0.6, 1.25, night); }
-    let day = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
-    let lens = smoothstep(0.04, 0.30, tex.r - max(tex.g, tex.b)) * smoothstep(0.09, 0.59, source.r);
-    return vec3<f32>(1.0, 0.015, 0.005) * source.r * mix(day, lens, night) * mix(0.4, select(0.94, 0.42, kind == 14u), night);
-}
 struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool, card: vec3<f32> };
 fn rt_card(triangle:vec4<u32>,hit:RayIntersection,range:f32)->vec3<f32> {
     let bary=vec3(1.0-hit.barycentrics.x-hit.barycentrics.y,hit.barycentrics);
@@ -125,7 +120,24 @@ fn rt_card(triangle:vec4<u32>,hit:RayIntersection,range:f32)->vec3<f32> {
         +unpack4x8unorm(rt_vertices[triangle.z].colour)*bary.z;
     return rt_own_light(2.0*tex.rgb*colour.rgb*saturate(2.0*tex.a*colour.a))*(1.0-smoothstep(range*0.65,range,hit.t));
 }
+fn rt_family(triangle:vec4<u32>)->u32 { return ((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u); }
+// Whether the side of the triangle a ray meets is drawn, with a material that is in use.
+fn rt_candidate_shows(candidate:RayIntersection,triangle:vec4<u32>,ray:vec3<f32>)->bool {
+    if (triangle.w&(1u<<25u))!=0u {
+        // Match raster sidedness in object space. A mirrored transform cancels
+        // raster winding reversal; only the explicit baked-winding flag remains.
+        let a=rt_vertices[triangle.x].position;
+        let b=rt_vertices[triangle.y].position;
+        let c=rt_vertices[triangle.z].position;
+        let local_ray=candidate.world_to_object*vec4(ray,0.0);
+        let front=dot(cross(b-a,c-a),local_ray)<0.0;
+        if front==((rt_instance[candidate.instance_index].x&1u)!=0u) { return false; }
+    }
+    let family=rt_family(triangle);
+    return family<RT_GLOSSY || rt_materials[family-RT_GLOSSY].live.x>=0.5;
+}
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
+    if rt_paths() { return trace_paths(world,normal,ray,bias,range); }
     let origin=world+normal*bias;
     var query:ray_query;
     // Force no-opaque (2): every candidate, including the opaque geometry, takes the sidedness,
@@ -136,22 +148,12 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     while rayQueryProceed(&query) {
         let candidate=rayQueryGetCandidateIntersection(&query);
         let triangle=rt_triangles[rt_triangle_index(candidate.instance_custom_data,candidate.instance_index,candidate.geometry_index,candidate.primitive_index)];
-        if (triangle.w&(1u<<25u))!=0u {
-            // Match raster sidedness in object space. A mirrored transform cancels
-            // raster winding reversal; only the explicit baked-winding flag remains.
-            let a=rt_vertices[triangle.x].position;
-            let b=rt_vertices[triangle.y].position;
-            let c=rt_vertices[triangle.z].position;
-            let local_ray=candidate.world_to_object*vec4(ray,0.0);
-            let front=dot(cross(b-a,c-a),local_ray)<0.0;
-            if front==((rt_instance[candidate.instance_index].x&1u)!=0u) { continue; }
-        }
-        let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
-        if family>=4u && family!=RT_GLASS && rt_materials[family-4u].live.x<0.5 { continue; }
-        if (triangle.w&(1u<<24u))!=0u && rt_vertices[triangle.x].surface>>28u==6u {
-            if family<4u {
+        if !rt_candidate_shows(candidate,triangle,ray) { continue; }
+        let family=rt_family(triangle);
+        if (triangle.w&(1u<<24u))!=0u && rt_vertices[triangle.x].surface>>28u>=6u {
+            if family<RT_GLOSSY {
                 if rt_part(RT_SIGNS) && candidate.t<card.w { card=vec4(rt_card(triangle,candidate,range),candidate.t); }
-            } else if rt_part(RT_CARS) && rt_materials[family-4u].surface.w==6.0 {
+            } else if rt_part(RT_CARS) && rt_vertices[triangle.x].surface>>28u==6u && rt_materials[family-RT_GLOSSY].surface.w==6.0 {
                 rayQueryConfirmIntersection(&query);
             }
             continue;
@@ -193,7 +195,7 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     }
     let n=normalize(transpose(mat3x3(hit.world_to_object[0],hit.world_to_object[1],hit.world_to_object[2]))*local_n);
     let tex=rt_tex(triangle,bary,lod);
-    let family=((triangle.w>>16u)&255u)|((triangle.w>>26u)<<8u);
+    let family=rt_family(triangle);
     let kind=select(family,0u,family==RT_GLASS);
     var radiance=2.0*tex.rgb*colour.rgb;
     if kind!=0u && kind<4u {
@@ -211,13 +213,13 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     }
     if family==RT_GLASS { radiance+=rt_own_light(rt_window(a,b,c,bary,hit.object_to_world,tex)); }
     var passive=false;
-    if kind>=4u {
-        let body=rt_materials[kind-4u];
+    if kind>=RT_GLOSSY {
+        let body=rt_materials[kind-RT_GLOSSY];
         radiance=rt_glossy_hit(body,tex.rgb,colour,n,-ray,position);
         passive=body.surface.w<11.5;
         if !passive && body.surface.w<14.5 && rt_part(RT_CARS) {
             let night=saturate(shadow_data.local_options.w);
-            radiance=rt_encoded(rt_linear(radiance)+rt_linear(rt_own_light(rt_encoded(rt_lamp(u32(body.surface.w+0.1),tex.rgb,night)))));
+            radiance=rt_encoded(rt_linear(radiance)+rt_linear(rt_own_light(rt_encoded(rt_car_lamp(u32(body.surface.w+0.1),tex.rgb,night)))));
         }
     }
     return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive,card.rgb);

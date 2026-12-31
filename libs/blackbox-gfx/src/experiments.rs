@@ -171,6 +171,16 @@ pub struct RenderExperiments {
     pub bounce_light_sun: f32,
     /// The darkest a closed-in surface gets, as a share of its even ambient light.
     pub bounce_light_floor: f32,
+    /// One uses the original gather. Two or three trace diffuse paths through the scene.
+    pub diffuse_bounces: u32,
+    /// Independent paths per half-resolution cell and frame in the multi-bounce modes.
+    pub diffuse_paths: u32,
+    /// Bounced light keeps more of the shade painted into the art.
+    pub diffuse_artistic: bool,
+    /// Paths end in light that earlier frames brought to the place.
+    pub diffuse_cache: bool,
+    /// Bounced light is smoothed by AMD Ray Regeneration, where this machine has it.
+    pub diffuse_regeneration: bool,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -327,6 +337,11 @@ impl Default for RenderExperiments {
             bounce_light_strength: 1.0,
             bounce_light_sun: 3.0,
             bounce_light_floor: 0.5,
+            diffuse_bounces: 1,
+            diffuse_paths: 1,
+            diffuse_artistic: false,
+            diffuse_cache: true,
+            diffuse_regeneration: false,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,

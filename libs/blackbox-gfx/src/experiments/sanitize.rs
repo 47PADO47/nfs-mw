@@ -65,6 +65,8 @@ impl RenderExperiments {
             far_shadow_scale: finite(self.far_shadow_scale, 3.0).clamp(1.0, 5.0),
             bounce_light_strength: finite(self.bounce_light_strength, 1.0).clamp(0.0, 1.0),
             bounce_light_sun: finite(self.bounce_light_sun, 3.0).clamp(0.0, 8.0),
+            diffuse_paths: self.diffuse_paths.clamp(1, 8),
+            diffuse_bounces: self.diffuse_bounces.clamp(1, 3),
             bounce_light_floor: finite(self.bounce_light_floor, 0.5).clamp(0.0, 1.0),
             ray_shadow_filter: finite(self.ray_shadow_filter, 0.75).clamp(0.0, 2.0),
             ray_shadow_range: finite(self.ray_shadow_range, 100.0).clamp(10.0, 240.0),

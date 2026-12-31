@@ -6,7 +6,8 @@ use super::WorldScene;
 
 impl WorldScene {
     /// Frees what the scene uploaded: the sections, the sky and the normal materials, the car, the traffic, the
-    /// contact markers, the traffic lights, the cop health bars and the explosions. The shadow casters, the reflections
+    /// contact markers, the traffic lights, the cop health bars and the explosions. The remembered bounce light is
+    /// emptied. The shadow casters, the reflections
     /// and the projected wet-road reflection it set are cleared; all are set again every frame, so a next scene that
     /// already runs is not affected. The focus mask is not cleared: this runs after the next scene's init, which may
     /// have set its own.
@@ -27,6 +28,8 @@ impl WorldScene {
         renderer.set_reflection_scene(None);
         renderer.set_projected_reflection_scene(None);
         renderer.set_ray_reflection_instances(&[]);
+        // The next world has its own places: nothing remembered for this one's holds there.
+        renderer.forget_world_light();
         self.wet_road.instances.clear();
         self.panorama.release(renderer);
         self.residency.release(renderer);

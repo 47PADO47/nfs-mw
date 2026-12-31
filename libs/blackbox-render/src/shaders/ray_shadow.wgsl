@@ -8,7 +8,7 @@ struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, 
 @group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
 @group(0) @binding(5) var rt_sampler: sampler;
-struct RtControl { scene: vec4<u32>, tuning: vec4<f32> };
+struct RtControl { scene: vec4<u32>, tuning: vec4<f32>, bounce: vec4<f32> };
 @group(2) @binding(1) var<uniform> rt_control: RtControl;
 // The textures near the camera, read at full detail; `rt_control.scene.z` is the finest side in pixels a ray may read.
 @group(0) @binding(0) var rt_detail_textures: binding_array<texture_2d<f32>>;
@@ -46,7 +46,7 @@ fn sun_visibility_ray(origin:vec3<f32>,ray:vec3<f32>,bias:f32,flags:u32)->vec2<f
         let t=rt_triangles[candidate.instance_custom_data+candidate.primitive_index];
         let a=rt_vertices[t.x]; let b=rt_vertices[t.y]; let c=rt_vertices[t.z];
         let mode=a.surface>>28u;
-        if mode==6u { continue; }
+        if mode>=6u { continue; }
         if mode!=0u && !(mode==4u && params.tuning.y>0.5) {
             let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
             let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;

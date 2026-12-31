@@ -19,6 +19,7 @@ struct Material {
     group: wgpu::BindGroup,
     scene_group: Option<wgpu::BindGroup>,
     views: [wgpu::TextureView; 2],
+    diffuse: blackbox_gfx::TextureHandle,
 }
 
 pub(super) struct Window {
@@ -223,7 +224,12 @@ impl Renderer {
             .environment
             .as_ref()
             .map(|v| material_group(&self.device, &window.material_layout, &self.shared.bindings.sampler, &views, v));
-        Some(WindowMaterialHandle::from_raw(window.materials.insert(Material { group, scene_group, views })))
+        Some(WindowMaterialHandle::from_raw(window.materials.insert(Material {
+            group,
+            scene_group,
+            views,
+            diffuse: desc.diffuse,
+        })))
     }
 
     pub fn destroy_window_material(&mut self, handle: WindowMaterialHandle) {
@@ -234,6 +240,10 @@ impl Renderer {
 }
 
 impl Window {
+    pub(super) fn capture_diffuse(&self, handle: WindowMaterialHandle) -> Option<blackbox_gfx::TextureHandle> {
+        Some(self.materials.get(handle.raw())?.diffuse)
+    }
+
     /// Show the texture of `new` in every material that shows the one of `old`.
     pub(super) fn show_in_place(
         &mut self,

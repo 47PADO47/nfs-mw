@@ -21,8 +21,11 @@ impl RayParts {
     /// None of the parts: the reflections as they were before.
     pub const NONE: Self = Self { distance: false, cars: false, signs: false, road: false };
 
-    /// The switches as the shaders read them (`ray_reflection.wgsl`).
+    /// The switches as the shaders read them (`ray_reflection.wgsl`). Path tracing has bits 0 to 3 and 8 to 11.
     pub fn bits(self) -> u32 {
-        u32::from(self.distance) | u32::from(self.cars) << 1 | u32::from(self.road) << 2 | u32::from(self.signs) << 3
+        u32::from(self.cars) << 4
+            | u32::from(self.road) << 5
+            | u32::from(self.signs) << 6
+            | u32::from(self.distance) << 7
     }
 }

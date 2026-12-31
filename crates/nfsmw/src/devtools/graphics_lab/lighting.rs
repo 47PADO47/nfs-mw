@@ -35,6 +35,19 @@ fn world(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
         let help = "Traces the light surfaces send each other: darker under bridges, tinted beside sunlit walls, lit by lamps at night.";
         kit::toggle(ui, "RT global illumination", &mut o.bounce_light, d.bounce_light, help);
         if o.bounce_light {
+            let help = "How many surfaces light is followed over. 1 is the plain RT GI, 3 is path tracing.";
+            kit::pick(ui, "RT GI bounces", &mut o.diffuse_bounces, &[1, 2, 3], d.diffuse_bounces, help);
+            if o.diffuse_bounces > 1 {
+                let help = "More paths make calmer light. Each costs as much again.";
+                kit::pick(ui, "RT GI paths", &mut o.diffuse_paths, &[1, 2, 4, 8], d.diffuse_paths, help);
+                let help = "Bounced light keeps more of the shade that is painted into the art.";
+                kit::toggle(ui, "RT GI painted shade", &mut o.diffuse_artistic, d.diffuse_artistic, help);
+                let help = "Places remember their light, so it bounces on without end and costs less.";
+                kit::toggle(ui, "RT GI light cache", &mut o.diffuse_cache, d.diffuse_cache, help);
+            }
+            let help = "Radeon with Direct3D 12 and AMD's denoiser DLL: it smooths the bounced light.";
+            let (value, default) = (&mut o.diffuse_regeneration, d.diffuse_regeneration);
+            kit::toggle(ui, "RT GI AMD Ray Regeneration", value, default, help);
             let value = &mut o.bounce_light_strength;
             kit::slider(ui, "RT GI strength", value, 0.0..=1.0, d.bounce_light_strength, Fmt::NUMBER, "");
             let help = "How much sun and lamp light a surface passes on.";

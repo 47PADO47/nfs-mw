@@ -1,9 +1,8 @@
 use super::atlas::Atlas;
 use wgpu::util::DeviceExt;
 pub(super) const MAX_INSTANCES: usize = 32768;
-// Fourteen flag bits encode the shading family/material slot; values 0..3 are non-glossy and the last one is glass.
-pub(super) const GLASS: u32 = (1 << 14) - 1;
-pub(super) const MAX_MATERIALS: usize = GLASS as usize - 4;
+// Fourteen flag bits encode the shading family/material slot; values 0..4 are non-glossy (4 = WorldWindow).
+pub(super) const MAX_MATERIALS: usize = (1 << 14) - 5;
 pub(in crate::gpu) const MATERIAL_STRIDE: usize = 112;
 pub(super) fn tlas(device: &wgpu::Device, capacity: usize) -> wgpu::Tlas {
     device.create_tlas(&wgpu::CreateTlasDescriptor {
@@ -23,6 +22,8 @@ pub(in crate::gpu) struct Bindings {
     pub control: wgpu::Buffer,
     pub winding: wgpu::Buffer,
     pub materials: wgpu::Buffer,
+    /// Settled light-cache cells read by reflection hits, or a one-cell placeholder while the cache is off.
+    pub light_cache: wgpu::Buffer,
     /// The full-detail textures (`detail.rs`).
     pub detail: Vec<wgpu::TextureView>,
     /// Where the rays of the colour pass leave their guide: a single pixel while nothing reads it.
@@ -36,7 +37,12 @@ pub(super) fn storage(device: &wgpu::Device, label: &str, bytes: &[u8]) -> wgpu:
     })
 }
 impl Bindings {
-    pub(super) fn new(device: &wgpu::Device, atlas: &Atlas, detail: Vec<wgpu::TextureView>) -> Self {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        atlas: &Atlas,
+        detail: Vec<wgpu::TextureView>,
+        light_cache: wgpu::Buffer,
+    ) -> Self {
         let tlas = tlas(device, 1);
         Self {
             tlas,
@@ -48,12 +54,28 @@ impl Bindings {
             sampler: atlas.resampler.sampler.clone(),
             materials: storage(device, "RT hit materials", &vec![0; MAX_MATERIALS * MATERIAL_STRIDE]),
             winding: storage(device, "RT instance winding", &vec![0; MAX_INSTANCES * 8]),
+            light_cache,
             control: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("RT scene control"),
-                contents: &[0; 32],
+                contents: &[0; 48],
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             }),
         }
+    }
+    /// The reflection uniform group: globals, scene control, the guide the rays leave and the
+    /// read-only light cache (`reflection_layouts`).
+    pub(super) fn reflection_uniforms(&self, device: &wgpu::Device, globals: &wgpu::Buffer) -> wgpu::BindGroup {
+        let layout = reflection_uniform_layout(device);
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("RT reflection uniforms"),
+            layout: &layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: self.control.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.mirror) },
+                wgpu::BindGroupEntry { binding: 3, resource: self.light_cache.as_entire_binding() },
+            ],
+        })
     }
     /// The groups every pass with rays binds: what the rays read, then the uniforms (`layouts`).
     pub(super) fn groups(&self, device: &wgpu::Device, globals: &wgpu::Buffer) -> [wgpu::BindGroup; 2] {
@@ -71,7 +93,6 @@ impl Bindings {
         let uniforms = [
             wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: self.control.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&self.mirror) },
         ];
         let [scene_layout, uniform_layout] = &layouts(device);
         let group = |label, layout, entries: &[wgpu::BindGroupEntry<'_>]| {
@@ -121,11 +142,35 @@ pub(in crate::gpu) fn layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 
     let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
     };
+    let uniforms = [entry(0, stages, uniform), entry(1, rays, uniform)];
+    [layout("RT scene", &scene), layout("RT uniforms", &uniforms)]
+}
+
+/// The layouts for reflection passes (roads and cars): the shared scene, plus the uniform group carrying the
+/// guide and the read-only light cache. Separate from [`layouts`] so `bounce_trace` never binds the cache read-only and read-write
+/// in the same compute pass.
+pub(in crate::gpu) fn reflection_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 2] {
+    let [scene, _] = layouts(device);
+    [scene, reflection_uniform_layout(device)]
+}
+
+fn reflection_uniform_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry { binding, visibility, ty, count: None };
+    let buffer = |ty| wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None };
+    let uniform = buffer(wgpu::BufferBindingType::Uniform);
+    let cells = buffer(wgpu::BufferBindingType::Storage { read_only: true });
     let mirror = wgpu::BindingType::StorageTexture {
         access: wgpu::StorageTextureAccess::WriteOnly,
         format: crate::gpu::surface::targets::MIRROR_FORMAT,
         view_dimension: wgpu::TextureViewDimension::D2,
     };
-    let uniforms = [entry(0, stages, uniform), entry(1, rays, uniform), entry(2, wgpu::ShaderStages::FRAGMENT, mirror)];
-    [layout("RT scene", &scene), layout("RT uniforms", &uniforms)]
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("RT reflection uniforms"),
+        entries: &[
+            entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, uniform),
+            entry(1, wgpu::ShaderStages::FRAGMENT, uniform),
+            entry(2, wgpu::ShaderStages::FRAGMENT, mirror),
+            entry(3, wgpu::ShaderStages::FRAGMENT, cells),
+        ],
+    })
 }

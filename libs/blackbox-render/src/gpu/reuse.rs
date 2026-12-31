@@ -53,6 +53,14 @@ impl Renderer {
     }
 
     /// Something that changes the picture without a new frame happened: the kept image no longer shows it.
+    /// Take new road looks; the kept scene image is redrawn only when they differ.
+    pub(super) fn set_road_looks(&mut self, looks: &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS]) {
+        if self.road_looks != *looks {
+            self.touch_scene();
+            self.road_looks = *looks;
+        }
+    }
+
     pub(super) fn touch_scene(&mut self) {
         self.reuse.epoch = self.reuse.epoch.wrapping_add(1);
     }

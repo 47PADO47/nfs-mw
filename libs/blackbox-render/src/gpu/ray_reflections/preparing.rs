@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use blackbox_gfx::{MeshDesc, NormalMaterialDesc};
+use blackbox_gfx::{BlendMode, MeshDesc, NormalMaterialDesc, Shading};
 
 use super::mesh::{Draft, Mesh};
 
@@ -30,6 +30,49 @@ pub(super) fn prepare(
     super::surfaces::apply(&mut draft, desc, layers, surfaces);
     super::shadow::classify(&mut draft, desc, layers, surfaces);
     Some(draft.finish())
+}
+
+impl crate::Renderer {
+    /// Give the ray scene the hit data of a new mesh, now or from a worker.
+    pub(in crate::gpu) fn add_ray_mesh(&mut self, handle: usize, desc: &MeshDesc<'_>) {
+        let Some(rt) = &mut self.ray_reflections else { return };
+        let layers: Vec<_> = desc
+            .draws
+            .iter()
+            .map(|draw| {
+                if matches!(draw.shading, Shading::Sky | Shading::SkyLayer(_))
+                    || (matches!(draw.blend, BlendMode::AlphaBlend | BlendMode::AlphaOverlay)
+                        && !matches!(draw.shading, Shading::Glossy(_)))
+                {
+                    return None;
+                }
+                let texture = match draw.shading {
+                    Shading::WorldNormal(h) => self.normal.as_ref().and_then(|n| n.capture_diffuse(h)),
+                    Shading::WorldWindow(h) => self.window.as_ref().and_then(|w| w.capture_diffuse(h)).or(draw.texture),
+                    _ => draw.texture,
+                }
+                .map_or(0, |h| h.raw());
+                u16::try_from(texture).ok().map(u32::from)
+            })
+            .collect();
+        let surfaces: Vec<_> = desc
+            .draws
+            .iter()
+            .map(|draw| match draw.shading {
+                Shading::WorldNormal(h) => self.normal.as_ref().and_then(|n| n.hit_surface(h)),
+                _ => None,
+            })
+            .collect();
+        rt.preparing.cancel(handle);
+        if desc.vertices.len() >= ASYNC_VERTICES {
+            rt.preparing.spawn(handle, desc, layers, surfaces);
+            return;
+        }
+        if let Some(mesh) = prepare(desc, &layers, &surfaces) {
+            rt.meshes.insert(handle, mesh);
+            rt.dirty = true;
+        }
+    }
 }
 
 /// Meshes being prepared on workers.

@@ -1,5 +1,5 @@
 //! Preserve each normal material's UV translation and normal source in hit vertices.
-use super::mesh::Draft;
+use super::mesh::{Draft, draw_layer};
 use blackbox_gfx::{MeshDesc, NormalMaterialDesc};
 use std::collections::HashMap;
 
@@ -14,7 +14,7 @@ pub(super) fn apply(
     let mut at = 0;
     let mut remapped = FastMap::default();
     for ((draw, layer), surface) in desc.draws.iter().zip(layers).zip(surfaces) {
-        if layer.is_none() || !super::mesh::included(draw) {
+        if draw_layer(draw, *layer).is_none() {
             continue;
         }
         let end = at + draw.index_count as usize / 3;

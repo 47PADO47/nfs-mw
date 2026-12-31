@@ -8,6 +8,8 @@ use blackbox_gfx::{
 const UNSEEN: u8 = u8::MAX;
 /// Glass and glowing artwork: no shadow, and only rays that ask for it stop there.
 const UNSOLID: u8 = 6;
+/// The same for glass drawn over its surroundings, which only path tracing sees.
+const UNSOLID_OVERLAY: u8 = 7;
 
 pub(super) fn classify(
     mesh: &mut Draft,
@@ -25,12 +27,13 @@ pub(super) fn classify(
     let mut copies = FastMap::default();
     let mut at = 0;
     for ((draw, layer), surface) in desc.draws.iter().zip(layers).zip(surfaces) {
-        if layer.is_none() || !super::mesh::included(draw) {
+        if super::mesh::draw_layer(draw, *layer).is_none() {
             continue;
         }
-        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 not solid.
+        // 0 opaque, 1 ordinary cutout, 2 tree/window, 3 doubled prelit, 4 reflective normal, 5 world, 6 and 7 not solid.
         let mode: u8 = match (draw.blend, draw.shading) {
             (BlendMode::AlphaBlend | BlendMode::Additive, _) => UNSOLID,
+            (BlendMode::AlphaOverlay, _) => UNSOLID_OVERLAY,
             (BlendMode::AlphaTest, Shading::Tree | Shading::WorldWindow(_)) => 2,
             (BlendMode::AlphaTest, Shading::WorldPrelit) => 3,
             (

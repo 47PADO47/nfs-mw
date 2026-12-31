@@ -146,12 +146,15 @@ fn rays(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
                 Some(RayMode::Reflections) => "Reflections",
                 Some(RayMode::Shadows) => "And shadows",
                 Some(RayMode::Everything) => "Everything",
+                Some(RayMode::Paths) => "Path tracing",
                 None => "Custom",
             }
             .to_owned()
         };
         let help = match session {
-            RaySession::On => "True reflections, then the sun's shadows, then light that bounces off the street.",
+            RaySession::On => {
+                "True reflections, then the sun's shadows, then light that bounces off the street, then on from surface to surface."
+            }
             _ => "Starts with the next session: save and restart.",
         };
         if kit::pick_named(ui, "Ray tracing", &mut mode, &all, None::<Option<RayMode>>, name, help)

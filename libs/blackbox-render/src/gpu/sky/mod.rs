@@ -83,6 +83,10 @@ impl Sky {
         self.state
     }
 
+    pub(super) fn cloud_map_ready(&self) -> Option<&wgpu::TextureView> {
+        (self.state.enhanced && self.cloud_map.updates > 0).then_some(&self.cloud_map.view)
+    }
+
     fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
