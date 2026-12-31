@@ -28,8 +28,8 @@ reflection captures keep the even ambient light. When directional sky misses are
 with `2.0` so `world_environment` skips the unoccluded spherical-harmonic skylight and buildings do not leak sunset tint
 through walls. Next to bounce light only 40% of ambient occlusion remains
 (`AO_BESIDE_BOUNCE`): the rays already found the large occluders, and the full amount would darken corners twice.
-Captures of the main view trace 24 rays and leave the history alone. While part of the ray scene still loads, the factor
-is one.
+Captures of the main view trace 24 rays (with path tracing 24 divided by the bounces: 12 or 8 paths) and leave the
+history alone. While part of the ray scene still loads, the factor is one.
 
 | Setting | Default | Meaning |
 |---|---|---|

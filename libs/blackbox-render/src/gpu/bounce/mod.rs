@@ -45,7 +45,8 @@ use pipelines::Pipelines;
 const REACH: f32 = 90.0;
 /// How far a ray starts off its surface, in metres.
 const BIAS: f32 = 0.015;
-/// Rays per pixel of a picture that no history smooths.
+/// Rays per pixel of a picture that no history smooths, shared out over the bounces: a path of three surfaces costs
+/// about three rays, and too long a dispatch is reset by the driver.
 const STILL_RAYS: u32 = 24;
 /// Blurs after the history, each twice as wide as the one before.
 pub(super) const BLURS: usize = 4;
@@ -231,7 +232,7 @@ impl Renderer {
         }
         let half = Images::half(size);
         let rays = match still {
-            true => STILL_RAYS,
+            true => STILL_RAYS / bounces,
             false => samples,
         };
         pass.turn = pass.turn.wrapping_add(1) & 4095;
