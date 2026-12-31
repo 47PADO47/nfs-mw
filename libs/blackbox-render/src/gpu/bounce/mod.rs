@@ -148,6 +148,11 @@ impl Renderer {
         if pass.images.size != size {
             pass.images = Images::new(&self.device, size);
             pass.previous = None;
+            // The new images can have the same half size: the denoiser's state is made with them, so it goes too.
+            #[cfg(windows)]
+            {
+                pass.regeneration = None;
+            }
         }
         let motion = self.effect_motion.as_ref().filter(|m| m.can_reproject && !still);
         let bounces = self.experiments.diffuse_bounces.clamp(1, 3);
