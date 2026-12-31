@@ -108,6 +108,14 @@ surface is `simsurface`'s `LATERAL_GRIP`, `DRIVE_GRIP` and `ROLLING_RESISTANCE`.
 addition to the interface sketched in the task (`hit(point, dir)`): it lets a ray cast over a collision
 world bound its work, as `blackbox-collision`'s segment query does.
 
+## Large worlds
+
+Positions are `f32`, so they get coarse far from the origin, and rounding shows in the handling: the height matters as much
+as the ground plane. Keep the true origin in the host and call `Vehicle::shift_origin` / `bike::Bike::shift_origin` between
+steps when the vehicle has moved far from it (a few hundred metres or less), in all three axes; answer `Ground` queries in the
+new coordinates from then on. The call moves the body, the tire patches, the ground contacts and, for a bike, a rider release
+not yet taken. A `ragdoll` the host made, and models of its own that remember positions, are the host's to move.
+
 ## One step, in order
 
 1. `RigidBody::begin_frame`: integrate the previous step's force and torque, add gravity.
