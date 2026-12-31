@@ -74,11 +74,14 @@ pub(super) struct Params {
 struct Previous {
     to_world: Mat4,
     near: f32,
+    /// Only Ray Regeneration asks how far the camera moved.
+    #[cfg_attr(not(windows), expect(dead_code, reason = "Ray Regeneration runs on Windows only"))]
     camera: Vec3,
     path: [u32; 4],
 }
 
 /// Set in `path.w`: the trace writes the length of its rays for Ray Regeneration.
+#[cfg(windows)]
 const RAY_LENGTHS: u32 = 4;
 /// Set in `path.w`: miss rays sample the rendered directional sky (`sky.rs`).
 const SKY_MISS: u32 = 8;
