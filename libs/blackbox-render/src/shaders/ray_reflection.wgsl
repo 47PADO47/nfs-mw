@@ -257,7 +257,8 @@ fn rt_trace_geometry(origin:vec3<f32>,ray:vec3<f32>,range:f32,skip_glass:bool)->
         let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
         if (triangle.w&(1u<<24u))!=0u {
             if (rt_vertices[triangle.x].surface>>28u)==6u {
-                if skip_glass || (rt_control.scene.w&1u)==0u { continue; }
+                // Without paint response no pane is shaded as glass (`rt_glossy_surface`): leave it out, or it is opaque paint.
+                if skip_glass || (rt_control.scene.w&1u)==0u || shadow_data.environment.w<=0.5 { continue; }
             } else if rt_tex(triangle,bary,0.0).a<0.5 { continue; }
         }
         rayQueryConfirmIntersection(&query);

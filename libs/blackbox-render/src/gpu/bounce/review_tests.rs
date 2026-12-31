@@ -326,3 +326,46 @@ fn lamps_beyond_the_ray_budget_of_a_hit_trace_no_shadow_ray() {
     assert!((over_budget.y - open.y).abs() < 2.0, "lamp 17 must trace no ray: {open} then {over_budget}");
     r.set_local_lights(&[]);
 }
+
+#[test]
+#[ignore = "requires hardware ray queries and BLACKBOX_RT_REFLECTIONS=1"]
+fn glass_without_paint_response_does_not_block_a_reflection() {
+    if !rt_enabled() {
+        return;
+    }
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless(SIZE, test_support::options()).expect("hardware RT renderer");
+    let black = [0, 0, 0, 255];
+    r.set_environment(Environment::Faces { size: 1, faces: [&black; 6] });
+    let material = |r: &mut Renderer, kind, diffuse_min| {
+        r.create_glossy_material(&GlossyMaterial {
+            model: GlossyModel::Custom,
+            surface: Some(GlossySurface { kind, roughness: 0.04, coat: 0.0 }),
+            diffuse_min,
+            envmap_min: 2.0,
+            ..Default::default()
+        })
+    };
+    let chrome = material(&mut r, SurfaceKind::Conductor, [0.0, 0.0, 0.0, 1.0]);
+    let glass = material(&mut r, SurfaceKind::Glass, [0.15, 0.15, 0.15, 0.25]);
+    let mirror = floor(&mut r, Shading::Glossy(chrome));
+    // The reflection at the origin goes through the pane at (0, 6, 2) to the green wall at (0, 12, 4).
+    let corners =
+        [Vec3::new(-6.0, 3.0, 2.0), Vec3::new(6.0, 3.0, 2.0), Vec3::new(6.0, 9.0, 2.0), Vec3::new(-6.0, 9.0, 2.0)];
+    let pane = quad(&mut r, corners, None, Shading::Glossy(glass), BlendMode::AlphaBlend);
+    let green = texture(&mut r, [0, 230, 0, 255]);
+    let corners =
+        [Vec3::new(-8.0, 12.0, 2.2), Vec3::new(8.0, 12.0, 2.2), Vec3::new(8.0, 12.0, 8.0), Vec3::new(-8.0, 12.0, 8.0)];
+    let wall = quad(&mut r, corners, Some(green), Shading::Prelit, BlendMode::Opaque);
+    r.set_render_experiments(RenderExperiments {
+        ray_car_reflections: true,
+        paint_response: false,
+        bounce_light: true,
+        diffuse_bounces: 2,
+        diffuse_cache: false,
+        ..Default::default()
+    });
+    r.render(&frame(Vec3::new(0.0, -6.0, 2.0), Vec3::Z, 0.0), &[mirror, pane, wall]).unwrap();
+    let seen = centre_rgb(&r.read_output().unwrap().unwrap());
+    assert!(seen.y > seen.x + 60.0 && seen.y > seen.z + 60.0, "the wall behind the pane must show: {seen}");
+}
