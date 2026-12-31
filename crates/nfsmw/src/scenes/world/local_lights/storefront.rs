@@ -224,7 +224,7 @@ fn signs(solid: &Solid, swatch: &impl Fn(u32) -> Option<Swatch>) -> Fronts {
         })
     };
     let lights = brightest(&bays, least).filter(|bay| bay.low < foot + SIGN_HEIGHT).filter_map(light).collect();
-    Fronts { lights, panel: (area > 0.0).then(|| 0.50 / (0.60 + painted / area)) }
+    Fronts { lights, panel: (area > 0.0).then_some(0.50 / (0.60 + painted / area)) }
 }
 
 impl Fronts {
