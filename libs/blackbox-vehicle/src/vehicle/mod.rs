@@ -16,6 +16,7 @@ mod integration;
 mod jump;
 mod launch;
 mod maneuver;
+mod origin;
 mod reconfigure;
 mod rest_pose;
 mod retirement;
