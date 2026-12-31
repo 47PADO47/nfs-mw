@@ -159,6 +159,9 @@ impl RenderBackend for Renderer {
             rt.set_instances(instances);
         }
     }
+    fn forget_world_light(&mut self) {
+        Renderer::forget_world_light(self);
+    }
     fn set_projected_reflection_scene(&mut self, scene: Option<blackbox_gfx::ProjectedReflectionScene<'_>>) {
         self.capture_projected(scene);
     }
@@ -369,10 +372,7 @@ impl RenderBackend for Renderer {
     }
 
     fn set_road_looks(&mut self, looks: &[blackbox_gfx::RoadLook; blackbox_gfx::MAX_ROAD_LOOKS]) {
-        if self.road_looks != *looks {
-            self.touch_scene();
-            self.road_looks = *looks;
-        }
+        Renderer::set_road_looks(self, looks);
     }
 
     fn set_sheltered_roads(&mut self, roads: &[blackbox_gfx::ShelteredRoad]) {

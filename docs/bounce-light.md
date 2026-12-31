@@ -61,7 +61,8 @@ paths cost one ray. One path in four passes the cell at its first surface by and
 - a path that was cut off brings nothing for its last surface, whose light is not all known;
 - pictures drawn between the frames read the cache and add nothing;
 - a jump of the sun, ambient light or sky state (as from a chosen hour or weather change) empties it. A cell without
-  samples is free after 180 frames.
+  samples is free after 180 frames;
+- leaving a world empties it (`forget_world_light`).
 
 | Setting | Default | Meaning |
 |---|---|---|

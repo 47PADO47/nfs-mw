@@ -239,6 +239,9 @@ fn places_that_remember_their_light_give_what_long_paths_find() {
     let kept = after(&mut r, &frame, &scene, RenderExperiments { diffuse_cache: true, ..paths }, 120);
     // The light goes on after the third surface, so there is a little more of it.
     assert!(kept > long * 0.98 && kept < long * 1.2, "{long} by paths, {kept} with the cache");
+    r.forget_world_light();
+    let pass = r.bounce.as_ref().expect("bounce light");
+    assert!(pass.cache.is_none() && pass.previous.is_none(), "a world that is gone leaves no light behind");
 }
 
 #[test]

@@ -327,6 +327,14 @@ impl Renderer {
         self.sync_reflection_light_cache(reflection_cells.as_ref(), reflection_flags, reflection_bounce);
     }
 
+    /// Empty the light cache and the history: what they hold belongs to places of a world that is gone.
+    pub(super) fn forget_world_light(&mut self) {
+        let Some(pass) = &mut self.bounce else { return };
+        pass.cache = None;
+        pass.previous = None;
+        self.sync_reflection_light_cache(None, 0, [0.0; 4]);
+    }
+
     /// Give the materials `output`, or the placeholder that changes nothing.
     fn bind_bounce_light(&mut self, output: Option<wgpu::TextureView>) {
         let bound = &self.shared.shadows.bounce;
