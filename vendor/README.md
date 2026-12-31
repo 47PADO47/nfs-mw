@@ -18,6 +18,9 @@ From https://crates.io/crates/wgpu-hal/30.0.1 (MIT OR Apache-2.0), without its e
   `src/dx12/adapter.rs` and `mod.rs`); other adapters keep it. Optimized, DXC 1.10.2611 gave shaders that hung a Radeon
   RX 9070 XT at the first reflection that traced. Ours, not upstream's: carry it over, and try without it after a DXC or
   driver update.
+- `create_buffer` in `src/vulkan/device.rs`: a buffer of TLAS instances is aligned to 16 bytes, as Vulkan asks
+  (VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03715). A Radeon driver asks for less for the buffer itself, so the
+  instance data could start at an address that is no multiple of 16. Ours: drop it once upstream does the same.
 - `src/vulkan/mod.rs`: `get_unexpected_err` logs the Vulkan error code before it is turned into "Unexpected error
   variant".
 
