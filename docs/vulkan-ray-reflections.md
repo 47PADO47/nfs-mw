@@ -32,6 +32,8 @@ specular bounces across smooth car paint/chrome/glass, architectural windows and
 asphalt (`bounce-light.md`).
 On Direct3D 12 with an AMD GPU these pixel shaders are compiled without DXC's optimizer, which otherwise gives shaders
 that hang it (`vendor/README.md`). Other GPUs keep the optimizer.
+On Vulkan with an AMD GPU the same shaders are made without naga's loop bounding, with which the driver's pipelines lost
+the device (`gpu/ray_shader.rs`).
 Misses and distant hits blend to the existing environment, using the road range/fade.
 The existing puddle coverage, Fresnel and rain-ripple response still composites it.
 

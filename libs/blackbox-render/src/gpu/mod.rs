@@ -68,6 +68,7 @@ mod prewarm_tests;
 mod projected;
 mod queued;
 mod ray_reflections;
+mod ray_shader;
 mod ray_shadows;
 mod redirects;
 mod reflection_queue;

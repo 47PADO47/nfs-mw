@@ -26,30 +26,33 @@ impl RayPass {
             bind_group_layouts: &[Some(&scene), Some(materials), Some(shadows), instances, Some(&uniforms)],
             immediate_size: 0,
         });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("wet-road RT shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
-                    super::super::ray_reflections::with_uniform_group(&instance_view::instance_source(
-                        include_str!("../../shaders/normal.wgsl"),
-                        instances.map(|_| 3)
-                    )),
-                    crate::shadow_receiver_source("2"),
-                    include_str!("../../shaders/light_cache_key.wgsl"),
-                    include_str!("../../shaders/rt_local_lights.wgsl"),
-                    include_str!("../../shaders/ray_reflection.wgsl"),
-                    include_str!("../../shaders/ray_road.wgsl"),
-                    include_str!("../../shaders/road_probe.wgsl"),
-                    include_str!("../../shaders/road_surface.wgsl"),
-                    include_str!("../../shaders/road_variation.wgsl"),
-                    crate::texture_variation_source(2, crate::LAYER_BINDING),
-                    include_str!("../../shaders/normal_maps.wgsl"),
-                    blackbox_gpu_passes::WEATHER_FOG_WGSL
-                )
-                .into(),
-            ),
-        });
+        let shader = crate::gpu::ray_shader::module(
+            device,
+            wgpu::ShaderModuleDescriptor {
+                label: Some("wet-road RT shader"),
+                source: wgpu::ShaderSource::Wgsl(
+                    format!(
+                        "enable wgpu_ray_query, wgpu_binding_array;\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+                        super::super::ray_reflections::with_uniform_group(&instance_view::instance_source(
+                            include_str!("../../shaders/normal.wgsl"),
+                            instances.map(|_| 3)
+                        )),
+                        crate::shadow_receiver_source("2"),
+                        include_str!("../../shaders/light_cache_key.wgsl"),
+                        include_str!("../../shaders/rt_local_lights.wgsl"),
+                        include_str!("../../shaders/ray_reflection.wgsl"),
+                        include_str!("../../shaders/ray_road.wgsl"),
+                        include_str!("../../shaders/road_probe.wgsl"),
+                        include_str!("../../shaders/road_surface.wgsl"),
+                        include_str!("../../shaders/road_variation.wgsl"),
+                        crate::texture_variation_source(2, crate::LAYER_BINDING),
+                        include_str!("../../shaders/normal_maps.wgsl"),
+                        blackbox_gpu_passes::WEATHER_FOG_WGSL
+                    )
+                    .into(),
+                ),
+            },
+        );
         Some(Self { enabled: true, shader, layout, groups: None, pipelines: HashMap::new() })
     }
     /// Build the redraw's pipelines, once there is a ray scene for it to read.
